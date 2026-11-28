@@ -1,0 +1,67 @@
+{
+  "published_rc1_to_rc2": {
+    "authenticated_case_status": 200,
+    "group_permission_verified": true,
+    "original_content_type_ids": 36,
+    "original_permission_id": 24,
+    "postgres": 170012,
+    "retained_tables": 12,
+    "retired_report_status": 404,
+    "sqlite_reimport_duplicates": 1,
+    "surviving_table_oids": 12,
+    "usage_triggers": [
+      "insert",
+      "move",
+      "delete",
+      "truncate"
+    ]
+  },
+  "historical_201rc1": {
+    "authenticated_case_status": 200,
+    "group_permission_verified": true,
+    "original_content_type_ids": 24,
+    "original_permission_id": 24,
+    "postgres": 170012,
+    "retained_tables": 12,
+    "retired_report_status": 404,
+    "sqlite_reimport_duplicates": 1,
+    "surviving_table_oids": 12,
+    "usage_triggers": [
+      "insert",
+      "move",
+      "delete",
+      "truncate"
+    ]
+  },
+  "historical_local_202": {
+    "authenticated_case_status": 200,
+    "group_permission_verified": true,
+    "original_content_type_ids": 36,
+    "original_permission_id": 24,
+    "postgres": 170012,
+    "retained_tables": 12,
+    "retired_report_status": 404,
+    "sqlite_reimport_duplicates": 1,
+    "surviving_table_oids": 12,
+    "usage_triggers": [
+      "insert",
+      "move",
+      "delete",
+      "truncate"
+    ]
+  },
+  "postgres_catalog": {
+    "rc": {
+      "objects": 310,
+      "sha256": "97716b0847d40d835541776176e5a185898e7b71c86a8473d1cafd5dfd6b9897"
+    },
+    "local": {
+      "objects": 310,
+      "sha256": "97716b0847d40d835541776176e5a185898e7b71c86a8473d1cafd5dfd6b9897"
+    },
+    "fresh": {
+      "objects": 310,
+      "sha256": "97716b0847d40d835541776176e5a185898e7b71c86a8473d1cafd5dfd6b9897"
+    }
+  }
+}

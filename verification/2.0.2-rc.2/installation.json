@@ -1,0 +1,51 @@
+{
+  "profile": {
+    "project": "df202-img-1795883569-1233492",
+    "host_ports": 0,
+    "internal_networks": 4,
+    "source": "Django migrations, HTTP enrollment/restricted GET, finding and worker archive",
+    "wire_contract": 5,
+    "registered_sensor": true,
+    "restricted_finding_count": 1,
+    "archive_written": true,
+    "glibc_source_postgres": "postgres (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)",
+    "matching_tables": 49,
+    "matching_rows": 284,
+    "full_table_summary_sha256": "beb2975b5c5494d36f6d094d2acb859307a6d10d377dc310042daad392d665f7",
+    "unicode_rows": 3,
+    "unmarked_physical_volume_refusal": 78,
+    "marked_volume_restart": true,
+    "manager": "df202-img-manager:df202-img-1795883569-1233492",
+    "database": "df202-img-database:df202-img-1795883569-1233492",
+    "manager_image": "sha256:2fa2e9fbb3932a546b38c05842e9b54be92cd31cba4311d78effd1c75e0ec26b",
+    "database_image": "sha256:7b12c000021a848744469be57c85ea0006d7352d34661f85d91e4811cf8b4a9c",
+    "postgres_version": "postgres (PostgreSQL) 16.16",
+    "manager_versions": "10001 x86_64 3.12.16 5.2.19 3.3.9"
+  },
+  "scan": {
+    "scanner": "aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
+    "database_sha256": "a90567eaa4662d6c6c01dcb12c52d2d614a48ba972f6246c872c5ce83f891f3f",
+    "database_updated": "2026-11-28T07:04:51.381284779Z",
+    "database_age_seconds": 34199,
+    "profile_receipt_sha256": "40691828bbb12b5d7f96d2c96f8eee27688eab012579f978bdf9b385ed034d05",
+    "scanner_severity_gate": "PASS",
+    "images": {
+      "postgres": "sha256:651fba9d7027204ad4c5600044b22ccceb1ad3ec4740e0131b851dbad9318702",
+      "manager": "sha256:5ec48d0f8a813217b303eccd6ae8440b6a349e57f10a30f850e02254ff4dc1ec",
+      "nginx": "sha256:e185c51142287f75d930a125b8c337f4eaefb14166568fb4aad16d02819ba69d"
+    }
+  },
+  "observed_findings": {
+    "manager": {
+      "MEDIUM": 12,
+      "LOW": 5
+    },
+    "postgres": {
+      "MEDIUM": 6,
+      "LOW": 4
+    },
+    "nginx": {
+      "MEDIUM": 1
+    }
+  }
+}

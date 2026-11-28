@@ -1,0 +1,311 @@
+{
+  "wheel_sha256": "5dd0e8e8d4f4f8ab0b0476387cf464611a822eb397d0c6b514a9a79c081e6ce1",
+  "wazuh": {
+    "wheel": "5dd0e8e8d4f4f8ab0b0476387cf464611a822eb397d0c6b514a9a79c081e6ce1",
+    "source": "73616385dd524782aa83eecfcec4964e0c7423f1d4a7e198d1a28d8cc8cc31ab",
+    "status": "PASS isolated Wazuh 4.14.10",
+    "observations": 16,
+    "behavioral_native_rule_receipts": 3,
+    "benign_or_context_visibility_only": 13,
+    "wazuh_alerts": {
+      "80c562f2-eb81-46c1-bb1e-fb6653c92511": {
+        "alert_id": "1795883791.1412238",
+        "rule": "100811",
+        "decoder": "json",
+        "agent": "001"
+      },
+      "34cb2f04-81e9-4a0d-93b9-40efa42849e3": {
+        "alert_id": "1795883791.1416201",
+        "rule": "100812",
+        "decoder": "json",
+        "agent": "001"
+      },
+      "801a02da-aeb6-53da-a083-fe83269f3c6c": {
+        "alert_id": "1795883791.1433050",
+        "rule": "100813",
+        "decoder": "json",
+        "agent": "001"
+      },
+      "7a896ae8-a94e-4b7d-8d80-17087f9c6819": {
+        "alert_id": "1795883803.1438745",
+        "rule": "100811",
+        "decoder": "json",
+        "agent": "001"
+      }
+    },
+    "post_fsync": {
+      "event": "7a896ae8-a94e-4b7d-8d80-17087f9c6819",
+      "local_rows": 1,
+      "archive_occurrences": 1,
+      "local_findings": 1,
+      "indexed_after": [
+        "JNMEI6IB-a1IEALsNcx5"
+      ],
+      "rule": "100811",
+      "same_before_after": true
+    },
+    "images": {
+      "database": "sha256:820b1558a744efeda508506fd85bff573cec8b6941ff4790ef4884a526dd6e86",
+      "wazuh.manager": "sha256:eabfa7ee4e63acb51c2130fa0583e30f843d030b091cf45a4fbd93d78fa21517",
+      "wazuh.indexer": "sha256:1d2aeadb9de88c6d17ce12030606425deca5a210cdf5c87008843da38eb629ea",
+      "candidate": "sha256:b8944a5b5b43226311ad8410c8f2fc2dce166d8c7ebc4db1356e1c19101952d0",
+      "wazuh.agent": "sha256:ac8a7d3fde4bdc713cc5ff82ead1cfbf9f91e91d7e5ce5e1a4b8256fc292a466"
+    },
+    "vendor_source_commit": "76ddb88b9c8b618a254a287f2684f93d3c5ac2f4",
+    "engine": "29.7.1",
+    "network": "private internal Docker bridge, zero published ports",
+    "python": "3.12.16",
+    "django": "5.2.19",
+    "postgres": 160016
+  },
+  "elastic": {
+    "elastic": "8.17.10",
+    "kibana": "8.17.10",
+    "source_count": 30,
+    "query_verified": 30,
+    "alert_count": 4,
+    "rule_interval": "15s"
+  },
+  "elastic_receipts": [
+    {
+      "alert_id": "ed286e1718515ca944560099e2721fd3d4cd8bd30c168e962f4c980a1eaddd2c",
+      "alert_index": ".internal.alerts-security.alerts-default-000001",
+      "alert_start": "2026-11-28T16:35:56.286Z",
+      "event_id": "56c09a57-b868-4af7-9705-37d4186c4d6a",
+      "finding": "RF-1",
+      "rule_id": "50763e48-3661-4319-9e65-5ae20969e84b",
+      "sensor": "doc-qa",
+      "site": "qual",
+      "source_document": "doc-qa-56c09a57-b868-4af7-9705-37d4186c4d6a",
+      "source_index": "deceptionfield-observations-qa",
+      "verified_at": "2026-11-28T16:36:00.010283+00:00"
+    },
+    {
+      "alert_id": "a099e20b35af2aff314e212eb5383768a814b329e24b4fc90195e5af0a99507f",
+      "alert_index": ".internal.alerts-security.alerts-default-000001",
+      "alert_start": "2026-11-28T16:35:52.768Z",
+      "event_id": "a150d112-939a-4914-8a2f-7a3fef030a65",
+      "finding": "RF-2",
+      "rule_id": "6f96fe1c-bb55-4c20-b07a-123c53880a3f",
+      "sensor": "doc-qa",
+      "site": "qual",
+      "source_document": "doc-qa-a150d112-939a-4914-8a2f-7a3fef030a65",
+      "source_index": "deceptionfield-observations-qa",
+      "verified_at": "2026-11-28T16:36:00.455622+00:00"
+    },
+    {
+      "alert_id": "54a6165d132125d7ff3aeddd86c8e4acac14b36213d620abdb9a515317c523df",
+      "alert_index": ".internal.alerts-security.alerts-default-000001",
+      "alert_start": "2026-11-28T16:35:58.640Z",
+      "event_id": "2eddd4b1-7b70-55c7-bd6d-1d1ec2ae1f9d",
+      "finding": "RF-3",
+      "rule_id": "c94e7d8c-3aae-441d-8496-01385029ab90",
+      "sensor": "smb-qa",
+      "site": "qual",
+      "source_document": "smb-qa-2eddd4b1-7b70-55c7-bd6d-1d1ec2ae1f9d",
+      "source_index": "deceptionfield-observations-qa",
+      "verified_at": "2026-11-28T16:36:00.903640+00:00"
+    },
+    {
+      "alert_id": "5559fdbb0de93ec1d84eb6a1cd5f07c57cfd51cc69914664a0d7f70868a45941",
+      "alert_index": ".internal.alerts-security.alerts-default-000001",
+      "alert_start": "2026-11-28T16:35:58.640Z",
+      "event_id": "d75d5ea0-e07b-4dc6-8048-fe4d8ebc0974",
+      "finding": "RF-4",
+      "rule_id": "c94e7d8c-3aae-441d-8496-01385029ab90",
+      "sensor": "ssh-qa",
+      "site": "qual",
+      "source_document": "ssh-qa-d75d5ea0-e07b-4dc6-8048-fe4d8ebc0974",
+      "source_index": "deceptionfield-observations-qa",
+      "verified_at": "2026-11-28T16:36:01.325250+00:00"
+    }
+  ],
+  "case_readback": {
+    "analyst": "qualification-analyst",
+    "site": "qual",
+    "cases": [
+      {
+        "finding": "RF-1",
+        "local_rule": "restricted-retrieval",
+        "queue": "/cases/?site=qual&q=RF-1",
+        "case": "/findings/1/case/",
+        "source": "/observations/2/",
+        "event_id": "56c09a57-b868-4af7-9705-37d4186c4d6a",
+        "receiver_alert_id": "ed286e1718515ca944560099e2721fd3d4cd8bd30c168e962f4c980a1eaddd2c",
+        "packet": "/findings/1/packet/",
+        "accepted": {
+          "reference": "",
+          "team": "SOC triage",
+          "state": "accepted",
+          "next_action": "Triage the retrieval",
+          "accepted": "2026-11-28T16:36:06.724Z",
+          "closure_reason": "",
+          "actor": "qualification-analyst",
+          "at": "2026-11-28T16:36:06.724Z"
+        },
+        "latest": {
+          "reference": "",
+          "team": "SOC triage",
+          "state": "closed",
+          "next_action": "Synthetic SOC verification. Elastic native alert ed286e1718515ca944560099e2721fd3d4cd8bd30c168e962f4c980a1eaddd2c",
+          "accepted": "2026-11-28T16:36:06.724Z",
+          "closure_reason": "Isolated qualification. Reconciled source event and exact Elastic alert ancestor.",
+          "actor": "qualification-analyst",
+          "at": "2026-11-28T16:36:07.229Z"
+        },
+        "tested_html_link_hops": {
+          "filtered_queue_to_observation": 2,
+          "finding_case_to_observation": 1
+        }
+      },
+      {
+        "finding": "RF-2",
+        "local_rule": "isolated-credential-use",
+        "queue": "/cases/?site=qual&q=RF-2",
+        "case": "/findings/2/case/",
+        "source": "/observations/4/",
+        "event_id": "a150d112-939a-4914-8a2f-7a3fef030a65",
+        "receiver_alert_id": "a099e20b35af2aff314e212eb5383768a814b329e24b4fc90195e5af0a99507f",
+        "packet": "/findings/2/packet/",
+        "accepted": {
+          "reference": "",
+          "team": "SOC triage",
+          "state": "accepted",
+          "next_action": "Triage the retrieval",
+          "accepted": "2026-11-28T16:36:07.341Z",
+          "closure_reason": "",
+          "actor": "qualification-analyst",
+          "at": "2026-11-28T16:36:07.341Z"
+        },
+        "latest": {
+          "reference": "",
+          "team": "SOC triage",
+          "state": "closed",
+          "next_action": "Synthetic SOC verification. Elastic native alert a099e20b35af2aff314e212eb5383768a814b329e24b4fc90195e5af0a99507f",
+          "accepted": "2026-11-28T16:36:07.341Z",
+          "closure_reason": "Isolated qualification. Reconciled source event and exact Elastic alert ancestor.",
+          "actor": "qualification-analyst",
+          "at": "2026-11-28T16:36:07.490Z"
+        },
+        "tested_html_link_hops": {
+          "filtered_queue_to_observation": 2,
+          "finding_case_to_observation": 1
+        }
+      },
+      {
+        "finding": "RF-3",
+        "local_rule": "smb-reference-read",
+        "queue": "/cases/?site=qual&q=RF-3",
+        "case": "/findings/3/case/",
+        "source": "/observations/13/",
+        "event_id": "2eddd4b1-7b70-55c7-bd6d-1d1ec2ae1f9d",
+        "receiver_alert_id": "54a6165d132125d7ff3aeddd86c8e4acac14b36213d620abdb9a515317c523df",
+        "packet": "/findings/3/packet/",
+        "accepted": {
+          "reference": "",
+          "team": "SOC triage",
+          "state": "accepted",
+          "next_action": "Triage the retrieval",
+          "accepted": "2026-11-28T16:36:07.625Z",
+          "closure_reason": "",
+          "actor": "qualification-analyst",
+          "at": "2026-11-28T16:36:07.625Z"
+        },
+        "latest": {
+          "reference": "",
+          "team": "SOC triage",
+          "state": "closed",
+          "next_action": "Synthetic SOC verification. Elastic native alert 54a6165d132125d7ff3aeddd86c8e4acac14b36213d620abdb9a515317c523df",
+          "accepted": "2026-11-28T16:36:07.625Z",
+          "closure_reason": "Isolated qualification. Reconciled source event and exact Elastic alert ancestor.",
+          "actor": "qualification-analyst",
+          "at": "2026-11-28T16:36:07.779Z"
+        },
+        "tested_html_link_hops": {
+          "filtered_queue_to_observation": 2,
+          "finding_case_to_observation": 1
+        }
+      },
+      {
+        "finding": "RF-4",
+        "local_rule": "ssh-reference-read",
+        "queue": "/cases/?site=qual&q=RF-4",
+        "case": "/findings/4/case/",
+        "source": "/observations/24/",
+        "event_id": "d75d5ea0-e07b-4dc6-8048-fe4d8ebc0974",
+        "receiver_alert_id": "5559fdbb0de93ec1d84eb6a1cd5f07c57cfd51cc69914664a0d7f70868a45941",
+        "packet": "/findings/4/packet/",
+        "accepted": {
+          "reference": "",
+          "team": "SOC triage",
+          "state": "accepted",
+          "next_action": "Triage the retrieval",
+          "accepted": "2026-11-28T16:36:07.895Z",
+          "closure_reason": "",
+          "actor": "qualification-analyst",
+          "at": "2026-11-28T16:36:07.895Z"
+        },
+        "latest": {
+          "reference": "",
+          "team": "SOC triage",
+          "state": "closed",
+          "next_action": "Synthetic SOC verification. Elastic native alert 5559fdbb0de93ec1d84eb6a1cd5f07c57cfd51cc69914664a0d7f70868a45941",
+          "accepted": "2026-11-28T16:36:07.895Z",
+          "closure_reason": "Isolated qualification. Reconciled source event and exact Elastic alert ancestor.",
+          "actor": "qualification-analyst",
+          "at": "2026-11-28T16:36:08.032Z"
+        },
+        "tested_html_link_hops": {
+          "filtered_queue_to_observation": 2,
+          "finding_case_to_observation": 1
+        }
+      }
+    ],
+    "method": "Django HTTP client, credentialed login, CSRF enforced, links followed from returned HTML; no browser rendering"
+  },
+  "webhook": {
+    "peer": "explicitly approved private IP inside loopback-only namespace",
+    "state": "acknowledged",
+    "attempts": 2,
+    "receiver_rows": 1,
+    "event_id": "cfd11f95-414b-44c2-9d6a-d15c85dca100",
+    "receipts": [
+      {
+        "tls": "TLSv1.3",
+        "delivery_key": "9a548844b2e318e5e072cafabd59109b2c0aeb8cd94cd885faa063b3cb2190bc",
+        "sha256": "f37e817b5b0f1ce0aba41c57f2377960f52110f8be2055406462d189c9d68785"
+      },
+      {
+        "tls": "TLSv1.3",
+        "delivery_key": "9a548844b2e318e5e072cafabd59109b2c0aeb8cd94cd885faa063b3cb2190bc",
+        "sha256": "f37e817b5b0f1ce0aba41c57f2377960f52110f8be2055406462d189c9d68785"
+      }
+    ]
+  },
+  "microsoft_wazuh": "4 positive and 7 contrasting synthetic projections in 4.14.10",
+  "microsoft_elastic": {
+    "source": "synthetic normalized provider projections",
+    "environment": "Elasticsearch and Kibana 8.17.10, internal Docker network",
+    "visible_inputs": 32,
+    "negative_inputs": 28,
+    "native_alerts": {
+      "b47924be-b68f-453f-87bb-d282e42260df": {
+        "rule": "aad44f39-4c3f-44a0-b166-82e2560c8379",
+        "alert": "5399c219f060af028b7a80cf454c1696e7427fea7838c6842b2e62d2e880a988"
+      },
+      "37fb3b40-2c03-41cb-89a9-8ab4979874c6": {
+        "rule": "ac7d9811-d180-4280-b362-1c509af7eb4e",
+        "alert": "1a5daad191a719a4daa6163e6471eec522b3695963ea76b5b941510347aec77d"
+      },
+      "711990f0-5af5-4311-b275-4a5faef4380a": {
+        "rule": "7aebe8dd-920e-41c6-be43-24cb817a6146",
+        "alert": "a98a87f22dfdc2d779472bfcc7c058e2f3c284e50c7aee3635712f9f6fbba5ba"
+      },
+      "46b25c39-d784-4bce-afbb-14946ea76307": {
+        "rule": "5e85dce8-5f45-4b8f-9377-a8c4e2733eca",
+        "alert": "43874ae295f3fffc2fbefeb123dfe1044171843a2c378f5d3f1f441c087f1508"
+      }
+    },
+    "provider_collection": "unverified"
+  }
+}

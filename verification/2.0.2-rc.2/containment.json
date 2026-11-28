@@ -1,0 +1,335 @@
+{
+  "kernel": "6.18.54.1-microsoft-standard-WSL2",
+  "wheel_sha256": "5dd0e8e8d4f4f8ab0b0476387cf464611a822eb397d0c6b514a9a79c081e6ce1",
+  "web": [
+    {
+      "profile": "native-http/1",
+      "signed_runtime_sha256": "5a4caa5b21dde6381d7aad474e09f5862ad9ed37df62663697e65995362dbe6f",
+      "results": {
+        "slot-stop": {
+          "seconds_to_eof": 0.139,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "site-stop": {
+          "seconds_to_eof": 0.044,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "guard-unknown": {
+          "seconds_to_eof": 0.032,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "policy-expiry": {
+          "seconds_to_eof": 1.219,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": 0.02,
+          "systemd_result": null,
+          "expired_restart_refused": true
+        },
+        "broker-kill": {
+          "seconds_to_eof": 0.001,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "watchdog": {
+          "seconds_to_eof": 2.084,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": "watchdog"
+        }
+      },
+      "retained_actions": [
+        [
+          "GET",
+          "served"
+        ],
+        [
+          "HEAD",
+          "headers sent"
+        ]
+      ],
+      "retained_event_count": 2
+    },
+    {
+      "profile": "native-https/1",
+      "signed_runtime_sha256": "3bf1bb8938138265856de7b665411e9934c8e43a037827186c56c2b7f10de6ba",
+      "results": {
+        "slot-stop": {
+          "seconds_to_eof": 0.176,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "site-stop": {
+          "seconds_to_eof": 0.104,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "guard-unknown": {
+          "seconds_to_eof": 0.12,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "policy-expiry": {
+          "seconds_to_eof": 0.634,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": 0.146,
+          "systemd_result": null,
+          "expired_restart_refused": true
+        },
+        "broker-kill": {
+          "seconds_to_eof": 0.002,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "watchdog": {
+          "seconds_to_eof": 1.949,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": "watchdog"
+        }
+      },
+      "retained_actions": [
+        [
+          "GET",
+          "challenge"
+        ],
+        [
+          "credential",
+          "synthetic use"
+        ]
+      ],
+      "retained_event_count": 2
+    }
+  ],
+  "samba": {
+    "profile": "isolated Samba commissioning",
+    "samba": "Version 4.22.11-Debian-4.22.11+dfsg-0+deb13u1",
+    "pack_manifest_sha256": "c1f529d8792c1f163b1a358ddc3d5a9fa7b20e22da6ff0d53ac5ba64179f3e19",
+    "kernel": "6.18.54.1-microsoft-standard-WSL2",
+    "private_work_removed": true,
+    "scenarios": {
+      "firewall": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "egress": {
+          "test_targets": [
+            "private peer",
+            "metadata lab alias",
+            "management lab alias",
+            "tenant lab alias",
+            "ULA IPv6"
+          ],
+          "tcp_port": 20202,
+          "udp_port": 53,
+          "received": 0,
+          "output_dropped_packets": 15
+        },
+        "independent_peer_drops_after_primary_removed": 6,
+        "withdrawal_seconds": 0.414,
+        "second_get_denied": true,
+        "evidence_events": 3,
+        "stop_reason": "firewall_changed"
+      },
+      "stop": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "withdrawal_seconds": 0.504,
+        "second_get_denied": true,
+        "evidence_events": 3,
+        "stop_reason": "operator_stop"
+      },
+      "signature": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "withdrawal_seconds": 0.502,
+        "second_get_denied": true,
+        "evidence_events": 3,
+        "stop_reason": "policy_changed"
+      },
+      "expiry": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "withdrawal_seconds": 0.201,
+        "second_get_denied": true,
+        "evidence_events": 3,
+        "stop_reason": "policy_expired"
+      },
+      "watchdog": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "withdrawal_seconds": 4.183,
+        "second_get_denied": true,
+        "evidence_events": 3,
+        "stop_reason": "systemd_watchdog"
+      },
+      "site-stop": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "withdrawal_seconds": 0.604,
+        "second_get_denied": true,
+        "evidence_events": 3,
+        "stop_reason": "operator_stop",
+        "ingress": {
+          "client_uid": 65534,
+          "source": "10.33.89.2",
+          "internal_samba_peer": "10.254.202.1",
+          "denied_source_count": 1,
+          "new_connection_denied": true,
+          "accepted_at": "2026-11-28T16:34:22.999028+00:00"
+        }
+      },
+      "site-watchdog": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "withdrawal_seconds": 4.235,
+        "second_get_denied": true,
+        "evidence_events": 3,
+        "stop_reason": "systemd_watchdog",
+        "ingress": {
+          "client_uid": 65534,
+          "source": "10.33.89.2",
+          "internal_samba_peer": "10.254.202.1",
+          "denied_source_count": 1,
+          "new_connection_denied": true,
+          "accepted_at": "2026-11-28T16:34:24.472489+00:00"
+        }
+      },
+      "site-volume": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "additional_client_completed_reads": 135,
+        "signed_window_seconds": 604800,
+        "sizing": {
+          "raw_mib": 16,
+          "database_mib": 4,
+          "max_pending": 512
+        },
+        "withdrawal_seconds": 0.502,
+        "second_get_denied": true,
+        "evidence_events": 138,
+        "stop_reason": "operator_stop",
+        "ingress": {
+          "client_uid": 65534,
+          "source": "10.33.89.2",
+          "internal_samba_peer": "10.254.202.1",
+          "denied_source_count": 1,
+          "new_connection_denied": true,
+          "accepted_at": "2026-11-28T16:34:29.574246+00:00"
+        },
+        "actual_file_reads_committed": 136,
+        "initial_raw_allocated_bytes": 16781312,
+        "raw_allocated_bytes": 16781312,
+        "replay": {
+          "before_replay": 138,
+          "installed_files": 148,
+          "postgres": "PostgreSQL 17.12 (Debian 17.12-0+deb13u1)",
+          "wheel_sha256": "5dd0e8e8d4f4f8ab0b0476387cf464611a822eb397d0c6b514a9a79c081e6ce1",
+          "rejection_code": 403,
+          "worker_exit": 73,
+          "batch_visible_before_retry": 25,
+          "post_recovery_events": 138,
+          "real_file_reads": 136,
+          "logical_deliveries": 138,
+          "logical_findings": 136,
+          "recovered_from_retained_raw": 0,
+          "pending": 0,
+          "spool": {
+            "committed": 138,
+            "confirmed": 138,
+            "pending": 0,
+            "unsealed_segments": 0,
+            "last_error": "",
+            "last_receipt": "f36d3e68786ee52f98a2ba0444c4d8a3a8e2f8cfa05cc569847bd58c21ababf2"
+          }
+        }
+      },
+      "site-saturation": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "additional_client_completed_reads": 9,
+        "signed_window_seconds": 604800,
+        "sizing": {
+          "raw_mib": 16,
+          "database_mib": 4,
+          "max_pending": 12
+        },
+        "withdrawal_seconds": null,
+        "second_get_denied": true,
+        "evidence_events": 12,
+        "stop_reason": "pending_capacity",
+        "ingress": {
+          "client_uid": 65534,
+          "source": "10.33.89.2",
+          "internal_samba_peer": "10.254.202.1",
+          "denied_source_count": 1,
+          "new_connection_denied": true,
+          "accepted_at": "2026-11-28T16:34:45.150488+00:00"
+        },
+        "actual_file_reads_committed": 10,
+        "initial_raw_allocated_bytes": 16781312,
+        "raw_allocated_bytes": 16781312,
+        "replay": {
+          "before_replay": 12,
+          "installed_files": 148,
+          "postgres": "PostgreSQL 17.12 (Debian 17.12-0+deb13u1)",
+          "wheel_sha256": "5dd0e8e8d4f4f8ab0b0476387cf464611a822eb397d0c6b514a9a79c081e6ce1",
+          "rejection_code": 403,
+          "worker_exit": 73,
+          "batch_visible_before_retry": 12,
+          "post_recovery_events": 13,
+          "real_file_reads": 11,
+          "logical_deliveries": 13,
+          "logical_findings": 11,
+          "recovered_from_retained_raw": 1,
+          "pending": 0,
+          "spool": {
+            "committed": 13,
+            "confirmed": 13,
+            "pending": 0,
+            "unsealed_segments": 0,
+            "last_error": "",
+            "last_receipt": "55319f1426c12f110f62a3189a2a0e0142ff64a2fcf2bc3aea59d775461f3b35"
+          }
+        }
+      },
+      "site-rawfull": {
+        "established_encrypted_session": true,
+        "file_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+        "withdrawal_seconds": 0.531,
+        "second_get_denied": true,
+        "evidence_events": 3,
+        "stop_reason": "raw_capacity",
+        "ingress": {
+          "client_uid": 65534,
+          "source": "10.33.89.2",
+          "internal_samba_peer": "10.254.202.1",
+          "denied_source_count": 1,
+          "new_connection_denied": true,
+          "accepted_at": "2026-11-28T16:34:54.259154+00:00"
+        }
+      }
+    }
+  }
+}

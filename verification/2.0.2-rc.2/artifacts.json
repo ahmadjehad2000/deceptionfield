@@ -1,0 +1,30 @@
+{
+  "source_commit": "bf5d163b4ff06b926dd3991d09188e67a970d5a4",
+  "assets": {
+    "deceptionfield-2.0.2-py3-none-any.whl": "sha256:5dd0e8e8d4f4f8ab0b0476387cf464611a822eb397d0c6b514a9a79c081e6ce1",
+    "Deceptionfield-2.0.2-rc.2.zip": "sha256:8bab98098bf9701b8b4369c46be86627996dc132f3fcc2226094c68f1eb33423",
+    "Deceptionfield-2.0.2-rc.2.zip.sha256": "sha256:1381091d61c29f293f0904dec49e1504e0105420013a6251eee3369f7980b707",
+    "deceptionfield-2.0.2.tar.gz": "sha256:73616385dd524782aa83eecfcec4964e0c7423f1d4a7e198d1a28d8cc8cc31ab",
+    "deceptionfield-breadcrumb-2.0.2.pyz": "sha256:4be5b5ff9c8f6173e0ebe82a119496dd485eb54021fba4853ec946763f573061",
+    "release.pub": "sha256:70e53ef6ef3620b20926888ba79f3e4086cdd107647e610dd974a3b23cc7981f",
+    "sbom.cdx.json": "sha256:91c6ffaa507c308a27d95efac33e3e145cf459500a0f6a487dda9af905dab70d",
+    "SHA256SUMS": "sha256:a59869a9b78ecf05a6efd1b68474ee7424498bd8f00d1991c507c4f78aa45df6",
+    "SHA256SUMS.sig": "sha256:f575c708e267dc5a53f89e731e5624b8c7e33ad7c2681c955898901964698055"
+  },
+  "build_tool": "uv 0.11.21",
+  "reproducible_files": 7,
+  "verification": {
+    "version": "2.0.2",
+    "wheel_sha256": "5dd0e8e8d4f4f8ab0b0476387cf464611a822eb397d0c6b514a9a79c081e6ce1",
+    "source_sha256": "73616385dd524782aa83eecfcec4964e0c7423f1d4a7e198d1a28d8cc8cc31ab",
+    "wheel_members": 157,
+    "source_members": 323,
+    "forbidden_members": [],
+    "valid_signature_accepted": true,
+    "modified_signature_rejected": true,
+    "modified_wheel_rejected": true,
+    "downgrade_rejected": true,
+    "manifest_sha256": "a59869a9b78ecf05a6efd1b68474ee7424498bd8f00d1991c507c4f78aa45df6",
+    "other_build_pin_rejected": true
+  }
+}

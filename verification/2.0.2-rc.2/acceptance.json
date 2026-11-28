@@ -1,0 +1,53 @@
+{
+  "tag": "v2.0.2-rc.2",
+  "source_commit": "bf5d163b4ff06b926dd3991d09188e67a970d5a4",
+  "manifest_sha256": "a59869a9b78ecf05a6efd1b68474ee7424498bd8f00d1991c507c4f78aa45df6",
+  "release_class": "signed prerelease",
+  "production_gate": "BLOCKED",
+  "ci": "https://github.com/ahmadjehad2000/deceptionfield/actions/runs/46165808651",
+  "installed_wheel": {
+    "status": "PASS",
+    "application_tests": 105,
+    "shift_tests": 4,
+    "migration_drift": "none",
+    "python": "3.12.10",
+    "postgres": "17.12",
+    "django": "5.2.19"
+  },
+  "results": {
+    "exact_build_identity": "PASS",
+    "signed_content": "PASS",
+    "source_rebuild": "PASS",
+    "published_candidate_upgrade": "PASS",
+    "historical_namespace_upgrade": "PASS",
+    "isolated_install": "PASS",
+    "linux_web_and_smb_containment": "PASS",
+    "isolated_container_scan": "PASS",
+    "wazuh_native_detection": "PASS",
+    "elastic_native_detection": "PASS",
+    "webhook_retry": "PASS",
+    "microsoft_projected_rule_corpus": "PASS"
+  },
+  "unresolved": {
+    "external_case_and_context": {
+      "status": "BLOCKED",
+      "requires": "Designated Jira Cloud and GCP development projects and authorized end-to-end receipts."
+    },
+    "microsoft_live": {
+      "status": "BLOCKED",
+      "requires": "Sandbox tenant, Azure resources and independent provider records matched to downstream alerts."
+    },
+    "disaster_recovery": {
+      "status": "BLOCKED",
+      "requires": "Independent physical hosts and a measured failover and restore with security-state reconciliation."
+    },
+    "operational_targets": {
+      "status": "BLOCKED",
+      "requires": "Representative load measurements and sustainable capacity. The owner excluded the 72-hour test; extended buffering is unqualified."
+    },
+    "platform": {
+      "status": "FAIL",
+      "requires": "Complete fleet and placement lifecycle, all tenant authorization paths, investigator accessibility and privacy/retention acceptance per docs/RELEASE_STATUS.md."
+    }
+  }
+}
