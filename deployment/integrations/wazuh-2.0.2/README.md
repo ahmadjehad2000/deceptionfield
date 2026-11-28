@@ -11,10 +11,37 @@ This downstream pack targets Wazuh agent, manager and indexer 4.14.10 with Fileb
 
 Storage and access interests are inferred from the local placement revision. Check authorized activity, commissioning records and the timeline before attributing intent. HEAD, public GET, a credential challenge and an opened directory remain general observations. The SMB alert covers a configured service on an internal placement. It cannot establish that a person was internal or how the share was discovered. Scanner exceptions can prevent a retrieval finding. A credential use receives its own finding independently of a preview exception. Alert levels express triage priorities for this pack.
 
+## Dedicated forwarder installation
+
+The 2.0.2 receiver pack revision 1 builds a dedicated Wazuh 4.14.10 Linux forwarding agent with both tested queue sizes and the JSON archive input enabled at first startup. The application wheel stays at Deceptionfield 2.0.2. Use the [signed receiver pack](https://github.com/ahmadjehad2000/deceptionfield/releases/tag/wazuh-2.0.2-r1) or this complete directory as the build context.
+
+On a Linux Docker host, verify the downloaded ZIP signature with the independently trusted Deceptionfield release key, then unpack it and build from inside the extracted directory.
+
+```sh
+openssl pkeyutl -verify -pubin -inkey /trusted/release.pub -rawin \
+  -in deceptionfield-wazuh-2.0.2-r1.zip -sigfile deceptionfield-wazuh-2.0.2-r1.zip.sig
+unzip deceptionfield-wazuh-2.0.2-r1.zip
+cd deceptionfield-wazuh-2.0.2-r1
+sha256sum -c SHA256SUMS
+docker build -f Dockerfile.forwarder -t deceptionfield-wazuh-forwarder:2.0.2-r1 .
+```
+
+In the dedicated agent's deployment, use the image you built. Keep the existing authorized manager address, enrollment settings, site identity and credential storage. Mount the archive directory read-only at `/var/log/deceptionfield` so rotation remains visible. The image supplies `ossec.conf` and `local_internal_options.conf` through the official image's configuration mount directory. A site mount at the same paths overrides those files. For a new agent, omit those mounts. For a customized agent, stage and review its configuration first as described below. Install the manager rule and scoped reader from the installation steps.
+
+After enrollment, run this against the running agent and then commission an actual event through the index and native rule. The check reads the local files after the vendor entrypoint has applied them. Centrally managed overrides, delivery throughput and alert outcomes require effective-policy review and end-to-end readback.
+
+```sh
+docker exec "$AGENT_CONTAINER" python3 /opt/deceptionfield/agent_profile.py check /var/ossec/etc
+```
+
+For a customized **dedicated** forwarding agent, run `python3 agent_profile.py stage /path/to/agent/etc /private/staged-agent-etc` on a protected configuration host. It reads the two source files, preserves unrelated configuration semantically, and prepares both files for review. Back up both originals, compare the staged files and apply them through the agent's normal configuration manager with its required ownership and permissions. Check effective central policy, restart through the site's change procedure and run the local check and native commissioning. To reverse, restore the previous image and both configurations with the same enrolled identity, then recommission. Only one instance may use that identity at a time.
+
+The measured profile uses a 16,384-event collector queue, a 16,384-event agent buffer and a 1,000 events/s forwarding limit. The qualified Deceptionfield manager and worker shared two CPUs and PostgreSQL had one CPU. Other agents, workloads or receiver allocations require their own measurement.
+
 ## Installation
 
 1. Verify the directory against `SHA256SUMS` and the artifact digest approved by your release authority. Inspect existing local rule IDs for conflicts. Use one intended rules branch per collection path. An older site-specific rule can win on matching records when two independently rooted sets overlap. The supplied legacy customer rule remains available separately.
-2. Give the manager worker exclusive write access to its archive on durable storage with stable file identity and directory fsync support. Give the approved Wazuh agent read-only access at `/var/log/deceptionfield/observations.ndjson`. Use the `localfile` stanza in `agent-localfile.xml`. The rule accepts authenticated remote-agent location strings in the documented `(agent-name) any->path` form. A different address-enrollment mode or collection path requires a reviewed location predicate and a new qualification.
+2. Give the manager worker exclusive write access to its archive on durable storage with stable file identity and directory fsync support. Give the approved Wazuh agent read-only access at `/var/log/deceptionfield/observations.ndjson`. The dedicated image already includes the `localfile` stanza from `agent-localfile.xml`. For a manually managed receiver include it once. The rule accepts authenticated remote-agent location strings in the documented `(agent-name) any->path` form. A different address-enrollment mode or collection path requires a reviewed location predicate and a new qualification.
 3. Install `deceptionfield_rules.xml` under the manager's `/var/ossec/etc/rules/` using the existing file ownership policy. Run `/var/ossec/bin/wazuh-analysisd -t` and require exit zero before restarting through the normal Wazuh change procedure. Apply and restart the agent only after its local configuration is validated. Retain the previous local rules file for reversal.
 4. Configure the NDJSON destination and reader using `reader.example.toml`. Include only authorized site identifiers under `soc_context_sites`. This adds the trusted placement audience and local finding reference. Keep the password outside the configuration file. Grant the reader search access to the authorized alert indices, constrained by site and agent, with source access to `agent.id`, `rule.id`, `data.event_id`, `data.sensor` and `data.site`. Use an approved CA and verified TLS. The isolated qualification used a read-only lab reader across its single synthetic index.
 5. Run a controlled restricted GET, isolated credential use or synthetic SMB read. Preserve the manager event UUID, site, sensor, placement, deployment revision and local finding ID. In the delivery detail, request exact readback. For an independent query, filter the same five fields with exact terms. A query for rule 100810 does not verify a behavioral rule. Require exactly one matching hit. Record its `_index`, `_id`, alert `id`, `timestamp` and decoder. Inspect the matching `alerts.json` line on the Wazuh manager. Review Wazuh agent health and Filebeat output separately when a correct local rule alert has no index hit.
