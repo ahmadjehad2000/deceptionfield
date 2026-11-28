@@ -1,0 +1,11 @@
+{
+  "sandbox": true,
+  "owner": "sandbox-owner",
+  "tenant": "00000000-0000-4000-8000-000000000001",
+  "subscription": "00000000-0000-4000-8000-000000000002",
+  "kind": "blob",
+  "resource_group": "df-example",
+  "account": "exampledfstorage",
+  "container": "decoys",
+  "workspace": "00000000-0000-4000-8000-000000000004"
+}

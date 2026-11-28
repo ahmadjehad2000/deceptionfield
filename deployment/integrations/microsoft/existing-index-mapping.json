@@ -1,0 +1,12 @@
+{
+  "properties": {
+    "soc_context": {
+      "properties": {
+        "finding_rule": {
+          "type": "keyword",
+          "ignore_above": 512
+        }
+      }
+    }
+  }
+}

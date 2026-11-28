@@ -1,0 +1,22 @@
+{
+  "rule_id": "7aebe8dd-920e-41c6-be43-24cb817a6146",
+  "name": "Deceptionfield · Sign-in failed for a registered disabled decoy account",
+  "description": "Sign-in failed for a registered disabled decoy account. Correlate the provider evidence, registered placement and the manager finding before assigning intent.",
+  "type": "query",
+  "language": "kuery",
+  "index": [
+    "deceptionfield-observations-*"
+  ],
+  "query": "listener:\"entra\" AND soc_context.placement_audience:\"restricted\" AND soc_context.finding_rule:\"ms-entra-attempt\" AND soc_context.finding_ref:* AND soc_context.exercise_status:\"unknown\" AND action:\"sign-in\" AND outcome:\"failed\"",
+  "interval": "1m",
+  "from": "now-10m",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "tags": [
+    "Deceptionfield",
+    "Microsoft",
+    "ms-entra-attempt"
+  ],
+  "actions": []
+}

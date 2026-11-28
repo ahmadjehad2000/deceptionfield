@@ -1,0 +1,22 @@
+{
+  "rule_id": "aad44f39-4c3f-44a0-b166-82e2560c8379",
+  "name": "Deceptionfield · Restricted SharePoint document downloaded",
+  "description": "Restricted SharePoint document downloaded. Correlate the provider evidence, registered placement and the manager finding before assigning intent.",
+  "type": "query",
+  "language": "kuery",
+  "index": [
+    "deceptionfield-observations-*"
+  ],
+  "query": "listener:\"sharepoint\" AND soc_context.placement_audience:\"restricted\" AND soc_context.finding_rule:\"ms-sharepoint-download\" AND soc_context.finding_ref:* AND soc_context.exercise_status:\"unknown\" AND action:\"download\" AND outcome:\"downloaded\"",
+  "interval": "1m",
+  "from": "now-10m",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "tags": [
+    "Deceptionfield",
+    "Microsoft",
+    "ms-sharepoint-download"
+  ],
+  "actions": []
+}

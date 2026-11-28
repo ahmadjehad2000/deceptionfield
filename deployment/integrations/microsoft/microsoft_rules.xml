@@ -1,0 +1,46 @@
+<group name="deceptionfield,microsoft,">
+  <rule id="100814" level="7">
+    <if_sid>100810</if_sid>
+    <action type="pcre2">^download$</action>
+    <field name="outcome" type="pcre2">^downloaded$</field>
+    <field name="soc_context.finding_rule" type="pcre2">^ms-sharepoint-download$</field>
+    <field name="listener" type="pcre2">^sharepoint$</field>
+    <field name="soc_context.placement_audience" type="pcre2">^restricted$</field>
+    <field name="soc_context.finding_ref" type="pcre2">^RF-[1-9][0-9]*$</field>
+    <field name="soc_context.exercise_status" type="pcre2">^unknown$</field>
+    <description>Restricted SharePoint document downloaded at $(site), finding $(soc_context.finding_ref)</description>
+  </rule>
+  <rule id="100815" level="7">
+    <if_sid>100810</if_sid>
+    <action type="pcre2">^read$</action>
+    <field name="outcome" type="pcre2">^read$</field>
+    <field name="soc_context.finding_rule" type="pcre2">^ms-blob-read$</field>
+    <field name="listener" type="pcre2">^blob$</field>
+    <field name="soc_context.placement_audience" type="pcre2">^restricted$</field>
+    <field name="soc_context.finding_ref" type="pcre2">^RF-[1-9][0-9]*$</field>
+    <field name="soc_context.exercise_status" type="pcre2">^unknown$</field>
+    <description>Private Azure decoy blob read at $(site), finding $(soc_context.finding_ref)</description>
+  </rule>
+  <rule id="100816" level="9">
+    <if_sid>100810</if_sid>
+    <action type="pcre2">^sign-in$</action>
+    <field name="outcome" type="pcre2">^failed$</field>
+    <field name="soc_context.finding_rule" type="pcre2">^ms-entra-attempt$</field>
+    <field name="listener" type="pcre2">^entra$</field>
+    <field name="soc_context.placement_audience" type="pcre2">^restricted$</field>
+    <field name="soc_context.finding_ref" type="pcre2">^RF-[1-9][0-9]*$</field>
+    <field name="soc_context.exercise_status" type="pcre2">^unknown$</field>
+    <description>Sign-in failed for a registered disabled decoy account at $(site), finding $(soc_context.finding_ref)</description>
+  </rule>
+  <rule id="100817" level="13">
+    <if_sid>100810</if_sid>
+    <action type="pcre2">^sign-in$</action>
+    <field name="outcome" type="pcre2">^success$</field>
+    <field name="soc_context.finding_rule" type="pcre2">^ms-entra-success$</field>
+    <field name="listener" type="pcre2">^entra$</field>
+    <field name="soc_context.placement_audience" type="pcre2">^restricted$</field>
+    <field name="soc_context.finding_ref" type="pcre2">^RF-[1-9][0-9]*$</field>
+    <field name="soc_context.exercise_status" type="pcre2">^unknown$</field>
+    <description>Successful sign-in reported for a registered disabled decoy account at $(site), finding $(soc_context.finding_ref)</description>
+  </rule>
+</group>

@@ -1,0 +1,22 @@
+{
+  "rule_id": "ac7d9811-d180-4280-b362-1c509af7eb4e",
+  "name": "Deceptionfield · Successful sign-in reported for a registered disabled decoy account",
+  "description": "Successful sign-in reported for a registered disabled decoy account. Correlate the provider evidence, registered placement and the manager finding before assigning intent.",
+  "type": "query",
+  "language": "kuery",
+  "index": [
+    "deceptionfield-observations-*"
+  ],
+  "query": "listener:\"entra\" AND soc_context.placement_audience:\"restricted\" AND soc_context.finding_rule:\"ms-entra-success\" AND soc_context.finding_ref:* AND soc_context.exercise_status:\"unknown\" AND action:\"sign-in\" AND outcome:\"success\"",
+  "interval": "1m",
+  "from": "now-10m",
+  "enabled": true,
+  "severity": "critical",
+  "risk_score": 99,
+  "tags": [
+    "Deceptionfield",
+    "Microsoft",
+    "ms-entra-success"
+  ],
+  "actions": []
+}

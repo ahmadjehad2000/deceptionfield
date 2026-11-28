@@ -1,0 +1,22 @@
+{
+  "rule_id": "5e85dce8-5f45-4b8f-9377-a8c4e2733eca",
+  "name": "Deceptionfield · Private Azure decoy blob read",
+  "description": "Private Azure decoy blob read. Correlate the provider evidence, registered placement and the manager finding before assigning intent.",
+  "type": "query",
+  "language": "kuery",
+  "index": [
+    "deceptionfield-observations-*"
+  ],
+  "query": "listener:\"blob\" AND soc_context.placement_audience:\"restricted\" AND soc_context.finding_rule:\"ms-blob-read\" AND soc_context.finding_ref:* AND soc_context.exercise_status:\"unknown\" AND action:\"read\" AND outcome:\"read\"",
+  "interval": "1m",
+  "from": "now-10m",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "tags": [
+    "Deceptionfield",
+    "Microsoft",
+    "ms-blob-read"
+  ],
+  "actions": []
+}

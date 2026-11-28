@@ -1,0 +1,5 @@
+[wazuh_readers.site-reader.finding_rule_ids]
+ms-sharepoint-download = "100814"
+ms-blob-read = "100815"
+ms-entra-attempt = "100816"
+ms-entra-success = "100817"

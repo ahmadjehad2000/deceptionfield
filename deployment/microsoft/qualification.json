@@ -1,0 +1,42 @@
+{
+  "scope": "Microsoft sandbox helper and downstream rule content",
+  "environment": "Isolated Linux containers on WSL Debian. Network disabled. Synthetic inputs.",
+  "sandbox": {
+    "command": "python -B -m unittest discover -s deployment/microsoft -v",
+    "tests": 9,
+    "status": "PASS",
+    "python": "3.12.16",
+    "httpx": "0.28.1",
+    "provider_transport": "httpx.MockTransport and unittest.mock",
+    "live_provider_calls": 0
+  },
+  "predicate_corpus": {
+    "command": "python -B deployment/integrations/microsoft/test_rules.py",
+    "cases": 32,
+    "positives": 4,
+    "negatives": 28,
+    "engines": "Python interpretation of this pack's exact KQL subset and XML conditions",
+    "status": "PASS"
+  },
+  "wazuh": {
+    "command": "sh deployment/integrations/microsoft/test_wazuh.sh",
+    "image": "wazuh/wazuh-manager:4.14.10",
+    "local_image_id": "sha256:eabfa7ee4e63acb51c2130fa0583e30f843d030b091cf45a4fbd93d78fa21517",
+    "engine": "wazuh-analysisd -t and wazuh-logtest -U",
+    "rules": [
+      "100814:7:json",
+      "100815:7:json",
+      "100816:9:json",
+      "100817:13:json"
+    ],
+    "negative_expected": "100810:3:json",
+    "positive_cases": 4,
+    "negative_cases": 7,
+    "status": "PASS"
+  },
+  "external_gates": {
+    "Microsoft_sandbox_provision_collect_retire": "BLOCKED – requires operator-authorized Microsoft tenant, private resources, provider consent and audit data",
+    "Wazuh_native_alert_index_receipt_for_provider_event": "BLOCKED – requires actual matching provider event and indexed receiver alert",
+    "Kibana_native_alert_on_Microsoft_findings": "Unverified. Local predicate evaluation only."
+  }
+}

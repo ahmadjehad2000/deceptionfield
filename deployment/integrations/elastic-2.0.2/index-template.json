@@ -54,6 +54,10 @@
         },
         "soc_context": {
           "properties": {
+            "finding_rule": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
             "finding_ref": {
               "type": "keyword",
               "ignore_above": 512

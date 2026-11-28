@@ -1,0 +1,8 @@
+{
+  "sandbox": true,
+  "owner": "sandbox-owner",
+  "tenant": "00000000-0000-4000-8000-000000000001",
+  "subscription": "00000000-0000-4000-8000-000000000002",
+  "kind": "entra",
+  "domain": "example.onmicrosoft.com"
+}
