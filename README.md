@@ -1,6 +1,6 @@
 # Deceptionfield
 
-Deceptionfield is a self-hosted cyber deception platform for security operations teams. Place a synthetic document, credential, or file share where access deserves investigation. When someone interacts with it, the site sensor records what happened and the manager links the finding back to its evidence.
+Deceptionfield is a self-hosted honeypot platform for security operations teams. Place a synthetic document on an internal share, then see which file was read, when it happened and which observation opened the case. The same investigation workflow supports web lures, isolated credentials and bounded SSH sessions. Analysts can follow the evidence in Deceptionfield or send it to Wazuh or Elastic Security.
 
 **[Try it locally](#run-your-first-investigation)** · **[Take the illustrated tour](docs/START_HERE.md)** · **[Administrator wiki](https://github.com/ahmadjehad2000/deceptionfield/wiki)** · **[Explore integrations](docs/INTEGRATIONS.md)**
 
@@ -32,6 +32,7 @@ Use `docker compose stop` to stop the lab and `docker compose start` to resume. 
 | Deploy document lures, isolated credentials, a bounded SSH session or a synthetic SMB share | [Profiles and trust boundaries](docs/wiki/Architecture-and-investigations.md) |
 | Separate sites, give analysts access, enroll sensors and rotate their identities | [Sites, roles and fleet](docs/wiki/Sites-roles-and-fleet.md) |
 | Deliver observations to Wazuh, Elastic or a signed webhook, or synchronize a case with Jira | [Connector setup and verification](docs/INTEGRATIONS.md) |
+| Evaluate a SharePoint document, private Azure blob or disabled Entra account in a Microsoft sandbox | [Microsoft 365 and Azure setup and commissioning](docs/MICROSOFT.md) |
 | Back up evidence, reconcile newer security decisions and rehearse an upgrade | [Backup, restore and upgrades](docs/wiki/Backup-restore-and-upgrades.md) |
 | Withdraw exposure or diagnose an empty queue, expired policy or missing alert | [Emergency stop and troubleshooting](docs/wiki/Emergency-stop-and-troubleshooting.md) |
 
@@ -42,5 +43,3 @@ The [repository mirror of the wiki](docs/wiki/Home.md) travels with the source d
 Version **2.0.2** uses the Python package and command `deceptionfield`. The system uses Python 3.12, Django and PostgreSQL. Installation and integration results apply to their documented profiles. Live identity-provider, customer connector and disaster-recovery acceptance depend on the deployment. [Operations and release boundaries](docs/OPERATIONS.md) · [GitHub releases](https://github.com/ahmadjehad2000/deceptionfield/releases)
 
 Use synthetic records when filing a reproducible issue. Report sensitive findings privately. [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Apache 2.0 license](LICENSE) · [Third-party notices](NOTICE)
-
-The development branch includes SharePoint document, Azure Blob Storage and Entra sign-in detection. [Microsoft sandbox guide](docs/MICROSOFT.md)

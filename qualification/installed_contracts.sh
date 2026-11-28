@@ -36,6 +36,7 @@ export DECEPTIONFIELD_CONFIG="$work/manager.toml" DJANGO_SETTINGS_MODULE=qa_sett
 cd "$work"
 "$runtime" -c 'from importlib.metadata import version; import deceptionfield; assert version("deceptionfield")=="2.0.2"; print(deceptionfield.__file__)'
 "$(dirname "$runtime")/deceptionfield" --config "$DECEPTIONFIELD_CONFIG" migrate
+"$runtime" -m django makemigrations --check --dry-run
 "$runtime" -m django test qualification --pattern 'test*.py' -v 1
 "$runtime" -m django test qualification.shift_removal -v 1
 

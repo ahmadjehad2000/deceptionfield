@@ -1,6 +1,6 @@
 # Microsoft 365 and Azure honeypots
 
-**Available in the development source on main.** The signed 2.0.2-rc.1 download predates these Microsoft collectors. The baseline has been exercised locally with isolated PostgreSQL, provider fixtures and Wazuh’s rule engine. Live Microsoft collection and Microsoft-triggered SIEM alerts require separate sandbox commissioning.
+**First packaged in [2.0.2-rc.2](https://github.com/ahmadjehad2000/deceptionfield/releases/tag/v2.0.2-rc.2).** The baseline has been exercised locally with isolated PostgreSQL, provider fixtures and Wazuh’s rule engine. Live Microsoft collection and Microsoft-triggered SIEM alerts require separate sandbox commissioning.
 
 | Registered object | Finding | Evidence to review |
 |---|---|---|

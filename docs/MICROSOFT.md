@@ -2,7 +2,7 @@
 
 This source extension connects a restricted SharePoint document, a private Azure blob or a disabled Microsoft Entra test identity to a Deceptionfield site. The manager polls provider audit APIs and queues findings for the site's existing destinations. Provider audit records can arrive after the interaction. A successful poll establishes access to the source. Commission each placement with a matching provider event and a separate downstream alert receipt.
 
-**Qualification.** Local tests use synthetic provider records. The Wazuh 4.14.10 rule engine evaluated the four behavioral rules and seven benign alternatives. The Elastic queries have offline predicate tests. A live Microsoft tenant, Azure Storage diagnostic path and Kibana detection run remain qualification dependencies for this extension. The previously published rc.1 wheel predates these commands. Use a build of this source containing the Microsoft migration.
+**Qualification.** Local tests use synthetic provider records. The Wazuh 4.14.10 rule engine evaluated the four behavioral rules and seven benign alternatives. The Elastic queries have offline predicate tests. A live Microsoft tenant, Azure Storage diagnostic path and Kibana detection run remain qualification dependencies for this extension. Use the rc.2 wheel and matching source archive. The wheel includes the collector and database migration. The source archive includes sandbox helpers and receiver rules.
 
 ## 1. Prepare an approved sandbox
 

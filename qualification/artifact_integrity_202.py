@@ -35,17 +35,37 @@ def check_members(names):
 
 def verify(bundle, trust):
     version = "2.0.2"
-    verify_release(bundle, trust, version)
+    manifest_digest = hashlib.sha256((bundle / "SHA256SUMS").read_bytes()).hexdigest()
+    verify_release(bundle, trust, version, manifest_sha256=manifest_digest)
+    other_digest = f"{int(manifest_digest, 16) ^ 1:064x}"
+    try:
+        verify_release(bundle, trust, version, manifest_sha256=other_digest)
+    except ValueError as exc:
+        if "approved release digest" not in str(exc):
+            raise
+    else:
+        raise AssertionError("A different signed build was accepted under the approved digest")
     wheel = next(bundle.glob("*.whl"))
     source = next(bundle.glob("*.tar.gz"))
     with zipfile.ZipFile(wheel) as archive:
         wheel_count = check_members(archive.namelist())
+        required_runtime = {"deceptionfield/microsoft.py", "deceptionfield/microsoft_events.py",
+                            "deceptionfield/microsoft_models.py", "deceptionfield/microsoft_api.py",
+                            "deceptionfield/templates/microsoft_sources.html",
+                            "deceptionfield/migrations/0031_microsoft_placements.py",
+                            "deceptionfield/migrations/0032_fleet_minute_index.py"}
+        missing = required_runtime.difference(archive.namelist())
+        if missing:
+            raise ValueError(f"Missing wheel members: {sorted(missing)}")
     with tarfile.open(source) as archive:
         members = archive.getnames()
         source_count = check_members(members)
-        for required in ("deployment/integrations/", "qualification/real_webhook_202.py",
-                         "docs/START_HERE.md", "docs/wiki/Home.md", "LICENSE", "NOTICE", "Dockerfile"):
-            if not any(("/" + required) in name for name in members):
+        for required in (*sorted(required_runtime), "deployment/microsoft/sandbox.py",
+                         "deployment/integrations/microsoft/microsoft_rules.xml",
+                         "deployment/integrations/microsoft/ms-blob-read.json", "docs/MICROSOFT.md",
+                         "qualification/real_webhook_202.py", "docs/START_HERE.md", "docs/wiki/Home.md",
+                         "LICENSE", "NOTICE", "Dockerfile"):
+            if f"deceptionfield-{version}/{required}" not in members:
                 raise ValueError(f"Missing source member: {required}")
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "bundle"
@@ -78,7 +98,8 @@ def verify(bundle, trust):
                 source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
                 wheel_members=wheel_count, source_members=source_count, forbidden_members=[],
                 valid_signature_accepted=True, modified_signature_rejected=True,
-                modified_wheel_rejected=True, downgrade_rejected=True)
+                modified_wheel_rejected=True, downgrade_rejected=True,
+                manifest_sha256=manifest_digest, other_build_pin_rejected=True)
 
 
 if __name__ == "__main__":

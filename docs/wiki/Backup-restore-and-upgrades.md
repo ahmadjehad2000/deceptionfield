@@ -34,6 +34,15 @@ On a **hold** result, keep the restored system fenced and resolve the specific m
 
 ## Upgrade or reverse safely
 
+The rc.1 and rc.2 downloads both identify their Python package as `2.0.2`. Record the approved tag and SHA-256 digest of `SHA256SUMS` in your change record. Use a separate environment for the new wheel, since an installer can consider the existing version already satisfied. With the rc.2 verifier installed in a trusted tools environment, verify the unpacked download before installing it:
+
+```sh
+deceptionfield-verify-update ./release --trusted-key /path/to/approved-release.pub \
+  --version 2.0.2 --manifest-sha256 "$APPROVED_MANIFEST_SHA256"
+```
+
+For the first use, verify `SHA256SUMS.sig` with the previously trusted public key and compare the manifest digest with your approval record. The rc.2 migration adds Microsoft placement and collection tables and renames the existing fleet minute index. Retain the previous environment and a recoverable database checkpoint during rehearsal.
+
 1. Record current package, schema, database, sensor, pack and integration versions. Verify the new distribution and its release manifest with the separately trusted public key. Prepare a known-good recoverable set.
 2. Rehearse on an isolated, access-controlled clone of the current database. Use a new Python environment. Run `deceptionfield --config manager.toml migrate`, then `check`. The packaged migration command handles supported predecessor namespaces and PostgreSQL checks. If it rejects the predecessor, retain the failure and seek a supported transition. Avoid hand-renaming tables or faking migration history.
 3. Reconcile case ownership, audit records, holds, credential revocations and pending deliveries. Dedicated shift functionality was removed in 2.0.2. A rollback target must still meet the secure version floor and preserve that removal.

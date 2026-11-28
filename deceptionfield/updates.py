@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.serialization import load_pem_public_key
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 
-def verify_release(directory, trusted_key, version):
+def verify_release(directory, trusted_key, version, *, manifest_sha256=None):
     match = re.fullmatch(r"([0-9]+)\.([0-9]+)\.([0-9]+)(rc[1-9][0-9]*)?(?:\+[a-z0-9.]+)?", version)
     if not match:
         raise ValueError("Invalid release version")
@@ -22,6 +22,8 @@ def verify_release(directory, trusted_key, version):
         raise ValueError("Expected an Ed25519 trust root")
     data = (directory/"SHA256SUMS").read_bytes()
     key.verify((directory/"SHA256SUMS.sig").read_bytes(), data)
+    if manifest_sha256 is not None and hashlib.sha256(data).hexdigest() != manifest_sha256.lower():
+        raise ValueError("Signed manifest differs from the approved release digest")
     expected = {f"deceptionfield-{version}-py3-none-any.whl", f"deceptionfield-{version}.tar.gz", f"deceptionfield-breadcrumb-{version}.pyz", "sbom.cdx.json"}
     for row in data.decode("ascii").splitlines():
         checksum, name = row.split("  ", 1)
@@ -40,9 +42,10 @@ def main():
     parser.add_argument("directory",type=Path)
     parser.add_argument("--trusted-key",type=Path,required=True)
     parser.add_argument("--version",required=True)
+    parser.add_argument("--manifest-sha256", help="Independently approved SHA-256 of SHA256SUMS for the exact build")
     args = parser.parse_args()
     try:
-        verify_release(args.directory,args.trusted_key,args.version)
+        verify_release(args.directory,args.trusted_key,args.version,manifest_sha256=args.manifest_sha256)
     except (OSError, ValueError, InvalidSignature) as exc:
         parser.exit(1, f"Release verification failed ({type(exc).__name__}).\n")
     print(f"Verified Deceptionfield {args.version} against the selected trust root.")
