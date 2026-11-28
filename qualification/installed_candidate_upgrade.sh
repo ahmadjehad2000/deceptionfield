@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
 # Supply two separately installed, manifest-verified wheels, old first. Run as a
-# non-root user inside a private network namespace with loopback enabled.
+# root supervisor inside a private network namespace with loopback enabled.
+# PostgreSQL runs as the unprivileged OS user supplied as the fourth argument.
 set -euo pipefail
 umask 077
 old=$(realpath "${1:?previous venv directory}")
 new=$(realpath "${2:?candidate venv directory}")
 pg=$(realpath "${3:?PostgreSQL bin directory}")
-[[ $old != "$new" && $(id -u) != 0 ]]
-[[ $(readlink /proc/self/ns/net) != "$(readlink /proc/1/ns/net)" ]]
+pg_user=${4:?unprivileged PostgreSQL OS user}
+[[ $old != "$new" && $(id -u) == 0 && $(id -u "$pg_user") != 0 ]]
+own_net=$(readlink /proc/self/ns/net)
+init_net=$(readlink /proc/1/ns/net)
+[[ $own_net != "$init_net" ]]
+as_pg=(runuser -u "$pg_user" -- env LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}")
 qualifier=$(realpath "$(dirname "$0")/namespace_upgrade_202.py")
 work=$(mktemp -d)
 cleanup() {
-    if [[ -f $work/data/postmaster.pid ]]; then "$pg/pg_ctl" -D "$work/data" -m fast -w stop; fi
+    if [[ -f $work/data/postmaster.pid ]]; then "${as_pg[@]}" "$pg/pg_ctl" -D "$work/data" -m fast -w stop; fi
     rm -rf -- "$work"
 }
 trap cleanup EXIT
 cd "$work"
+chmod 0711 "$work"
+install -d -m 0700 -o "$pg_user" data socket
 openssl rand -hex 32 > pg.pass
+chown "$pg_user" pg.pass
 openssl rand -hex 32 > session.key
-"$pg/initdb" -D data -U qa --pwfile=pg.pass --auth=scram-sha-256 --encoding=UTF8 >/dev/null
+"${as_pg[@]}" "$pg/initdb" -D data -U qa --pwfile=pg.pass --auth=scram-sha-256 --encoding=UTF8 >/dev/null
 port=$("$new/bin/python" -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
-"$pg/pg_ctl" -D data -l pg.log -o "-h 127.0.0.1 -k $work -p $port" -w start
+"${as_pg[@]}" "$pg/pg_ctl" -D data -l data/server.log -o "-h 127.0.0.1 -k $work/socket -p $port" -w start
 PGPASSWORD=$(cat pg.pass) "$pg/createdb" -U qa -h 127.0.0.1 -p "$port" dfns_candidate
 cat > manager.toml <<EOF
 secret_file="session.key"
