@@ -1,0 +1,150 @@
+{
+  "receiver_pack": "wazuh-2.0.2-r1",
+  "zip_sha256": "6940fc37a2cecfbacef29c22f51277ab67b686e610de5d373be10877a74c0529",
+  "source_commit": "122cffd9b6a015d561576e254ff00fd03f225274",
+  "upstream_agent_image": "wazuh/wazuh-agent@sha256:ac8a7d3fde4bdc713cc5ff82ead1cfbf9f91e91d7e5ce5e1a4b8256fc292a466",
+  "ossec_config_sha256_before_enrollment": "0676dfea2a1d5077c553779bae142129889923a989bd1c65503d8f5fed957041",
+  "local_internal_options_sha256": "cdbcf5f1638c1684fcfac3796dcdca7f9b84357e45071d6d1f1ae780093d182a",
+  "runs": {
+    "real": {
+      "version": "2.0.2",
+      "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+      "topology": "One Linux host; private Docker bridge, Wazuh agent/manager/indexer 4.14.10, PostgreSQL 16.16, one manager and one worker in one 2-CPU container; PostgreSQL limited to 1 CPU. In-process producer in the same cgroup.",
+      "sites": 1,
+      "sensors": 100,
+      "total_observations": 10000,
+      "target_eps": 1000,
+      "scheduled_seconds": 10,
+      "elapsed_including_ack": 14.614761215001636,
+      "max_schedule_lag_seconds": 0.0024537139979656786,
+      "wire_commit_ack_p95_seconds": 5.70164200799627,
+      "native_rule": "100811",
+      "mix": "One restricted GET and 99 HEAD previews per batch of 100; no connector notifications",
+      "local_findings": 100,
+      "backlog_at_end_of_input": 1400,
+      "written": 10000,
+      "index_visible": 10000,
+      "native_alerts": 100,
+      "observed_to_native_alert_p95_seconds": 8.177133,
+      "latency_target_seconds": 30,
+      "full_receipt_sha256": "ffb0decaa5e75bdc10843d7e380de292fa74426521858ec1c319ab5c32601b03",
+      "receipt_sample": {
+        "load-000-4311a1a9-8c94-4d86-806b-225943268cbc": {
+          "alert_id": "1795886266.1410366",
+          "observed": "2026-11-28T17:17:45.465791+00:00",
+          "alert_start": "2026-11-28T17:17:46.504+0000",
+          "seconds": 1.038209
+        },
+        "load-001-6a5c7ae2-b99e-48c1-b645-9e429116da40": {
+          "alert_id": "1795886268.1593748",
+          "observed": "2026-11-28T17:17:45.566205+00:00",
+          "alert_start": "2026-11-28T17:17:48.508+0000",
+          "seconds": 2.941795
+        },
+        "load-002-c2c28bf8-bab5-4325-b14d-88b7d93630a8": {
+          "alert_id": "1795886268.1778962",
+          "observed": "2026-11-28T17:17:45.666199+00:00",
+          "alert_start": "2026-11-28T17:17:48.619+0000",
+          "seconds": 2.952801
+        }
+      },
+      "profile_readback": "Local files match the two queue settings, send limit and dedicated JSON archive.",
+      "workload_verdict": "PASS",
+      "finding_latency_gate": "UNMEASURED"
+    },
+    "split": {
+      "observed_to_finding_commit_p95_seconds": 5.226823,
+      "version": "2.0.2",
+      "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+      "topology": "One Linux host; private Docker bridge, Wazuh agent/manager/indexer 4.14.10, PostgreSQL 16.16, manager and simulated sender share two CPUs; the delivery worker and PostgreSQL each have a separate one-CPU limit. In-process producer in the same cgroup.",
+      "sites": 1,
+      "sensors": 100,
+      "total_observations": 10000,
+      "target_eps": 1000,
+      "scheduled_seconds": 10,
+      "elapsed_including_ack": 10.475510871008737,
+      "max_schedule_lag_seconds": 0.0069428740098373964,
+      "wire_commit_ack_p95_seconds": 5.291604718993767,
+      "native_rule": "100811",
+      "mix": "One restricted GET and 99 HEAD previews per batch of 100; no connector notifications",
+      "local_findings": 100,
+      "backlog_at_end_of_input": 2800,
+      "written": 10000,
+      "index_visible": 10000,
+      "native_alerts": 100,
+      "observed_to_native_alert_p95_seconds": 10.754971,
+      "latency_target_seconds": 30,
+      "full_receipt_sha256": "b5a8a0074007eafa408e0f97cc861212ccb6591bd6cef77a0c009300158be534",
+      "receipt_sample": {
+        "load-000-0f538aff-96bd-4a03-84c0-a8e77a66c63c": {
+          "alert_id": "1795886440.1408854",
+          "observed": "2026-11-28T17:20:38.548944+00:00",
+          "alert_start": "2026-11-28T17:20:40.319+0000",
+          "seconds": 1.770056
+        },
+        "load-001-9a9a0c72-52c7-41be-8591-aa5853f4033d": {
+          "alert_id": "1795886440.1775618",
+          "observed": "2026-11-28T17:20:38.649948+00:00",
+          "alert_start": "2026-11-28T17:20:40.549+0000",
+          "seconds": 1.899052
+        },
+        "load-002-995d76a7-1c93-4938-a9f8-ea1026050106": {
+          "alert_id": "1795886440.1959000",
+          "observed": "2026-11-28T17:20:38.749882+00:00",
+          "alert_start": "2026-11-28T17:20:40.661+0000",
+          "seconds": 1.911118
+        }
+      },
+      "profile_readback": "Local files match the two queue settings, send limit and dedicated JSON archive.",
+      "workload_verdict": "PASS",
+      "finding_latency_gate": "FAIL"
+    },
+    "signed": {
+      "observed_to_finding_commit_p95_seconds": 7.426777,
+      "version": "2.0.2",
+      "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+      "topology": "One Linux host; private Docker bridge, Wazuh agent/manager/indexer 4.14.10, PostgreSQL 16.16, manager and simulated sender share two CPUs; the delivery worker and PostgreSQL each have a separate one-CPU limit. In-process producer in the same cgroup.",
+      "sites": 1,
+      "sensors": 100,
+      "total_observations": 10000,
+      "target_eps": 1000,
+      "scheduled_seconds": 10,
+      "elapsed_including_ack": 17.080584161012666,
+      "max_schedule_lag_seconds": 0.013306462002219632,
+      "wire_commit_ack_p95_seconds": 7.503042734999326,
+      "native_rule": "100811",
+      "mix": "One restricted GET and 99 HEAD previews per batch of 100; no connector notifications",
+      "local_findings": 100,
+      "backlog_at_end_of_input": 2600,
+      "written": 10000,
+      "index_visible": 10000,
+      "native_alerts": 100,
+      "observed_to_native_alert_p95_seconds": 13.369008,
+      "latency_target_seconds": 30,
+      "full_receipt_sha256": "5d41a0e0af3badc81b3c8b197189a11fdc7322359c39978982b174e76d1254d0",
+      "receipt_sample": {
+        "load-000-a6f8000f-c83f-4008-ae56-f66bbc5a3c73": {
+          "alert_id": "1795886565.1954647",
+          "observed": "2026-11-28T17:22:42.037715+00:00",
+          "alert_start": "2026-11-28T17:22:45.130+0000",
+          "seconds": 3.092285
+        },
+        "load-001-2bae23fa-e8bd-4b96-abc6-c7d2d396ca3c": {
+          "alert_id": "1795886564.1411829",
+          "observed": "2026-11-28T17:22:42.138451+00:00",
+          "alert_start": "2026-11-28T17:22:44.769+0000",
+          "seconds": 2.630549
+        },
+        "load-002-90db5cd2-b570-4725-a76b-8e06e4871605": {
+          "alert_id": "1795886564.1593379",
+          "observed": "2026-11-28T17:22:42.238388+00:00",
+          "alert_start": "2026-11-28T17:22:44.878+0000",
+          "seconds": 2.639612
+        }
+      },
+      "profile_readback": "Local files match the two queue settings, send limit and dedicated JSON archive.",
+      "workload_verdict": "PASS",
+      "finding_latency_gate": "FAIL"
+    }
+  }
+}
