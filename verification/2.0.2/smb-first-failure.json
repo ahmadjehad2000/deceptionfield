@@ -1,0 +1,22 @@
+{
+  "artifact_wheel": "55aa91222bf9f9819de8a990d4be54b4e76dc798b49734b6e87853da79600338",
+  "source": "23fd378151745d0f681f388ed9dfcb93042ed05dfacdb517565f43bb3c2eb615",
+  "status": "FAIL first functional run",
+  "stage": "site-volume encrypted real SMB client read",
+  "reported": "parallel_read returned NT_STATUS_IO_TIMEOUT",
+  "client_timeout_seconds": 2,
+  "committed_events_at_failure": 114,
+  "latest_completed_additional_read_index": 109,
+  "raw_log_offsets": {
+    "auth.log": 886,
+    "access.log": 33718
+  },
+  "host_context": {
+    "sample_time_utc": "2026-11-28T15:54:16Z",
+    "linux_psi_io_full_avg10_percent": 66.32,
+    "linux_psi_io_some_avg10_percent": 72.27,
+    "proven_cause": false
+  },
+  "test_cleanup": "No matching transient units remained; both case and runner private roots removed",
+  "private_log_sha256": "18f32f5402132bd20affe1fa120e7fadc307adea50a4c40e7bf637b66cb84f87"
+}

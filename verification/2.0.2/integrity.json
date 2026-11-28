@@ -1,0 +1,12 @@
+{
+  "version": "2.0.2",
+  "wheel_sha256": "55aa91222bf9f9819de8a990d4be54b4e76dc798b49734b6e87853da79600338",
+  "source_sha256": "23fd378151745d0f681f388ed9dfcb93042ed05dfacdb517565f43bb3c2eb615",
+  "wheel_members": 150,
+  "source_members": 296,
+  "forbidden_members": [],
+  "valid_signature_accepted": true,
+  "modified_signature_rejected": true,
+  "modified_wheel_rejected": true,
+  "downgrade_rejected": true
+}

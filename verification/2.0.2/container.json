@@ -1,0 +1,23 @@
+{
+  "project": "df202-img-1795881140-1167931",
+  "host_ports": 0,
+  "internal_networks": 4,
+  "source": "Django migrations, HTTP enrollment/restricted GET, finding and worker archive",
+  "wire_contract": 5,
+  "registered_sensor": true,
+  "restricted_finding_count": 1,
+  "archive_written": true,
+  "glibc_source_postgres": "postgres (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)",
+  "matching_tables": 46,
+  "matching_rows": 267,
+  "full_table_summary_sha256": "7d31fe13f790dffff4842e0ec5a25b5c348bb4a7d94684ec300da9af2f98dc0c",
+  "unicode_rows": 3,
+  "unmarked_physical_volume_refusal": 78,
+  "marked_volume_restart": true,
+  "manager": "df202-img-manager:df202-img-1795881140-1167931",
+  "database": "df202-img-database:df202-img-1795881140-1167931",
+  "manager_image": "sha256:6f7ee3c9573cb47d4ae63b09028aa364f424e16f80251a339b8c7d8f5230a3b9",
+  "database_image": "sha256:8b6b33a56854f2cd374c2ceec8b9b9c65d70529b54797ced5488102ea4ee65f6",
+  "postgres_version": "postgres (PostgreSQL) 16.16",
+  "manager_versions": "10001 x86_64 3.12.16 5.2.19 3.3.9"
+}

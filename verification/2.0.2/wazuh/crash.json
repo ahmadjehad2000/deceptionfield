@@ -1,0 +1,37 @@
+{
+  "wheel": "55aa91222bf9f9819de8a990d4be54b4e76dc798b49734b6e87853da79600338",
+  "event_id": "acb86ddf-ba0d-4715-8996-cce166eaa90d",
+  "wire_receipt": {
+    "accepted": [
+      "acb86ddf-ba0d-4715-8996-cce166eaa90d"
+    ]
+  },
+  "before_exact_hits": 0,
+  "worker_fault_exit": 73,
+  "lease_due": "2026-11-28T15:54:25.712255+00:00",
+  "pending_at_exit": true,
+  "before_retry_docs": [
+    "zm_cIqIBF2yOxGIG5rcF"
+  ],
+  "after_retry_docs": [
+    "zm_cIqIBF2yOxGIG5rcF"
+  ],
+  "after_retry_alert_ids": [
+    "1795881222.1438752"
+  ],
+  "rules": [
+    "100811"
+  ],
+  "archive_occurrences": 1,
+  "final_state": "written",
+  "raw_rows": 1,
+  "local_findings": 1,
+  "receipt": {
+    "index": "wazuh-alerts-4.x-2026.11.28",
+    "document_id": "zm_cIqIBF2yOxGIG5rcF",
+    "confirmed_at": "2026-11-28T15:54:26.127403+00:00",
+    "native_rule_id": "100811",
+    "local_finding_rule": "restricted-retrieval"
+  },
+  "following_visible_event": "deacaa45-a466-4c11-9daf-5650e1b87e02"
+}

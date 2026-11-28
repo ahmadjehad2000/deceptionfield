@@ -1,0 +1,100 @@
+{
+  "result": "PASS",
+  "topology": "Two KVM kernels with separate writable ext4 disks on one physical host, private bridged NICs, no default route; manager and worker inside each role-activated guest; receiver and fault controller outside guests in private namespace",
+  "command": "bash qualification/ha_guests_202.sh FRESH_PRIVATE_LAB 6.12.117-1 PG_IMAGE_ID INSTALLED_PYTHON SIGNED_BUNDLE df202-img-manager:df202-img-1795881140-1167931",
+  "wheel_sha256": "55aa91222bf9f9819de8a990d4be54b4e76dc798b49734b6e87853da79600338",
+  "image": "sha256:6f7ee3c9573cb47d4ae63b09028aa364f424e16f80251a339b8c7d8f5230a3b9",
+  "image_wheel_package_members_compared": 141,
+  "postgres_image": "sha256:8b6b33a56854f2cd374c2ceec8b9b9c65d70529b54797ced5488102ea4ee65f6",
+  "pg_version": "16.16",
+  "kernel": "vmlinuz-6.12.117+deb13-cloud-amd64",
+  "roles": [
+    {
+      "node": 2,
+      "uid": 10001,
+      "manager_pid": 192,
+      "worker_pid": 193,
+      "python": "3.12.16",
+      "boot_id": "a66a7ede-962d-42fa-b90e-aada665b8da7"
+    },
+    {
+      "node": 3,
+      "uid": 10001,
+      "manager_pid": 213,
+      "worker_pid": 214,
+      "python": "3.12.16",
+      "boot_id": "59527947-fbd4-4a39-8f04-c8338095735e"
+    }
+  ],
+  "replication_tls": "TLSv1.3",
+  "manager_ingress_tls": {
+    "2": "TLSv1.3",
+    "3": "TLSv1.3"
+  },
+  "replication": "remote_apply synchronous at partition",
+  "manager_replay_seconds": 4.531,
+  "partition_to_acknowledged_recovery_seconds": 45.801,
+  "durable_lease_seconds": 45,
+  "partition_without_promotion": true,
+  "fence_before_promotion": true,
+  "receiver_commit_before_lost_ack": "b7ba8fd3-b69c-4665-938f-83fb7f224d55",
+  "receiver_attempts": [
+    {
+      "peer": "10.248.254.2",
+      "tls": "TLSv1.3",
+      "event_id": "c31b1950-2c51-4111-8e2b-40d65b5acf33",
+      "delivery_key": "361c66c875803ebef961da4b5a5017eed43c776a392caf3c18ada5f8b7521895",
+      "sha256": "2c9d1d31d09d805975fa0a259e5ab9db085fa444a7d5c40ea62b6dc6eff08352"
+    },
+    {
+      "peer": "10.248.254.2",
+      "tls": "TLSv1.3",
+      "event_id": "b7ba8fd3-b69c-4665-938f-83fb7f224d55",
+      "delivery_key": "f6a13bd568b422446396e5c90c76009d3eb25c328ef719e80a89c8e14507886e",
+      "sha256": "6e962916087f9c6a571fb8ebeb9166061d4f7fab16234601cdc7c56989945472"
+    },
+    {
+      "peer": "10.248.254.3",
+      "tls": "TLSv1.3",
+      "event_id": "0f0d4075-bbbf-4763-8b1f-fb9d25fd9e09",
+      "delivery_key": "985661449f56397e2f3b9910b220f4d3cd8a099191fdbca3f86f9f9c130de073",
+      "sha256": "8d3cea46b96912dc8cd717430f0e5270671f07868f98917a34d546914a9d8b87"
+    },
+    {
+      "peer": "10.248.254.3",
+      "tls": "TLSv1.3",
+      "event_id": "b7ba8fd3-b69c-4665-938f-83fb7f224d55",
+      "delivery_key": "f6a13bd568b422446396e5c90c76009d3eb25c328ef719e80a89c8e14507886e",
+      "sha256": "6e962916087f9c6a571fb8ebeb9166061d4f7fab16234601cdc7c56989945472"
+    }
+  ],
+  "unique_receipts": 3,
+  "observations": 3,
+  "findings": 3,
+  "acknowledged_jobs": 3,
+  "logical_receiver_duplicates": 0,
+  "limitations": [
+    "One hypervisor, private QA TLS proxy and operator-controlled power fencing. No autonomous election, separate physical failure domains or redundant receiver.",
+    "Three synthetic observations, one lost ACK and one failover. No sustained RTO/RPO or new standby after promotion."
+  ],
+  "finished_utc": "2026-11-28T15:59:30.614970+00:00",
+  "signed_sdist_sha256": "23fd378151745d0f681f388ed9dfcb93042ed05dfacdb517565f43bb3c2eb615",
+  "reference_profile_sha256": "39b0bb067848b955b0d97c6d483143316ccc79efbc578cee85724b0efe873e72",
+  "raw_run_result_sha256": "65f03fe7f110f10084f368c7844f37edace36decf73d2487b0eecff260ba300a",
+  "teardown": "Transient isolated systemd unit deactivated successfully; its dedicated cgroup has no remaining processes.",
+  "exercised_harness": {
+    "change": "Private copy of signed qualification harness. Only the required manager image tag, exact digest and displayed tag in the receipt were rebound to the new reference image. All failover assertions unchanged.",
+    "original": {
+      "ha_guests_202.py": "4bf39ab41cd9fd68b75a1f68566f686f6883a6b1dbcb4740eeb7d895acfcfef6",
+      "ha_guests_202.sh": "fb681102f96e53c13f0974347dd9c9dc4669dbfffd7c072b498e30ce4b62a801",
+      "ha_services_202.py": "9088a1643662f98e1fb95d29d34e214589d81af7a0ce1906f818d6807308d938",
+      "ha_services_202.sh": "7ac0e0262f8f74f06d7a2cf27c47dcd895b5dec5c15d5aecb45f8de960d2c4c9"
+    },
+    "exercised": {
+      "ha_guests_202.py": "4bf39ab41cd9fd68b75a1f68566f686f6883a6b1dbcb4740eeb7d895acfcfef6",
+      "ha_guests_202.sh": "fb681102f96e53c13f0974347dd9c9dc4669dbfffd7c072b498e30ce4b62a801",
+      "ha_services_202.py": "2c70ab861a62a8ff2f5381e04626198188232f41fb5f938f14abb979fc0051ec",
+      "ha_services_202.sh": "374ccfcc3f2d173ab8cf6f1113606d8616c2e27130a7a82efc4eff552841e5fa"
+    }
+  }
+}

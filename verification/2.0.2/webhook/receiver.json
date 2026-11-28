@@ -1,0 +1,19 @@
+{
+  "peer": "explicitly approved private IP inside loopback-only namespace",
+  "state": "acknowledged",
+  "attempts": 2,
+  "receiver_rows": 1,
+  "event_id": "bd09852a-4b4e-4d0d-b19b-2dbf77326f37",
+  "receipts": [
+    {
+      "tls": "TLSv1.3",
+      "delivery_key": "1b1e96d3315deead9adf564d89bbf8bb0433fec3ff984f3beeeb21c1520fe8ad",
+      "sha256": "e01dc48ecd0225295aa86c3c892cf663dcc4b34eb27d24312c43b6123e676f2a"
+    },
+    {
+      "tls": "TLSv1.3",
+      "delivery_key": "1b1e96d3315deead9adf564d89bbf8bb0433fec3ff984f3beeeb21c1520fe8ad",
+      "sha256": "e01dc48ecd0225295aa86c3c892cf663dcc4b34eb27d24312c43b6123e676f2a"
+    }
+  ]
+}

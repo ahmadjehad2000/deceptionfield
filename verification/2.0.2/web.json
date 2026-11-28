@@ -1,0 +1,179 @@
+{
+  "profiles": [
+    {
+      "profile": "native-http/1",
+      "signed_runtime_sha256": "82cb44f4231d36c5cba7a88ec8bddd94d1f26b46086ea47c0f22de6e37241109",
+      "results": {
+        "slot-stop": {
+          "seconds_to_eof": 0.001,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "site-stop": {
+          "seconds_to_eof": 0.028,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "guard-unknown": {
+          "seconds_to_eof": 0.043,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "policy-expiry": {
+          "seconds_to_eof": 1.326,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": 0.127,
+          "systemd_result": null,
+          "expired_restart_refused": true
+        },
+        "broker-kill": {
+          "seconds_to_eof": 0.002,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "watchdog": {
+          "seconds_to_eof": 1.851,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": "watchdog"
+        }
+      },
+      "retained_actions": [
+        [
+          "GET",
+          "served"
+        ],
+        [
+          "HEAD",
+          "headers sent"
+        ]
+      ],
+      "retained_event_count": 2,
+      "audit": [
+        "slot initialized",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"http\",\"uid\":65534}",
+        "listening generation 1",
+        "Local stop requested",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"http\",\"uid\":65534}",
+        "listening generation 2",
+        "Local stop requested",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"http\",\"uid\":65534}",
+        "listening generation 3",
+        "Guard health unavailable",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"http\",\"uid\":65534}",
+        "listening generation 4",
+        "Operating policy expired or clock rolled back",
+        "start or supervision failure",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"http\",\"uid\":65534}",
+        "listening generation 5",
+        "Prior broker ended without a stop receipt",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"http\",\"uid\":65534}",
+        "listening generation 6"
+      ]
+    },
+    {
+      "profile": "native-https/1",
+      "signed_runtime_sha256": "91d7d2d4866a726e74df4dfc5f3b99f4af4cef42bd8f77ea111529d079850c57",
+      "results": {
+        "slot-stop": {
+          "seconds_to_eof": 0.076,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "site-stop": {
+          "seconds_to_eof": 0.132,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "guard-unknown": {
+          "seconds_to_eof": 0.183,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "policy-expiry": {
+          "seconds_to_eof": 0.463,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": 0.185,
+          "systemd_result": null,
+          "expired_restart_refused": true
+        },
+        "broker-kill": {
+          "seconds_to_eof": 0.002,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": null
+        },
+        "watchdog": {
+          "seconds_to_eof": 1.838,
+          "port_closed": true,
+          "terminated_children": 2,
+          "seconds_after_signed_expiry": null,
+          "systemd_result": "watchdog"
+        }
+      },
+      "retained_actions": [
+        [
+          "GET",
+          "challenge"
+        ],
+        [
+          "credential",
+          "synthetic use"
+        ]
+      ],
+      "retained_event_count": 2,
+      "audit": [
+        "slot initialized",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"https\",\"uid\":65534}",
+        "listening generation 1",
+        "Local stop requested",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"https\",\"uid\":65534}",
+        "listening generation 2",
+        "Local stop requested",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"https\",\"uid\":65534}",
+        "listening generation 3",
+        "Guard health unavailable",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"https\",\"uid\":65534}",
+        "listening generation 4",
+        "Operating policy expired or clock rolled back",
+        "start or supervision failure",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"https\",\"uid\":65534}",
+        "listening generation 5",
+        "Prior broker ended without a stop receipt",
+        "preflight {\"egress_denied\":[\"cloud_metadata\",\"dns\",\"ipv4_management\",\"ipv4_other_site\",\"ipv6\",\"unix\"],\"manifest_readonly\":true,\"protocol\":\"https\",\"uid\":65534}",
+        "listening generation 6"
+      ]
+    }
+  ],
+  "kernel": "6.18.54.1-microsoft-standard-WSL2",
+  "wheel_sha256": "55aa91222bf9f9819de8a990d4be54b4e76dc798b49734b6e87853da79600338",
+  "package_input_sha256": "b40387c271d3f6850ce1c44c5af0ddc43e85a13a6c40ffe7863bf770308ef15b",
+  "verified_private_interfaces": [
+    "lo"
+  ],
+  "resource_limits": {
+    "MemoryMax": "512M",
+    "TasksMax": 96,
+    "CPUQuota": "100%"
+  },
+  "manager_reachable": false,
+  "limits": "Single-request static profiles; no HA, sustained outage or public ingress."
+}

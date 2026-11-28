@@ -1,0 +1,66 @@
+{
+  "wheel": "55aa91222bf9f9819de8a990d4be54b4e76dc798b49734b6e87853da79600338",
+  "source": "23fd378151745d0f681f388ed9dfcb93042ed05dfacdb517565f43bb3c2eb615",
+  "status": "PASS isolated Wazuh 4.14.10",
+  "observations": 16,
+  "behavioral_native_rule_receipts": 3,
+  "benign_or_context_visibility_only": 13,
+  "wazuh_alerts": {
+    "47268398-3e12-403b-b908-559783be75bc": {
+      "alert_id": "1795881204.1412245",
+      "rule": "100811",
+      "decoder": "json",
+      "agent": "001"
+    },
+    "890780aa-320f-4186-8d87-6c02b9c7a3f0": {
+      "alert_id": "1795881204.1419916",
+      "rule": "100812",
+      "decoder": "json",
+      "agent": "001"
+    },
+    "039a2d05-e020-5ef9-8ed5-84e93fcda9ab": {
+      "alert_id": "1795881204.1433057",
+      "rule": "100813",
+      "decoder": "json",
+      "agent": "001"
+    },
+    "acb86ddf-ba0d-4715-8996-cce166eaa90d": {
+      "alert_id": "1795881222.1438752",
+      "rule": "100811",
+      "decoder": "json",
+      "agent": "001"
+    }
+  },
+  "post_fsync": {
+    "event": "acb86ddf-ba0d-4715-8996-cce166eaa90d",
+    "local_rows": 1,
+    "archive_occurrences": 1,
+    "local_findings": 1,
+    "indexed_after": [
+      "zm_cIqIBF2yOxGIG5rcF"
+    ],
+    "rule": "100811",
+    "same_before_after": true
+  },
+  "images": {
+    "database": "sha256:820b1558a744efeda508506fd85bff573cec8b6941ff4790ef4884a526dd6e86",
+    "wazuh.manager": "sha256:eabfa7ee4e63acb51c2130fa0583e30f843d030b091cf45a4fbd93d78fa21517",
+    "wazuh.indexer": "sha256:1d2aeadb9de88c6d17ce12030606425deca5a210cdf5c87008843da38eb629ea",
+    "candidate": "sha256:8f9bdd70674ccde9217531945549e617ac9da7dcafc7dbdac0ed162db80f182b",
+    "wazuh.agent": "sha256:ac8a7d3fde4bdc713cc5ff82ead1cfbf9f91e91d7e5ce5e1a4b8256fc292a466"
+  },
+  "vendor_source_commit": "76ddb88b9c8b618a254a287f2684f93d3c5ac2f4",
+  "engine": "29.7.1",
+  "network": "private internal Docker bridge, zero published ports",
+  "python": "3.12.16",
+  "django": "5.2.19",
+  "postgres": 160016,
+  "receipts": {
+    "archive-fixture-after.json": "e27d7508dd0efd716e06432a34cad123bccb7d1223fba18b0e9889fdfe0640b7",
+    "archive-fixture-before.json": "3f72b7fa5f25bfc993c7c5fe3ce960517f62ac97252c092ae44fd342fcc82234",
+    "crash.json": "6b507b5a5f5fdd29f5c32e7ec30916eafdf74f93bdb754870dc349156888a242",
+    "receipts.json": "06666ee72e22a9b93ab47748ea04d85ef7737f05411dffdba2a91a63f9126916",
+    "rule-corpus.json": "6a5b4c3137781b15133f205e9971eae186475c1cc0ccb904aab82cc24b083f13",
+    "smb-client.json": "b1dae58294773fc9472247b93162a1a2a33ba6ae77ff210fd1c608b756224735"
+  }
+}

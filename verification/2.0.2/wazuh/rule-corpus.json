@@ -1,0 +1,58 @@
+{
+  "retrieval": {
+    "expected": "100811:7:json",
+    "pass": true
+  },
+  "synthetic-use": {
+    "expected": "100812:9:json",
+    "pass": true
+  },
+  "smb-read": {
+    "expected": "100813:8:json",
+    "pass": true
+  },
+  "preview": {
+    "expected": "100810:3:json",
+    "pass": true
+  },
+  "wrong-action": {
+    "expected": "100810:3:json",
+    "pass": true
+  },
+  "ordinary-challenge": {
+    "expected": "100810:3:json",
+    "pass": true
+  },
+  "directory-open": {
+    "expected": "100810:3:json",
+    "pass": true
+  },
+  "missing-context": {
+    "expected": "100810:3:json",
+    "pass": true
+  },
+  "public": {
+    "expected": "100810:3:json",
+    "pass": true
+  },
+  "suppressed-preview": {
+    "expected": "100810:3:json",
+    "pass": true
+  },
+  "long-field": {
+    "expected": "100811:7:json",
+    "pass": true
+  },
+  "malformed-input": {
+    "expected": "no application rule",
+    "pass": true
+  },
+  "bad-event-id": {
+    "expected": "no application rule",
+    "pass": true
+  },
+  "wrong-path": {
+    "expected": "no application rule",
+    "pass": true
+  }
+}

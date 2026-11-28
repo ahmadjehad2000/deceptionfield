@@ -1,0 +1,54 @@
+[
+  {
+    "alert_id": "44740476afc1af0f8e1be2299a087b3370a25f02f513e915e84fc90da1b1446d",
+    "alert_index": ".internal.alerts-security.alerts-default-000001",
+    "alert_start": "2026-11-28T15:52:10.186Z",
+    "event_id": "b1022f73-4aee-4de3-aff4-7e1fd175bc48",
+    "finding": "RF-1",
+    "rule_id": "50763e48-3661-4319-9e65-5ae20969e84b",
+    "sensor": "doc-qa",
+    "site": "qual",
+    "source_document": "doc-qa-b1022f73-4aee-4de3-aff4-7e1fd175bc48",
+    "source_index": "deceptionfield-observations-qa",
+    "verified_at": "2026-11-28T15:52:13.134144+00:00"
+  },
+  {
+    "alert_id": "889efae68cad53a67eb1b29b3617343aee1e3b5815d32c6705daa0f8de505887",
+    "alert_index": ".internal.alerts-security.alerts-default-000001",
+    "alert_start": "2026-11-28T15:52:08.740Z",
+    "event_id": "a987383c-164e-45c7-9171-f43a78e250e0",
+    "finding": "RF-2",
+    "rule_id": "6f96fe1c-bb55-4c20-b07a-123c53880a3f",
+    "sensor": "doc-qa",
+    "site": "qual",
+    "source_document": "doc-qa-a987383c-164e-45c7-9171-f43a78e250e0",
+    "source_index": "deceptionfield-observations-qa",
+    "verified_at": "2026-11-28T15:52:13.392936+00:00"
+  },
+  {
+    "alert_id": "7790c1237edd9f72247c7f44795162457bc3503329cbed1481d05d26e45e6789",
+    "alert_index": ".internal.alerts-security.alerts-default-000001",
+    "alert_start": "2026-11-28T15:52:12.196Z",
+    "event_id": "2eddd4b1-7b70-55c7-bd6d-1d1ec2ae1f9d",
+    "finding": "RF-3",
+    "rule_id": "c94e7d8c-3aae-441d-8496-01385029ab90",
+    "sensor": "smb-qa",
+    "site": "qual",
+    "source_document": "smb-qa-2eddd4b1-7b70-55c7-bd6d-1d1ec2ae1f9d",
+    "source_index": "deceptionfield-observations-qa",
+    "verified_at": "2026-11-28T15:52:13.670616+00:00"
+  },
+  {
+    "alert_id": "09b4adb41f842dc98dbfe0d28959d25c06730ce41d8c2f2add961d657efc6914",
+    "alert_index": ".internal.alerts-security.alerts-default-000001",
+    "alert_start": "2026-11-28T15:52:12.196Z",
+    "event_id": "d75d5ea0-e07b-4dc6-8048-fe4d8ebc0974",
+    "finding": "RF-4",
+    "rule_id": "c94e7d8c-3aae-441d-8496-01385029ab90",
+    "sensor": "ssh-qa",
+    "site": "qual",
+    "source_document": "ssh-qa-d75d5ea0-e07b-4dc6-8048-fe4d8ebc0974",
+    "source_index": "deceptionfield-observations-qa",
+    "verified_at": "2026-11-28T15:52:13.911119+00:00"
+  }
+]

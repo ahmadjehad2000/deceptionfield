@@ -1,0 +1,59 @@
+{
+  "scanner": "aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb",
+  "database_sha256": "a90567eaa4662d6c6c01dcb12c52d2d614a48ba972f6246c872c5ce83f891f3f",
+  "database_updated": "2026-11-28T07:04:51.381284779Z",
+  "database_age_seconds": 31890,
+  "profile_receipt_sha256": "39b0bb067848b955b0d97c6d483143316ccc79efbc578cee85724b0efe873e72",
+  "scanner_severity_gate": "PASS",
+  "images": {
+    "postgres": "sha256:ab3fb62f742c9e93ab52ded5c1e69a4372544bb99b08a851248a07b6196f8381",
+    "manager": "sha256:e93a579d4bd61db3618142ad2891e35dcca8b4e9c49dad4f5771965f6c8c13c8",
+    "nginx": "sha256:e185c51142287f75d930a125b8c337f4eaefb14166568fb4aad16d02819ba69d"
+  },
+  "scans": {
+    "manager": {
+      "image": "sha256:6f7ee3c9573cb47d4ae63b09028aa364f424e16f80251a339b8c7d8f5230a3b9",
+      "config_digest": "sha256:e93a579d4bd61db3618142ad2891e35dcca8b4e9c49dad4f5771965f6c8c13c8",
+      "platform": {
+        "Family": "alpine",
+        "Name": "3.24.4"
+      },
+      "scanned_at": "2026-11-28T15:56:16.786923999Z",
+      "severities": {
+        "MEDIUM": 12,
+        "LOW": 5
+      },
+      "secret_findings": [],
+      "reported_high_critical": []
+    },
+    "postgres": {
+      "image": "sha256:8b6b33a56854f2cd374c2ceec8b9b9c65d70529b54797ced5488102ea4ee65f6",
+      "config_digest": "sha256:ab3fb62f742c9e93ab52ded5c1e69a4372544bb99b08a851248a07b6196f8381",
+      "platform": {
+        "Family": "alpine",
+        "Name": "3.24.4"
+      },
+      "scanned_at": "2026-11-28T15:56:20.053665295Z",
+      "severities": {
+        "MEDIUM": 6,
+        "LOW": 4
+      },
+      "secret_findings": [],
+      "reported_high_critical": []
+    },
+    "nginx": {
+      "image": "nginx@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900",
+      "config_digest": "sha256:e185c51142287f75d930a125b8c337f4eaefb14166568fb4aad16d02819ba69d",
+      "platform": {
+        "Family": "alpine",
+        "Name": "3.24.4"
+      },
+      "scanned_at": "2026-11-28T15:56:21.480646804Z",
+      "severities": {
+        "MEDIUM": 1
+      },
+      "secret_findings": [],
+      "reported_high_critical": []
+    }
+  }
+}

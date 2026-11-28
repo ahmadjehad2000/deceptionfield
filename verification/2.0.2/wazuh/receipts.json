@@ -1,0 +1,367 @@
+{
+  "site": "lab-records-two",
+  "sensor": "qa-service-two",
+  "received_acks_per_event": 2,
+  "events": 16,
+  "pre_submission_exact_hits": 0,
+  "written_jobs": 16,
+  "queried_at": "2026-11-28T15:53:34.051700+00:00",
+  "wheel_sha256": "55aa91222bf9f9819de8a990d4be54b4e76dc798b49734b6e87853da79600338",
+  "platform": "Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+  "python": "3.12.16",
+  "django": "5.2.19",
+  "postgres": 160016,
+  "records": [
+    {
+      "event_id": "34e47e51-6218-44f2-a2de-2192855450b0",
+      "action": "HEAD",
+      "outcome": "headers sent",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1408488",
+      "alert_at": "2026-11-28T15:53:24.324+0000",
+      "doc_id": "vm_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 1,
+      "observation": 1,
+      "observed": "2026-11-28T15:53:22.390519+00:00",
+      "ingested": "2026-11-28T15:53:22.611793+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "vm_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.307934+00:00"
+      }
+    },
+    {
+      "event_id": "84fc3644-7015-4729-abf2-60b4df006d84",
+      "action": "GET",
+      "outcome": "served",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1410388",
+      "alert_at": "2026-11-28T15:53:24.329+0000",
+      "doc_id": "v2_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 2,
+      "observation": 2,
+      "observed": "2026-11-28T15:53:22.405460+00:00",
+      "ingested": "2026-11-28T15:53:22.611852+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "v2_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.337552+00:00"
+      }
+    },
+    {
+      "event_id": "47268398-3e12-403b-b908-559783be75bc",
+      "action": "GET",
+      "outcome": "served",
+      "rule": "100811",
+      "level": 7,
+      "alert_id": "1795881204.1412245",
+      "alert_at": "2026-11-28T15:53:24.329+0000",
+      "doc_id": "wG_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 3,
+      "observation": 3,
+      "observed": "2026-11-28T15:53:22.415113+00:00",
+      "ingested": "2026-11-28T15:53:22.611896+00:00",
+      "finding": {
+        "id": 1,
+        "rule": "restricted-retrieval"
+      },
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "wG_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.363667+00:00",
+        "native_rule_id": "100811",
+        "local_finding_rule": "restricted-retrieval"
+      }
+    },
+    {
+      "event_id": "2ea8a1c2-0b97-4f87-807e-de8799928038",
+      "action": "GET",
+      "outcome": "challenge",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1414321",
+      "alert_at": "2026-11-28T15:53:24.329+0000",
+      "doc_id": "wW_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 4,
+      "observation": 4,
+      "observed": "2026-11-28T15:53:22.425014+00:00",
+      "ingested": "2026-11-28T15:53:22.611926+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "wW_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.397885+00:00"
+      }
+    },
+    {
+      "event_id": "890780aa-320f-4186-8d87-6c02b9c7a3f0",
+      "action": "credential",
+      "outcome": "synthetic use",
+      "rule": "100812",
+      "level": 9,
+      "alert_id": "1795881204.1419916",
+      "alert_at": "2026-11-28T15:53:24.335+0000",
+      "doc_id": "xG_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 5,
+      "observation": 5,
+      "observed": "2026-11-28T15:53:22.433045+00:00",
+      "ingested": "2026-11-28T15:53:22.611951+00:00",
+      "finding": {
+        "id": 2,
+        "rule": "isolated-credential-use"
+      },
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "xG_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.421020+00:00",
+        "native_rule_id": "100812",
+        "local_finding_rule": "isolated-credential-use"
+      }
+    },
+    {
+      "event_id": "032e6494-3a99-5500-b8b6-5522f3fda292",
+      "action": "authentication",
+      "outcome": "denied",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1418066",
+      "alert_at": "2026-11-28T15:53:24.335+0000",
+      "doc_id": "w2_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 6,
+      "observation": 6,
+      "observed": "2026-11-28T15:52:48.905442+00:00",
+      "ingested": "2026-11-28T15:53:22.611976+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "w2_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.464042+00:00"
+      }
+    },
+    {
+      "event_id": "a821190b-7f1a-5574-b3cd-72594a91d2d6",
+      "action": "authentication",
+      "outcome": "accepted",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1416208",
+      "alert_at": "2026-11-28T15:53:24.335+0000",
+      "doc_id": "wm_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 7,
+      "observation": 7,
+      "observed": "2026-11-28T15:52:48.936031+00:00",
+      "ingested": "2026-11-28T15:53:22.611999+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "wm_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.487047+00:00"
+      }
+    },
+    {
+      "event_id": "81043811-0f4c-5e85-bc81-a70678843d3b",
+      "action": "authentication",
+      "outcome": "accepted",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1427529",
+      "alert_at": "2026-11-28T15:53:24.343+0000",
+      "doc_id": "yG_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 8,
+      "observation": 8,
+      "observed": "2026-11-28T15:52:49.202901+00:00",
+      "ingested": "2026-11-28T15:53:22.612020+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "yG_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.551362+00:00"
+      }
+    },
+    {
+      "event_id": "14c15e43-b168-5a35-8d41-40bcacbd5d51",
+      "action": "authentication",
+      "outcome": "accepted",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1423836",
+      "alert_at": "2026-11-28T15:53:24.343+0000",
+      "doc_id": "xm_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 9,
+      "observation": 9,
+      "observed": "2026-11-28T15:52:49.234067+00:00",
+      "ingested": "2026-11-28T15:53:22.612042+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "xm_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.593813+00:00"
+      }
+    },
+    {
+      "event_id": "ab8d78f2-4296-5a64-844d-969aca825304",
+      "action": "authentication",
+      "outcome": "accepted",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1421978",
+      "alert_at": "2026-11-28T15:53:24.343+0000",
+      "doc_id": "xW_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 10,
+      "observation": 10,
+      "observed": "2026-11-28T15:52:49.271259+00:00",
+      "ingested": "2026-11-28T15:53:22.612063+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "xW_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.641057+00:00"
+      }
+    },
+    {
+      "event_id": "bbe5e6d2-ed56-5e9b-bb9b-439339b396f5",
+      "action": "share",
+      "outcome": "connected",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1425694",
+      "alert_at": "2026-11-28T15:53:24.343+0000",
+      "doc_id": "x2_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 11,
+      "observation": 11,
+      "observed": "2026-11-28T15:52:49.204573+00:00",
+      "ingested": "2026-11-28T15:53:22.612083+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "x2_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.683563+00:00"
+      }
+    },
+    {
+      "event_id": "dd92056c-e866-5979-ade3-a9331b83be95",
+      "action": "directory",
+      "outcome": "opened",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1429387",
+      "alert_at": "2026-11-28T15:53:24.349+0000",
+      "doc_id": "yW_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 12,
+      "observation": 12,
+      "observed": "2026-11-28T15:52:49.205232+00:00",
+      "ingested": "2026-11-28T15:53:22.612104+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "yW_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.723185+00:00"
+      }
+    },
+    {
+      "event_id": "e152174a-444a-54e9-968d-12057f00bd3d",
+      "action": "share",
+      "outcome": "connected",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1431222",
+      "alert_at": "2026-11-28T15:53:24.350+0000",
+      "doc_id": "ym_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 13,
+      "observation": 13,
+      "observed": "2026-11-28T15:52:49.235946+00:00",
+      "ingested": "2026-11-28T15:53:22.612124+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "ym_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.749753+00:00"
+      }
+    },
+    {
+      "event_id": "039a2d05-e020-5ef9-8ed5-84e93fcda9ab",
+      "action": "synthetic_file",
+      "outcome": "read",
+      "rule": "100813",
+      "level": 8,
+      "alert_id": "1795881204.1433057",
+      "alert_at": "2026-11-28T15:53:24.350+0000",
+      "doc_id": "y2_cIqIBF2yOxGIGgLd1",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 14,
+      "observation": 14,
+      "observed": "2026-11-28T15:52:49.236907+00:00",
+      "ingested": "2026-11-28T15:53:22.612146+00:00",
+      "finding": {
+        "id": 3,
+        "rule": "smb-reference-read"
+      },
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "y2_cIqIBF2yOxGIGgLd1",
+        "confirmed_at": "2026-11-28T15:53:36.774928+00:00",
+        "native_rule_id": "100813",
+        "local_finding_rule": "smb-reference-read"
+      }
+    },
+    {
+      "event_id": "4ea77802-b993-5905-97b5-b3c168f5f41e",
+      "action": "share",
+      "outcome": "connected",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1436917",
+      "alert_at": "2026-11-28T15:53:24.362+0000",
+      "doc_id": "zW_cIqIBF2yOxGIGm7eT",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 15,
+      "observation": 15,
+      "observed": "2026-11-28T15:52:49.272972+00:00",
+      "ingested": "2026-11-28T15:53:22.612166+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "zW_cIqIBF2yOxGIGm7eT",
+        "confirmed_at": "2026-11-28T15:53:36.803720+00:00"
+      }
+    },
+    {
+      "event_id": "ede015ff-cff4-580e-8c53-7e297d49ea8e",
+      "action": "directory",
+      "outcome": "opened",
+      "rule": "100810",
+      "level": 3,
+      "alert_id": "1795881204.1435082",
+      "alert_at": "2026-11-28T15:53:24.362+0000",
+      "doc_id": "zG_cIqIBF2yOxGIGm7eT",
+      "index": "wazuh-alerts-4.x-2026.11.28",
+      "delivery": 16,
+      "observation": 16,
+      "observed": "2026-11-28T15:52:49.273376+00:00",
+      "ingested": "2026-11-28T15:53:22.612188+00:00",
+      "finding": null,
+      "query_receipt": {
+        "index": "wazuh-alerts-4.x-2026.11.28",
+        "document_id": "zG_cIqIBF2yOxGIGm7eT",
+        "confirmed_at": "2026-11-28T15:53:36.826487+00:00"
+      }
+    }
+  ]
+}

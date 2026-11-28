@@ -1,0 +1,143 @@
+{
+  "analyst": "qualification-analyst",
+  "site": "qual",
+  "cases": [
+    {
+      "finding": "RF-1",
+      "local_rule": "restricted-retrieval",
+      "queue": "/cases/?site=qual&q=RF-1",
+      "case": "/findings/1/case/",
+      "source": "/observations/2/",
+      "event_id": "b1022f73-4aee-4de3-aff4-7e1fd175bc48",
+      "receiver_alert_id": "44740476afc1af0f8e1be2299a087b3370a25f02f513e915e84fc90da1b1446d",
+      "packet": "/findings/1/packet/",
+      "accepted": {
+        "reference": "",
+        "team": "SOC triage",
+        "state": "accepted",
+        "next_action": "Triage the retrieval",
+        "accepted": "2026-11-28T15:52:14.796Z",
+        "closure_reason": "",
+        "actor": "qualification-analyst",
+        "at": "2026-11-28T15:52:14.796Z"
+      },
+      "latest": {
+        "reference": "",
+        "team": "SOC triage",
+        "state": "closed",
+        "next_action": "Synthetic SOC verification. Elastic native alert 44740476afc1af0f8e1be2299a087b3370a25f02f513e915e84fc90da1b1446d",
+        "accepted": "2026-11-28T15:52:14.796Z",
+        "closure_reason": "Isolated qualification. Reconciled source event and exact Elastic alert ancestor.",
+        "actor": "qualification-analyst",
+        "at": "2026-11-28T15:52:14.944Z"
+      },
+      "tested_html_link_hops": {
+        "filtered_queue_to_observation": 2,
+        "finding_case_to_observation": 1
+      }
+    },
+    {
+      "finding": "RF-2",
+      "local_rule": "isolated-credential-use",
+      "queue": "/cases/?site=qual&q=RF-2",
+      "case": "/findings/2/case/",
+      "source": "/observations/4/",
+      "event_id": "a987383c-164e-45c7-9171-f43a78e250e0",
+      "receiver_alert_id": "889efae68cad53a67eb1b29b3617343aee1e3b5815d32c6705daa0f8de505887",
+      "packet": "/findings/2/packet/",
+      "accepted": {
+        "reference": "",
+        "team": "SOC triage",
+        "state": "accepted",
+        "next_action": "Triage the retrieval",
+        "accepted": "2026-11-28T15:52:15.052Z",
+        "closure_reason": "",
+        "actor": "qualification-analyst",
+        "at": "2026-11-28T15:52:15.052Z"
+      },
+      "latest": {
+        "reference": "",
+        "team": "SOC triage",
+        "state": "closed",
+        "next_action": "Synthetic SOC verification. Elastic native alert 889efae68cad53a67eb1b29b3617343aee1e3b5815d32c6705daa0f8de505887",
+        "accepted": "2026-11-28T15:52:15.052Z",
+        "closure_reason": "Isolated qualification. Reconciled source event and exact Elastic alert ancestor.",
+        "actor": "qualification-analyst",
+        "at": "2026-11-28T15:52:15.202Z"
+      },
+      "tested_html_link_hops": {
+        "filtered_queue_to_observation": 2,
+        "finding_case_to_observation": 1
+      }
+    },
+    {
+      "finding": "RF-3",
+      "local_rule": "smb-reference-read",
+      "queue": "/cases/?site=qual&q=RF-3",
+      "case": "/findings/3/case/",
+      "source": "/observations/13/",
+      "event_id": "2eddd4b1-7b70-55c7-bd6d-1d1ec2ae1f9d",
+      "receiver_alert_id": "7790c1237edd9f72247c7f44795162457bc3503329cbed1481d05d26e45e6789",
+      "packet": "/findings/3/packet/",
+      "accepted": {
+        "reference": "",
+        "team": "SOC triage",
+        "state": "accepted",
+        "next_action": "Triage the retrieval",
+        "accepted": "2026-11-28T15:52:15.356Z",
+        "closure_reason": "",
+        "actor": "qualification-analyst",
+        "at": "2026-11-28T15:52:15.356Z"
+      },
+      "latest": {
+        "reference": "",
+        "team": "SOC triage",
+        "state": "closed",
+        "next_action": "Synthetic SOC verification. Elastic native alert 7790c1237edd9f72247c7f44795162457bc3503329cbed1481d05d26e45e6789",
+        "accepted": "2026-11-28T15:52:15.356Z",
+        "closure_reason": "Isolated qualification. Reconciled source event and exact Elastic alert ancestor.",
+        "actor": "qualification-analyst",
+        "at": "2026-11-28T15:52:15.512Z"
+      },
+      "tested_html_link_hops": {
+        "filtered_queue_to_observation": 2,
+        "finding_case_to_observation": 1
+      }
+    },
+    {
+      "finding": "RF-4",
+      "local_rule": "ssh-reference-read",
+      "queue": "/cases/?site=qual&q=RF-4",
+      "case": "/findings/4/case/",
+      "source": "/observations/24/",
+      "event_id": "d75d5ea0-e07b-4dc6-8048-fe4d8ebc0974",
+      "receiver_alert_id": "09b4adb41f842dc98dbfe0d28959d25c06730ce41d8c2f2add961d657efc6914",
+      "packet": "/findings/4/packet/",
+      "accepted": {
+        "reference": "",
+        "team": "SOC triage",
+        "state": "accepted",
+        "next_action": "Triage the retrieval",
+        "accepted": "2026-11-28T15:52:15.631Z",
+        "closure_reason": "",
+        "actor": "qualification-analyst",
+        "at": "2026-11-28T15:52:15.631Z"
+      },
+      "latest": {
+        "reference": "",
+        "team": "SOC triage",
+        "state": "closed",
+        "next_action": "Synthetic SOC verification. Elastic native alert 09b4adb41f842dc98dbfe0d28959d25c06730ce41d8c2f2add961d657efc6914",
+        "accepted": "2026-11-28T15:52:15.631Z",
+        "closure_reason": "Isolated qualification. Reconciled source event and exact Elastic alert ancestor.",
+        "actor": "qualification-analyst",
+        "at": "2026-11-28T15:52:15.780Z"
+      },
+      "tested_html_link_hops": {
+        "filtered_queue_to_observation": 2,
+        "finding_case_to_observation": 1
+      }
+    }
+  ],
+  "method": "Django HTTP client, credentialed login, CSRF enforced, links followed from returned HTML; no browser rendering"
+}

@@ -1,0 +1,35 @@
+{
+  "server": "Version 4.22.11-Debian-4.22.11+dfsg-0+deb13u1",
+  "client": "Version 4.22.11-Debian-4.22.11+dfsg-0+deb13u1",
+  "interfaces": [
+    "lo"
+  ],
+  "port": 1445,
+  "fetched_sha256": "f34a330d0fec6000490df038016eafb13f694d1f793054fa3ddf905f1fb35327",
+  "share_enumerated": true,
+  "listing_contained_file": true,
+  "write_denied": true,
+  "actions": [
+    [
+      "authentication",
+      "accepted"
+    ],
+    [
+      "authentication",
+      "denied"
+    ],
+    [
+      "directory",
+      "opened"
+    ],
+    [
+      "share",
+      "connected"
+    ],
+    [
+      "synthetic_file",
+      "read"
+    ]
+  ],
+  "observations": 11
+}

@@ -1,0 +1,24 @@
+--- a/ha_services_202.sh
++++ b/ha_services_202.sh
+@@ -1,8 +1,8 @@
+ # Sourced by ha_guests_202.sh when a manager image is explicitly supplied.
+ prepare_services() {
+-    [[ "$app_image" == df202-ha-app:local-20261128 ]]
++    [[ "$app_image" == df202-img-manager:df202-img-1795881140-1167931 ]]
+     docker image inspect "$app_image" --format '{{.Id}}' > app-image
+-    [[ $(cat app-image) == sha256:ea9cc46537d08a5ab08c6eaa9eb1c0465b8715e385c74feb39a20c16730a8a4d ]]
++    [[ $(cat app-image) == sha256:6f7ee3c9573cb47d4ae63b09028aa364f424e16f80251a339b8c7d8f5230a3b9 ]]
+     local container
+     container=$(docker create --network none "$app_image")
+     trap 'docker rm -v "$container" >/dev/null' EXIT
+--- a/ha_services_202.py
++++ b/ha_services_202.py
+@@ -227,7 +227,7 @@
+     assert len({g["boot_id"] for g in guests})==2
+     wheel,=bundle.glob("*.whl")
+     result=dict(result="PASS", topology="Two KVM kernels with separate writable ext4 disks on one physical host, private bridged NICs, no default route; manager and worker inside each role-activated guest; receiver and fault controller outside guests in private namespace",
+-                command="bash qualification/ha_guests_202.sh FRESH_PRIVATE_LAB 6.12.117-1 PG_IMAGE_ID INSTALLED_PYTHON SIGNED_BUNDLE df202-ha-app:local-20261128",
++                command="bash qualification/ha_guests_202.sh FRESH_PRIVATE_LAB 6.12.117-1 PG_IMAGE_ID INSTALLED_PYTHON SIGNED_BUNDLE df202-img-manager:df202-img-1795881140-1167931",
+                 wheel_sha256=hashlib.sha256(wheel.read_bytes()).hexdigest(),image=(lab/"app-image").read_text().strip(),
+                 image_wheel_package_members_compared=int((lab/"image-members").read_text()),postgres_image=(lab/"pg-image").read_text().strip(),
+                 pg_version=sql(3,"show server_version")[0],kernel=next((lab/"kernel/boot").glob("vmlinuz-*")).name,

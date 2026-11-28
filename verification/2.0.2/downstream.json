@@ -1,0 +1,61 @@
+{
+  "scope": "One local test per pinned integration profile; actual native downstream detection and receiver semantics. No customer endpoints, throughput, timed outage or production claims.",
+  "result": "PASS",
+  "signed_wheel_sha256": "55aa91222bf9f9819de8a990d4be54b4e76dc798b49734b6e87853da79600338",
+  "sdist_sha256": "23fd378151745d0f681f388ed9dfcb93042ed05dfacdb517565f43bb3c2eb615",
+  "elastic": {
+    "command": "elastic_reference_202.sh bounded synthetic scenarios (latency benchmark omitted)",
+    "version": "8.17.10",
+    "kibana": "8.17.10",
+    "indexed": 30,
+    "exact_query_visible": 30,
+    "native_alerts": 4,
+    "case_closures": 4,
+    "triggers": "Real native HTTPS document and credential requests; original real-client SMB and SSH projections replayed twice."
+  },
+  "wazuh": {
+    "version": "4.14.10",
+    "indexed": 16,
+    "native_finding_alerts": 3,
+    "receipt_shapes": {
+      "100811": "1795881204.1412245",
+      "100812": "1795881204.1419916",
+      "100813": "1795881204.1433057"
+    },
+    "source": "Fresh restricted and credential requests plus a fresh Samba 4.22.11 client/server run.",
+    "after_fsync_recovery": {
+      "event": "acb86ddf-ba0d-4715-8996-cce166eaa90d",
+      "local_rows": 1,
+      "archive_occurrences": 1,
+      "local_findings": 1,
+      "indexed_after": [
+        "zm_cIqIBF2yOxGIG5rcF"
+      ],
+      "rule": "100811",
+      "same_before_after": true
+    }
+  },
+  "webhook": {
+    "version": "signed-webhook/1",
+    "tls": "TLSv1.3",
+    "attempts": 2,
+    "unique_receiver_rows": 1,
+    "scope": "One site-approved synthetic event with a deliberately incomplete first acknowledgement."
+  },
+  "cleanup": "Dedicated Elastic and Wazuh containers absent; webhook temporary database stopped. Separate existing local services were left alone.",
+  "evidence": {
+    "elastic/case-evidence.json": "d5efe6d1539693ffeb75a6bd746fc2a07915814b96d5a3439ea438b67929779e",
+    "elastic/evidence.json": "bd2f6c455b1ec2a3255ebcccb34f8afb250776bac8048cfed6a46d243029496f",
+    "elastic/reader-evidence.json": "0527e368c6dd69bd6185eff33bd1997999deb1093fa7f188479406114fac4463",
+    "wazuh/archive-fixture-after.json": "e27d7508dd0efd716e06432a34cad123bccb7d1223fba18b0e9889fdfe0640b7",
+    "wazuh/archive-fixture-before.json": "3f72b7fa5f25bfc993c7c5fe3ce960517f62ac97252c092ae44fd342fcc82234",
+    "wazuh/cleanup.txt": "84d6b3e4a23f4eaf16dc38a6dccba0d67736ea7690e0f33e73dfe19960bf5b18",
+    "wazuh/crash.json": "6b507b5a5f5fdd29f5c32e7ec30916eafdf74f93bdb754870dc349156888a242",
+    "wazuh/receipts.json": "06666ee72e22a9b93ab47748ea04d85ef7737f05411dffdba2a91a63f9126916",
+    "wazuh/result.json": "6c71324503710774395fe0c74a540d991e6fc83698ebf48628d758ed28544097",
+    "wazuh/rule-corpus.json": "6a5b4c3137781b15133f205e9971eae186475c1cc0ccb904aab82cc24b083f13",
+    "wazuh/smb-client.json": "b1dae58294773fc9472247b93162a1a2a33ba6ae77ff210fd1c608b756224735",
+    "webhook/qualification.json": "18342cda12c2d1b684894c6c2fd1a98b57acedfde7e7e1cff878dfe5fb1b7ac2",
+    "webhook/receiver.json": "bd410247d089b41b4ae15f2e33f0b9612be44384219006b0800be084780f2e12"
+  }
+}

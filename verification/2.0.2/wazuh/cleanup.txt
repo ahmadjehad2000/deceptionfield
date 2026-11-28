@@ -1,0 +1,1 @@
+No project containers, volumes, network, lab image or private fixture remain
