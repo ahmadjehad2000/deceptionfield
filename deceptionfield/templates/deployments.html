@@ -1,0 +1,35 @@
+{% extends "base.html" %}{% block content %}{% if s %}
+<nav class="actions" aria-label="Deployments">{% for sensor in sensors %}<a href="{% url 'deployment' sensor.pk %}">{{ sensor.site_id }} / {{ sensor.pk }}</a>{% endfor %}</nav>
+<section class="panel"><div class="kicker">{{ s.site_id }} / {{ s.group }}</div><h2>{{ s.pk }} deployment</h2><p>Desired revision {{ s.desired_id|default:"Unassigned" }} · generation {{ s.generation }}{% if s.retired %} · Retired{% endif %}</p>
+{% if 'retire' in ops %}<a href="{% url 'commission' s.pk %}">Commission a restricted placement →</a>{% endif %}<h3>Listener readiness</h3><p class="muted">Last report {{ s.seen|date:"Y-m-d H:i:s"|default:"unavailable" }} UTC{% if not fresh %} · Stale or awaiting sensor{% endif %}</p>
+{% for row in listeners %}<p><strong>{{ row.listener }}</strong>{% if row.target %} · requested {{ row.target.protocol|upper }} :{{ row.target.port }}{% endif %} · {{ row.reason }} · reported revision {{ row.revision|default:"unknown" }} · reported port {{ row.port|default:"unknown" }}</p>{% empty %}<p>No listeners configured or reported.</p>{% endfor %}
+{% if error %}<p role="alert" id="preview-error" tabindex="-1" autofocus class="fail">{{ error }}</p>{% endif %}
+{% if 'plan' in ops %}<p><a href="{% url 'editor' s.pk %}">Configure listeners, assets, placements and exceptions</a></p>
+<details {% if diff or error %}open{% endif %}>
+  <summary>Validate and preview manifest</summary>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="generation" value="{{ s.generation }}">
+    <label>Deployment YAML<textarea rows="12" name="source" required>{{ source }}</textarea></label>
+    <button name="operation" value="plan">Validate and preview</button>
+    <h3>Compare scenarios</h3>
+    <label for="scenario-input">Scenario YAML</label>
+    <p id="scenario-hint">Supply schema_version: 1 and 2–20 scenarios with a label, intended_response, placement, action and optional outcome.</p>
+    <textarea id="scenario-input" name="scenarios" rows="5" aria-describedby="scenario-hint{% if error %} preview-error{% endif %}">{{ scenarios }}</textarea>
+    <button name="operation" value="compare-scenarios">Compare scenarios</button>
+    <h3>Test exception changes</h3>
+    <label for="case-input">Retained event IDs (optional JSON list)</label>
+    <p id="case-hint">Leave blank for the newest 100 observations on this sensor.</p>
+    <textarea id="case-input" name="cases" rows="2" aria-describedby="case-hint{% if error %} preview-error{% endif %}">{{ cases }}</textarea>
+    <button name="operation" value="test-exceptions">Test exception changes</button>
+  </form>
+  {% if analysis %}{% include "plan_analysis.html" %}{% endif %}
+  {% if diff %}<h3>Proposed changes</h3><pre>{{ diff }}</pre>
+    {% if ticket and 'apply' in ops %}<form method="post">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}"><input type="hidden" name="generation" value="{{ s.generation }}"><button class="primary" name="operation" value="apply">Apply preview</button></form>{% endif %}
+  {% endif %}
+</details>
+{% else %}<p>Manifest changes require site operator access.</p>{% endif %}
+{% if 'reset' in ops %}<details><summary>Reset or retire deployment</summary><p>Reset starts a new synthetic state generation. Retire requests a stop for every listener. Both retain observation history.</p><form method="post" class="actions">{% csrf_token %}<input type="hidden" name="generation" value="{{ s.generation }}"><button name="operation" value="reset">Reset synthetic state</button><button name="operation" value="retire">Retire listeners</button></form></details>{% endif %}</section>
+<section class="panel"><h2>Revision history</h2>{% for rev in revisions %}<div class="record" id="rev-{{ rev.pk }}"><strong>Revision {{ rev.pk }}</strong> · {{ rev.actor }} · {{ rev.created|date:"Y-m-d H:i:s" }}
+{% if 'rollback' in ops and rev.pk != s.desired_id or 'rollback' in ops and s.retired %}<form method="post">{% csrf_token %}<input type="hidden" name="generation" value="{{ s.generation }}"><input type="hidden" name="revision" value="{{ rev.pk }}"><button name="operation" value="rollback">Restore revision {{ rev.pk }}</button></form>{% endif %}</div>{% endfor %}
+<details><summary>Change log</summary>{% for change in changes %}<p>{{ change.at|date:"Y-m-d H:i:s" }} · {{ change.operation }} · revision {{ change.revision_id }} · {{ change.actor }}</p>{% endfor %}</details></section>
+{% else %}<p>No sensors enrolled in this scope. <a href="/configure/?site={{ scope_site|urlencode }}">Open site setup</a> to enroll a sensor or select another site.</p>{% endif %}{% endblock %}

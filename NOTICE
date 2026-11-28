@@ -1,0 +1,15 @@
+Deceptionfield 2.0.2
+
+Project code is distributed under the Apache License, Version 2.0.
+Third-party material retains its original terms.
+
+DM Sans and IBM Plex Mono are distributed with their font copyright and
+SIL Open Font License notices under deceptionfield/static/rf/.
+DB-IP Lite country ranges are attributed to DB-IP and distributed under
+CC BY 4.0. The binary range indexes are derived from the published data.
+Natural Earth map outlines are public domain. The map coordinates are
+simplified for display. See deceptionfield/data/NOTICE.txt for sources
+and transformation details.
+The dependency inventory accompanies each built release. External tools
+and separately downloaded container images have their own licenses.
+

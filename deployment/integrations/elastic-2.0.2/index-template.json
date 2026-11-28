@@ -1,0 +1,86 @@
+{
+  "index_patterns": [
+    "deceptionfield-observations-*"
+  ],
+  "priority": 315,
+  "version": 1,
+  "template": {
+    "settings": {
+      "index.default_pipeline": "deceptionfield-observation-v1"
+    },
+    "mappings": {
+      "dynamic": false,
+      "properties": {
+        "id": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "event_id": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "action": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "listener": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "outcome": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "placement": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "sensor": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "site": {
+          "type": "keyword",
+          "ignore_above": 512
+        },
+        "@timestamp": {
+          "type": "date"
+        },
+        "observed": {
+          "type": "date"
+        },
+        "ingested": {
+          "type": "date"
+        },
+        "soc_context": {
+          "properties": {
+            "finding_ref": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "case_key": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "placement_audience": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "exercise_status": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "case_path": {
+              "type": "keyword",
+              "ignore_above": 512
+            },
+            "disposition": {
+              "type": "keyword",
+              "ignore_above": 512
+            }
+          }
+        }
+      }
+    }
+  }
+}

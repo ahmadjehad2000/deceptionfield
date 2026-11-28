@@ -1,0 +1,4 @@
+cidr,label
+10.0.0.0/8,Private network
+10.20.0.0/16,Development network
+fd00::/8,Private IPv6 network

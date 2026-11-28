@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% block content %}<section class="panel reading">
+<a href="{% url 'deployment' sensor.pk %}">← {{ sensor.pk }} deployment</a>
+<h2>{{ item.title }} → {{ check.destination }}</h2><p>Issued by {{ check.actor }} · revision {{ check.revision_id }} · {{ check.issued|date:"Y-m-d H:i:s" }} UTC</p>
+{% if not obs and not ready %}<p class="warn">△ Check listener readiness first. <a href="{% url 'deployment' sensor.pk %}">Inspect the reported revision and bind</a></p>
+{% elif not obs and expired %}<p class="warn">△ No observation received before expiry. Inspect the sensor spool, then issue a new check if needed.</p>
+{% elif not obs %}<p class="warn">△ Waiting for the marked request. Retrieve the issued reference and refresh.</p>
+{% elif not job %}<p class="warn">△ Observation received. Inspect the destination configuration for this job.</p>
+{% elif job.state == 'rejected' %}<p class="fail">× Destination rejected the record. <a href="{% url 'delivery' sensor.pk check.destination %}">Inspect its reason and replay after repair</a></p>
+{% elif job.state == 'queued' or job.state == 'leased' or job.state == 'delayed' %}<p class="warn">△ Awaiting destination handoff. <a href="{% url 'delivery' sensor.pk check.destination %}">Check the worker and delivery attempts</a></p>
+{% elif job.verified %}<p class="ok">✓ Event found at the destination</p>
+{% elif job.state == 'written' %}<p class="ok">✓ File handoff complete</p>
+{% else %}<p>Destination acknowledged the record. Search for the event ID below to confirm visibility.</p>{% endif %}
+<ol class="timeline"><li><strong>Listener readiness</strong> · {% if ready %}✓ Current revision bound{% else %}<a href="{% url 'deployment' sensor.pk %}">Inspect the current bind and revision</a>{% endif %}</li>
+<li><strong>Local storage</strong> · The sensor reports aggregate spool health. A per-event storage receipt is unavailable. <a href="{% url 'sensor-detail' sensor.pk %}">View spool and loss intervals</a></li>
+<li><strong>Source observation</strong> · {% if obs %}<a href="{% url 'observation' obs.pk %}">✓ Manager committed {{ obs.event_id }}</a>{% elif expired %}Check expired. A previously stored event can still arrive. Inspect the backlog or issue a new check.{% else %}Awaiting the GET. Use the issued reference, then refresh this page.{% endif %}</li>
+<li><strong>Finding</strong> · {% if obs.finding %}<a href="/?q=RF-{{ obs.finding.pk }}#inspector">Open RF-{{ obs.finding.pk }}</a>{% elif obs.exception %}Expected use matched {{ obs.exception }}. Review the placement exception.{% else %}Awaiting evidence{% endif %}</li>
+<li><strong>Delivery</strong> · {% if job %}<a href="{% url 'delivery' sensor.pk check.destination %}">{{ job.state|capfirst }} · inspect attempts and recovery</a>{% else %}Awaiting destination job{% endif %}</li>
+<li id="receipt"><strong>Destination search</strong> · {% if job.verified %}✓ Found at {{ job.verified|date:"Y-m-d H:i:s" }} UTC{% if job.receipt %} · Index {{ job.receipt.index }} · Document {{ job.receipt.document_id }}{% endif %}
+{% elif can_search %}{% if search %}{{ search.result|default:"Worker search queued." }}{% if not search.completed %} Refresh for the next result.{% endif %}{% else %}Awaiting receipt check.{% endif %}
+{% if operator and not search or operator and search.completed %}<form method="post">{% csrf_token %}<button>Search for this event ID</button></form>{% endif %}
+{% elif kind == 'ndjson' %}Written confirms file handoff. No index check is available for this delivery.
+{% else %}A completed handoff and a configured reader are required.{% endif %}</li></ol>
+{% if error %}<p role="alert">{{ error }}</p>{% endif %}<a href="{% url 'commission-trace' sensor.pk check.pk %}">Refresh evidence</a></section>{% endblock %}

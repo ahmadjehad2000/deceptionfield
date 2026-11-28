@@ -1,0 +1,17 @@
+{
+  "format": 1, "name": "finance-archive", "revision": 1,
+  "objective": "Identify unexplained retrieval of the restricted invoice register",
+  "owner": "Finance systems", "profile": "document-https-v1", "interaction": "bounded-document",
+  "permissions": ["serve-synthetic-content"], "budget": {"listeners": 1, "synthetic_bytes": 4096},
+  "benign_causes": ["Document preview", "Approved exercise"],
+  "detections": ["restricted-retrieval"], "telemetry": ["GET", "HEAD"],
+  "commissioning": "Issue a marked retrieval and reconcile the event ID with the destination rule",
+  "cleanup": "Retire the deployment, verify listener closure and remove owner-verified breadcrumbs",
+  "deployment": {
+    "schema_version": 1, "site": "lab", "sensor": "archive",
+    "assets": {"register": "Supplier register\nDocument FIN-AR-047\nQuarter 3 reconciliation\nNorthwind Paper | Statement pending"},
+    "listeners": [{"id": "documents", "protocol": "https", "port": 8443}],
+    "placements": [{"id": "invoice", "listener": "documents", "asset": "register", "title": "Supplier reconciliation",
+                    "audience": "restricted", "owner": "Finance systems", "path": "/finance/register"}]
+  }
+}

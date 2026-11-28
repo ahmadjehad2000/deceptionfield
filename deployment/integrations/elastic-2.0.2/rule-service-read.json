@@ -1,0 +1,21 @@
+{
+  "rule_id": "c94e7d8c-3aae-441d-8496-01385029ab90",
+  "name": "Deceptionfield \u00b7 Synthetic service file read",
+  "description": "A validated service observation records synthetic file access. Check service, placement, session and authorized activity.",
+  "type": "query",
+  "language": "kuery",
+  "index": [
+    "deceptionfield-observations-*"
+  ],
+  "query": "soc_context.placement_audience:\"restricted\" AND soc_context.finding_ref:* AND soc_context.exercise_status:\"unknown\" AND ((action:\"synthetic_file\" AND outcome:\"read\") OR (action:\"ssh-file\" AND outcome:\"file read\"))",
+  "interval": "15s",
+  "from": "now-5m",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "tags": [
+    "Deceptionfield",
+    "2.0.2"
+  ],
+  "actions": []
+}

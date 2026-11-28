@@ -1,0 +1,64 @@
+{
+  "scope": "Installed preview-wheel namespace migration; final release-signature qualification separate",
+  "target_version": "2.0.2",
+  "target_wheel_sha256": "1cfae2d40fea58fdac160370cac84c2520635e10744f69f04e4b98cec7da5574",
+  "platform": "Debian 13 x86_64, WSL2, private loopback namespace",
+  "postgres": "17.12",
+  "django": "5.2.19",
+  "inputs": [
+    {
+      "version": "2.0.1rc1",
+      "sha256": "154515b319da79876a942db62c6a28534eadddf9092b0629c9f7a5b8da6c7c48",
+      "manifest_signature_verified": true,
+      "authenticated_case_status": 200,
+      "group_permission_verified": true,
+      "original_content_type_ids": 24,
+      "original_permission_id": 24,
+      "postgres": 170012,
+      "retained_tables": 12,
+      "retired_report_status": 404,
+      "sqlite_reimport_duplicates": 1,
+      "surviving_table_oids": 12,
+      "usage_triggers": [
+        "insert",
+        "move",
+        "delete",
+        "truncate"
+      ]
+    },
+    {
+      "version": "earlier local 2.0.2",
+      "sha256": "31fbc613ffb009be465730affa4005e5a61ee61b0c3fa1be7bbf2eccf785f0da",
+      "manifest_signature_verified": true,
+      "authenticated_case_status": 200,
+      "group_permission_verified": true,
+      "original_content_type_ids": 36,
+      "original_permission_id": 24,
+      "postgres": 170012,
+      "retained_tables": 12,
+      "retired_report_status": 404,
+      "sqlite_reimport_duplicates": 1,
+      "surviving_table_oids": 12,
+      "usage_triggers": [
+        "insert",
+        "move",
+        "delete",
+        "truncate"
+      ]
+    }
+  ],
+  "checks": {
+    "canonical_cli_repeat_migrate": true,
+    "mixed_namespace_rejected": true,
+    "rollback_on_quota_mismatch": true,
+    "prior_app_readback_after_rollback": true,
+    "fresh_and_both_upgraded_catalog_match": true,
+    "catalog_objects": 285,
+    "catalog_sha256": "7d5b626da1c33a5e4c1dd666a09f0bc00f04133a6902999b6410c1e8728a071f"
+  },
+  "sources": {
+    "deceptionfield/upgrade_namespace.py": "e3f9374f26d854eeb05ce6bad94b8d76b617567b10ee341123023b1b154b2069",
+    "deceptionfield/cli.py": "0fd1d16b47da9fc6c078a54a1a3ef058ece2849844568a71899eaec556f01968",
+    "deceptionfield/maintenance.py": "64c04c2e79911bcbf9b69c03e7623cde319df33f1da575869f46b3133f9b3774"
+  }
+}

@@ -1,0 +1,5 @@
+manager = "http://127.0.0.1:18720"
+credential_file = "sensor.key"
+spool = "sensor.sqlite3"
+max_events = 20000
+

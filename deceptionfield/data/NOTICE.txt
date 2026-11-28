@@ -1,0 +1,8 @@
+IP country ranges are derived from the November 2026 DB-IP Lite country database.
+Source https://db-ip.com/db/download/ip-to-country-lite
+License CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+The original uncompressed CSV has SHA1 e2061015c43ec91c94a12191a6a613279eb94c0c.
+The included tables encode sorted range ends and two-letter country codes.
+Map outlines derive from the public domain Natural Earth 1:110m countries, v5.1.1.
+https://www.naturalearthdata.com/downloads/110m-cultural-vectors/110m-admin-0-countries/
+Outlines are projected to flat longitude and latitude and rounded for display.

@@ -1,0 +1,21 @@
+[Unit]
+Description=Deceptionfield private Samba commissioning slot %i
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/python3 -I /opt/deceptionfield/smb/guard.py guard /var/lib/deceptionfield/smb-root /var/lib/deceptionfield/smb/%i
+PrivateNetwork=yes
+PrivateMounts=yes
+NoNewPrivileges=yes
+WatchdogSec=4s
+WatchdogSignal=SIGKILL
+TimeoutStartSec=15s
+TimeoutStopSec=2s
+KillMode=control-group
+Restart=no
+MemoryMax=512M
+TasksMax=64
+CPUQuota=100%
+LimitCORE=0
+UMask=0077
+Environment=TZ=UTC

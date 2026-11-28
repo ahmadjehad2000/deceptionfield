@@ -1,0 +1,11 @@
+**
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!NOTICE
+!deceptionfield/
+!deceptionfield/**
+**/__pycache__/
+**/*.pyc
+

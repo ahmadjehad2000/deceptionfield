@@ -1,0 +1,102 @@
+{
+  "raw_cases": [
+    {
+      "case": 0,
+      "before": [
+        "reader"
+      ],
+      "after": [
+        "reader"
+      ],
+      "observed": [],
+      "expected": []
+    },
+    {
+      "case": 1,
+      "before": [
+        "reader"
+      ],
+      "after": [
+        "reader"
+      ],
+      "observed": [],
+      "expected": []
+    },
+    {
+      "case": 2,
+      "before": [
+        "reader"
+      ],
+      "after": [
+        "installer",
+        "reader"
+      ],
+      "observed": [
+        "installer"
+      ],
+      "expected": [
+        "installer"
+      ]
+    },
+    {
+      "case": 3,
+      "before": [
+        "reader"
+      ],
+      "after": [
+        "reader"
+      ],
+      "observed": [],
+      "expected": []
+    },
+    {
+      "case": 4,
+      "before": [
+        "reader"
+      ],
+      "after": [
+        "reader"
+      ],
+      "observed": [],
+      "expected": []
+    },
+    {
+      "case": 5,
+      "before": [
+        "reader"
+      ],
+      "after": [
+        "reader"
+      ],
+      "observed": [],
+      "expected": []
+    },
+    {
+      "case": 6,
+      "before": [
+        "reader"
+      ],
+      "after": [
+        "installer",
+        "reader"
+      ],
+      "observed": [
+        "installer"
+      ],
+      "expected": [
+        "installer"
+      ]
+    },
+    {
+      "case": 7,
+      "before": [
+        "reader"
+      ],
+      "after": [
+        "reader"
+      ],
+      "observed": [],
+      "expected": []
+    }
+  ]
+}

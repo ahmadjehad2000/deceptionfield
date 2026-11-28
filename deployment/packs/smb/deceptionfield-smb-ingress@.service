@@ -1,0 +1,21 @@
+[Unit]
+Description=Deceptionfield allowlisted private Samba ingress slot %i
+
+[Service]
+Type=notify
+ExecStart=/usr/bin/python3 -I /opt/deceptionfield/smb/guard.py ingress /var/lib/deceptionfield/smb-root /var/lib/deceptionfield/smb/%i
+NetworkNamespacePath=/run/netns/deceptionfield-ingress-%i
+PrivateMounts=yes
+NoNewPrivileges=yes
+WatchdogSec=4s
+WatchdogSignal=SIGKILL
+TimeoutStartSec=15s
+TimeoutStopSec=2s
+KillMode=control-group
+Restart=no
+MemoryMax=512M
+TasksMax=64
+CPUQuota=100%
+LimitCORE=0
+UMask=0077
+Environment=TZ=UTC

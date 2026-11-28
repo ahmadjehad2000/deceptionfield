@@ -1,0 +1,36 @@
+{
+  "source": {
+    "size": 2,
+    "query": {
+      "ids": {
+        "values": [
+          "<sensor>-<event_uuid>"
+        ]
+      }
+    }
+  },
+  "alert": {
+    "size": 2,
+    "query": {
+      "bool": {
+        "filter": [
+          {
+            "term": {
+              "kibana.alert.rule.rule_id": "<rule_uuid>"
+            }
+          },
+          {
+            "term": {
+              "kibana.alert.ancestors.index": "<concrete_index>"
+            }
+          },
+          {
+            "term": {
+              "kibana.alert.ancestors.id": "<sensor>-<event_uuid>"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

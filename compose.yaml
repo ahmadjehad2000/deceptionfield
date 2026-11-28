@@ -1,0 +1,78 @@
+name: deceptionfield-local
+services:
+  postgres:
+    build: {context: ., target: database}
+    image: deceptionfield-postgres:16.16-alpine3.24-df202
+    environment:
+      POSTGRES_USER: rf
+      POSTGRES_DB: deceptionfield
+      POSTGRES_PASSWORD_FILE: /run/secrets/db
+    secrets: [db]
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U rf -d deceptionfield"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  manager:
+    build: .
+    image: deceptionfield:2.0.2
+    command: ["--config","/config/manager.toml","manager","--bind","0.0.0.0"]
+    volumes: ["./.local/compose/manager:/config:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [database,wire]
+  worker:
+    image: deceptionfield:2.0.2
+    command: ["--config","/config/manager.toml","worker"]
+    volumes: ["./.local/compose/manager:/config:ro","./.local/compose/out:/out"]
+    depends_on: [manager]
+    networks: [database]
+  sensor:
+    image: deceptionfield:2.0.2
+    command: ["--config","/sensor/sensor.toml","sensor"]
+    volumes: ["./.local/compose/sensor:/sensor"]
+    networks: [wire,emulation]
+    depends_on: [manager]
+  intel-worker:
+    profiles: [intelligence]
+    image: deceptionfield:2.0.2
+    command: ["--config","/config/manager.toml","intel-worker"]
+    volumes: ["./.local/compose/manager:/config:ro"]
+    networks: [database]
+    depends_on: [manager]
+  collector:
+    image: nginx:1.30.8-alpine3.24-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900
+    network_mode: "service:manager"
+    volumes:
+      - ./deployment/collector.conf:/etc/nginx/nginx.conf:ro
+      - ./.local/compose/collector-tls:/tls:ro
+    depends_on: [manager]
+  ingress:
+    image: nginx:1.30.8-alpine3.24-slim@sha256:e9eaa7298465eab06d618c51556fdcf3fb5061f9ff40bd28ee898fbd7ee7f900
+    ports: ["127.0.0.1:${RF_MANAGER_PORT:-19720}:18720","127.0.0.1:${RF_SENSOR_PORT:-19721}:18721"]
+    volumes: ["./deployment/ingress.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: [manager,sensor]
+    networks: [entry,wire]
+  cowrie:
+    profiles: [ssh]
+    image: cowrie/cowrie:3.1.8@sha256:115ed9b682dce64a112d6185dcd64c94969599e5b63f13c3e85927a9b2f0292f
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: none}
+    volumes:
+      - ./deployment/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
+      - ./deployment/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro
+    networks: [emulation]
+secrets:
+  db: {file: ./.local/compose/manager/pg.pass}
+volumes:
+  database:
+networks:
+  database: {internal: true}
+  wire: {internal: true}
+  emulation: {internal: true}
+  entry: {}
+

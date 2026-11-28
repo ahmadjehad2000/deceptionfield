@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "description": "Select manager receive time for scheduled detection; preserve original sensor observed time independently.",
+  "processors": [
+    {
+      "set": {
+        "field": "@timestamp",
+        "copy_from": "ingested"
+      }
+    }
+  ]
+}

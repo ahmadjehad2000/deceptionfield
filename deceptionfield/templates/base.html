@@ -1,0 +1,16 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title|default:"Sign in" }} · Deceptionfield</title>
+<link rel="icon" href="{% static 'rf/app-icon-32.png' %}"><link rel="stylesheet" href="{% static 'rf/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'rf/manager.css' %}"></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap top"><span class="brand-name"><img width="220" height="32" alt="Deceptionfield" src="{% static 'rf/lockup-ember.svg' %}"></span>
+{% if user.is_authenticated %}<details class="account-menu"><summary>Account</summary><div><strong>{{ user.get_username }}</strong><small>Deceptionfield {{ release_version }}</small><form action="/logout/" method="post">{% csrf_token %}<button>Sign out</button></form></div></details>{% endif %}</div>
+{% if user.is_authenticated %}<div class="wrap workspace-nav"><nav aria-label="Workspace">{% for label,href in nav %}<a {% if forloop.counter > 2 %}class="secondary-destination"{% endif %} href="{{ href }}" {% if primary_section == label %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}<details class="mobile-menu"><summary>Menu</summary><div>{% for label,href in nav %}{% if forloop.counter > 2 %}<a href="{{ href }}" {% if primary_section == label %}aria-current="page"{% endif %}>{{ label }}</a>{% endif %}{% endfor %}</div></details></nav>
+<form method="get" class="site-switch" action="{{ switch_path }}">{% for key,val in switch_filters %}<input type="hidden" name="{{ key }}" value="{{ val }}">{% endfor %}<label for="workspace-site">Site</label><select name="site" id="workspace-site">{% if grants|length != 1 %}<option value="">All assigned sites</option>{% endif %}{% for site_name in grants %}<option value="{{ site_name }}" {% if scope_site == site_name %}selected{% endif %}>{{ site_name }}</option>{% endfor %}</select><button>Switch</button></form></div>{% endif %}</header>
+<main class="wrap" id="main" tabindex="-1">{% if primary_section == 'Investigations' %}<nav class="section-nav" aria-label="Investigation tools"><a href="/cases/?site={{ scope_site|urlencode }}">Cases</a><a href="/findings/?site={{ scope_site|urlencode }}">Findings</a><a href="/observations/?site={{ scope_site|urlencode }}">Observations</a></nav>
+{% elif primary_section == 'Deception' %}<nav class="section-nav" aria-label="Deception tools"><a href="/placements/?site={{ scope_site|urlencode }}">Placements</a><a href="/deployments/?site={{ scope_site|urlencode }}">Deployments</a><a href="/placements/history/?site={{ scope_site|urlencode }}">Placement history</a></nav>
+{% elif primary_section == 'Coverage' %}<nav class="section-nav" aria-label="Coverage tools"><a href="/operations/?site={{ scope_site|urlencode }}">Operations</a><a href="{{ geography_url }}">IP Geolocation</a><a href="/overview/?site={{ scope_site|urlencode }}">Overview</a></nav>
+{% endif %}
+{% block heading %}<div class="heading"><h1>{{ title }}</h1><small>All times UTC</small></div>{% endblock %}
+{% block content %}{% endblock %}</main></body></html>

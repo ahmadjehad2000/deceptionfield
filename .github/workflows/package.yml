@@ -1,0 +1,26 @@
+name: Verify installed package
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and test the installed distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3.12 -m venv "$RUNNER_TEMP/tools"
+          "$RUNNER_TEMP/tools/bin/pip" install uv==0.11.21
+          export PATH="$RUNNER_TEMP/tools/bin:$PATH"
+          uv build --out-dir "$RUNNER_TEMP/dist"
+          uv export --locked --extra agent-schema --no-dev --no-emit-project --format requirements.txt --output-file "$RUNNER_TEMP/requirements.txt"
+          uv venv --python python3.12 "$RUNNER_TEMP/runtime"
+          uv pip install --python "$RUNNER_TEMP/runtime/bin/python" --require-hashes -r "$RUNNER_TEMP/requirements.txt"
+          uv pip install --python "$RUNNER_TEMP/runtime/bin/python" --no-deps "$RUNNER_TEMP"/dist/*.whl
+          pg_bin=$(pg_config --bindir)
+          bash qualification/installed_contracts.sh "$RUNNER_TEMP/runtime/bin/python" "$pg_bin"
+

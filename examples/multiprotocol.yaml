@@ -1,0 +1,16 @@
+schema_version: 1
+site: north
+sensor: build
+assets:
+  inventory: "Inspection sheet · revision A"
+  followup: "Inspection sheet acknowledged"
+listeners:
+  - {id: archive, protocol: http, port: 18721}
+  - {id: secure, protocol: https, port: 18722}
+  - {id: beacon, protocol: tcp, port: 18723, banner: "Inspection service ready\r\n"}
+  - {id: terminal, protocol: ssh, port: 18724}
+placements:
+  - {id: inventory, listener: archive, asset: inventory, repeat_asset: followup, title: Build inventory, audience: restricted, owner: Platform engineering, path: /build-inventory}
+  - {id: bulletin, listener: secure, asset: inventory, title: Public inspection notice, audience: public, owner: Communications, path: /bulletin}
+  - {id: document, listener: secure, asset: inventory, title: Inspection attachment, audience: restricted, owner: Operations, path: /document}
+

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block content %}
+<form class="dash-filters" method="get">
+<input type="hidden" name="site" value="{{ scope_site }}">
+<label>Find IP<input type="search" name="q" value="{{ request.GET.q }}" placeholder="IPv4 or IPv6" maxlength="45"></label>
+<label>Time range<select name="period">{% for p in periods %}<option {% if p == period %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+<label>Sensor<select name="sensor"><option value="">All sensors</option>{% for s in sensors %}<option {% if s == sensor %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+<label>Protocol<select name="protocol"><option value="">All protocols</option>{% for p in protocols %}<option {% if p == protocol %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+<label>Country / network<select name="country"><option value="">All locations</option>{% for code,label,n in country_choices %}<option value="{{ code }}" {% if code == request.GET.country %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>Group by<select name="group">{% for dim in dimensions %}<option value="{{ dim }}" {% if dim == grouping %}selected{% endif %}>{{ dim|capfirst }}</option>{% endfor %}</select></label>
+<button>Apply filters</button>{% if selection %}<a href="{% querystring frozen country=None %}">Clear {{ selection }}</a>{% endif %}
+</form>
+<p class="muted">{{ start|date:"M j, H:i" }} – {{ end|date:"M j, H:i" }} UTC{% if selection %} · {{ selection }}{% endif %}</p>
+<div class="dash-grid"><section class="panel atlas"><div class="dash-head"><h2>Observed peer locations</h2><span>Country estimates</span></div>
+<svg viewBox="0 -5 360 180" role="img" aria-label="Country map. Countries with observed public addresses are highlighted. Counts and links follow.">
+{% for code,name,path,n,volume in shapes %}{% if n %}<a href="{% querystring frozen country=code %}" tabindex="-1">{% endif %}<path d="{{ path }}" class="{% if n >= 10 %}dense{% elif n >= 2 %}several{% elif n %}mapped{% endif %}"><title>{{ name }} · {{ n }} distinct IPs · {{ volume }} observations</title></path>{% if n %}</a>{% endif %}{% endfor %}</svg>
+{% if not database_ready %}<p role="status">Country database unavailable. The IP table remains available. <a href="/configure/?site={{ scope_site|urlencode }}#country-database">Configure country database</a></p>{% endif %}
+<div class="map-caption"><span>Distinct public IPs · <i class="one"></i> 1 · <i class="few"></i> 2–9 · <i class="many"></i> 10+</span><a href="https://db-ip.com" rel="noreferrer">IP Geolocation by DB-IP</a><span>{{ dataset_date }} · Natural Earth</span></div>
+</section><section class="panel"><h2>{{ grouping|capfirst }} totals</h2><dl class="metric-pair"><div><dt>Observations</dt><dd>{{ total }}</dd></div><div><dt>Distinct IPs</dt><dd>{{ distinct }}</dd></div></dl>
+<div class="rank-list">{% for key,label,n in buckets %}<div>{% if grouping == 'country' %}<a href="{% querystring frozen country=key %}">{{ label }}</a>{% elif grouping == 'site' %}<a href="{% querystring frozen site=key sensor=None %}">{{ label }}</a>{% elif grouping == 'sensor' %}<a href="{% querystring frozen sensor=key %}">{{ label }}</a>{% else %}<a href="{% querystring frozen protocol=key %}">{{ label|upper }}</a>{% endif %}<strong>{{ n }}</strong></div>{% empty %}<p>No observations in this selection.</p>{% endfor %}</div>
+{% if not mapped %}<p class="muted">No public peer resolved to a country in this range.</p>{% endif %}</section></div>
+<section class="panel"><div class="dash-head"><h2>Source IPs</h2><span>Most observations first</span></div>
+{% if rows %}<div class="scroll" tabindex="0" role="region" aria-label="Source IPs"><table><thead><tr><th>Observed peer</th><th>Country / network</th><th>Observations</th><th>Last seen UTC</th></tr></thead><tbody>
+{% for r in rows %}<tr><td><a href="{% querystring frozen ip=r.address page=rows.number %}#activity">{{ r.address }}</a>{% if r.proxy %}<br>{{ r.proxy }} via intermediary{% endif %}</td><td>{{ r.country_name }}{% for label in r.labels %} · {{ label }}{% endfor %}</td><td>{{ r.count }}</td><td>{{ r.last|date:"M j, H:i:s" }}</td></tr>{% endfor %}</tbody></table></div>
+{% if rows.has_previous %}<a href="{% querystring frozen page=rows.previous_page_number %}">Previous IPs</a>{% endif %} <small>Page {{ rows.number }} of {{ rows.paginator.num_pages }}</small> {% if rows.has_next %}<a href="{% querystring frozen page=rows.next_page_number %}">Next IPs</a>{% endif %}
+{% else %}<p>{{ empty.0 }}</p><a href="{{ empty.2 }}">{{ empty.1 }}</a>{% endif %}</section>
+{% if selected %}<section class="panel" id="activity" tabindex="-1"><h2>{{ selected.address }}</h2><p>{{ selected.country_name }} · {{ selected.count }} observations · First {{ selected.first|date:"Y-m-d H:i:s" }} through {{ selected.last|date:"Y-m-d H:i:s" }} UTC.</p>
+{% if selected.proxy %}<p>{{ selected.proxy }} observations recorded an intermediary peer. The original client location is unknown.</p>{% endif %}
+<h3>Repeated activity</h3>{% for g in groups %}<p><a href="{% querystring frozen ip=selected.address source=g.sensor_id listener=g.listener action=g.action outcome=g.outcome group_page=groups.number %}#events">{{ g.count }} observation{{ g.count|pluralize }}</a> · {{ g.sensor__site_id }} / {{ g.sensor_id }} / {{ g.listener }} · {{ g.action }} · {{ g.outcome }} · {{ g.first|date:"M j, H:i:s" }} – {{ g.last|date:"M j, H:i:s" }} UTC</p>{% endfor %}
+{% if groups.has_previous %}<a href="{% querystring frozen ip=selected.address group_page=groups.previous_page_number %}#activity">Previous groups</a>{% endif %} {% if groups.has_next %}<a href="{% querystring frozen ip=selected.address group_page=groups.next_page_number %}#activity">Next groups</a>{% endif %}
+{% if events != None %}<h3 id="events">Original observations</h3>{% for e in events %}<p><a href="{% url 'observation' e.pk %}?site={{ scope_site|urlencode }}">{{ e.event_id }}</a> · {{ e.observed|date:"Y-m-d H:i:s" }} UTC · {{ e.peer_topology }}</p>{% empty %}<p>No observations match this group.</p>{% endfor %}
+{% if events.has_previous %}<a href="{% querystring detail_page=events.previous_page_number %}#events">Previous observations</a>{% endif %} {% if events.has_next %}<a href="{% querystring detail_page=events.next_page_number %}#events">Next observations</a>{% endif %}{% endif %}</section>{% endif %}
+{% endblock %}

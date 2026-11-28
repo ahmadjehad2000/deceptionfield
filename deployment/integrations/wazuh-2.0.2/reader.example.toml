@@ -1,0 +1,22 @@
+# Set paths relative to the manager configuration directory unless absolute.
+[destinations.wazuh]
+type = "ndjson"
+path = "/var/log/deceptionfield/observations.ndjson"
+soc_context_sites = ["example-site"]
+wazuh_readback = "site-reader"
+
+[wazuh_readers.site-reader]
+url = "https://indexer.example.invalid:9200"
+sites = ["example-site"]
+index = "wazuh-alerts-4.x-*"
+agent_id = "001"
+rule_id = "100810"
+user = "deceptionfield-site-reader"
+ca_file = "wazuh-site-ca.pem"
+password_file = "wazuh-site-reader.secret"
+commission_checks = true
+
+[wazuh_readers.site-reader.finding_rule_ids]
+restricted-retrieval = "100811"
+isolated-credential-use = "100812"
+smb-reference-read = "100813"

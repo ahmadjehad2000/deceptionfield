@@ -1,0 +1,21 @@
+{
+  "rule_id": "50763e48-3661-4319-9e65-5ae20969e84b",
+  "name": "Deceptionfield \u00b7 Restricted document retrieval",
+  "description": "Inspect the placement, transfer history and expected previews. A request alone does not identify a person.",
+  "type": "query",
+  "language": "kuery",
+  "index": [
+    "deceptionfield-observations-*"
+  ],
+  "query": "soc_context.placement_audience:\"restricted\" AND soc_context.finding_ref:* AND soc_context.exercise_status:\"unknown\" AND action:\"GET\" AND outcome:\"served\"",
+  "interval": "15s",
+  "from": "now-5m",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "tags": [
+    "Deceptionfield",
+    "2.0.2"
+  ],
+  "actions": []
+}

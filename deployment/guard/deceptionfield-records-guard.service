@@ -1,0 +1,36 @@
+[Unit]
+Description=Deceptionfield records SSH site guard
+After=local-fs.target network.target
+ConditionPathExists=/var/lib/deceptionfield/sites/records/ssh/state.db
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=2s
+WatchdogSignal=SIGKILL
+ExecStart=/opt/deceptionfield/runtime/bin/python -B /opt/deceptionfield/guard/site_guard.py run /var/lib/deceptionfield/sites/records/ssh
+User=root
+Group=root
+UMask=0077
+Restart=no
+KillMode=control-group
+TimeoutStopSec=5s
+MemoryMax=512M
+TasksMax=96
+CPUQuota=100%
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictSUIDSGID=yes
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SYS_CHROOT CAP_SETUID CAP_SETGID CAP_KILL CAP_DAC_OVERRIDE
+ReadWritePaths=/var/lib/deceptionfield/sites/records/ssh
+
+[Install]
+WantedBy=multi-user.target

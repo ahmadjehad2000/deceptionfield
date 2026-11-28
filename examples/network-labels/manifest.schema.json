@@ -1,0 +1,63 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "const": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "kind": {
+      "const": "cidr-label",
+      "title": "Kind",
+      "type": "string"
+    },
+    "extension_id": {
+      "pattern": "^[a-z][a-z0-9.-]{0,79}$",
+      "title": "Extension Id",
+      "type": "string"
+    },
+    "input_schema": {
+      "const": "cidr-label.csv.v1",
+      "title": "Input Schema",
+      "type": "string"
+    },
+    "output_fields": {
+      "items": {
+        "const": "network_label",
+        "type": "string"
+      },
+      "maxItems": 1,
+      "minItems": 1,
+      "title": "Output Fields",
+      "type": "array"
+    },
+    "name": {
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "type": "string"
+    },
+    "site": {
+      "pattern": "^[a-z][a-z0-9-]{0,49}$",
+      "title": "Site",
+      "type": "string"
+    },
+    "data": {
+      "pattern": "^[A-Za-z0-9_-]+\\.csv$",
+      "title": "Data",
+      "type": "string"
+    }
+  },
+  "required": [
+    "version",
+    "kind",
+    "extension_id",
+    "input_schema",
+    "output_fields",
+    "name",
+    "site",
+    "data"
+  ],
+  "title": "Manifest",
+  "type": "object"
+}

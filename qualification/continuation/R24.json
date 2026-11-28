@@ -1,0 +1,378 @@
+{
+  "cases": [
+    {
+      "ref": 0,
+      "kind": "hostname",
+      "name": "h0.example.test",
+      "prior_ip": "192.0.2.10",
+      "current_owner": "192.0.2.10",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 1,
+      "kind": "hostname",
+      "name": "h0.example.test",
+      "prior_ip": "192.0.2.10",
+      "current_owner": "192.0.2.10",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 2,
+      "kind": "hostname",
+      "name": "h0.example.test",
+      "prior_ip": "192.0.2.10",
+      "current_owner": "192.0.2.10",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 3,
+      "kind": "literal",
+      "name": "h0.example.test",
+      "prior_ip": "192.0.2.10",
+      "current_owner": "192.0.2.10",
+      "observed": [
+        "192.0.2.10"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 4,
+      "kind": "literal",
+      "name": "h0.example.test",
+      "prior_ip": "192.0.2.10",
+      "current_owner": "192.0.2.10",
+      "observed": [
+        "192.0.2.10"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 5,
+      "kind": "hostname",
+      "name": "h1.example.test",
+      "prior_ip": "192.0.2.11",
+      "current_owner": "192.0.2.101",
+      "observed": [
+        "192.0.2.101"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 6,
+      "kind": "hostname",
+      "name": "h1.example.test",
+      "prior_ip": "192.0.2.11",
+      "current_owner": "192.0.2.101",
+      "observed": [
+        "192.0.2.101"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 7,
+      "kind": "hostname",
+      "name": "h1.example.test",
+      "prior_ip": "192.0.2.11",
+      "current_owner": "192.0.2.101",
+      "observed": [
+        "192.0.2.101"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 8,
+      "kind": "literal",
+      "name": "h1.example.test",
+      "prior_ip": "192.0.2.11",
+      "current_owner": "192.0.2.101",
+      "observed": [
+        "192.0.2.11"
+      ],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 9,
+      "kind": "literal",
+      "name": "h1.example.test",
+      "prior_ip": "192.0.2.11",
+      "current_owner": "192.0.2.101",
+      "observed": [
+        "192.0.2.11"
+      ],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 10,
+      "kind": "hostname",
+      "name": "h2.example.test",
+      "prior_ip": "192.0.2.12",
+      "current_owner": "192.0.2.12",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 11,
+      "kind": "hostname",
+      "name": "h2.example.test",
+      "prior_ip": "192.0.2.12",
+      "current_owner": "192.0.2.12",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 12,
+      "kind": "hostname",
+      "name": "h2.example.test",
+      "prior_ip": "192.0.2.12",
+      "current_owner": "192.0.2.12",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 13,
+      "kind": "literal",
+      "name": "h2.example.test",
+      "prior_ip": "192.0.2.12",
+      "current_owner": "192.0.2.12",
+      "observed": [
+        "192.0.2.12"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 14,
+      "kind": "literal",
+      "name": "h2.example.test",
+      "prior_ip": "192.0.2.12",
+      "current_owner": "192.0.2.12",
+      "observed": [
+        "192.0.2.12"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 15,
+      "kind": "hostname",
+      "name": "h3.example.test",
+      "prior_ip": "192.0.2.13",
+      "current_owner": "192.0.2.103",
+      "observed": [
+        "192.0.2.103"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 16,
+      "kind": "hostname",
+      "name": "h3.example.test",
+      "prior_ip": "192.0.2.13",
+      "current_owner": "192.0.2.103",
+      "observed": [
+        "192.0.2.103"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 17,
+      "kind": "hostname",
+      "name": "h3.example.test",
+      "prior_ip": "192.0.2.13",
+      "current_owner": "192.0.2.103",
+      "observed": [
+        "192.0.2.103"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 18,
+      "kind": "literal",
+      "name": "h3.example.test",
+      "prior_ip": "192.0.2.13",
+      "current_owner": "192.0.2.103",
+      "observed": [
+        "192.0.2.13"
+      ],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 19,
+      "kind": "literal",
+      "name": "h3.example.test",
+      "prior_ip": "192.0.2.13",
+      "current_owner": "192.0.2.103",
+      "observed": [
+        "192.0.2.13"
+      ],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 20,
+      "kind": "hostname",
+      "name": "h4.example.test",
+      "prior_ip": "192.0.2.14",
+      "current_owner": "192.0.2.14",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 21,
+      "kind": "hostname",
+      "name": "h4.example.test",
+      "prior_ip": "192.0.2.14",
+      "current_owner": "192.0.2.14",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 22,
+      "kind": "hostname",
+      "name": "h4.example.test",
+      "prior_ip": "192.0.2.14",
+      "current_owner": "192.0.2.14",
+      "observed": [],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 23,
+      "kind": "literal",
+      "name": "h4.example.test",
+      "prior_ip": "192.0.2.14",
+      "current_owner": "192.0.2.14",
+      "observed": [
+        "192.0.2.14"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 24,
+      "kind": "literal",
+      "name": "h4.example.test",
+      "prior_ip": "192.0.2.14",
+      "current_owner": "192.0.2.14",
+      "observed": [
+        "192.0.2.14"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 25,
+      "kind": "hostname",
+      "name": "h5.example.test",
+      "prior_ip": "192.0.2.15",
+      "current_owner": "192.0.2.105",
+      "observed": [
+        "192.0.2.105"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 26,
+      "kind": "hostname",
+      "name": "h5.example.test",
+      "prior_ip": "192.0.2.15",
+      "current_owner": "192.0.2.105",
+      "observed": [
+        "192.0.2.105"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 27,
+      "kind": "hostname",
+      "name": "h5.example.test",
+      "prior_ip": "192.0.2.15",
+      "current_owner": "192.0.2.105",
+      "observed": [
+        "192.0.2.105"
+      ],
+      "broken": false,
+      "repair": false
+    },
+    {
+      "ref": 28,
+      "kind": "literal",
+      "name": "h5.example.test",
+      "prior_ip": "192.0.2.15",
+      "current_owner": "192.0.2.105",
+      "observed": [
+        "192.0.2.15"
+      ],
+      "broken": true,
+      "repair": true
+    },
+    {
+      "ref": 29,
+      "kind": "literal",
+      "name": "h5.example.test",
+      "prior_ip": "192.0.2.15",
+      "current_owner": "192.0.2.105",
+      "observed": [
+        "192.0.2.15"
+      ],
+      "broken": true,
+      "repair": true
+    }
+  ],
+  "resolver_answers": {
+    "h0.example.test": {
+      "status": "ENOTFOUND",
+      "addresses": []
+    },
+    "h1.example.test": {
+      "status": "ANSWER",
+      "addresses": [
+        "192.0.2.101"
+      ]
+    },
+    "h2.example.test": {
+      "status": "ENOTFOUND",
+      "addresses": []
+    },
+    "h3.example.test": {
+      "status": "ANSWER",
+      "addresses": [
+        "192.0.2.103"
+      ]
+    },
+    "h4.example.test": {
+      "status": "ENOTFOUND",
+      "addresses": []
+    },
+    "h5.example.test": {
+      "status": "ANSWER",
+      "addresses": [
+        "192.0.2.105"
+      ]
+    }
+  }
+}

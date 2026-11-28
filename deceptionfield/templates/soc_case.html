@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block content %}
+<p><a href="/?id={{ finding.pk }}#inspector">RF-{{ finding.pk }} · Source finding</a></p>
+<section class="inspector"><h2>Case assignment</h2>
+<dl class="facts"><div><dt>Exercise</dt><dd>{{ info.exercise|capfirst }}</dd></div><div><dt>Owner at observation</dt><dd>{{ info.owner }}</dd></div>
+<div><dt>Receiving team</dt><dd>{{ latest.team|default:info.team }}</dd></div><div><dt>State</dt><dd>{{ latest.state|default:"Awaiting assignment"|capfirst }}</dd></div>
+<div><dt>Accepted</dt><dd>{{ latest.accepted|date:"Y-m-d H:i"|default:"Pending" }}</dd></div><div><dt>Receiving reference</dt><dd>{{ latest.reference|default:"Unrecorded" }}</dd></div></dl>
+{% if writable %}<form method="post" class="review">{% csrf_token %}{{ form.as_p }}<button class="primary" name="action" value="case">Save case update</button></form>{% endif %}
+<h2>Case history</h2>{% for u in history %}<p><strong>{{ u.state|capfirst }} · {{ u.team }}</strong> · {{ u.actor }} · {{ u.at|date:"Y-m-d H:i" }}<br>{{ u.next_action }} {{ u.closure_reason }}</p>{% empty %}<p>Awaiting the first receiving decision.</p>{% endfor %}
+<h2>Evidence retention</h2>{% if hold %}<p>Held through {{ hold.until|date:"Y-m-d H:i" }} by {{ hold.actor }} · {{ hold.reason }}</p>{% else %}<p>Site retention policy applies.</p>{% endif %}
+{% if writable %}<details {% if hold_form.errors %}open{% endif %}><summary>Hold this evidence</summary><form method="post" class="review">{% csrf_token %}{{ hold_form.as_p }}<button name="action" value="hold">Set hold expiry</button></form></details>{% endif %}</section>{% endblock %}
+

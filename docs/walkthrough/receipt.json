@@ -1,0 +1,94 @@
+{
+  "display_product": "Deceptionfield",
+  "wheel_sha256": "9c715999b354901a9fa6587a9063f74690e3d115924861838247af0b6e77d326",
+  "verified_installed_package_members": 141,
+  "capture_sha256": "5c1ef4c306527c94b4aa78fc418361c70b981e2045e3bdd90056a128e3fd3afd",
+  "test_sha256": "3dfafee1f6ca5cd5b93ba2f1957ccf5fd7cc0bef34dc906d1b1695ef59f1c965",
+  "test": "SmbProtocolTests.test_real_segment_twice_produces_exact_ids_and_cases",
+  "django": "5.2.19",
+  "postgresql": "16.2",
+  "python": "3.12.10",
+  "observations": 11,
+  "findings": 1,
+  "queued_deliveries": 11,
+  "finding_title": "Synthetic SMB record read",
+  "rule": "smb-reference-read",
+  "case_id": 1,
+  "observed": "2026-11-28T13:12:19.759758+00:00",
+  "received": "2026-11-28T15:40:26.675661+00:00",
+  "source_uuid": "2eddd4b1-7b70-55c7-bd6d-1d1ec2ae1f9d",
+  "package": "deceptionfield==2.0.2",
+  "wheel": "deceptionfield-2.0.2-py3-none-any.whl",
+  "package_scope": "Installed public preview wheel before final release signing. Reproducible local build matched the independent preview SHA-256.",
+  "source": "Original synthetic capture from a private Samba 4.22.11 server and smbclient 4.22.11; replayed through the installed HTTP ingestion endpoint.",
+  "capture": "qualification/fixtures/smb-protocol-events.json",
+  "harness": "qualification/test_smb_202.py",
+  "browser": "Google Chrome 158.0.8127.37, Playwright CLI",
+  "application": "Installed manager CLI running Waitress on loopback",
+  "assertions": [
+    "11 source IDs ingested twice; 11 stored observations and 1 finding",
+    "11 queued archive jobs; no downstream detection exercised",
+    "Clicked Investigations, Synthetic SMB record read, register. Accepted triage, then saved and read back the next action from the case.",
+    "Browser and temporary manager stopped. Disposable test database removed."
+  ],
+  "brand_asset": "deceptionfield/static/rf/lockup-ember.svg",
+  "brand_asset_sha256": "2847ee267b8a4a2a7e9967ee1425b95830e3bd91f202cebd650f2bc555540ebb",
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1040,
+      "wordmark": "Deceptionfield",
+      "asset": "lockup-ember.svg",
+      "logo_width": 220.4375,
+      "logo_height": 32,
+      "loaded": true,
+      "horizontal_overflow": 0,
+      "account_overlap": false
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "wordmark": "Deceptionfield",
+      "asset": "lockup-ember.svg",
+      "logo_width": 220.4375,
+      "logo_height": 32,
+      "loaded": true,
+      "horizontal_overflow": 0,
+      "account_overlap": false
+    },
+    {
+      "width": 320,
+      "height": 740,
+      "wordmark": "Deceptionfield",
+      "asset": "lockup-ember.svg",
+      "logo_width": 182.875,
+      "logo_height": 26.546875,
+      "loaded": true,
+      "horizontal_overflow": 0,
+      "account_overlap": false
+    }
+  ],
+  "screens": {
+    "case-mobile.png": {
+      "sha256": "adbe675c27195e8fdf3af586479f36f9d0c273afcbcdeb18fc787bea9c7f0299",
+      "dimensions": [
+        390,
+        844
+      ]
+    },
+    "case.png": {
+      "sha256": "55ffa9894e8bbd0cfe36fd929f30ae999a0a53833676379ee8646703d6155b5d",
+      "dimensions": [
+        1440,
+        1040
+      ]
+    },
+    "observation.png": {
+      "sha256": "d477db97f2eb9d4f876518e786270e6a881d111b6cd00546bf9e7e685cc95584",
+      "dimensions": [
+        1440,
+        1040
+      ]
+    }
+  }
+}

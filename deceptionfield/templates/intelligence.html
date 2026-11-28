@@ -1,0 +1,14 @@
+{% extends "base.html" %}{% block content %}<article class="panel reading">
+<a href="/?q=RF-{{ finding.pk }}#inspector">← Finding RF-{{ finding.pk }}</a>
+<h2>{{ analysis.fact }}</h2><p>Discovery method unobserved. Actor identity unknown.</p>
+{% if analysis.technique_context %}<h3>{{ analysis.technique_context.id }} · {{ analysis.technique_context.name }}</h3>
+<p>Unconfirmed hypothesis. {{ analysis.technique_context.basis }} Revision {{ obs.revision_id }}.</p>{% endif %}
+<h3>Evidence chronology</h3>
+{% if obs.lineage %}<p>Linked by a short-lived reference scoped to this sensor, listener, placement and revision. Window ended or ends at {{ obs.lineage_until|date:"Y-m-d H:i:s" }} UTC.</p>{% else %}<p>No session link was recorded for this event.</p>{% endif %}
+<ol class="timeline">{% for row in rows %}<li>{{ row.observed|date:"Y-m-d H:i:s.u" }} UTC · {{ row.action }} · {{ row.outcome }} · <a href="{% url 'observation' row.pk %}">{{ row.event_id }}</a></li>{% endfor %}</ol>
+{% if truncated %}<p>Showing the first 50 linked events.</p>{% endif %}
+<p>Selected source · <a href="{% url 'observation' obs.pk %}">{{ obs.event_id }}</a></p>
+<h3>STIX 2.1 handoff</h3>{% if receiver %}<p>Collection · <code>{{ receiver }}</code></p>{% else %}<p>No valid TAXII receiver configured for this site.</p>{% endif %}
+{% if approval %}<p>Approved by {{ approval.actor }} · {{ approval.approved|date:"Y-m-d H:i:s" }} UTC</p><p>{{ approval.state|capfirst }} · {{ approval.detail }}</p>{% endif %}
+{% if preview %}<details><summary>Inspect the exact STIX bundle</summary><pre>{{ preview }}</pre></details>{% endif %}
+{% if ticket %}<form method="post">{% csrf_token %}<input type="hidden" name="ticket" value="{{ ticket }}"><p>Shares the selected event ID, time, outcome, audience and assessment with this collection. Session cookies, peer addresses, operator identities and route contents are excluded.</p><button class="primary">Approve and queue this bundle</button></form>{% endif %}</article>{% endblock %}

@@ -1,0 +1,127 @@
+{
+  "profile": "smb-records/1",
+  "sensor": "smb-qa",
+  "events": [
+    {
+      "action": "authentication",
+      "outcome": "denied",
+      "observed": "2026-11-28T13:12:19.542442+00:00",
+      "peer": "127.0.0.1",
+      "version": 1,
+      "id": "a2f9949b-0258-5ca5-b692-678519b57e49",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "authentication",
+      "outcome": "accepted",
+      "observed": "2026-11-28T13:12:19.566827+00:00",
+      "peer": "127.0.0.1",
+      "version": 1,
+      "id": "838aa932-8bec-557a-8892-04c5a23228bf",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "authentication",
+      "outcome": "accepted",
+      "observed": "2026-11-28T13:12:19.730446+00:00",
+      "peer": "127.0.0.1",
+      "version": 1,
+      "id": "6b8503f1-6af0-5247-a4a2-a6fb8b27eec4",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "authentication",
+      "outcome": "accepted",
+      "observed": "2026-11-28T13:12:19.757098+00:00",
+      "peer": "127.0.0.1",
+      "version": 1,
+      "id": "e3c8b2c6-c174-5c18-a032-3d6ca22172e7",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "authentication",
+      "outcome": "accepted",
+      "observed": "2026-11-28T13:12:19.964895+00:00",
+      "peer": "127.0.0.1",
+      "version": 1,
+      "id": "80455193-06f3-5e73-8c70-aab255061689",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "share",
+      "outcome": "connected",
+      "peer": "127.0.0.1",
+      "observed": "2026-11-28T13:12:19.732007+00:00",
+      "version": 1,
+      "id": "9a3fc9a3-ac09-5659-8948-06e525d5e381",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "directory",
+      "outcome": "opened",
+      "peer": "127.0.0.1",
+      "observed": "2026-11-28T13:12:19.732630+00:00",
+      "version": 1,
+      "id": "c39149d0-e561-5b94-9e8d-83252c5894a6",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "share",
+      "outcome": "connected",
+      "peer": "127.0.0.1",
+      "observed": "2026-11-28T13:12:19.758844+00:00",
+      "version": 1,
+      "id": "cf5bf377-6a56-5f53-8add-d0f152ca6d55",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "synthetic_file",
+      "outcome": "read",
+      "peer": "127.0.0.1",
+      "observed": "2026-11-28T13:12:19.759758+00:00",
+      "version": 1,
+      "id": "2eddd4b1-7b70-55c7-bd6d-1d1ec2ae1f9d",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": "register"
+    },
+    {
+      "action": "share",
+      "outcome": "connected",
+      "peer": "127.0.0.1",
+      "observed": "2026-11-28T13:12:19.966731+00:00",
+      "version": 1,
+      "id": "5cdee34f-0f22-5ff3-9adb-44d293792cd0",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    },
+    {
+      "action": "directory",
+      "outcome": "opened",
+      "peer": "127.0.0.1",
+      "observed": "2026-11-28T13:12:19.967154+00:00",
+      "version": 1,
+      "id": "a6a93929-2765-5e08-b280-e6d3e8bb31a3",
+      "revision": 20201,
+      "listener": "archive",
+      "placement": null
+    }
+  ]
+}

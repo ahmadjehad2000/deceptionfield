@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "kind": "cidr-label",
+  "name": "Local network register",
+  "site": "dev",
+  "data": "networks.csv",
+  "extension_id": "org.network-register",
+  "input_schema": "cidr-label.csv.v1",
+  "output_fields": [
+    "network_label"
+  ]
+}

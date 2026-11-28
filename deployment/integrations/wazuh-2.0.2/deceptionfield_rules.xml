@@ -1,0 +1,37 @@
+<group name="deceptionfield,">
+  <rule id="100810" level="3">
+    <decoded_as>json</decoded_as>
+    <location type="pcre2">^\([A-Za-z0-9_.-]+\) any->/var/log/deceptionfield/observations\.ndjson$</location>
+    <field name="event_id" type="pcre2">^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$</field>
+    <field name="site" type="pcre2">^[a-z][a-z0-9-]{0,62}$</field>
+    <field name="sensor" type="pcre2">^[a-z][a-z0-9-]{0,62}$</field>
+    <description>Deceptionfield observation from $(sensor) at $(site)</description>
+  </rule>
+  <rule id="100811" level="7">
+    <if_sid>100810</if_sid>
+    <action type="pcre2">^GET$</action>
+    <field name="outcome" type="pcre2">^served$</field>
+    <field name="soc_context.placement_audience" type="pcre2">^restricted$</field>
+    <field name="soc_context.finding_ref" type="pcre2">^RF-[1-9][0-9]*$</field>
+    <description>Restricted reference served at $(site), finding $(soc_context.finding_ref)</description>
+    <group>df_restricted_retrieval,</group>
+  </rule>
+  <rule id="100812" level="9">
+    <if_sid>100810</if_sid>
+    <action type="pcre2">^credential$</action>
+    <field name="outcome" type="pcre2">^synthetic use$</field>
+    <field name="soc_context.placement_audience" type="pcre2">^restricted$</field>
+    <field name="soc_context.finding_ref" type="pcre2">^RF-[1-9][0-9]*$</field>
+    <description>Isolated credential accepted at $(site), finding $(soc_context.finding_ref)</description>
+    <group>df_credential_use,</group>
+  </rule>
+  <rule id="100813" level="8">
+    <if_sid>100810</if_sid>
+    <action type="pcre2">^synthetic_file$</action>
+    <field name="outcome" type="pcre2">^read$</field>
+    <field name="soc_context.placement_audience" type="pcre2">^restricted$</field>
+    <field name="soc_context.finding_ref" type="pcre2">^RF-[1-9][0-9]*$</field>
+    <description>Restricted synthetic SMB file read at $(site), finding $(soc_context.finding_ref)</description>
+    <group>df_smb_file_read,</group>
+  </rule>
+</group>

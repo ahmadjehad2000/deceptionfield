@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block heading %}{% endblock %}
+{% block content %}
+{% block dashboard %}{% endblock %}
+<div class="job-layout workspace {% if explicit %}show-detail{% endif %}">
+<section class="queue" aria-label="{{ workspace }} queue">
+<div class="queue-heading">{% if capacity != None %}<h2>Issues</h2>{% else %}<h1>{{ workspace }}</h1>{% endif %}<small>{{ rows.paginator.count }} {% block noun %}records{% endblock %}</small></div>
+{% block filters %}{% if term or rows.paginator.count %}<details class="queue-filter" {% if term %}open{% endif %}><summary>Search {{ workspace|lower }}</summary>
+<form method="get" action="{{ switch_url }}"><input type="hidden" name="site" value="{{ scope_site }}"><label>Search<input type="search" name="q" value="{{ term }}"></label><button>Search</button>{% if term %}<a href="{{ switch_url }}?site={{ scope_site|urlencode }}">Clear search</a>{% endif %}</form></details>{% endif %}{% endblock %}
+{% block records %}{% endblock %}
+{% if rows.paginator.num_pages > 1 %}<nav class="pager pad" aria-label="Results pages">{% if rows.has_previous %}<a href="{{ switch_url }}{% querystring page=rows.previous_page_number mode=None %}">Previous</a>{% endif %} Page {{ rows.number }} of {{ rows.paginator.num_pages }} {% if rows.has_next %}<a href="{{ switch_url }}{% querystring page=rows.next_page_number mode=None %}">Next</a>{% endif %}</nav>{% endif %}
+<nav class="tools pad" aria-label="{{ workspace }} tools">{% block tools %}{% endblock %}</nav></section>
+{% if selected %}<article class="inspector" id="detail" tabindex="-1" aria-label="Selected record"><a class="back-link" href="{{ back }}">← Back to {{ workspace|lower }}</a>{% block detail %}{% endblock %}</article>{% else %}<article class="inspector empty-inspector"><h2>{% if workspace == 'Operations' %}No issue selected{% elif workspace == 'Cases' %}No case selected{% else %}No placement selected{% endif %}</h2><p>{% if workspace == 'Cases' %}A case starts with a finding. Inspect source activity or review the site’s deployment.{% elif workspace == 'Placements' %}Create a placement in a sensor deployment, then check its intended locations here.{% else %}Check fleet reporting and the closed-hour coverage above.{% endif %}</p><a href="/configure/?site={{ scope_site|urlencode }}">Open site setup</a> · <a href="/geolocation/?site={{ scope_site|urlencode }}">View IP activity</a></article>{% endif %}
+</div>{% endblock %}
