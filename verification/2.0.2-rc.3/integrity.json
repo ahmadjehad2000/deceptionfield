@@ -1,0 +1,14 @@
+{
+  "version": "2.0.2",
+  "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+  "source_sha256": "a3308ed0099f5d602b4b0deda90985fc140f06db7582237f0531e43ef0495364",
+  "wheel_members": 158,
+  "source_members": 328,
+  "forbidden_members": [],
+  "valid_signature_accepted": true,
+  "modified_signature_rejected": true,
+  "modified_wheel_rejected": true,
+  "downgrade_rejected": true,
+  "manifest_sha256": "68912327e11507297d0bd6bbdefcbc802cd424617c3f6262051ce1d8ae9efd9a",
+  "other_build_pin_rejected": true
+}

@@ -1,0 +1,78 @@
+{
+  "tag": "v2.0.2-rc.3",
+  "source_commit": "08152c74e4ed52967fde6eac7b8f3cf7c06ce765",
+  "signed_manifest": "68912327e11507297d0bd6bbdefcbc802cd424617c3f6262051ce1d8ae9efd9a",
+  "production_promotion": "BLOCKED",
+  "gates": {
+    "installed_package": {
+      "status": "PASS",
+      "scope": "110 application tests, four shift checks; supported rc.2 upgrade and verified signed artifacts",
+      "evidence_or_dependency": "integrity.json, upgrade.json, GitHub Actions 46167695498"
+    },
+    "retention_and_restore": {
+      "status": "PASS",
+      "scope": "Site retention atomicity, active holds, cross-site survival, stale restore rejection and signed clean restore on local PostgreSQL 17.12",
+      "evidence_or_dependency": "restore.json, qualification/test_retention_recovery.py"
+    },
+    "group_change_approval": {
+      "status": "PASS",
+      "scope": "Preview, exact membership, manifest and generation checks, atomic rollback and post-commit request output",
+      "evidence_or_dependency": "fleet.json, qualification/test_group_plan.py"
+    },
+    "evidence_authorization": {
+      "status": "PASS",
+      "scope": "Four roles, six direct resource paths, revocation during the active session and cross-site listing",
+      "evidence_or_dependency": "authorization.json"
+    },
+    "manager_normal_input": {
+      "status": "PASS",
+      "scope": "10 sites/100 sensors, 1,000 events/s offered for 10 seconds, every batch acknowledged and resulting finding reconciled",
+      "evidence_or_dependency": "load-final-50.json, load-final-100.json"
+    },
+    "manager_5000_burst": {
+      "status": "FAIL",
+      "scope": "Test rig did not submit all 300,000 scheduled events within the 60-second burst. Producer skips are distinguished from receiver loss.",
+      "evidence_or_dependency": "load-final-50.json, load-final-100.json"
+    },
+    "elastic_normal_input": {
+      "status": "PASS",
+      "scope": "100 simulated sensors, native restricted-retrieval rule, 10-second input, 30-second p95 target",
+      "evidence_or_dependency": "receivers.json"
+    },
+    "wazuh_default_profile": {
+      "status": "FAIL",
+      "scope": "Default queues missed receiver events",
+      "evidence_or_dependency": "receivers.json"
+    },
+    "wazuh_sized_profile": {
+      "status": "PASS",
+      "scope": "Explicit receiver buffer profile, same source and native rule, 30-second p95 target",
+      "evidence_or_dependency": "receivers.json"
+    },
+    "external_acceptance": {
+      "status": "BLOCKED",
+      "scope": "Jira Cloud case sync, GCP audit context and Microsoft sandbox source-to-alert",
+      "evidence_or_dependency": "Designated noncustomer Jira project, GCP project, Microsoft tenant/subscription and scoped test identities"
+    },
+    "independent_host_recovery": {
+      "status": "BLOCKED",
+      "scope": "Enterprise recovery time, recovery point and platform failover",
+      "evidence_or_dependency": "Independently hosted manager, worker and data services with an authorized failover and restore target"
+    },
+    "extended_disconnect": {
+      "status": "BLOCKED",
+      "scope": "72-hour intact-spool qualification",
+      "evidence_or_dependency": "Owner excluded timed endurance execution; no 72-hour claim"
+    },
+    "full_platform": {
+      "status": "FAIL",
+      "scope": "Remaining fleet progression/rollback, full placement lifecycle, all authorization paths, independent analyst/accessibility and cross-store retention/security acceptance",
+      "evidence_or_dependency": "docs/RELEASE_STATUS.md; per-surface release work and representative operator acceptance still required"
+    },
+    "wazuh_two_cpu_profile": {
+      "status": "PASS",
+      "scope": "Two application CPUs, one database CPU and both receiver queues sized. Commit acknowledgement p95 within 5 seconds and native alert p95 within 30 seconds for the declared input.",
+      "evidence_or_dependency": "receivers.json, wazuh-agent/README.md"
+    }
+  }
+}

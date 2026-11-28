@@ -1,0 +1,83 @@
+{
+  "event_version": 2,
+  "version": "2.0.2",
+  "python": "3.12.10",
+  "os": "Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+  "cpu": "",
+  "logical_cpu": 4,
+  "postgres": 170012,
+  "fsync_4k_ms": [
+    6.083179003326222,
+    3.4023800035356544,
+    3.0163979972712696,
+    3.4991349966730922,
+    2.8694409993477166,
+    3.1352049991255626,
+    3.184840999892913,
+    3.309756997623481,
+    3.511722003167961,
+    3.4286160007468425
+  ],
+  "sites": 10,
+  "sensors": 100,
+  "topology": "single Linux host with loopback Waitress, PostgreSQL and producer; no SIEM or analyst queries",
+  "workload": "50 restricted GET events per batch, one placement per sensor, one pending NDJSON destination; retention disabled during run",
+  "batch_size": 50,
+  "max_inflight_batches": 16,
+  "phases": [
+    {
+      "target_eps": 1000,
+      "input_seconds": 10,
+      "offered_events": 10000,
+      "generator_skipped": 0,
+      "skipped_at_inflight_limit": 0,
+      "skipped_late_schedule": 0,
+      "acknowledged": 10000,
+      "errors": {},
+      "elapsed_including_drain": 9.98,
+      "actual_eps": 1002.0,
+      "bytes_per_successful_batch": [
+        14753,
+        14763,
+        14803,
+        14813,
+        14853,
+        14863
+      ],
+      "wire_to_commit_ack_p95_seconds": 0.045883220998803154,
+      "successful_batches": 200
+    },
+    {
+      "target_eps": 5000,
+      "input_seconds": 60,
+      "offered_events": 300000,
+      "generator_skipped": 76000,
+      "skipped_at_inflight_limit": 49300,
+      "skipped_late_schedule": 26700,
+      "acknowledged": 224000,
+      "errors": {},
+      "elapsed_including_drain": 60.154,
+      "actual_eps": 3723.8,
+      "bytes_per_successful_batch": [
+        14753,
+        14763,
+        14803,
+        14812,
+        14813,
+        14853,
+        14862,
+        14863,
+        14912,
+        14913,
+        14962
+      ],
+      "wire_to_commit_ack_p95_seconds": 0.2852958459989168,
+      "successful_batches": 4480
+    }
+  ],
+  "observed": 234000,
+  "unique_sensor_event_ids": 234000,
+  "findings": 234000,
+  "delivery_records": 234000,
+  "positioned_envelopes": 234000
+}

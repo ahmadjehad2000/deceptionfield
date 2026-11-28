@@ -40,6 +40,8 @@ The [repository mirror of the wiki](docs/wiki/Home.md) travels with the source d
 
 ## Release and contribution
 
+**Current signed candidate** · [2.0.2-rc.3 downloads](https://github.com/ahmadjehad2000/deceptionfield/releases/tag/v2.0.2-rc.3) · [Production gate status and measured receiver performance](verification/2.0.2-rc.3/README.md).
+
 Version **2.0.2** uses the Python package and command `deceptionfield`. The system uses Python 3.12, Django and PostgreSQL. Installation and integration results apply to their documented profiles. Live identity-provider, customer connector and disaster-recovery acceptance depend on the deployment. [Operations and release boundaries](docs/OPERATIONS.md) · [GitHub releases](https://github.com/ahmadjehad2000/deceptionfield/releases)
 
 Use synthetic records when filing a reproducible issue. Report sensitive findings privately. [Contributing](CONTRIBUTING.md) · [Security policy](SECURITY.md) · [Apache 2.0 license](LICENSE) · [Third-party notices](NOTICE)

@@ -1,0 +1,79 @@
+{
+  "event_version": 2,
+  "version": "2.0.2",
+  "python": "3.12.10",
+  "os": "Linux-6.18.54.1-microsoft-standard-WSL2-x86_64-with-glibc2.41",
+  "cpu": "",
+  "logical_cpu": 4,
+  "postgres": 170012,
+  "fsync_4k_ms": [
+    4.0442130048177205,
+    3.1368150011985563,
+    3.1664779962738976,
+    2.8653280023718253,
+    4.500183000345714,
+    2.9920689994469285,
+    2.794119995087385,
+    3.399387001991272,
+    3.1547839971608482,
+    3.231145004974678
+  ],
+  "sites": 10,
+  "sensors": 100,
+  "topology": "single Linux host with loopback Waitress, PostgreSQL and producer; no SIEM or analyst queries",
+  "workload": "100 restricted GET events per batch, one placement per sensor, one pending NDJSON destination; retention disabled during run",
+  "batch_size": 100,
+  "max_inflight_batches": 16,
+  "phases": [
+    {
+      "target_eps": 1000,
+      "input_seconds": 10,
+      "offered_events": 10000,
+      "generator_skipped": 0,
+      "skipped_at_inflight_limit": 0,
+      "skipped_late_schedule": 0,
+      "acknowledged": 10000,
+      "errors": {},
+      "elapsed_including_drain": 9.96,
+      "actual_eps": 1004.0,
+      "bytes_per_successful_batch": [
+        29504,
+        29604,
+        29704
+      ],
+      "wire_to_commit_ack_p95_seconds": 0.06748221500311047,
+      "successful_batches": 100
+    },
+    {
+      "target_eps": 5000,
+      "input_seconds": 60,
+      "offered_events": 300000,
+      "generator_skipped": 16800,
+      "skipped_at_inflight_limit": 10700,
+      "skipped_late_schedule": 6100,
+      "acknowledged": 283200,
+      "errors": {},
+      "elapsed_including_drain": 60.27,
+      "actual_eps": 4698.9,
+      "bytes_per_successful_batch": [
+        29504,
+        29604,
+        29612,
+        29613,
+        29704,
+        29712,
+        29713,
+        29812,
+        29813,
+        29912
+      ],
+      "wire_to_commit_ack_p95_seconds": 0.37426351699832594,
+      "successful_batches": 2832
+    }
+  ],
+  "observed": 293200,
+  "unique_sensor_event_ids": 293200,
+  "findings": 293200,
+  "delivery_records": 293200,
+  "positioned_envelopes": 293200
+}

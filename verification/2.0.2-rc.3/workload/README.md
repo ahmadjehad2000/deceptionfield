@@ -1,0 +1,17 @@
+# Receiver load fixture
+
+The scripts in this directory are the synthetic producers and readback checks used for this release. Each creates 100 test sensors in an empty disposable database. They require the isolated receiver environments below. Do not point them at a shared receiver. Use a fresh database and fresh receiver index for each run.
+
+| Input | Value |
+|---|---|
+| Host | Debian under WSL2, Linux 6.18.54.1, x86-64 Intel Core i7-13620H, four logical CPUs visible to Linux, 7,876 MiB Linux memory |
+| Workload | One site, 100 authenticated simulated sensors, ten seconds at 1,000 events/s offered. Each sensor sends one v2 batch of 100 observations with one restricted document GET and 99 HEAD previews. |
+| Timing | Each batch timestamps observations before HTTP submission. Each receiver returns its own native alert timestamp. Match the exact event and native rule, then calculate the nearest-rank p95. An incomplete set has no passing p95. |
+| Concurrent work | A real manager and one delivery worker process the stream. After the producer finishes, SQL counts and a read-only receiver query observe the drain. There is no analyst search background load. |
+| Exposure | Disposable Docker internal bridges, zero published ports. The simulated sensor wire is on loopback. Receiver readback uses TLS and a private lab CA. Notifications are disabled. |
+
+**Elastic.** Provision the release's Elasticsearch and Kibana 8.17.10 mappings, restricted-retrieval rule, writer and reader in the isolated qualification topology. Use the empty PostgreSQL 16.16 manager database and fixture files used by the [packaged Elastic exercise](../../../qualification/elastic_live_202.py). The configured site for SOC context is `qual`. Run `python elastic_load.py LAB_DIR EXTRACTED_SOURCE VERIFIED_BUNDLE` using the installed wheel and the fixture network namespace. The manager and worker start inside the script. The resulting `load-receipt.json` includes a source-to-alert receipt for each qualifying event.
+
+**Wazuh.** Use Wazuh manager, agent and indexer 4.14.10, PostgreSQL 16.16 and the [packaged Wazuh receiver](../../../deployment/integrations/wazuh-2.0.2/README.md). The initial Deceptionfield container has a one-CPU limit and 384 MiB memory, and PostgreSQL a half-CPU limit and 192 MiB. The resource comparison assigns two CPUs to Deceptionfield and one to PostgreSQL, keeping both memory limits unchanged. Supply the isolated `wazuhtest` database, `lab-records-two` authorized site, private `/cfg/manager.toml`, index reader and writable `/out/observations.ndjson` used by the packaged scenario. Start the manager on loopback port 18720. Run `python wazuh_load.py` inside that container. It starts one worker and writes `/tmp/load-receipt.json`. Keep the source timestamps and receiver clocks synchronized when reproducing on more than one host.
+
+**Manager-only benchmark.** Run the [installed manager harness](../../../qualification/manager_load_202.py) on a fresh migrated, loopback `df202_load` database with only `load-archive` configured. Use `--event-version 2 --batch-size 50`, then repeat from an empty database with `--batch-size 100`. This workload uses ten sites, PostgreSQL 17.12, ext4 on the WSL virtual disk, 100 simulated sensors and only restricted GET events. Each input produces a finding and a pending delivery. The JSON results include payload sizes, ten fsync samples, queue pressure, producer scheduling misses and end-of-run deduplication counts.

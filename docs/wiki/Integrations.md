@@ -2,6 +2,8 @@
 
 Use the [connector setup and commissioning guide](https://github.com/ahmadjehad2000/deceptionfield/blob/HEAD/docs/INTEGRATIONS.md) for Wazuh, Elastic, signed webhooks, Jira Cloud and Google Cloud Admin Activity. It includes the signed receiver contract, site scoping, exact readback commands and a recovery procedure for ambiguous delivery.
 
+The rc.3 receiver qualification found independent queue limits in the Wazuh agent's log collector and forwarding buffer. The tested receiver settings, commissioning checks and reversal steps are in the [Wazuh load profile](https://github.com/ahmadjehad2000/deceptionfield/tree/main/verification/2.0.2-rc.3/wazuh-agent).
+
 ## Prove a new route
 
 1. Confirm the destination owner and the site authorized to send there. Prepare a synthetic restricted interaction and record the site, sensor and expected detection rule.

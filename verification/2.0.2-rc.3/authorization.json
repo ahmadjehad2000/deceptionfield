@@ -1,0 +1,24 @@
+{
+  "test": "qualification.test_evidence_scope.EvidenceScopeTests",
+  "sites": 2,
+  "roles": [
+    "viewer",
+    "analyst",
+    "engineer",
+    "operator"
+  ],
+  "resource_types": [
+    "deployment API",
+    "listening API",
+    "observation API",
+    "observation detail",
+    "case detail",
+    "downloaded case packet"
+  ],
+  "same_site_status": 200,
+  "after_membership_revocation_status": 404,
+  "cross_site_sensor_list_count": 0,
+  "fresh_install_tests": 110,
+  "shift_removal_tests": 4,
+  "ci": "https://github.com/ahmadjehad2000/deceptionfield/actions/runs/46167695498"
+}

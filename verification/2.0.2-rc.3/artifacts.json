@@ -1,0 +1,17 @@
+{
+  "source_commit": "08152c74e4ed52967fde6eac7b8f3cf7c06ce765",
+  "tag": "v2.0.2-rc.3",
+  "build_tool": "uv 0.11.21",
+  "reproduced_files": 7,
+  "asset_sha256": {
+    "deceptionfield-2.0.2-py3-none-any.whl": "sha256:90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+    "Deceptionfield-2.0.2-rc.3.zip": "sha256:2ec7da6cc7c819a2f85f9cfbe8cbe9c45d4bc6c140aa4860040b723331bdabe9",
+    "Deceptionfield-2.0.2-rc.3.zip.sha256": "sha256:c0e1082b08f604b6e0e1f633d2cdb1fcbaa1c6c83876d1071c2c622180e6dfa9",
+    "deceptionfield-2.0.2.tar.gz": "sha256:a3308ed0099f5d602b4b0deda90985fc140f06db7582237f0531e43ef0495364",
+    "deceptionfield-breadcrumb-2.0.2.pyz": "sha256:4be5b5ff9c8f6173e0ebe82a119496dd485eb54021fba4853ec946763f573061",
+    "release.pub": "sha256:70e53ef6ef3620b20926888ba79f3e4086cdd107647e610dd974a3b23cc7981f",
+    "sbom.cdx.json": "sha256:91c6ffaa507c308a27d95efac33e3e145cf459500a0f6a487dda9af905dab70d",
+    "SHA256SUMS": "sha256:68912327e11507297d0bd6bbdefcbc802cd424617c3f6262051ce1d8ae9efd9a",
+    "SHA256SUMS.sig": "sha256:94b214cc21113213510a696c5d6d369f88e225fe6d80f7401540a4003496a074"
+  }
+}

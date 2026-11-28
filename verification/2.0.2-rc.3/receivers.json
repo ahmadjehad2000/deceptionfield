@@ -1,0 +1,237 @@
+{
+  "elastic": {
+    "version": "2.0.2",
+    "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+    "topology": "One Linux host; isolated Elastic/Kibana 8.17.10 with TLS, PostgreSQL 16.16, one manager and one worker. Loopback HTTP sensor wire.",
+    "sites": 1,
+    "sensors": 100,
+    "total_observations": 10000,
+    "target_eps": 1000,
+    "scheduled_seconds": 10,
+    "elapsed_including_ack": 9.926861766994989,
+    "max_schedule_lag_seconds": 0.004365984001196921,
+    "wire_commit_ack_p95_seconds": 0.04476639699714724,
+    "native_rule": "50763e48-3661-4319-9e65-5ae20969e84b",
+    "rule_interval": "15s",
+    "mix": "One restricted GET and 99 HEAD previews per batch of 100; no connector notifications",
+    "local_findings": 100,
+    "backlog_at_end_of_input": 400,
+    "acknowledged": 10000,
+    "index_visible": 10000,
+    "native_alerts": 100,
+    "observed_to_native_alert_p95_seconds": 15.615646,
+    "latency_target_seconds": 30,
+    "verdict": "PASS",
+    "receipt_sample": {
+      "load-000-1119550a-199e-4001-907a-aeb2e7ddf16e": {
+        "alert_id": "b412a0fd74c9abbfc36e01682c627c34c3c593cf041b257aaaa566a06afe88cb",
+        "observed": "2026-11-28T16:58:37.648817+00:00",
+        "alert_start": "2026-11-28T16:58:46.448Z",
+        "seconds": 8.799183
+      },
+      "load-001-f7e9bd7c-aa07-4aa7-b45b-fadf034a6dc4": {
+        "alert_id": "bc8e00edcd58f9387e8072ea5047b79d871be8fe6f0dd63f6a0af7f0bd9979ad",
+        "observed": "2026-11-28T16:58:37.749578+00:00",
+        "alert_start": "2026-11-28T16:58:46.448Z",
+        "seconds": 8.698422
+      },
+      "load-002-d1768ca8-f614-4727-babe-d138355528dd": {
+        "alert_id": "d02353608ddded63455be7e725fab23e32dd9c65d35e8847b6ee6f1d0116ecfc",
+        "observed": "2026-11-28T16:58:37.849834+00:00",
+        "alert_start": "2026-11-28T16:58:46.448Z",
+        "seconds": 8.598166
+      }
+    },
+    "full_receipt_sha256": "5c6db0849d7c703afb80e9523a4e195a39bc26c95d91031af5314320347ae10d"
+  },
+  "wazuh": {
+    "version": "2.0.2",
+    "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+    "topology": "One Linux host; private Docker bridge, Wazuh agent/manager/indexer 4.14.10, PostgreSQL 16.16, one manager and one worker in one 1-CPU container. In-process producer in the same cgroup.",
+    "sites": 1,
+    "sensors": 100,
+    "total_observations": 10000,
+    "target_eps": 1000,
+    "scheduled_seconds": 10,
+    "elapsed_including_ack": 13.280488730997604,
+    "max_schedule_lag_seconds": 0.002728375999140553,
+    "wire_commit_ack_p95_seconds": 4.344095496999216,
+    "native_rule": "100811",
+    "mix": "One restricted GET and 99 HEAD previews per batch of 100; no connector notifications",
+    "local_findings": 100,
+    "backlog_at_end_of_input": 2800,
+    "written": 10000,
+    "index_visible": 8826,
+    "native_alerts": 88,
+    "observed_to_native_alert_p95_seconds": null,
+    "latency_target_seconds": 30,
+    "verdict": "FAIL",
+    "receipt_sample": {
+      "load-000-e6828dc3-0b9c-446f-88f0-060ab08fdd84": {
+        "alert_id": "1795885221.1591866",
+        "observed": "2026-11-28T17:00:18.960125+00:00",
+        "alert_start": "2026-11-28T17:00:21.387+0000",
+        "seconds": 2.426875
+      },
+      "load-001-c3f879bf-9ba7-40ca-8eb2-fa5ca5c2d109": {
+        "alert_id": "1795885221.1775248",
+        "observed": "2026-11-28T17:00:19.062812+00:00",
+        "alert_start": "2026-11-28T17:00:21.602+0000",
+        "seconds": 2.539188
+      },
+      "load-002-a2830834-c2b9-4a08-b79a-4d1462e90120": {
+        "alert_id": "1795885221.1408484",
+        "observed": "2026-11-28T17:00:19.160565+00:00",
+        "alert_start": "2026-11-28T17:00:21.182+0000",
+        "seconds": 2.021435
+      }
+    },
+    "full_receipt_sha256": "030840519e6b8e8c7e796a2266b7175d507ce260d96170cc2e0dbcd051eb6779",
+    "receiver_warning": "2026/11/28 17:00:23 wazuh-logcollector: WARNING: Target 'agent' message queue is full (1024). Log lines may be lost."
+  },
+  "wazuh-sized": {
+    "version": "2.0.2",
+    "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+    "topology": "One Linux host; private Docker bridge, Wazuh agent/manager/indexer 4.14.10, PostgreSQL 16.16, one manager and one worker in one 1-CPU container. In-process producer in the same cgroup.",
+    "sites": 1,
+    "sensors": 100,
+    "total_observations": 10000,
+    "target_eps": 1000,
+    "scheduled_seconds": 10,
+    "elapsed_including_ack": 9.933114127001318,
+    "max_schedule_lag_seconds": 0.003263987004174851,
+    "wire_commit_ack_p95_seconds": 0.8005916149995755,
+    "native_rule": "100811",
+    "mix": "One restricted GET and 99 HEAD previews per batch of 100; no connector notifications",
+    "local_findings": 100,
+    "backlog_at_end_of_input": 200,
+    "written": 10000,
+    "index_visible": 8428,
+    "native_alerts": 85,
+    "observed_to_native_alert_p95_seconds": null,
+    "latency_target_seconds": 30,
+    "verdict": "FAIL",
+    "receipt_sample": {
+      "load-000-16ede332-c279-4c7a-bc46-f3e66c8d9dcb": {
+        "alert_id": "1795885430.883527",
+        "observed": "2026-11-28T17:03:47.173821+00:00",
+        "alert_start": "2026-11-28T17:03:50.194+0000",
+        "seconds": 3.020179
+      },
+      "load-001-b871a4f9-5f8c-4061-b290-024c2149ce81": {
+        "alert_id": "1795885430.1433609",
+        "observed": "2026-11-28T17:03:47.274442+00:00",
+        "alert_start": "2026-11-28T17:03:50.878+0000",
+        "seconds": 3.603558
+      },
+      "load-002-ce906ed2-0f6d-4784-99e8-38a9e42f4ac7": {
+        "alert_id": "1795885430.1066845",
+        "observed": "2026-11-28T17:03:47.375070+00:00",
+        "alert_start": "2026-11-28T17:03:50.457+0000",
+        "seconds": 3.08193
+      }
+    },
+    "full_receipt_sha256": "fa6435107e34fa958f8bb33df48fcb96bac93605b8740087d383121c90c157ad",
+    "receiver_warning": "2026/11/28 17:03:56 wazuh-agentd: WARNING: Agent buffer is full: Events may be lost."
+  },
+  "wazuh-profile": {
+    "version": "2.0.2",
+    "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+    "topology": "One Linux host; private Docker bridge, Wazuh agent/manager/indexer 4.14.10, PostgreSQL 16.16, one manager and one worker in one 1-CPU container. In-process producer in the same cgroup.",
+    "sites": 1,
+    "sensors": 100,
+    "total_observations": 10000,
+    "target_eps": 1000,
+    "scheduled_seconds": 10,
+    "elapsed_including_ack": 16.762009964993922,
+    "max_schedule_lag_seconds": 0.005060839997895528,
+    "wire_commit_ack_p95_seconds": 6.453424518993415,
+    "native_rule": "100811",
+    "mix": "One restricted GET and 99 HEAD previews per batch of 100; no connector notifications",
+    "local_findings": 100,
+    "backlog_at_end_of_input": 5500,
+    "written": 10000,
+    "index_visible": 10000,
+    "native_alerts": 100,
+    "observed_to_native_alert_p95_seconds": 19.818166,
+    "latency_target_seconds": 30,
+    "verdict": "PASS",
+    "receipt_sample": {
+      "load-000-80807774-a499-4723-9059-588ee9a5c282": {
+        "alert_id": "1795885636.1409949",
+        "observed": "2026-11-28T17:07:12.522482+00:00",
+        "alert_start": "2026-11-28T17:07:16.232+0000",
+        "seconds": 3.709518
+      },
+      "load-001-ce4a65b1-ac3f-479d-9556-8db66ad6028d": {
+        "alert_id": "1795885636.1774881",
+        "observed": "2026-11-28T17:07:12.622634+00:00",
+        "alert_start": "2026-11-28T17:07:16.453+0000",
+        "seconds": 3.830366
+      },
+      "load-002-667da2a6-c5cc-46e1-b37a-25dff26e33d2": {
+        "alert_id": "1795885636.1958263",
+        "observed": "2026-11-28T17:07:12.723409+00:00",
+        "alert_start": "2026-11-28T17:07:16.563+0000",
+        "seconds": 3.839591
+      }
+    },
+    "full_receipt_sha256": "7017a1fef2d8a7ba7531558573a9a9f7baf7fe59db7fe54f3e472ba7ee58252d",
+    "receiver_settings": {
+      "logcollector.queue_size": 16384,
+      "client_buffer.queue_size": 16384,
+      "client_buffer.events_per_second": 1000,
+      "client_buffer.disabled": "no"
+    }
+  },
+  "wazuh-cpu": {
+    "version": "2.0.2",
+    "wheel_sha256": "90835a4d0c5b2922449f7010b129782f870d0d84bed612e8c85f3e7cede33baa",
+    "topology": "One Linux host; private Docker bridge, Wazuh agent/manager/indexer 4.14.10, PostgreSQL 16.16, one manager and one worker in one 2-CPU container; PostgreSQL limited to 1 CPU. In-process producer in the same cgroup.",
+    "sites": 1,
+    "sensors": 100,
+    "total_observations": 10000,
+    "target_eps": 1000,
+    "scheduled_seconds": 10,
+    "elapsed_including_ack": 10.595149289998517,
+    "max_schedule_lag_seconds": 0.0020016159978695214,
+    "wire_commit_ack_p95_seconds": 4.164537725002447,
+    "native_rule": "100811",
+    "mix": "One restricted GET and 99 HEAD previews per batch of 100; no connector notifications",
+    "local_findings": 100,
+    "backlog_at_end_of_input": 3800,
+    "written": 10000,
+    "index_visible": 10000,
+    "native_alerts": 100,
+    "observed_to_native_alert_p95_seconds": 12.634316,
+    "latency_target_seconds": 30,
+    "verdict": "PASS",
+    "receipt_sample": {
+      "load-000-a927befc-febb-4525-a105-f2e6d9c88c0d": {
+        "alert_id": "1795885771.1591495",
+        "observed": "2026-11-28T17:09:29.981459+00:00",
+        "alert_start": "2026-11-28T17:09:31.358+0000",
+        "seconds": 1.376541
+      },
+      "load-001-f9edd9af-95ee-4738-8198-930784cd4847": {
+        "alert_id": "1795885771.1958259",
+        "observed": "2026-11-28T17:09:30.081933+00:00",
+        "alert_start": "2026-11-28T17:09:31.578+0000",
+        "seconds": 1.496067
+      },
+      "load-002-714feb05-ec67-4951-8900-3c59f85868ea": {
+        "alert_id": "1795885771.1408113",
+        "observed": "2026-11-28T17:09:30.181866+00:00",
+        "alert_start": "2026-11-28T17:09:31.246+0000",
+        "seconds": 1.064134
+      }
+    },
+    "full_receipt_sha256": "c65abd74c5d26adb728ddec5727394e8c779762282eca9b5a4fe0fa135ed1d24",
+    "receiver_settings": {
+      "logcollector.queue_size": 16384,
+      "client_buffer.queue_size": 16384,
+      "client_buffer.events_per_second": 1000,
+      "client_buffer.disabled": "no"
+    }
+  }
+}

@@ -1,0 +1,18 @@
+[
+  {
+    "captured_sha256": "6208192963e6272ddd9818f4dfe5a4da13daedc82196df9406ee3f3f4fe4ee2e",
+    "sequence": 2
+  },
+  {
+    "decision": "hold",
+    "reason": "Security register mismatch: deceptionfield_observation, deceptionfield_retentionreceipt"
+  },
+  {
+    "checkpoint_sha256": "6208192963e6272ddd9818f4dfe5a4da13daedc82196df9406ee3f3f4fe4ee2e",
+    "decision": "matched",
+    "deployment": "retention-qualification",
+    "matched_registers": 41,
+    "scope": "fenced database security registers",
+    "sequence": 2
+  }
+]

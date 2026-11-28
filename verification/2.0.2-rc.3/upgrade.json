@@ -1,0 +1,1 @@
+{"authenticated_case_status": 200, "group_permission_verified": true, "original_content_type_ids": 39, "original_permission_id": 24, "postgres": 170012, "retained_tables": 12, "retired_report_status": 404, "sqlite_reimport_duplicates": 1, "surviving_table_oids": 12, "usage_triggers": ["insert", "move", "delete", "truncate"]}
