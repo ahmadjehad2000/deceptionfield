@@ -113,3 +113,5 @@ python -B -m unittest discover -s deployment/microsoft -v
 python -B deployment/integrations/microsoft/test_rules.py
 sh deployment/integrations/microsoft/test_wazuh.sh
 ```
+
+If a SharePoint checkpoint exceeds the provider history window, polling stops. After reviewing the reported gap, run `deceptionfield --config manager.toml microsoft acknowledge-gap PROFILE`. The manager records the unrecoverable interval and operator before advancing. Status reports the cumulative gap count. Entra collection uses a 30-minute event-time overlap. Records published outside that overlap require independent reconciliation.

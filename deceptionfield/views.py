@@ -195,12 +195,12 @@ def observations(request,pk=None):
         from ipaddress import ip_address
         from .network_labels import active_labels
         from .geography import country, SPECIAL
-        address = ip_address(obs.peer)
-        peer = str(getattr(address,"ipv4_mapped",None) or address)
+        address = ip_address(obs.peer) if obs.peer else None
+        peer = str(getattr(address,"ipv4_mapped",None) or address) if address else None
         rules = active_labels([obs.sensor.site_id]).get(obs.sensor.site_id)
-        code = country(peer)
+        code = country(peer) if peer else "unknown"
         return page(request,"Observations","evidence.html",obs=obs,item=placement(obs.revision,obs.placement),
-                    network_label=rules.match(peer) if rules else "", country_code=SPECIAL.get(code,code))
+                    network_label=rules.match(peer) if rules and peer else "", country_code=SPECIAL.get(code,code))
     related = request.GET.get("related", "")
     if related:
         from .activity import related_observations

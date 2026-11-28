@@ -141,7 +141,10 @@ def observation(request, name, event_id):
                   "deployment_revision": obs.revision_id, "deployment_digest": obs.revision.digest,
                   "signed_packs": packs[:16], "additional_packs": len(packs) > 16,
                   "placement": obs.placement or None, "session": obs.lineage,
-                  "action": obs.action, "outcome": obs.outcome, "transport_peer": obs.peer,
+                  "action": obs.action, "outcome": obs.outcome,
+                  "transport_peer": None if obs.provenance == "microsoft-audit" else obs.peer,
+                  **({"provider_record": obs.microsoftevidence.provider_id, "provider_reported_ip": obs.peer}
+                     if obs.provenance == "microsoft-audit" else {}),
                   "peer_topology": obs.peer_topology, "independently_verified_origin": None,
                   "commission_id": exercise.pk if exercise else None,
                   "normalized_event_sha256": stamp.digest if stamp else None,

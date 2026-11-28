@@ -101,6 +101,10 @@ def main():
     pack.add_argument("file", type=Path)
     pack.add_argument("signature", type=Path)
     pack.add_argument("--generation", type=int)
+    microsoft = commands.add_parser("microsoft", help="Manage Microsoft audit placements")
+    microsoft.add_argument("operation", choices=("register","status","poll","drain","retire","verify","acknowledge-gap"))
+    microsoft.add_argument("profile")
+    microsoft.add_argument("--event-id")
     args = parser.parse_args()
     path = args.config.resolve(strict=True)
     if args.action == "sensor":
@@ -115,6 +119,14 @@ def main():
     from django.db import transaction
     from .models import Membership, Site, Sensor
     from .services import change, digest, enroll, issue_bootstrap, parse_manifest, preview
+    if args.action == "microsoft":
+        from django.core.exceptions import ObjectDoesNotExist
+        from .microsoft import command
+        try:
+            print(json.dumps(command(args, getpass.getuser())))
+        except (ValueError, KeyError, ObjectDoesNotExist) as exc:
+            parser.exit(2, f"Microsoft placement operation failed: {exc}\n")
+        return
     if args.action == "pack":
         from .packs import command
         try:

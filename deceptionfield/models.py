@@ -3,6 +3,7 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from .microsoft_models import MicrosoftEvidence, MicrosoftPlacement
 from .gcp_models import GcpAuditEvent, GcpAuditSource
 
 
@@ -80,7 +81,7 @@ class Observation(models.Model):
     observed = models.DateTimeField(db_index=True)
     ingested = models.DateTimeField(default=timezone.now)
     listener = models.SlugField()
-    peer = models.GenericIPAddressField()
+    peer = models.GenericIPAddressField(null=True)
     peer_topology = models.CharField(max_length=16, default="unknown", db_default="unknown")
     lineage = models.UUIDField(null=True)
     lineage_until = models.DateTimeField(null=True)
@@ -94,6 +95,7 @@ class Observation(models.Model):
 
     class Meta:
         unique_together = ("sensor","event_id")
+        constraints = [models.CheckConstraint(condition=models.Q(peer__isnull=False) | models.Q(provenance="microsoft-audit"), name="df_observed_peer")]
         indexes = [models.Index(fields=["sensor","lineage","observed"], condition=models.Q(lineage__isnull=False),
                                 name="rf_lineage_events")]
 

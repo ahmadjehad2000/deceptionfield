@@ -21,6 +21,7 @@ REGISTERS = (
     "deceptionfield.PackInstallation", "deceptionfield.Change", "deceptionfield.EvidenceHold", "deceptionfield.PlacementCheck",
     "deceptionfield.DestinationRevision", "deceptionfield.Delivery", "deceptionfield.IntelApproval", "deceptionfield.IntelReapproval",
     "deceptionfield.JiraCase", "deceptionfield.JiraCaseAudit", "deceptionfield.GcpAuditSource", "deceptionfield.ApiMutation",
+    "deceptionfield.MicrosoftPlacement",
     "sessions.Session", "deceptionfield.Commission", "deceptionfield.SearchRequest", "deceptionfield.DestinationProbe",
     "deceptionfield.RuntimeRevision", "deceptionfield.ArchiveStream", "deceptionfield.ArchiveReceipt", "deceptionfield.ArchiveLegacyHold",
 )

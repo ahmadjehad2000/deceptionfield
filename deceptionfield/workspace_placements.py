@@ -208,4 +208,8 @@ def placements(request, name=None, key=None):
                    editable=editable, operator=role=="operator", actual=sensor.report.get("listeners",{}).get(item["listener"],{}).get("actual"),
                    checks=PlacementCheck.objects.filter(revision__sensor=sensor, placement=key).order_by("-pk"),
                    back=queue_url(request, "Placements", selected["anchor"]))
+    from .microsoft_models import MicrosoftPlacement
+    ctx["microsoft_sources"] = MicrosoftPlacement.objects.filter(
+        revision__sensor__site_id__in=([site] if site in grants else grants)
+    ).select_related("revision__sensor")[:100]
     return page(request, "Placements", "workspace_placements.html", **ctx)

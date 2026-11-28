@@ -11,3 +11,5 @@ Use the [connector setup and commissioning guide](https://github.com/ahmadjehad2
 5. Retain the local and remote IDs, timestamps, configuration revision and versions. Assign someone to revalidate after certificate, rule or mapping changes.
 
 [Wazuh installation](https://github.com/ahmadjehad2000/deceptionfield/tree/HEAD/deployment/integrations/wazuh-2.0.2) · [Elastic installation](https://github.com/ahmadjehad2000/deceptionfield/tree/HEAD/deployment/integrations/elastic-2.0.2) · [Troubleshooting](https://github.com/ahmadjehad2000/deceptionfield/wiki/Emergency-stop-and-troubleshooting)
+
+[Microsoft 365 and Azure audit collectors](https://github.com/ahmadjehad2000/deceptionfield/wiki/Microsoft-cloud-honeypots)

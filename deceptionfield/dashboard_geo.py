@@ -73,7 +73,7 @@ def geolocation(request):
     grouping = request.GET.get("group", "country")
     if grouping not in ("country", "site", "sensor", "protocol") or protocol not in ("", "http", "https", "tcp", "ssh", "unknown"):
         raise Http404
-    observations = observations.annotate(address=CanonicalPeer(F("peer")))
+    observations = observations.filter(peer__isnull=False).annotate(address=CanonicalPeer(F("peer")))
     if invalid_search:
         observations = observations.none()
     elif search:

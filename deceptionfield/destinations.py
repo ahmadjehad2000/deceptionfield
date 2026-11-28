@@ -8,6 +8,7 @@ from pydantic import TypeAdapter
 from .contracts import Name
 from .models import DestinationProbe, DestinationRevision, Site
 from .navigation import scope
+from .microsoft_models import MicrosoftPlacement
 from .targets import latest_targets
 from .views import page, roles
 
@@ -62,6 +63,7 @@ def destinations(request):
         except ValueError as exc:
             error = str(exc)[:200]
     return page(request,"Destinations","destinations.html",error=error,profiles=[k for k,v in profiles.items() if "sites" not in v or any(grants.get(s)=="operator" for s in v["sites"])],
+                microsoft_sources=MicrosoftPlacement.objects.filter(revision__sensor__site_id__in=grants).select_related("revision__sensor")[:100],
                 legacy=settings.CONFIG.get("destinations",{}).keys() if grants else [],
                 sites=[s for s,r in grants.items() if r=="operator"], revisions=latest_targets(grants),
                 probes=DestinationProbe.objects.filter(revision__site_id__in=grants).select_related("revision").order_by("-pk")[:20])

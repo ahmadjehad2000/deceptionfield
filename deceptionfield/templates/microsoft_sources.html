@@ -1,0 +1,7 @@
+{% if microsoft_sources %}<section class="panel" aria-label="Microsoft audit placements">
+<h2>Microsoft audit placements</h2>
+{% for source in microsoft_sources %}<article class="record">
+<h3>{{ source.profile }}</h3><p>{{ source.revision.sensor.site_id }} · {{ source.kind }} · {{ source.health }}</p>
+<p>Last successful query {{ source.last_success|date:"Y-m-d H:i T"|default:"Unknown" }} · Latest observed interaction {{ source.last_match|date:"Y-m-d H:i T"|default:"None received" }}</p>
+{% if source.verified_id %}<a href="{% url 'observation' source.verified_id %}">Commissioning observation</a>{% else %}<p>Awaiting operator verification</p>{% endif %}
+</article>{% endfor %}</section>{% endif %}

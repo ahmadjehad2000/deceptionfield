@@ -1,6 +1,7 @@
 {% extends "workspace.html" %}
 {% block noun %}coverage row{{ rows.paginator.count|pluralize }}{% endblock %}
 {% block filters %}
+{% include "microsoft_sources.html" %}
 {% if scope_site %}<section aria-label="Location coverage"><h2>Location coverage</h2>
 {% if intended_total %}<p><strong>{{ present_total }} of {{ intended_total }}</strong> intended locations have a current positive inventory check.</p>
 {% if outstanding %}<details><summary>Locations to check ({{ outstanding|length }})</summary><ul>

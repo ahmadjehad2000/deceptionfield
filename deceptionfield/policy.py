@@ -4,7 +4,7 @@ from ipaddress import ip_address
 
 
 def matched_exception(rules, placement, peer, topology, observed):
-    if topology not in (None, "direct"):
+    if peer is None or topology not in (None, "direct"):
         return ""
     address = ip_address(peer)
     for rule in rules:

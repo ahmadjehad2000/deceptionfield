@@ -14,3 +14,5 @@ Start with a private local installation, then follow one observation from its de
 Keep the release version and wheel digest alongside commissioning receipts. Track the sensor observation, local finding, destination document and downstream alert separately. Those records answer different questions during a real investigation.
 
 [Illustrated analyst walkthrough](https://github.com/ahmadjehad2000/deceptionfield/blob/HEAD/docs/START_HERE.md) · [Repository copy of this wiki](https://github.com/ahmadjehad2000/deceptionfield/tree/HEAD/docs/wiki) · [Security reporting](https://github.com/ahmadjehad2000/deceptionfield/blob/HEAD/SECURITY.md)
+
+[Microsoft 365 and Azure sandbox honeypots](https://github.com/ahmadjehad2000/deceptionfield/wiki/Microsoft-cloud-honeypots)

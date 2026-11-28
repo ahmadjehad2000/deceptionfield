@@ -27,6 +27,8 @@ def record(job, *, include_placement_owner=False):
             "peer":obs.peer,"placement":obs.placement,"assessment":assessment(obs),
             "session_lineage":str(obs.lineage) if obs.lineage else None,
             "session_until":obs.lineage_until.isoformat() if obs.lineage_until else None}
+    if obs.provenance == "microsoft-audit":
+        item["peer"] = obs.microsoftevidence.reported_ip
     if include_placement_owner and obs.placement:
         owner = placement(obs.revision, obs.placement).get("owner")
         if owner:
@@ -86,6 +88,7 @@ def send_batch(config, jobs):
             item["soc_context"] = {
                 "version": 1, "placement_owner": facts.get("owner") or "unknown",
                 "placement_audience": facts.get("audience") or "unknown",
+                **({"finding_rule": finding.rule} if finding and obs.provenance == "microsoft-audit" else {}),
                 "finding_ref": f"RF-{finding.pk}" if finding else None,
                 "disposition": finding.disposition if finding else None,
                 "disposition_as_of": finding.snapshot.isoformat() if finding else None,

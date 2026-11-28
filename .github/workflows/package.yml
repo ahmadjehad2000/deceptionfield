@@ -23,4 +23,6 @@ jobs:
           uv pip install --python "$RUNNER_TEMP/runtime/bin/python" --no-deps "$RUNNER_TEMP"/dist/*.whl
           pg_bin=$(pg_config --bindir)
           bash qualification/installed_contracts.sh "$RUNNER_TEMP/runtime/bin/python" "$pg_bin"
+          "$RUNNER_TEMP/runtime/bin/python" -m unittest discover -s deployment/microsoft
+          "$RUNNER_TEMP/runtime/bin/python" deployment/integrations/microsoft/test_rules.py
 
