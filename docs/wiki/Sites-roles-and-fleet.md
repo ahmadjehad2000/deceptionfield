@@ -29,4 +29,6 @@ For a change, select **Deception → Deployments**. Preview and apply within the
 
 For planned retirement, withdraw ingress, request retirement, retain the last revision and pending spool, then reconcile the sensor report. Remove only owned breadcrumbs and synthetic content. Revoke the identity when remaining delivery and retirement receipts have been accounted for. Use the local guard stop for immediate withdrawal without manager connectivity.
 
+For a reviewed group rollout, run `deceptionfield --config manager.toml stage pilot manifest.yaml --preview`. Review the site, target sensors, generations and current revisions. Supply the returned digest with `stage pilot manifest.yaml --expect-plan SHA256`. A changed target group, generation or manifest invalidates the approval. The command prints requested revisions after the group transaction commits. Confirm application and health in Fleet before approving the next group.
+
 [Sensor example](https://github.com/ahmadjehad2000/deceptionfield/blob/HEAD/examples/sensor.toml) · [Emergency stop and troubleshooting](https://github.com/ahmadjehad2000/deceptionfield/wiki/Emergency-stop-and-troubleshooting)

@@ -34,6 +34,8 @@ On a **hold** result, keep the restored system fenced and resolve the specific m
 
 ## Upgrade or reverse safely
 
+In rc.3, the retention command returns a receipt ID and the count of deleted observations on execution. The restore check fingerprints the remaining observation rows as well as the receipt ledger. An older backup that revives removed evidence fails the new check. When upgrading, quiesce writers, reconcile the source using the prior signed checkpoint, then migrate, sign and independently pin a new checkpoint from that source. See the [retention and recovery procedure](https://github.com/ahmadjehad2000/deceptionfield/blob/main/docs/OPERATIONS.md).
+
 The rc.1 and rc.2 downloads both identify their Python package as `2.0.2`. Record the approved tag and SHA-256 digest of `SHA256SUMS` in your change record. Use a separate environment for the new wheel, since an installer can consider the existing version already satisfied. With the rc.2 verifier installed in a trusted tools environment, verify the unpacked download before installing it:
 
 ```sh

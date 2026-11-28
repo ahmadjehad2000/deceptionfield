@@ -43,8 +43,8 @@ export DECEPTIONFIELD_CONFIG="$work/manager.toml" DJANGO_SETTINGS_MODULE=decepti
 mkdir fixture
 "$old/bin/deceptionfield" --config "$DECEPTIONFIELD_CONFIG" migrate
 "$old/bin/python" -m django showmigrations deceptionfield --plan > old.schema
-grep -q '0030_gcp_provider_cursor' old.schema
-if grep -q '0031_microsoft_placements' old.schema; then exit 1; fi
+grep -Fq '[X]  deceptionfield.0030_gcp_provider_cursor' old.schema
+if grep -q '0033_retentionreceipt' old.schema; then exit 1; fi
 "$old/bin/python" "$qualifier" seed fixture
 "$new/bin/deceptionfield" --config "$DECEPTIONFIELD_CONFIG" migrate
 "$new/bin/deceptionfield" --config "$DECEPTIONFIELD_CONFIG" migrate

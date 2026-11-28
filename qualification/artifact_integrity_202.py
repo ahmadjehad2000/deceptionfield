@@ -53,7 +53,8 @@ def verify(bundle, trust):
                             "deceptionfield/microsoft_models.py", "deceptionfield/microsoft_api.py",
                             "deceptionfield/templates/microsoft_sources.html",
                             "deceptionfield/migrations/0031_microsoft_placements.py",
-                            "deceptionfield/migrations/0032_fleet_minute_index.py"}
+                            "deceptionfield/migrations/0032_fleet_minute_index.py",
+                            "deceptionfield/migrations/0033_retentionreceipt.py"}
         missing = required_runtime.difference(archive.namelist())
         if missing:
             raise ValueError(f"Missing wheel members: {sorted(missing)}")

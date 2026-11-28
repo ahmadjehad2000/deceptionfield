@@ -12,6 +12,12 @@ Run the worker separately using `deceptionfield --config manager.toml worker`. U
 
 ## Upgrade and reversal
 
+Starting with rc.3, a successful `retention SITE DAYS --execute` records the site, cutoff, database role and count of deleted observations in the same transaction. A dry run creates no receipt. The role identifies the database session used by the local manager command. Keep your administrative access log to attribute use of a shared database role to a person.
+
+The fenced restore check also fingerprints retained observations, envelopes, provider evidence, Microsoft collection gaps and retention receipts. It streams rows in primary-key order and stores counts and digests in the checkpoint. A selectively restored observation therefore blocks admission even when newer receipts survived. Allow time for a full scan on the recovery copy. Keep services fenced on any timeout or mismatch.
+
+Before upgrading a recovery authority, verify the current backup and its independently pinned checkpoint with the matching prior build. Migrate the reconciled source while writers are stopped, capture a new checkpoint with a higher external sequence, sign it and pin it separately. Rehearse verification of a restored clone with the new binary before resuming writers. An older checkpoint lacks the expanded register set. Approval of a new checkpoint requires the authoritative source or independent reconciliation of subsequent deletions. Signing a suspect restore would hide that discrepancy. External SIEMs, exported archives and backups retain their own deletion policies.
+
 Quiesce the manager, workers and collectors for an application-name migration. Back up PostgreSQL, the evidence store, local spools, integration cursors, security checkpoints and separately held secrets. Exercise the upgrade on a restored copy first. Install in a new environment. Keep the existing database name and point the new configuration at that database. Use the new `DECEPTIONFIELD_CONFIG` name for Django tooling. Operator commands take `--config`.
 
 Preserve signed historical records and original outbound receipts. Use a forward repair above the removed-feature floor. For an existing PostgreSQL installation moving from glibc to musl/Alpine, use a verified logical backup and restore; the reference container rejects an unmarked old data volume. Reconcile later revocations, retired placements and completed actions before resuming restored writers.

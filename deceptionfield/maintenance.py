@@ -4,10 +4,10 @@ from pathlib import Path
 import sqlite3
 from uuid import NAMESPACE_URL, uuid5
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Exists, OuterRef, Q, Subquery
 from django.utils import timezone
-from .models import CaseUpdate, Delivery, IntelApproval, JiraCase, Observation, Revision, Sensor, Site
+from .models import CaseUpdate, Delivery, IntelApproval, JiraCase, Observation, RetentionReceipt, Revision, Sensor, Site
 from .services import digest, retained_count
 
 
@@ -86,6 +86,14 @@ def retain(site_name,days,execute):
     summary = {"held_observations":held.count(), "protected_work_or_case":pending.count(),"eligible_observations":eligible.count(),
                "open_findings_affected":affected.count(),"open_finding_ids_first_100":list(affected.order_by("finding__pk").values_list("finding__pk",flat=True)[:100])}
     if execute:
-        eligible.delete()
+        _, deleted = eligible.delete()
+        with connection.cursor() as cur:
+            cur.execute("SELECT current_user")
+            database_role, = cur.fetchone()
+        receipt = RetentionReceipt.objects.create(
+            site=site, days=days, cutoff=cutoff, database_role=database_role,
+            observations_deleted=deleted.get(Observation._meta.label, 0),
+        )
+        summary.update(receipt_id=receipt.pk, observations_deleted=receipt.observations_deleted)
     return {"site":site.pk,"ingested_before":cutoff.isoformat(),"matching_observations":total,"executed":execute,**summary}
 

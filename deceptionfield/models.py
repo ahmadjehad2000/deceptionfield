@@ -18,6 +18,15 @@ class Site(models.Model):
     quota = models.PositiveIntegerField(default=250000)
 
 
+class RetentionReceipt(models.Model):
+    site = models.ForeignKey(Site, on_delete=models.PROTECT)
+    executed_at = models.DateTimeField(default=timezone.now)
+    cutoff = models.DateTimeField()
+    days = models.PositiveIntegerField()
+    database_role = models.CharField(max_length=63)
+    observations_deleted = models.PositiveBigIntegerField()
+
+
 class WorkspacePreference(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     workspace = models.CharField(max_length=16)

@@ -4,6 +4,8 @@
 
 ## Production decision
 
+The rc.3 changes address two release findings. The manager records retention execution and its fenced restore check covers retained evidence and case history. Fleet group changes support a reviewed plan bound to the site, group, manifest and current sensor generations. The release qualification directory records the exact build, tests and capacity measurements. Enterprise rollout, recovery on independent hosts and live connector acceptance remain separate gates.
+
 Use the candidate for isolated evaluation. Production promotion requires independent evidence for the target installation. The 72-hour disconnected run was cancelled by the release owner. No sustained-disconnection or disaster SLA is claimed. A short successful restart establishes recovery only in the environment that was exercised.
 
 | Phase | Implementation and acceptance boundary |

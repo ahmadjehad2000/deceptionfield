@@ -27,14 +27,13 @@ def percentile(values, fraction=0.95):
     return sorted(values)[math.ceil(fraction * len(values)) - 1] if values else None
 
 
-async def exercise(url, identities, rate, duration, event_version=1):
+async def exercise(url, identities, rate, duration, event_version=1, batch=50):
     boots = [str(uuid4()) for _ in identities]
     sequences = [0] * len(identities)
-    batch = 50
     interval = batch / rate
     outstanding = set()
     latency, sizes, failures = [], [], {}
-    acked = skipped = 0
+    acked = saturated = late = 0
     async with httpx.AsyncClient(trust_env=False, timeout=30, limits=httpx.Limits(max_connections=16)) as client:
         async def send(sensor_index):
             nonlocal acked
@@ -64,15 +63,19 @@ async def exercise(url, identities, rate, duration, event_version=1):
         for idx in range(duration * rate // batch):
             due = begin + idx * interval
             await asyncio.sleep(max(0,due-time.monotonic()))
-            if len(outstanding) >= 16 or time.monotonic()-due >= interval:
-                skipped += batch
+            if len(outstanding) >= 16:
+                saturated += batch
+                continue
+            if time.monotonic()-due >= interval:
+                late += batch
                 continue
             task = asyncio.create_task(send(idx % len(identities)))
             outstanding.add(task)
             task.add_done_callback(outstanding.discard)
         await asyncio.gather(*outstanding)
         elapsed = time.monotonic()-begin
-    return dict(target_eps=rate, input_seconds=duration, offered_events=duration*rate, generator_skipped=skipped,
+    return dict(target_eps=rate, input_seconds=duration, offered_events=duration*rate, generator_skipped=saturated+late,
+                skipped_at_inflight_limit=saturated, skipped_late_schedule=late,
                 acknowledged=acked, errors=failures, elapsed_including_drain=round(elapsed,3),
                 actual_eps=round(acked/elapsed,1), bytes_per_successful_batch=sorted(set(sizes)),
                 wire_to_commit_ack_p95_seconds=percentile(latency), successful_batches=len(latency))
@@ -82,6 +85,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output",type=Path)
     parser.add_argument("--event-version", type=int, choices=(1, 2), default=1)
+    parser.add_argument("--batch-size", type=int, choices=(50, 100), default=50,
+                        help="Events per HTTP request, up to the supported wire limit of 100")
     args = parser.parse_args()
     os.environ["DJANGO_SETTINGS_MODULE"]="deceptionfield.settings"
     import django
@@ -132,15 +137,16 @@ def main():
                     time.sleep(.1)
             else:
                 raise RuntimeError("Manager readiness deadline")
-            phases=[asyncio.run(exercise(url,identities,rate,seconds,args.event_version)) for rate,seconds in ((1000,10),(5000,60))]
+            phases=[asyncio.run(exercise(url,identities,rate,seconds,args.event_version,args.batch_size)) for rate,seconds in ((1000,10),(5000,60))]
         finally:
             server.terminate()
             server.wait(timeout=15)
     count=Observation.objects.count()
     result=dict(event_version=args.event_version,version=version("deceptionfield"),python=platform.python_version(),os=platform.platform(),cpu=platform.processor(),
                 logical_cpu=os.cpu_count(),postgres=connection.pg_version,fsync_4k_ms=measurements,sites=10,sensors=100,
-                topology="single Windows host with loopback Waitress, PostgreSQL and producer; no SIEM or analyst queries",
-                workload="50 restricted GET events per batch, one placement per sensor, one pending NDJSON destination; retention disabled during run",
+                topology=f"single {platform.system()} host with loopback Waitress, PostgreSQL and producer; no SIEM or analyst queries",
+                workload=f"{args.batch_size} restricted GET events per batch, one placement per sensor, one pending NDJSON destination; retention disabled during run",
+                batch_size=args.batch_size, max_inflight_batches=16,
                 phases=phases, observed=count, unique_sensor_event_ids=Observation.objects.values("sensor","event_id").distinct().count(),
                 findings=Finding.objects.count(),delivery_records=Delivery.objects.count())
     from deceptionfield.models import ObservationEnvelope

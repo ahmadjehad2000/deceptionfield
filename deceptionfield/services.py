@@ -119,6 +119,27 @@ def change(name, operation, actor, manifest=None, revision=None, expected=None):
     return sensor
 
 
+@transaction.atomic
+def stage_group(group, manifest, actor, *, preview=False, expected_plan=None):
+    site = Site.objects.select_for_update().get(pk=manifest["site"])
+    targets = list(Sensor.objects.select_for_update().filter(site=site, group=group, retired=False).order_by("pk"))
+    if not targets:
+        raise ValueError("No active sensors in the selected site group")
+    members = [{"sensor": t.pk, "generation": t.generation, "desired_revision": t.desired_id} for t in targets]
+    plan = {"site": site.pk, "group": group, "targets": members,
+            "manifest_sha256": digest(json.dumps(manifest, sort_keys=True))}
+    plan["plan_sha256"] = digest(json.dumps(plan, sort_keys=True))
+    if preview:
+        return plan
+    if expected_plan is not None and expected_plan != plan["plan_sha256"]:
+        raise ValueError("Group membership, deployment state or manifest changed. Preview again.")
+    for target, member in zip(targets, members):
+        updated = change(target.pk, "apply", actor, manifest=dict(manifest, sensor=target.pk),
+                         expected=target.generation)
+        member["requested_revision"] = updated.desired_id
+    return plan
+
+
 def placement(revision, key):
     return next((p for p in revision.manifest["placements"] if p["id"] == key), {})
 

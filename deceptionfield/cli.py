@@ -47,6 +47,9 @@ def main():
     stage=commands.add_parser("stage")
     stage.add_argument("group")
     stage.add_argument("file",type=Path)
+    stage_mode = stage.add_mutually_exclusive_group()
+    stage_mode.add_argument("--preview", action="store_true", help="Show the target set and change digest")
+    stage_mode.add_argument("--expect-plan", metavar="SHA256", help="Apply only the reviewed group and generations")
     quota=commands.add_parser("quota")
     quota.add_argument("site")
     quota.add_argument("max_observations",type=int)
@@ -233,14 +236,18 @@ def main():
         from .maintenance import retain
         print(json.dumps(retain(args.site,args.days,args.execute)))
     elif args.action=="stage":
+        from .services import stage_group
         manifest=parse_manifest(args.file.read_text("utf-8"))
-        with transaction.atomic():
-            targets=list(Sensor.objects.select_for_update().filter(site_id=manifest["site"],group=args.group,retired=False).order_by("pk"))
-            if not targets:
-                parser.error("No active sensors in the selected site group")
-            for target in targets:
-                updated=change(target.pk,"apply",getpass.getuser(),manifest=dict(manifest,sensor=target.pk))
-                print(target.pk,"requested revision",updated.desired_id)
+        try:
+            plan = stage_group(args.group, manifest, getpass.getuser(), preview=args.preview,
+                               expected_plan=args.expect_plan)
+        except (Site.DoesNotExist, ValueError) as exc:
+            parser.exit(2, f"Stage stopped: {exc}\n")
+        if args.preview:
+            print(json.dumps(plan, indent=2))
+        else:
+            for target in plan["targets"]:
+                print(target["sensor"], "requested revision", target["requested_revision"])
     elif args.action=="quota":
         if args.max_observations<1:
             parser.error("Quota must be positive")
