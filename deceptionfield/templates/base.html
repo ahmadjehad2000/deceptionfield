@@ -1,0 +1,13 @@
+{% load static %}<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ title|default:"Sign in" }} · deceptionfield</title>
+<link rel="icon" href="{% static 'rf/app-icon-32.png' %}"><link rel="stylesheet" href="{% static 'rf/tokens.css' %}">
+<link rel="stylesheet" href="{% static 'rf/manager.css' %}"></head>
+<body><a class="skip" href="#main">Skip to content</a>
+<header><div class="wrap top"><img width="148" alt="deceptionfield" src="{% static 'rf/lockup-ember.svg' %}">
+{% if user.is_authenticated %}<div class="account"><span>{{ user.username }}</span><form action="/logout/" method="post">{% csrf_token %}<button>Sign out</button></form></div>{% endif %}</div>
+{% if user.is_authenticated %}<nav class="wrap" aria-label="Workspace">{% for label,href in nav %}<a href="{{ href }}" {% if title == label %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>{% endif %}</header>
+<main class="wrap" id="main" tabindex="-1">{% block heading %}<div class="heading"><h1>{{ title }}</h1><small>All times UTC</small></div>{% endblock %}
+{% block content %}{% endblock %}</main>
+{% if user.is_authenticated %}<footer class="wrap">Site access {% for site,role in grants.items %}<span>{{ site }} / {{ role }}</span>{% empty %}No sites assigned{% endfor %}</footer>{% endif %}
+</body></html>

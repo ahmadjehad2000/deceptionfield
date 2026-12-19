@@ -1,0 +1,357 @@
+// Package listener serves a manifest's decoy listeners and reports every hit
+// as a wire.Event. It mirrors the http and tcp branches of
+// deceptionfield/sensor.py Engine. Clients are hostile: every connection has a
+// deadline, each listener holds at most maxConns connections, and no goroutine
+// outlives Close.
+package listener
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"runtime"
+	"strconv"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
+)
+
+const (
+	maxConns     = 256
+	readTimeout  = 3 * time.Second
+	writeTimeout = 10 * time.Second
+
+	reasonBind        = "Bind or TLS setup failed"
+	reasonUnsupported = "Protocol not supported by agent"
+	reasonStopped     = "Agent stopped"
+)
+
+// FileProtocol is the decoy-file listener's protocol. The engine skips it.
+const FileProtocol = "file"
+
+// Engine runs one socket per manifest listener.
+type Engine struct {
+	bind string
+	sink func(wire.Event)
+
+	// anyPort lets tests bind port 0. Production manifests never may: port 0
+	// would bind a random port the manager does not know about.
+	anyPort bool
+
+	mu      sync.Mutex // serialises Reconcile and Close
+	servers map[string]*server
+	closed  bool
+	once    sync.Once
+
+	reachedMu sync.Mutex
+	reached   map[string]time.Time
+
+	// headTimeout bounds reading an HTTP request head; tests may raise it.
+	headTimeout time.Duration
+}
+
+// plan is what a connection is served with; it is swapped atomically when a
+// reconcile keeps the socket but changes the manifest or revision.
+type plan struct {
+	revision int
+	listener wire.Listener
+	manifest *wire.Manifest
+}
+
+type server struct {
+	id    string
+	port  int
+	proto string
+	ln    net.Listener
+	plan  atomic.Pointer[plan]
+	slots chan struct{}
+	quit  chan struct{}
+	done  chan struct{} // closed when the accept loop has returned
+
+	connMu   sync.Mutex
+	conns    map[net.Conn]struct{}
+	handlers sync.WaitGroup
+}
+
+// New returns an engine that binds listeners on bind and passes events to sink.
+// sink is called from connection goroutines and must be safe for concurrent use.
+func New(bind string, sink func(wire.Event)) *Engine {
+	return &Engine{
+		bind:    bind,
+		sink:    sink,
+		servers: map[string]*server{},
+		reached: map[string]time.Time{},
+
+		headTimeout: readTimeout,
+	}
+}
+
+// Reconcile makes the running listeners match m and returns each listener's
+// state. A nil manifest stops everything. A listener whose port and protocol
+// are unchanged keeps its socket and starts serving the new revision. When a
+// listener cannot be (re)started, its previous socket, if any, keeps serving
+// its previous revision and the state reports that revision and port.
+func (e *Engine) Reconcile(m *wire.Manifest, revision int) map[string]wire.State {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	// Like the sensor's dict: manifest order of first appearance, last
+	// definition wins, so port contention resolves the same way every time.
+	wanted := map[string]wire.Listener{}
+	var order []string
+	if m != nil {
+		for _, l := range m.Listeners {
+			// A file listener is not a socket: the filedecoy manager serves
+			// it and reports its files, so it has no entry here at all.
+			if l.Protocol == FileProtocol {
+				continue
+			}
+			if _, seen := wanted[l.ID]; !seen {
+				order = append(order, l.ID)
+			}
+			wanted[l.ID] = l
+		}
+	}
+	states := map[string]wire.State{}
+	if e.closed {
+		for _, id := range order {
+			states[id] = wire.State{Reason: reasonStopped}
+		}
+		return states
+	}
+	// Stop removed listeners first so their ports are free for this pass.
+	for id, s := range e.servers {
+		if _, ok := wanted[id]; !ok {
+			e.stop(s)
+			delete(e.servers, id)
+		}
+	}
+	for _, id := range order {
+		l := wanted[id]
+		old := e.servers[id]
+		next := &plan{revision: revision, listener: l, manifest: m}
+		if old != nil && l.Port != nil && old.port == *l.Port && old.proto == l.Protocol {
+			old.plan.Store(next)
+			states[id] = ready(revision, *l.Port)
+			continue
+		}
+		s, reason := e.start(id, next)
+		if s == nil {
+			st := wire.State{Reason: reason}
+			if old != nil {
+				p := old.plan.Load()
+				st.Actual, st.Port = intPtr(p.revision), intPtr(old.port)
+			}
+			states[id] = st
+			continue
+		}
+		if old != nil {
+			e.stop(old)
+		}
+		e.servers[id] = s
+		states[id] = ready(revision, s.port)
+	}
+	return states
+}
+
+// Reached returns when each running listener last accepted a connection.
+func (e *Engine) Reached() map[string]time.Time {
+	e.reachedMu.Lock()
+	defer e.reachedMu.Unlock()
+	out := make(map[string]time.Time, len(e.reached))
+	for k, v := range e.reached {
+		out[k] = v
+	}
+	return out
+}
+
+// Close stops every listener, closes open connections and waits for their
+// handlers. It is safe to call more than once; every call waits.
+func (e *Engine) Close() {
+	e.once.Do(func() {
+		e.mu.Lock()
+		e.closed = true
+		for id, s := range e.servers {
+			e.stop(s)
+			delete(e.servers, id)
+		}
+		e.mu.Unlock()
+	})
+}
+
+func ready(revision, port int) wire.State {
+	return wire.State{Ready: true, Actual: intPtr(revision), Port: intPtr(port)}
+}
+
+func intPtr(v int) *int { return &v }
+
+func (e *Engine) start(id string, p *plan) (*server, string) {
+	l := p.listener
+	if l.Protocol != "http" && l.Protocol != "tcp" {
+		return nil, reasonUnsupported
+	}
+	if l.Port == nil || *l.Port < 0 || *l.Port > 65535 || (*l.Port == 0 && !e.anyPort) {
+		return nil, reasonBind
+	}
+	port := *l.Port
+	ln, err := net.Listen("tcp", net.JoinHostPort(e.bind, strconv.Itoa(port)))
+	if err != nil {
+		return nil, reasonBind
+	}
+	s := &server{
+		id:    id,
+		port:  port,
+		proto: l.Protocol,
+		ln:    ln,
+		slots: make(chan struct{}, maxConns),
+		quit:  make(chan struct{}),
+		done:  make(chan struct{}),
+		conns: map[net.Conn]struct{}{},
+	}
+	s.plan.Store(p)
+	go e.accept(s)
+	return s, ""
+}
+
+// stop closes the socket, cuts every connection it accepted and waits for
+// their handlers, so the listener emits nothing once stop returns.
+func (e *Engine) stop(s *server) {
+	close(s.quit)
+	s.ln.Close()
+	<-s.done
+	// The accept loop has returned, so no connection or handler can be added.
+	s.connMu.Lock()
+	for c := range s.conns {
+		c.Close()
+	}
+	s.connMu.Unlock()
+	s.handlers.Wait()
+	e.reachedMu.Lock()
+	delete(e.reached, s.id)
+	e.reachedMu.Unlock()
+}
+
+func (e *Engine) accept(s *server) {
+	defer close(s.done)
+	backoff := 5 * time.Millisecond
+	for {
+		c, err := s.ln.Accept()
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			// Typically descriptor exhaustion: wait rather than spin.
+			select {
+			case <-s.quit:
+				return
+			case <-time.After(backoff):
+			}
+			backoff = min(2*backoff, time.Second)
+			continue
+		}
+		backoff = 5 * time.Millisecond
+		select {
+		case s.slots <- struct{}{}:
+		default:
+			c.Close()
+			continue
+		}
+		// Recorded here, not in the handler, so stop's removal of this entry
+		// cannot be undone by a late handler.
+		e.reachedMu.Lock()
+		e.reached[s.id] = time.Now().UTC()
+		e.reachedMu.Unlock()
+		s.connMu.Lock()
+		s.conns[c] = struct{}{}
+		s.connMu.Unlock()
+		s.handlers.Add(1)
+		go e.handle(s, c)
+	}
+}
+
+func (e *Engine) handle(s *server, c net.Conn) {
+	defer s.handlers.Done()
+	defer func() { <-s.slots }()
+	defer func() {
+		s.connMu.Lock()
+		delete(s.conns, c)
+		s.connMu.Unlock()
+		c.Close()
+	}()
+	// A hostile request must never take the agent down, but the lost hit must
+	// be visible. Only the listener and the panic are logged, never request
+	// bytes: a runtime error's message holds none, any other value is reduced
+	// to its type.
+	defer func() {
+		if r := recover(); r != nil {
+			detail := fmt.Sprintf("%T", r)
+			if re, ok := r.(runtime.Error); ok {
+				detail = re.Error()
+			}
+			log.Printf("listener %s: connection handler panicked (%s); hit not recorded", s.id, detail)
+		}
+	}()
+	p := s.plan.Load()
+	h := hit{e: e, p: p, peer: peerIP(c.RemoteAddr())}
+	switch p.listener.Protocol {
+	case "http":
+		serveHTTP(c, h)
+	case "tcp":
+		serveTCP(c, h)
+	}
+}
+
+// hit carries what every event from one connection shares.
+type hit struct {
+	e    *Engine
+	p    *plan
+	peer string
+}
+
+func (h hit) emit(placement *string, action, outcome string) {
+	h.e.sink(wire.Event{
+		Version:   1,
+		ID:        newUUID(),
+		Revision:  h.p.revision,
+		Observed:  time.Now().UTC(),
+		Listener:  h.p.listener.ID,
+		Peer:      h.peer,
+		Placement: placement,
+		Action:    action,
+		Outcome:   outcome,
+	})
+}
+
+// peerIP returns the remote IP, with IPv4-mapped IPv6 written as IPv4.
+func peerIP(a net.Addr) string {
+	t, ok := a.(*net.TCPAddr)
+	if !ok {
+		host, _, _ := net.SplitHostPort(a.String())
+		return host
+	}
+	if v4 := t.IP.To4(); v4 != nil {
+		return v4.String()
+	}
+	return t.IP.String()
+}
+
+func newUUID() string {
+	var b [16]byte
+	rand.Read(b[:])
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// addr is the bound address of a running listener, for tests.
+func (e *Engine) addr(id string) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if s := e.servers[id]; s != nil {
+		return s.ln.Addr().String()
+	}
+	return ""
+}

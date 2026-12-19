@@ -1,0 +1,212 @@
+"""Senders for every destination type except elastic and ndjson (export.send_batch keeps those); PSA types go
+on to psa.send (one ticket per incident).
+
+`send(config, jobs)` turns each job into its body (`body`: a record or a notice) and hands them to the type's
+sender, which answers one Outcome `(state, reason)` per job: `written` (syslog), `acknowledged` (the rest),
+`delayed` (retriable: 408, 429, 5xx, transport) or `rejected`. A reason is a fixed vocabulary, never remote text.
+
+Outbound rules (netguard): each sender checks its endpoint before connecting; a refused address rejects the batch
+(`Destination address refused`). HTTP goes through `http_client()`: no proxy from the environment, no redirects,
+10 s timeouts. Secrets are read from their files at send time (destconfig.secret) and go only to the destination.
+"""
+from __future__ import annotations
+
+import logging
+import time
+import uuid
+from collections.abc import Callable, Iterable
+from datetime import datetime, timezone
+
+import httpx
+
+from .. import netguard
+
+Outcome = tuple[str, str]
+TIMEOUT = 10
+DONE = {"acknowledged": "", "written": ""}
+UNAVAILABLE: Outcome = ("delayed", "Destination unavailable")
+SPENT: Outcome = ("delayed", "Send time spent; held for the next batch")
+BUDGET = 30  # Seconds a batch may spend sending, well inside the worker's 45 s lease (deliveries.LEASE).
+clock = time.monotonic  # Replaced in tests.
+REFUSED: Outcome = ("rejected", "Destination address refused")
+UNSUPPORTED: Outcome = ("rejected", "Unsupported destination type")
+PSA_TYPES = ("connectwise", "autotask", "halopsa")  # Sent by psa.send: one ticket per incident.
+SEVERITY_TEXT = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "critical": "CRITICAL"}
+EVENT_TEXT = {"opened": "opened", "raised": "severity raised", "reopened": "reopened",
+              "acknowledged": "acknowledged", "resolved": "resolved"}
+
+
+class _NoRequestLines(logging.Filter):
+    """httpx logs every request's URL at INFO, and a Slack or Teams URL is a secret: drop those lines."""
+
+    def filter(self, record):
+        return not str(record.msg).startswith("HTTP Request:")
+
+
+logging.getLogger("httpx").addFilter(_NoRequestLines())
+
+
+def body(job) -> dict:
+    """What a job sends: the observation record (export.record) or the incident notice (notify.notice_body)."""
+    if job.kind == "notice":
+        from ..notify import notice_body
+        return notice_body(job)
+    from ..export import record
+    return record(job)
+
+
+def http_client() -> httpx.Client:
+    return httpx.Client(timeout=TIMEOUT, trust_env=False, follow_redirects=False)
+
+
+def http_outcome(status: int) -> Outcome:
+    if 200 <= status < 300:
+        return ("acknowledged", "")
+    if status in (408, 429) or status >= 500:
+        return ("delayed", f"HTTP {status}")
+    return ("rejected", f"HTTP {status}")
+
+
+def check_url(config: dict, url: str) -> None:
+    netguard.check_url(url, allow_private=config.get("allow_private", False),
+                       allow_http=config.get("allow_http", False))
+
+
+def check_host(config: dict) -> None:
+    netguard.check_host(config["host"], config["port"], allow_private=config.get("allow_private", False))
+
+
+def now() -> float:
+    """The time on `clock`, looked up at each call so a test's clock applies to every sender."""
+    return clock()
+
+
+def spent(start: float) -> bool:
+    """Whether a batch that began sending at `start` (on `clock`) has used its BUDGET."""
+    return clock() - start >= BUDGET
+
+
+def each(bodies: list[dict], send_one: Callable[[dict], Outcome]) -> list[Outcome]:
+    """Send the bodies one at a time. The first delayed outcome (or transport failure) holds back the rest with
+    it, unsent, so a busy or unreachable endpoint gets one attempt per batch. Once the batch has spent BUDGET,
+    the rest are held back unsent (SPENT), so its results land before the lease ends and nothing is sent twice."""
+    results: list[Outcome] = []
+    start = now()
+    for item in bodies:
+        if spent(start):
+            return results + [SPENT] * (len(bodies) - len(results))
+        try:
+            outcome = send_one(item)
+        except (httpx.TransportError, OSError):
+            outcome = UNAVAILABLE
+        results.append(outcome)
+        if outcome[0] == "delayed":
+            return results + [outcome] * (len(bodies) - len(results))
+    return results
+
+
+# What a notice says to people (chat, email, paging, CEF).
+
+def title(item: dict) -> str:
+    return ((item.get("ocsf") or {}).get("finding_info") or {}).get("title") or "Deceptionfield incident"
+
+
+def headline(item: dict) -> str:
+    """`HIGH · <title> (opened)`."""
+    severity = SEVERITY_TEXT.get(item["snapshot"]["severity"], "")
+    return f"{severity} · {title(item)} ({EVENT_TEXT.get(item['event'], item['event'])})"
+
+
+def source(item: dict) -> str:
+    incident = item["incident"]
+    if incident["source_kind"] == "peer":
+        return incident["source"]
+    return f"{incident['source_user']} on {incident['source']}" if incident["source_user"] else incident["source"]
+
+
+def facts(item: dict) -> list[tuple[str, str]]:
+    incident = item["incident"]
+    return [("Incident", incident["ref"]), ("Source", source(item)), ("Client", incident["client"] or "-"),
+            ("Site", incident["site"] or "-"), ("State", item["snapshot"]["state"])]
+
+
+def link(item: dict) -> str | None:
+    """The incident's console URL, when public_url makes it absolute."""
+    url = item["incident"].get("url") or ""
+    return url if url.startswith(("https://", "http://")) else None
+
+
+def probe_body(uid: str, event: str) -> dict:
+    """A notice body for a probe (`uid` a UUID string): the shape of notify.notice_body, `test: true`, about no
+    real incident."""
+    from .. import ocsf
+    from ..models import Incident
+    from ..notify import ACTIVITY_OF
+
+    now = datetime.now(timezone.utc)
+    state = "resolved" if event == "resolved" else "open"
+    view = Incident(uid=uuid.UUID(uid), source_kind="peer", source="192.0.2.1", source_user="", state=state, severity="low")
+    return {
+        "schema": "deceptionfield.notice/1", "test": True, "id": f"probe-{uid}", "event": event, "sequence": 0,
+        "incident": {"uid": uid, "ref": "INC-0", "client": "", "site": "", "source_kind": "peer",
+                     "source": "192.0.2.1", "source_user": "", "url": ""},
+        "snapshot": {"state": state, "severity": "low", "resolution": "benign" if state == "resolved" else "",
+                     "reopened": 0, "opened": now.isoformat(), "last_seen": now.isoformat(),
+                     "acknowledged_at": None, "resolved_at": now.isoformat() if state == "resolved" else None},
+        "ocsf": ocsf.finding(view, activity=ACTIVITY_OF[event], at=now, rules=[],
+                             untitled="Deceptionfield test notice"),
+    }
+
+
+def _senders() -> dict[str, Callable[[dict, list[dict]], list[Outcome]]]:
+    from . import chat, email, paging, siem, webhook
+    return {"webhook": webhook.send, "slack": chat.send_slack, "teams": chat.send_teams, "email": email.send,
+            "pagerduty": paging.send_pagerduty, "opsgenie": paging.send_opsgenie, "syslog": siem.send_syslog,
+            "splunk_hec": siem.send_hec}
+
+
+def _deliver(config: dict, bodies: list[dict]) -> list[Outcome]:
+    sender = SENDERS.get(config.get("type"))
+    if sender is None:
+        return [UNSUPPORTED] * len(bodies)
+    try:
+        return sender(config, bodies)
+    except netguard.Refused:
+        return [REFUSED] * len(bodies)
+
+
+def send(config: dict, jobs: Iterable) -> list[Outcome]:
+    """One Outcome per job, in order. A failure that is not the destination's answer (a missing secret file, a
+    name that does not resolve, a malformed config) raises, and export.work delays the batch."""
+    jobs = list(jobs)
+    if config.get("type") in PSA_TYPES:
+        from .. import psa
+        return psa.send(config, jobs)
+    if config.get("type") not in SENDERS:
+        return [UNSUPPORTED] * len(jobs)
+    return _deliver(config, [body(job) for job in jobs])
+
+
+def probe(config: dict) -> str:
+    """A test send to the destination, as a fixed sentence (at most 100 characters). PagerDuty and Opsgenie get
+    a test alert that is resolved or closed straight after; a PSA only an authenticated read (psa.probe)."""
+    if config.get("type") in PSA_TYPES:
+        from .. import psa
+        return psa.probe(config)
+    if config.get("type") not in SENDERS:
+        return "Probe unavailable for this destination type"
+    uid = str(uuid.uuid4())
+    events = ("opened", "resolved") if config["type"] in ("pagerduty", "opsgenie") else ("opened",)
+    try:
+        results = _deliver(config, [probe_body(uid, event) for event in events])
+    except (OSError, httpx.HTTPError, ValueError, KeyError):
+        return "Connection or access failed"
+    state, reason = next(((s, r) for s, r in results if s not in DONE), results[0])
+    if state == "written":
+        return "Test written"
+    if state == "acknowledged":
+        return "Test delivered"
+    return f"Test {state}: {reason}"[:100]
+
+
+SENDERS = _senders()

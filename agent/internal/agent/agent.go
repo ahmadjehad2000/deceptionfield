@@ -1,0 +1,418 @@
+// Package agent enrols the agent with a manager and runs its loop: sync the
+// plan, serve it, ship events. It mirrors deceptionfield/sensor.py Engine.loop
+// for a contract 1 sensor.
+package agent
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"math/rand/v2"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
+	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
+	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
+	"github.com/deceptionfield/deceptionfield/agent/internal/state"
+	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
+)
+
+// DefaultCapacity is the spool's event cap, the sensor's max_events default.
+const DefaultCapacity = 20000
+
+// batchSize is the most events sent per request.
+const batchSize = 100
+
+// maxBatches is the most batches sent per cycle: 500 events per 5 s cycle
+// keeps parity with the Python sensor's 100 events per 1 s loop.
+const maxBatches = 5
+
+// ErrEnrolled means the directory already holds an enrolment.
+var ErrEnrolled = errors.New("agent: directory is already enrolled (use --force to replace it)")
+
+// Enrolment is what enroll needs. Token is never written or printed.
+type Enrolment struct {
+	Dir      string
+	Manager  string
+	Bind     string
+	Token    string
+	Hostname string
+	Force    bool
+}
+
+// Enroll redeems the token, then writes agent.json and the credential into
+// e.Dir and prints the sensor name to out. It first creates and restricts
+// e.Dir (state.Prepare); beyond that, a rejected token changes nothing.
+//
+// A forced re-enrolment drops the previous sensor's cached plan and moves its
+// queued events aside to spool.replaced-<UTC time>: they carry the old
+// sensor's revisions, which the new sensor's manager would refuse forever.
+// The spool is moved before the token is redeemed, so a spool held open by a
+// running agent fails the enrolment without spending the token.
+func Enroll(ctx context.Context, client *wire.Client, e Enrolment, out io.Writer) error {
+	if err := state.Prepare(e.Dir); err != nil {
+		return fmt.Errorf("agent: state directory: %w", err)
+	}
+	if !e.Force {
+		for _, name := range []string{"agent.json", "credential"} {
+			if _, err := os.Stat(filepath.Join(e.Dir, name)); err == nil {
+				return ErrEnrolled
+			}
+		}
+	}
+	spoolDir := filepath.Join(e.Dir, "spool")
+	var aside string
+	queued := 0
+	if _, err := os.Stat(spoolDir); err == nil {
+		sp, err := spool.Open(spoolDir, DefaultCapacity)
+		if err != nil {
+			return fmt.Errorf("agent: open previous spool: %w", err)
+		}
+		queued = sp.Report().Backlog
+		sp.Close()
+		aside = filepath.Join(e.Dir, "spool.replaced-"+time.Now().UTC().Format("20060102T150405Z"))
+		if err := os.Rename(spoolDir, aside); err != nil {
+			return fmt.Errorf("agent: move previous spool aside (is the agent still running?): %w", err)
+		}
+	}
+	res, err := client.Enroll(ctx, e.Token, e.Hostname, Info())
+	if err != nil {
+		if aside != "" {
+			if rerr := os.Rename(aside, spoolDir); rerr != nil {
+				log.Printf("agent: previous spool left in %s: %v", aside, rerr)
+			}
+		}
+		return fmt.Errorf("agent: enrol: %w", err)
+	}
+	if aside != "" {
+		fmt.Fprintf(out, "set aside %d queued events of the previous enrolment in %s\n", queued, aside)
+	}
+	if err := state.ClearDesired(e.Dir); err != nil {
+		return fmt.Errorf("agent: clear cached plan: %w", err)
+	}
+	// agent.json first: a failure in between must never pair the new
+	// credential with the previous manager's address.
+	// A forced re-enrolment keeps the operator's decoy folder.
+	prev, _ := state.Load(e.Dir)
+	if err := state.Save(state.Config{Manager: e.Manager, Bind: e.Bind, SharedDir: prev.SharedDir, Dir: e.Dir}); err != nil {
+		return fmt.Errorf("agent: save config: %w", err)
+	}
+	if err := state.SaveCredential(e.Dir, res.Credential); err != nil {
+		return fmt.Errorf("agent: save credential: %w", err)
+	}
+	fmt.Fprintf(out, "enrolled as sensor %s (site %s)\n", res.Sensor, res.Site)
+	return nil
+}
+
+// Sink stores listener events in sp. It never blocks on the network and never
+// calls back into the engine. A failed append is logged without event bytes.
+func Sink(sp *spool.Spool) func(wire.Event) {
+	return func(ev wire.Event) {
+		if err := sp.Append(ev); err != nil {
+			log.Printf("agent: could not spool event: %v", err)
+		}
+	}
+}
+
+// loop holds the timings; tests shorten them or inject the sleeper.
+type loop struct {
+	interval   time.Duration // between successful cycles
+	rejected   time.Duration // between syncs while the manager answers 403
+	backoffMin time.Duration
+	backoffMax time.Duration
+	jitter     func() float64 // in [0, 1)
+	sleep      func(ctx context.Context, d time.Duration) bool
+	check      time.Duration // between drift checks
+}
+
+func defaults() *loop {
+	return &loop{
+		interval:   5 * time.Second,
+		rejected:   60 * time.Second,
+		backoffMin: 5 * time.Second,
+		backoffMax: 60 * time.Second,
+		jitter:     rand.Float64,
+		sleep:      sleep,
+		check:      filedecoy.CheckInterval,
+	}
+}
+
+func sleep(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
+}
+
+// backoff is the wait after the nth consecutive failure: backoffMin doubling
+// to backoffMax, less up to 20% jitter so it never exceeds backoffMax.
+func (l *loop) backoff(n int) time.Duration {
+	d := l.backoffMin
+	for i := 1; i < n && d < l.backoffMax; i++ {
+		d *= 2
+	}
+	d = min(d, l.backoffMax)
+	return d*8/10 + time.Duration(l.jitter()*float64(d)/5)
+}
+
+// Run serves the cached plan, then syncs every 5 s until ctx is done. It
+// returns an error only when the agent is not enrolled. The caller owns, and
+// closes, engine and sp. Decoy files go in the location folders (`shared`
+// in cfg.SharedDir when set), are recorded in cfg.LedgerPath() and are
+// checked for drift every 30 s.
+func Run(ctx context.Context, cfg state.Config, client *wire.Client, engine *listener.Engine, sp *spool.Spool) error {
+	return defaults().run(ctx, cfg, client, engine, sp)
+}
+
+func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, engine *listener.Engine, sp *spool.Spool) error {
+	credential, err := state.LoadCredential(cfg.Dir)
+	if err != nil {
+		return fmt.Errorf("agent: not enrolled: %w", err)
+	}
+	files := filedecoy.New(cfg.SharedDir, cfg.LedgerPath(), Sink(sp), time.Now)
+	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files)}
+	defer s.watcher.Close()
+	// The drift check runs on its own clock, so a failing manager does not
+	// delay it; it has stopped before run returns and the caller closes sp.
+	checkCtx, stopCheck := context.WithCancel(ctx)
+	var checking sync.WaitGroup
+	checking.Add(1)
+	go func() {
+		defer checking.Done()
+		for sleep(checkCtx, l.check) {
+			files.Check()
+		}
+	}()
+	defer func() {
+		stopCheck()
+		checking.Wait()
+	}()
+
+	var saved []byte
+	if d, ok, err := state.LoadDesired(cfg.Dir); err != nil {
+		log.Printf("agent: ignoring unreadable cached plan: %v", err)
+	} else if ok {
+		s.serve(plan(d))
+		saved, _ = json.Marshal(d)
+	}
+	sh := &shipper{client: client, credential: credential, sp: sp}
+	failures := 0
+	for {
+		wait := l.interval
+		d, err := client.Sync(ctx, credential, s.report(sp))
+		switch {
+		case ctx.Err() != nil:
+			return nil
+		case errors.Is(err, wire.ErrRejected):
+			// As the sensor does: stop serving, forget the plan, keep asking.
+			log.Print("agent: manager rejected the credential; stopped serving and cleared the cached plan")
+			s.serve(nil, 0)
+			if err := state.ClearDesired(cfg.Dir); err != nil {
+				log.Printf("agent: could not clear cached plan: %v", err)
+			}
+			saved = nil
+			failures = 0
+			wait = l.rejected
+		case errors.Is(err, wire.ErrContract):
+			// Not transient, but retrying is the only way to recover once the
+			// manager is upgraded; back off rather than exit and crash-loop.
+			log.Print("agent: manager refused the report as outside its contract; check agent and manager versions")
+			failures++
+			wait = l.backoff(failures)
+		case err != nil:
+			log.Printf("agent: sync failed, serving the cached plan: %v", err)
+			failures++
+			wait = l.backoff(failures)
+		default:
+			s.serve(plan(d))
+			if raw, err := json.Marshal(d); err == nil && !bytes.Equal(raw, saved) {
+				if err := state.SaveDesired(cfg.Dir, d); err != nil {
+					log.Printf("agent: could not cache plan: %v", err)
+				} else {
+					saved = raw
+				}
+			}
+			if err := sh.ship(ctx); err != nil && ctx.Err() == nil {
+				log.Printf("agent: %v", err)
+				failures++
+				wait = l.backoff(failures)
+			} else {
+				failures = 0
+			}
+		}
+		if !l.sleep(ctx, wait) {
+			return nil
+		}
+	}
+}
+
+// plan is what to serve for d. A manifest without a revision is not served,
+// so no event can ever carry revision 0, which the manager refuses.
+func plan(d wire.Desired) (*wire.Manifest, int) {
+	if d.Manifest == nil || d.Revision == nil {
+		return nil, 0
+	}
+	return d.Manifest, *d.Revision
+}
+
+// surfaces serves a plan on both surfaces, network listeners and decoy files,
+// and holds what the last serve reported.
+type surfaces struct {
+	engine  *listener.Engine
+	files   *filedecoy.Manager
+	watcher filedecoy.Watcher
+
+	states map[string]wire.State
+	watch  wire.WatchState
+}
+
+// serve applies m at revision; a nil m stops everything and removes the
+// decoy files. The watcher is re-armed with the current paths every time and
+// must treat an unchanged set as a no-op.
+func (s *surfaces) serve(m *wire.Manifest, revision int) {
+	var placements []wire.Placement
+	var assets map[string]string
+	if m != nil {
+		fileListeners := map[string]bool{}
+		for _, l := range m.Listeners {
+			if l.Protocol == listener.FileProtocol {
+				fileListeners[l.ID] = true
+			}
+		}
+		for _, p := range m.Placements {
+			if fileListeners[p.Listener] {
+				placements = append(placements, p)
+			}
+		}
+		assets = m.Assets
+	}
+	s.files.Reconcile(placements, assets, revision)
+	s.watch = s.watcher.Watch(s.files.Paths())
+	s.states = s.engine.Reconcile(m, revision)
+}
+
+// report is the sync body. The files and watch blocks are sent only while
+// decoy files are planned, so a network-only agent's report is unchanged.
+func (s *surfaces) report(sp *spool.Spool) wire.Report {
+	st := sp.Report()
+	info := Info()
+	if filedecoy.Watching(s.watch) {
+		if c, ok := readCapability[runtime.GOOS]; ok {
+			info.Capabilities = append(info.Capabilities, c)
+		}
+	}
+	r := wire.Report{
+		Agent:     &info,
+		Contract:  1,
+		Backlog:   st.Backlog,
+		Stored:    st.Stored,
+		Ack:       st.Ack,
+		Loss:      st.Loss,
+		Gaps:      st.Gaps,
+		Listeners: s.states,
+		Reached:   s.engine.Reached(),
+	}
+	if s.files.Planned() {
+		watch := s.watch
+		r.Files, r.Watch = s.files.States(), &watch
+	}
+	return r
+}
+
+// poisonStrikes is how many cycles in a row the manager may refuse the head
+// event on its own before it is discarded as undeliverable.
+const poisonStrikes = 3
+
+// shipper sends the spool to the manager and isolates poison events. After a
+// batch is refused as outside the contract (422), it sends the head event
+// alone until one is accepted; a head event refused alone on poisonStrikes
+// consecutive cycles is discarded and counted as loss, so one bad event cannot
+// block delivery until the spool fills.
+type shipper struct {
+	client     *wire.Client
+	credential string
+	sp         *spool.Spool
+	single     bool
+	strikeID   string
+	strikes    int
+}
+
+// ship sends up to maxBatches batches. The next batch follows only when the
+// previous one was full and fully acknowledged, so an error, a mismatched
+// receipt, poison isolation or an empty spool ends the cycle. It returns an
+// error only for failures worth backing off on.
+func (s *shipper) ship(ctx context.Context) error {
+	for range maxBatches {
+		more, err := s.shipBatch(ctx)
+		if err != nil || !more {
+			return err
+		}
+	}
+	return nil
+}
+
+// shipBatch sends one batch and acknowledges it only when the manager's
+// receipt lists exactly the submitted ids in order (the sensor's rule); any
+// other receipt leaves the batch spooled for the next cycle. more reports a
+// full batch acknowledged outside poison isolation.
+func (s *shipper) shipBatch(ctx context.Context) (more bool, err error) {
+	n := batchSize
+	if s.single {
+		n = 1
+	}
+	batch := s.sp.Batch(n)
+	if len(batch) == 0 {
+		return false, nil
+	}
+	ids := make([]string, len(batch))
+	for i, ev := range batch {
+		ids[i] = ev.ID
+	}
+	accepted, err := s.client.Send(ctx, s.credential, batch)
+	if errors.Is(err, wire.ErrContract) {
+		// Deterministic, so as in the sensor there is no backoff.
+		if !s.single {
+			log.Printf("agent: manager refused a batch of %d events as outside its contract; sending one at a time", len(ids))
+			s.single = true
+			return false, nil
+		}
+		if s.strikeID != ids[0] {
+			s.strikeID, s.strikes = ids[0], 0
+		}
+		s.strikes++
+		if s.strikes < poisonStrikes {
+			return false, nil
+		}
+		s.strikeID, s.strikes = "", 0
+		if err := s.sp.Discard(ids); err != nil {
+			return false, fmt.Errorf("discard undeliverable event %s: %w", ids[0], err)
+		}
+		log.Printf("agent: discarded event %s after the manager refused it %d times; reported as loss", ids[0], poisonStrikes)
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("send events: %w", err)
+	}
+	if !slices.Equal(accepted, ids) {
+		log.Printf("agent: manager receipt does not match the %d submitted events; keeping them", len(ids))
+		return false, nil
+	}
+	if err := s.sp.Ack(ids); err != nil {
+		return false, fmt.Errorf("acknowledge events: %w", err)
+	}
+	s.single, s.strikeID, s.strikes = false, "", 0
+	return len(ids) == batchSize, nil
+}

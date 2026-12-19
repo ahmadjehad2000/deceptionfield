@@ -1,0 +1,147 @@
+# Console
+
+The console is the web interface for setting up deceptionfield, adding clients, seeing which client needs attention and how much of each client's surface is protected, and giving a client's own people a read-only portal. It is a React single-page app that the manager serves at `/app/`. Sign-in stays on the manager's own Django page at `/login/`.
+
+## Open it
+
+- First run: open `/app/setup`. The installer prints this address with a setup code. See [first-run setup](configuration.md#first-run-setup).
+- After setup: open `/app/`. Signing in at `/login/` on its own lands on the older overview at `/home/` (`LOGIN_REDIRECT_URL` stays `/home/`); the console address is `/app/`. If you are not signed in, you are sent to `/login/` and returned to the console after signing in. Until setup is complete, signed-in administrators are redirected to `/app/setup`; anyone else is told that an administrator must finish setup.
+- The older manager screens (findings, evidence, placements) remain at their existing addresses. They show each finding's state, severity and history but have no review form: each finding links to its incident in the console, where it is acknowledged and resolved.
+
+## Setup wizard
+
+Shown once, at `/app/setup`. Steps:
+
+1. **Administrator**: enter the setup code, a username and a password (12 to 128 characters). This creates the first organization administrator and signs you in.
+2. **Mode**: choose Single organization or MSSP (several clients). Single mode changes the wording (for example Set up protection instead of Add client). Single sign-on is shown as configured or not; it is set in `manager.toml`.
+3. **Brand**: display name, primary and accent colours as `#rrggbb`, and an optional PNG logo.
+4. **Alerts**: choose email, Slack, Teams or webhook (with a target), or none. This choice is only stored; it sends nothing. Notices are sent by [destinations](#destinations-and-routing).
+5. **Finish**: completes setup, then goes to the first client wizard or to the dashboard.
+
+If an administrator already exists but setup is unfinished, the wizard asks you to sign in and continues from the first step the server has not stored yet: mode, brand or alerts.
+
+## Onboarding wizard
+
+Adds a client at `/app/clients/new` (organization administrators only) and can be resumed at `/app/clients/SLUG/onboard`. The server decides the true step when you reopen it. Steps:
+
+1. **Profile**: name, slug (fixed once created), industry, size and the environment surfaces.
+2. **Plan**: a suggested set of decoy documents for the industry, grouped as restricted and public. Edit titles and text or remove items. **Add decoy file** adds an endpoint item (a file placed on hosts running the agent): a file name, a location (Public Documents or the shared folder) and the text, with the same name rules as the server and up to 20 items per plan; Remove and the include toggle work as for the other items. Saving a plan deploys nothing; see [Endpoint mode](agent.md#endpoint-mode-decoy-files).
+3. **Kit**: choose how to deploy. **Agent** (recommended) generates an install command per OS (Linux, macOS, Windows tabs) with a one-time enrolment token; see [Install from the console](agent.md#install-from-the-console). If long URLs push the Windows one-liner past cmd.exe's line limit, the Windows tab shows the PowerShell script alone and says why there is no one-liner; the Linux and macOS tabs are unaffected. **Deploy with your RMM** generates a script for one RMM and OS (NinjaOne, ConnectWise Automate, Datto RMM, N-able N-central, Kaseya VSA or Microsoft Intune; the OS list follows the RMM) with a fleet token of 1 to 1000 uses (default 100) that expires after 1 to 30 days (default 7): the script to copy or download, the token in its own box when the RMM reads it from a variable (named as the RMM names it), and that RMM's steps; see [Deploy with an RMM](rmm.md), which also says that the steps were not checked in the RMM products. **Docker sensor** generates a sensor deployment kit with the command to run on the sensor host. Either secret (the token or the sensor key) is shown once and held only in memory for that visit; generating another replaces it after confirmation. The Docker sensor serves the network decoys only; the agent serves them and also places the plan's decoy files, see [Endpoint mode](agent.md#endpoint-mode-decoy-files). If the manager has no agent binaries, the Agent choice says so and the Docker sensor stays available.
+4. **Trip test**: request the shown try path on port 18721 of the sensor host. The page checks every 3 seconds for an observation received since the test started. You can skip it.
+5. **Done**: summary with the share of surfaces supported (or Not deployed) and a link to the client.
+
+The client page shows a Continue setup link while the client has no live sensor (an enrolled agent counts as one), to organization administrators and to client admins of that client. Its Sensors list shows Docker sensors; agents are listed in their own Agents table with version, OS, mode and capabilities. Revoking an agent also retires it, so it drops out of the live Agents table. Its enrolment token table shows each token's kind (single or fleet), uses (`3 / 100`) and state (unused, used, active, exhausted, expired or revoked). Client admins can revoke an agent, or an unused or active enrolment token, there; both ask for confirmation.
+
+## Dashboard
+
+`/app/` is the ranked client overview: a table of the clients you can see, the one that most needs attention first. See [Monitoring](monitoring.md#overview-ranking) for the order; the server decides it and the console does not re-sort.
+
+- **Columns**: client (a link to its page), worst open severity, open incidents, coverage (a percent, or No plan yet), and the sensor, decoy and delivery issues in words (for example `2 silent, 1 stale`, or None).
+- **Single mode**: the page is headed Protected environment and shows the one environment's name, its open incidents and its monitoring view directly. Once the one allowed environment exists, Set up protection is replaced by a note to switch to MSSP mode.
+- **Organization administrators** get an Add client button and a Show archived clients toggle. The archived list is a plain list, not the ranked table; archived clients can be restored from it and have no detail page.
+- **Client page**: the coverage figure and the number of unresolved incidents, a Monitoring link, sites, the five most severe unresolved incidents with an All incidents link, a Destinations and routing link, [reports](#reports), sensors, members and invitations, and an Archive control (it does not show the profile). The coverage figure is the [coverage score](monitoring.md#coverage-score): the share of surfaces protected now. The page still words it as surfaces supported.
+
+## Monitoring page
+
+`/app/clients/SLUG/monitoring` (the Monitoring link on the client page) shows one client's health in four tables: coverage by surface, sensors, decoys and delivery. Every state is shown in words; rows that need attention are marked. The page is read-only. See [Monitoring](monitoring.md) for each state and what decides it.
+
+## Reports
+
+The Reports section of the client page lists the client's [monthly reports](reports.md), newest month first: month, state (Queued, Rendering, Ready or Failed, with the reason for a failure), who requested it (Scheduled for the worker's own) and when it was rendered.
+
+- **Download** appears on a ready report, for everyone who can see the client.
+- **Request report**, with a choice of the last 12 finished months, **Retry** on a failed report and **Regenerate** on a ready one appear for an MSSP admin and for the client's admin. Regenerate removes the current PDF until the new one is ready. A refusal from the server (for example a month before the client was added) is shown as its message.
+- While a report is queued or rendering, the list refreshes every 5 seconds.
+
+## Usage
+
+`/app/usage` (Usage in the header) shows the [usage export](usage-metering.md) as a table: client, month, events, peak sensors, peak decoys and peak tokens, for a range of months chosen from the last 24. It opens on the last three finished months. Download CSV fetches the same range as a file. A month that is not yet complete is marked Provisional: its figures can still rise.
+
+The header link is shown to MSSP roles and to client admins; the server decides which clients' rows each gets. A portal user has no Usage page.
+
+## Portal
+
+A user whose every grant is the client viewer role gets the read-only portal in place of the staff console. See [The portal](monitoring.md#the-portal).
+
+- **Landing**: with one client, `/app/` goes straight to that client's monitoring page. With several, it shows the ranked overview of their clients, each linking to its monitoring page, and the monitoring page gains an All clients link.
+- **Header**: Monitoring and Incidents only.
+- **Incidents**: the lists and incident pages, without Acknowledge and Resolve.
+- **Reports**: the monitoring page ends with the client's report list, with Download on ready reports and no other control.
+- **Not available**: the client page opens the monitoring page instead; onboarding and the destination pages return to the landing page. No add, edit, archive or invite control is shown.
+- **Branding**: the organization's name, colours and logo apply as for staff.
+
+The console only hides controls. What keeps a portal user read-only is the API, which refuses every write from a client viewer.
+
+## Incidents
+
+Findings are grouped into incidents: one client, one site, one source (a network address, or a host and its local user), close in time. See [Rules and incidents](architecture.md#rules-and-incidents).
+
+- **Lists.** Incidents in the header goes to `/app/incidents`, every client you can see (an MSSP role sees all clients, with a Client column). A client's list is at `/app/clients/SLUG/incidents`. Each row shows `INC-n`, severity, state, site, source, the number of findings and when it was last seen, most severe first, then most recent. The state filter starts at open and acknowledged; the severity filter starts at any. Load more fetches the next page. An incident can move between pages while you page through, when a new finding raises its severity or its last-seen time.
+- **Incident page** (`/app/incidents/ID`): severity, state, client and site, source, opened, last seen, and how many times it reopened; its ATT&CK techniques, each linking to the MITRE ATT&CK page; the timeline of its findings (oldest first) with each finding's severity, state and time and links to its evidence page and handoff packet; and its moves (who, when, what, why).
+- **Acting.** Analysts and operators of the incident's site (MSSP analysts and admins, client admins, site analysts and operators) see Acknowledge (on an open incident) and Resolve (on an open or acknowledged one). Resolve asks for a reason: Benign, Expected, Contained, False positive or Duplicate. Each move takes the incident's findings with it. If the server refuses a move, its message is shown and a chosen resolve reason is kept. Nobody reopens an incident by hand: a resolved incident reopens when a later finding from the same source arrives within 24 hours. Viewers and engineers read only, unless one of their roles on the site is analyst or operator.
+
+## Destinations and routing
+
+Incident notices (chat, email, paging, webhook, SIEM, PSA tickets) go to destinations. See [Notifications](notifications.md) for what each one sends.
+
+- **Organization destinations** (`/app/destinations`, Destinations in the header for anyone with an organization role): they receive every client's incidents. Organization administrators edit them; MSSP analysts read.
+- **Client destinations** (`/app/clients/SLUG/destinations`, the Destinations and routing link on the client page): that client's own. Its client admins and organization administrators edit them; MSSP analysts read; client viewers have no access. The page lists the client's own destinations only, not the organization's.
+- **Add a destination** asks for a name (fixed afterwards, as is the type), a profile, and the options for the profile's type: the minimum severity, which incident events to send, at organization scope an optional list of client slugs, and the type's own fields (recipients for email, board and statuses for a PSA and so on). Profiles come from `manager.toml`; if none is listed, a host administrator has to [approve one](configuration.md#destination-profiles). Edit changes the options or switches to another profile of the same type; clearing Enabled stops new notices.
+- **Send test** asks the worker to try the destination and shows its answer. The page waits about 30 seconds; after that it says the test is queued, and the result appears in the Last test column on reload. For PagerDuty and Opsgenie the row warns that a test creates a real alert, resolved straight after.
+- **Delivery log** (`/app/destinations/ID`, from a destination's name): each notice with its incident, event, state, attempts, reason, due time and replays, newest first, with a state filter and Load more. Replay queues a rejected delivery again.
+- **Routing** (on the client's page, below its destinations): for each destination type, whether the client's incidents reach Organization and client destinations (the default), Client destinations only, or none. Only organization administrators change it.
+
+Site destinations, which carry observation records, stay on the older manager's Destinations page.
+
+## Cloud connectors
+
+The client page lists the client's [cloud connectors](cloud-tripwires.md#connector-settings-and-states) to MSSP roles and client admins: name, type, state (Not polled yet, OK, Failing, Disabled), the reason of a failing one and when it was last checked. Connectors are configured on the manager host, not in the console. One that stays at Not polled yet usually means that no `cloud-worker` is running.
+
+## AI summaries
+
+Every incident page explains the incident from a fixed playbook: what happened, how bad it is and what to do. This needs no AI. When the organization has an AI provider and the client allows it, the page also offers a summary on request; it shows whether it is being written, ready, out of date or failed, and who asked for it. See [AI](ai.md).
+
+- `/app/settings/ai` (organization administrators) chooses the organization's provider from those the manager config names, or none.
+- The client page has an **AI summaries** switch for administrators once a provider is chosen. Others see the state in words.
+- The onboarding plan step can show a reason beside each item. The order comes from the template; AI ranking is not built.
+
+## Canary tokens
+
+The client page has a Canary tokens section for organization administrators and client admins of that client. See [Canary tokens](canaries.md) for what a token is and what a hit records.
+
+- The line under the heading names the DNS zone in use, or says "DNS tokens need a delegated zone" and points to `docs/canaries.md` in the repository (plain text, not a link) while `DF_CANARY_DNS_ZONE` is unset. Then the DNS kind is disabled in the form.
+- **Create token**: kind, site, a label of up to 80 characters saying where you will plant it, and for a URL token the answer (a one pixel image or Not found). The new token's link or hostname is shown in a box to copy; Create another returns to the form. A refusal is shown under the form. The kind list has four groups. **Links** are the URL and DNS tokens. **Cloud** (AWS access key, Azure application, GCP service account) and **Identity** (Entra user, Active Directory user) are the [cloud and identity tripwires](cloud-tripwires.md): the form says what to create at the provider first, asks for the identifier its hits are found by and, where there is one, the bait secret, and warns when no connector of the client reads that kind. An Active Directory token's row offers its two scripts to download. The list also has a group **AI agents** with the four [AI-agent tripwires](ai-agent-tripwires.md): a decoy MCP server, a honey LLM API key, a canary document (which asks for its form: runbook, skill file or hidden paragraph) and a decoy agent card. They take no answer. A new one shows its lure text in a box to copy, and its table row keeps that text under "What to plant".
+- The table lists each token's label, kind, site, state, hits and last hit, and its five newest hits with time, source, "+N folded", "link preview by <service>" and a link to the finding (`RF-n`) the hit raised. "+N more" counts hits not in that list. Disable and Enable act on one row at a time; a failure is shown in that row.
+
+## Invitations and sign-out
+
+Client admins invite people from the client page. The box that appears after Invite shows the invitation page address (`<this console>/app/invite`) and the token in two separate boxes; send both through a channel you trust, because the token cannot be shown again. The invited person opens `/app/invite` (public, no sign-in), enters the token, a username and a password (12 to 128 characters), and then signs in at `/login/`. A token in `?token=` or `#token=` fills the field and is removed from the address bar. If the person is already signed in, only the token is sent and the role is added to that account.
+
+The header has a Sign out button that returns to `/login/`.
+
+If the session ends while you work, any call that gets a 401 sends you to `/login/` and back to the same console page; the trip test stops checking.
+
+The shell is served with a Content-Security-Policy that allows only this origin (`default-src 'self'`, inline styles, `data:` images, no framing).
+
+## Branding
+
+The display name sets the page title and the header text (replaced by the logo when one is set). The primary and accent colours override the `--rf-brand-primary` and `--rf-accent` design tokens; only strict `#rrggbb` values are applied. The logo must be a PNG data URL (under 100 KiB in the wizard); anything else is ignored. Branding is stored in the organization and read through the [API](api.md).
+
+## Develop it
+
+The source is in `console/` (React 18, Vite, TypeScript). Run these from `console/`:
+
+| Command | Purpose |
+|---|---|
+| `npm install` | Install dependencies |
+| `npm run dev` | Vite dev server; proxies `/api`, `/login` and `/logout` to a manager on `127.0.0.1:19720`, so start the manager with `--port 19720` |
+| `npm run typecheck` | Type-check the app and the e2e code |
+| `npm test` | Unit tests (vitest, jsdom) |
+| `npm run build` | Build to `deceptionfield/static/console` (git-ignored) |
+| `npm run e2e` | Playwright end-to-end journey |
+
+After a rebuild, restart the manager. It reads `index.html` on each request, but WhiteNoise indexes the built assets once at start, so new hashed files return 404 until a restart.
+
+## End-to-end test
+
+Run `npm run build`, then `npm run e2e`. Install the browser once with `npx playwright install chromium`. One journey covers the setup wizard, onboarding, the trip test, and signing out and in. A second journey, on Linux only, enrols an agent with the generated install command and sees its trip; it needs Go on `PATH` so the manager can build the agent, is skipped without it, and fails instead of skipping when `CI` is set. It runs against a real manager that `console/e2e/support/manager.py` starts on a free port with a throwaway Postgres database, using `DF_TEST_PG_HOST`, `DF_TEST_PG_PORT`, `DF_TEST_PG_USER` and `DF_TEST_PG_PASSWORD` as for pytest. Both are removed when the run ends.

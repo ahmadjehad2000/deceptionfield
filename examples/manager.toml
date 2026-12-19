@@ -1,0 +1,11 @@
+secret_file = "manager.key"
+[postgres]
+name = "postgres"
+host = "127.0.0.1"
+port = 54671
+user = "rf"
+password_file = "pg.pass"
+[destinations.archive]
+type = "ndjson"
+path = "archive.ndjson"
+

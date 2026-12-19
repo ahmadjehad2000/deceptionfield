@@ -1,0 +1,331 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: shellcheck -s sh install.sh
+      - run: shellcheck scripts/public-snapshot.sh
+      # Every RMM script and the install commands' scripts, with placeholder values (agentkit.write_samples).
+      - run: uv run python -m deceptionfield.agentkit --samples samples
+      - run: shellcheck -s bash samples/*.sh
+
+  console:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: console
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
+  console-e2e:
+    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DF_TEST_PG_HOST: localhost
+      DF_TEST_PG_PORT: "5432"
+      DF_TEST_PG_USER: postgres
+      DF_TEST_PG_PASSWORD: postgres
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - run: uv sync --locked
+      # Go builds the agent the journey's install command downloads (console/e2e/support/manager.py).
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - run: npm ci
+        working-directory: console
+      - run: npm run build
+        working-directory: console
+      - run: npx playwright install --with-deps chromium
+        working-directory: console
+      - run: npm run e2e
+        working-directory: console
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: console-e2e-traces
+          if-no-files-found: ignore
+          path: |
+            console/test-results
+            console/playwright-report
+          retention-days: 7
+
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DF_TEST_PG_HOST: localhost
+      DF_TEST_PG_PORT: "5432"
+      DF_TEST_PG_USER: postgres
+      DF_TEST_PG_PASSWORD: postgres
+      DF_TEST_PG_NAME: deceptionfield_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - run: uv sync --locked
+      - run: uv run pytest -q -m "not agent_e2e"
+
+  agent:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache: false
+      - run: go vet ./...
+      # The elevated tests that install a real service or read the real Security log run once each, alone, in
+      # the dedicated Windows steps below: on an administrator runner they would otherwise run here beside the
+      # rest of their package.
+      - run: go test -skip '^(TestServiceLifecycle|TestInstallRemovesLegacyTask|TestAuditReportsOpen)$' ./...
+      # The agent is stdlib only. Anchored: the standard library's own vendor/golang.org/x packages always match
+      # an unanchored grep.
+      - name: No golang.org/x dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          if go list -deps ./... | grep '^golang.org/x'; then
+            echo "the agent must not depend on golang.org/x" >&2
+            exit 1
+          fi
+      - name: gofmt is clean
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then
+            echo "gofmt would change:" >&2
+            echo "$out" >&2
+            exit 1
+          fi
+      # fanotify needs root, so the plain run above skips these; run them as root. DF_REQUIRE_PRIVILEGED=1 turns
+      # a skip for missing privileges into a failure.
+      - name: Fanotify tests as root
+        if: runner.os == 'Linux'
+        run: sudo -E env "PATH=$PATH" DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/filedecoy/ -run Fanotify
+      # The Security-log watcher needs an elevated token; the hosted Windows runner is an administrator.
+      - name: Windows audit watcher, elevated
+        if: runner.os == 'Windows'
+        env:
+          DF_REQUIRE_PRIVILEGED: "1"
+        run: go test -count=1 -v ./internal/filedecoy/ -run TestAuditReportsOpen
+      # The service lifecycle and the 2B task removal install a real DeceptionfieldAgent service; skipped unelevated.
+      - name: Windows service lifecycle, elevated
+        if: runner.os == 'Windows'
+        env:
+          DF_REQUIRE_PRIVILEGED: "1"
+        run: go test -count=1 -v ./internal/winsvc/
+      - name: Race detector
+        if: runner.os == 'Linux'
+        run: go test -race ./...
+      - name: Cross-build the five targets
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -eu
+          for t in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+            GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/deceptionfield-agent
+          done
+
+  windows-script-lint:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - run: uv sync --locked
+      # Every Windows RMM script and the readable install script, with placeholder values (agentkit.write_samples).
+      - run: uv run python -m deceptionfield.agentkit --samples samples
+      # The Active Directory kit of an AD honey account token, with placeholder values (adkit.write_samples).
+      - run: uv run python -m deceptionfield.adkit --samples samples
+      # The scripts' empty catch blocks are deliberate: stopping a service or task that is not there, and a failed
+      # 64-bit relaunch (reported on the next line), are not errors. The module version is pinned so a new rule
+      # cannot fail an unchanged script; 10 files are the 6 Windows RMM scripts, the readable install script and
+      # the AD kit's three (the account script, the forwarder's installer and the forwarder as it is installed).
+      - name: Invoke-ScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.23.0 -Force -Scope CurrentUser
+          Import-Module PSScriptAnalyzer -RequiredVersion 1.23.0
+          $scripts = @(Get-ChildItem samples -Filter *.ps1)
+          if ($scripts.Count -ne 10) { throw "expected 10 .ps1 samples, found $($scripts.Count)" }
+          $found = $scripts | ForEach-Object { Invoke-ScriptAnalyzer -Path $_.FullName -Severity Error, Warning -ExcludeRule PSAvoidUsingEmptyCatchBlock }
+          $found | Format-Table -AutoSize | Out-String | Write-Host
+          if ($found) { exit 1 }
+
+  agent-e2e:
+    needs: agent
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DF_TEST_PG_HOST: localhost
+      DF_TEST_PG_PORT: "5432"
+      DF_TEST_PG_USER: postgres
+      DF_TEST_PG_PASSWORD: postgres
+      DF_TEST_PG_NAME: deceptionfield_test
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache: false
+      - run: uv sync --locked
+      # The canary e2e answers DNS on 127.0.0.1 and a free high UDP port: no privilege needed. The incident e2e
+      # groups, acknowledges, resolves and reopens canary findings through the API of a real manager. The notify
+      # e2e sends an incident's notices from a real worker to a local webhook and a local HaloPSA stand-in.
+      - run: >-
+          uv run pytest -q tests/test_agent_e2e.py tests/test_agent_install_e2e.py tests/test_rmm_e2e.py
+          tests/test_canary_e2e.py tests/test_incident_e2e.py tests/test_notify_e2e.py
+      # fanotify open detection needs the test process, and so the agent it starts, to be root. The checkout
+      # belongs to the runner user, so root's go build skips VCS stamping. The Windows open test is endpoint-e2e-windows.
+      - name: Endpoint e2e as root
+        run: >-
+          sudo -E env "PATH=$PATH" DF_REQUIRE_PRIVILEGED=1 GOFLAGS=-buildvcs=false
+          .venv/bin/python -m pytest -q -rs tests/test_endpoint_e2e.py
+
+  # The Windows half of the Phase 2C exit check (a Security-log open of a decoy file raises a finding), and the
+  # Phase 2D service and RMM checks, which need an administrator. The hosted
+  # runner is an administrator and ships PostgreSQL as a disabled service (user postgres, password root).
+  endpoint-e2e-windows:
+    needs: agent
+    timeout-minutes: 15
+    runs-on: windows-latest
+    env:
+      DF_TEST_PG_HOST: localhost
+      DF_TEST_PG_PORT: "5432"
+      DF_TEST_PG_USER: postgres
+      DF_TEST_PG_PASSWORD: root
+      DF_TEST_PG_NAME: deceptionfield_test
+      DF_REQUIRE_PRIVILEGED: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache: false
+      - name: Start the preinstalled PostgreSQL
+        shell: pwsh
+        run: |
+          $pgService = Get-CimInstance Win32_Service -Filter "Name LIKE 'postgresql%'" | Select-Object -First 1
+          if (-not $pgService) { throw "no PostgreSQL service on this runner" }
+          Set-Service $pgService.Name -StartupType Manual
+          Start-Service $pgService.Name
+          & "$env:PGBIN\pg_isready.exe" -h localhost -p 5432 -t 60
+          if ($LASTEXITCODE -ne 0) { throw "PostgreSQL is not ready" }
+      - name: Build the agent
+        working-directory: agent
+        run: go build -o "$env:RUNNER_TEMP\deceptionfield-agent.exe" ./cmd/deceptionfield-agent
+      - run: uv sync --locked
+      - run: uv run pytest -q -rs tests/test_endpoint_e2e.py -k windows
+      # The service install command, the 2B task migration and the RMM scripts, including their service run.
+      - run: uv run pytest -q -rs tests/test_agent_service_e2e.py tests/test_rmm_e2e.py
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          tags: deceptionfield:e2e
+          outputs: type=docker,dest=${{ runner.temp }}/image.tar
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar
+          retention-days: 1
+
+  install-e2e:
+    needs: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: image
+          path: ${{ runner.temp }}
+      - run: docker load -i "${{ runner.temp }}/image.tar"
+      # Tests the image built by the image job, on the default ports 19720/19721.
+      - run: bash tests/install/run.sh
+        env:
+          DF_E2E_SKIP_BUILD: "1"
