@@ -1,0 +1,121 @@
+"""Token kinds beyond URL and DNS: honey cloud credentials and honey identities, found in a provider's logs.
+
+A log tripwire has a `match`: the one identifier its hits are found by (an AWS access key id, an Azure application
+id, a GCP service-account email, an Entra user principal name, or an AD `DOMAIN\\sam`). It is unique per kind over
+the whole manager, so one event can never belong to two clients. Its `lure` is what the operator plants: for an
+AWS key the key id and its secret. That secret is bait: it belongs to a principal with no permissions, it is stored
+and shown on purpose, and it is never one of the manager's own credentials (those live only in host files).
+
+The AI-agent tripwires (AI_KINDS, aitraps.py) are lures the canary listener serves itself, so like URL and DNS
+tokens they have no match and their hits carry no event id (DIRECT_KINDS).
+
+No model imports: models.py takes KINDS and MATCH for its constraints.
+"""
+from __future__ import annotations
+
+import re
+import secrets
+
+URL_KINDS = ("url", "dns")
+CLOUD_KINDS = ("aws_key", "azure_app", "gcp_key")
+IDENTITY_KINDS = ("entra_user", "ad_user")
+LOG_KINDS = CLOUD_KINDS + IDENTITY_KINDS
+AI_KINDS = ("mcp_server", "llm_key", "ai_doc", "agent_card")
+DIRECT_KINDS = URL_KINDS + AI_KINDS  # Hits the manager sees itself: no provider event id, no match.
+KINDS = URL_KINDS + LOG_KINDS + AI_KINDS
+AI_DOC_FORMS = ("runbook", "skill", "hidden")
+# The surface (health.surfaces) a log kind protects.
+FAMILY = {**dict.fromkeys(CLOUD_KINDS, "cloud"), **dict.fromkeys(IDENTITY_KINDS, "identity")}
+# Which connector type reads a kind's hits; an AD account's are posted by the forwarder, so it needs none.
+READER = {"aws_key": "aws", "azure_app": "azure", "gcp_key": "gcp", "entra_user": "azure", "ad_user": None}
+
+# The stored (normalized) match of each kind; the same expressions are the database's check constraint, so they
+# keep to syntax Python and PostgreSQL read alike.
+MATCH = {
+    "aws_key": r"^AKIA[A-Z0-9]{12,60}$",
+    "azure_app": r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    "gcp_key": r"^[a-z0-9-]{1,64}@[a-z0-9.-]{1,120}\.gserviceaccount\.com$",
+    "entra_user": r"^[a-z0-9._+-]{1,64}@[a-z0-9.-]{1,120}$",
+    "ad_user": r"^[a-z0-9][a-z0-9.-]{0,62}\\[a-z0-9._$-]{1,20}$",
+}
+MATCH_NAMES = {"aws_key": "an AWS access key id (AKIA...)", "azure_app": "an application (client) id",
+               "gcp_key": "a service-account email", "entra_user": "a user principal name",
+               "ad_user": "an account as DOMAIN\\name"}
+MATCH_MAX = 200
+SECRET_MAX = 8192
+GUID = re.compile(MATCH["azure_app"])
+# The lure field each kind keeps its match and its secret under.
+MATCH_FIELD = {"aws_key": "access_key_id", "azure_app": "application_id", "gcp_key": "client_email",
+               "entra_user": "user_principal_name", "ad_user": "account"}
+SECRET_FIELD = {"aws_key": "secret_access_key", "azure_app": "client_secret", "gcp_key": "key_json",
+                "entra_user": "password", "ad_user": "password"}
+
+# What a hit says happened; policy.finding_rule turns it into the rule.
+KEY_USED, SIGNED_IN, TICKET_REQUESTED = "key-used", "signed-in", "ticket-requested"
+TOOLS_LISTED, TOOL_CALLED, LLM_KEY_USED = "tools-listed", "tool-called", "llm-key-used"
+CANARY_FOLLOWED, CARD_READ, TASK_SENT = "canary-followed", "card-read", "task-sent"
+OUTCOMES = {"url": ("triggered",), "dns": ("triggered",), "aws_key": (KEY_USED,), "azure_app": (KEY_USED,),
+            "gcp_key": (KEY_USED,), "entra_user": (SIGNED_IN,), "ad_user": (SIGNED_IN, TICKET_REQUESTED),
+            "mcp_server": (TOOLS_LISTED, TOOL_CALLED), "llm_key": (LLM_KEY_USED,), "ai_doc": (CANARY_FOLLOWED,),
+            "agent_card": (CARD_READ, TASK_SENT)}
+ACTIONS = {KEY_USED: "use", SIGNED_IN: "signin", TICKET_REQUESTED: "ticket", TOOLS_LISTED: "list",
+           TOOL_CALLED: "call", LLM_KEY_USED: "request", CANARY_FOLLOWED: "fetch", CARD_READ: "read",
+           TASK_SENT: "task"}
+UNKNOWN_SOURCE = "0.0.0.0"  # A log event that names no caller address.
+BAIT_NOTE = "Bait: this secret belongs to a principal with no permissions. It is stored and shown on purpose."
+
+
+def normalize(kind: str, match: str) -> str:
+    """The stored form of a match: an AWS key id as given, every other kind lower-case. ValueError if it is not
+    the kind's identifier."""
+    text = match.strip() if isinstance(match, str) else ""
+    if kind != "aws_key":
+        text = text.lower()
+    if len(text) > MATCH_MAX or not re.fullmatch(MATCH[kind], text):
+        raise ValueError(f"This kind needs {MATCH_NAMES[kind]}")
+    return text
+
+
+def plan(kind: str, match: str | None, secret: str | None, tenant: str | None) -> tuple[str, dict]:
+    """(match, lure) of a new token. URL and DNS tokens take none of the three; an AWS key needs its secret (the
+    pair is what gets planted), the other kinds may carry one. An AD account also gets the HMAC key its event
+    forwarder signs with."""
+    if kind in URL_KINDS:
+        if match is not None or secret is not None or tenant is not None:
+            raise ValueError("A URL or DNS token has no match, secret or tenant")
+        return "", {}
+    if kind in AI_KINDS:
+        raise ValueError("An AI-agent tripwire is planned by aitraps.plan")
+    if kind not in LOG_KINDS:
+        raise ValueError(f"Token kind must be one of {', '.join(KINDS)}")
+    if match is None:
+        raise ValueError(f"This kind needs {MATCH_NAMES[kind]}")
+    key = normalize(kind, match)
+    lure = {MATCH_FIELD[kind]: match.strip()}
+    if secret is not None:
+        if not isinstance(secret, str) or not secret.strip() or len(secret) > SECRET_MAX or "\x00" in secret:
+            raise ValueError(f"The bait secret must be 1 to {SECRET_MAX} characters")
+        lure[SECRET_FIELD[kind]] = secret.strip()
+    elif kind == "aws_key":
+        raise ValueError("An AWS key token needs the honey key's secret: the pair is what you plant")
+    if tenant is not None:
+        if kind != "azure_app" or not isinstance(tenant, str) or not GUID.fullmatch(tenant.strip().lower()):
+            raise ValueError("Only an Azure application token has a tenant, and it is a directory (tenant) id")
+        lure["tenant_id"] = tenant.strip().lower()
+    if kind == "ad_user":
+        lure["key"] = secrets.token_urlsafe(32)
+    return key, lure
+
+
+def plant(kind: str, lure: dict) -> str:
+    """The text to plant for a log tripwire: a credentials file, environment lines, or the account."""
+    if kind == "aws_key":
+        return (f"[default]\naws_access_key_id = {lure['access_key_id']}\n"
+                f"aws_secret_access_key = {lure['secret_access_key']}\n")
+    if kind == "azure_app":
+        names = (("tenant_id", "AZURE_TENANT_ID"), ("application_id", "AZURE_CLIENT_ID"),
+                 ("client_secret", "AZURE_CLIENT_SECRET"))
+        return "".join(f"{name}={lure[field]}\n" for field, name in names if field in lure)
+    if kind == "gcp_key":
+        return lure.get("key_json") or lure["client_email"]
+    return "\n".join(lure[field] for field in (MATCH_FIELD[kind], "password") if field in lure)

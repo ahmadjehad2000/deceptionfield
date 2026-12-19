@@ -1,0 +1,2 @@
+{% extends "base.html" %}{% block heading %}{% endblock %}{% block content %}<section class="login panel">
+<h1>Manager sign in</h1><form method="post">{% csrf_token %}{{ form.as_p }}<input type="hidden" name="next" value="{{ next }}"><button class="primary">Sign in</button></form>{% if org_enabled %}<p><a href="/organization/login/">Organization sign-in</a></p>{% endif %}</section>{% endblock %}

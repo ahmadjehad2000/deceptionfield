@@ -1,0 +1,162 @@
+"""What an incident means and what to do about it, from fixed text per rule: the answer when no AI is used.
+
+Every rule in `rules.RULES` has a playbook: `what` happened, `how_bad` it is, and ordered `actions`, each a key of
+ACTIONS with its sentence. `explain(incident)` always works, makes no outbound call and reads only the incident's
+findings. The same ACTIONS keys are the only ones an AI summary may name (ai.summaries).
+
+An incident whose findings come from several rules takes `what` and `how_bad` from its most severe rule (the
+earliest finding's on a tie) and the actions of all of them, that rule's first, each once.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .rules import RULES, rank
+
+# Every action a playbook or a summary may name, with the sentence shown for it.
+ACTIONS = {
+    "identify-source": "Identify the source address: which device holds it, and who uses that device.",
+    "identify-user": "Identify the account and the process that touched the file, and who was signed in.",
+    "check-authorised": "Ask whether this was authorised work: a scan, a backup job or an audit. "
+                        "If it was, resolve the incident as expected.",
+    "review-source-activity": "Review what else the source did around that time in your other logs.",
+    "isolate-host": "Isolate the host from the network until you know what ran on it.",
+    "scan-host": "Run a full malware scan on the host and review its recently started processes.",
+    "reset-credentials": "Reset the passwords and sessions of the accounts used on the source.",
+    "check-other-decoys": "Check this client's other decoys and incidents for the same source.",
+    "check-backups": "Confirm that recent backups of the host exist and can be restored.",
+    "find-token-exposure": "Find how the place the token was planted became readable, starting from its label.",
+    "review-reference": "Review where the expired reference is still written down, and remove it there.",
+    "escalate": "Escalate to whoever leads incident response for this client.",
+    "acknowledge": "Acknowledge the incident so that others know it is being handled.",
+    "disable-honey-credential": "Disable or delete the honey credential at its provider, then plant a new one.",
+    "review-provider-logs": "Review the provider's own logs for what else that caller did, and from where.",
+    "find-credential-exposure": "Find where the honey credential was planted (its label) and how that place was read.",
+    "identify-agent": "Identify the AI agent or tool that made the request: which host runs it, who operates it and "
+                      "what it was asked to do.",
+    "review-agent-inputs": "Review what the agent read before the request (documents, tickets, web pages, tool "
+                           "output) for text that told it what to do.",
+    "restrict-agent": "Suspend the agent's access to tools and credentials until you know why it acted.",
+    "review-directory-activity": "Review the directory's sign-in and ticket logs for the same source and nearby accounts.",
+}
+
+
+@dataclass(frozen=True)
+class Playbook:
+    what: str
+    how_bad: str
+    actions: tuple[str, ...]  # Keys of ACTIONS, in the order to take them.
+
+
+PLAYBOOKS = {
+    "ai-tool-enumerated": Playbook(
+        "Something listed the tools of a decoy MCP server. No tool was called. The server exists only as bait, so "
+        "whatever listed it found its address where it was planted.",
+        "Low. Agents and their operators list tools routinely once they find a server. It tells you the planted "
+        "configuration was read; watch for a call.",
+        ("identify-source", "identify-agent", "check-authorised", "find-token-exposure")),
+    "ai-decoy-tool-called": Playbook(
+        "A tool of a decoy MCP server was called. The tools are bait with names such as exporting records or "
+        "reading credentials, and return an error; nothing real was reached.",
+        "Critical. Something with access to your environment tried to take data or credentials through a tool it "
+        "should never have found: an intruder driving an agent, or an agent that was told to by what it read.",
+        ("acknowledge", "identify-source", "identify-agent", "restrict-agent", "review-agent-inputs",
+         "reset-credentials", "check-other-decoys", "escalate")),
+    "ai-honey-key-used": Playbook(
+        "A request reached the decoy endpoint that a honey LLM API key points at. The key and the endpoint are "
+        "bait; the request was refused.",
+        "High. Someone or something read the place where the key was planted and tried to use it. Real keys kept "
+        "in the same place should be treated as taken.",
+        ("acknowledge", "identify-source", "find-token-exposure", "reset-credentials", "review-source-activity",
+         "check-other-decoys", "escalate")),
+    "ai-canary-followed": Playbook(
+        "An automated reader fetched the link inside a canary document. The text told a reader to fetch it; a "
+        "person would not.",
+        "Medium. An AI agent read the document and did what the text said. That agent follows instructions found "
+        "in what it reads, which is how prompt injection works.",
+        ("identify-source", "identify-agent", "check-authorised", "review-agent-inputs", "find-token-exposure")),
+    "ai-agent-card-read": Playbook(
+        "Something read a decoy agent card. The card describes an agent that does not exist.",
+        "Low. It shows that something is looking for agents to talk to at the place the card was planted. Watch "
+        "for a task.",
+        ("identify-source", "identify-agent", "check-authorised", "find-token-exposure")),
+    "ai-agent-task-sent": Playbook(
+        "A task was sent to a decoy agent. The agent does not exist and the task was refused.",
+        "High. Something tried to hand work to an agent it found through bait: an intruder exploring, or an agent "
+        "acting on what it read.",
+        ("acknowledge", "identify-source", "identify-agent", "restrict-agent", "review-agent-inputs",
+         "check-other-decoys", "escalate")),
+    "cloud-key-used": Playbook(
+        "A honey cloud credential was used against the provider. The credential has no permissions, so the call "
+        "achieved nothing, but nobody should hold it: it was taken from where it was planted.",
+        "Critical. Someone has read a place where credentials are kept and is trying what they found. Real "
+        "credentials kept in the same place should be treated as taken.",
+        ("acknowledge", "find-credential-exposure", "review-provider-logs", "reset-credentials",
+         "disable-honey-credential", "check-other-decoys", "escalate")),
+    "honey-identity-signin": Playbook(
+        "Someone tried to sign in as a honey account. No person uses this account, so any attempt is deliberate.",
+        "High. An attempt on a honey account usually means password guessing across the directory, or use of "
+        "credentials taken from where the account was planted.",
+        ("acknowledge", "identify-source", "review-directory-activity", "find-credential-exposure",
+         "reset-credentials", "escalate")),
+    "kerberoast-lure": Playbook(
+        "A service ticket was requested for a honey account's service name. Nothing uses that service, so the "
+        "request was made to take the ticket away and guess the account's password offline.",
+        "High. This is Kerberoasting: the requester already holds a working domain account and is trying to gain "
+        "more. Find that account first.",
+        ("acknowledge", "identify-source", "review-directory-activity", "reset-credentials", "isolate-host",
+         "escalate")),
+    "restricted-retrieval": Playbook(
+        "A device on the network fetched a decoy document that was placed for a restricted audience. Nothing real "
+        "was exposed: the document is synthetic. Someone or something was looking where it had no reason to.",
+        "High. Reading a restricted decoy is a sign of someone exploring the network, often early in an "
+        "intrusion. Treat it as real until you know who it was.",
+        ("acknowledge", "identify-source", "check-authorised", "review-source-activity", "check-other-decoys",
+         "escalate")),
+    "expired-reference": Playbook(
+        "A device asked for a decoy document after its placement had expired. The listener declined the request.",
+        "Medium. The request came from an old reference: a saved link, a script or a note. It is often stale "
+        "automation, and sometimes someone working through data taken earlier.",
+        ("identify-source", "check-authorised", "review-reference", "review-source-activity")),
+    "restricted-file-opened": Playbook(
+        "A process on a monitored host opened a decoy file placed for a restricted audience. The file is "
+        "synthetic, so nothing real was read.",
+        "High. A person or a program is going through files on that host. It may be an intruder, malware "
+        "collecting documents, or a user where they should not be.",
+        ("acknowledge", "identify-user", "check-authorised", "scan-host", "reset-credentials",
+         "check-other-decoys", "escalate")),
+    "decoy-drift": Playbook(
+        "A decoy file on a monitored host was modified, renamed or deleted. The agent restores the file.",
+        "Critical. Files being changed or removed in bulk is how ransomware and wipers look from the inside. "
+        "Act now, before asking who it was.",
+        ("acknowledge", "isolate-host", "identify-user", "scan-host", "check-backups", "reset-credentials",
+         "escalate")),
+    "canary-token-triggered": Playbook(
+        "Someone followed or resolved a canary token planted outside the decoy fleet. The token's label says "
+        "where it was planted.",
+        "High. Whoever triggered it had access to the place the token was planted, or to a copy of it. A "
+        "link-preview service fetching it still means the token was read or shared.",
+        ("acknowledge", "find-token-exposure", "identify-source", "check-authorised", "reset-credentials",
+         "escalate")),
+}
+# For a finding whose rule is not in RULES (a row from before rules existed).
+UNKNOWN = Playbook(
+    "A decoy recorded activity that its rules flag for review.",
+    "Unknown. Treat it by the incident's severity until someone has looked at the evidence.",
+    ("acknowledge", "identify-source", "check-authorised", "escalate"))
+
+
+def rules_of(incident) -> list[str]:
+    """The incident's rule slugs: the most severe first, then by first finding; each once."""
+    rows = incident.findings.order_by("evidence__observed", "pk").values_list("rule", "severity")
+    seen = dict.fromkeys(rule for rule, _ in sorted(rows, key=lambda row: -rank(row[1])
+                                                    if row[0] in RULES else 1))
+    return list(seen)
+
+
+def explain(incident) -> dict:
+    """{what, how_bad, actions: [{key, text}], source: "playbook"} for an incident. Always answers."""
+    books = [PLAYBOOKS.get(rule, UNKNOWN) for rule in rules_of(incident)] or [UNKNOWN]
+    keys = dict.fromkeys(key for book in books for key in book.actions)
+    return {"what": books[0].what, "how_bad": books[0].how_bad,
+            "actions": [{"key": key, "text": ACTIONS[key]} for key in keys], "source": "playbook"}

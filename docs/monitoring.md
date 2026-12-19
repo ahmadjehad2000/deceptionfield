@@ -1,0 +1,131 @@
+# Monitoring
+
+Monitoring answers two questions: which client needs attention first, and what is wrong there. It also gives a client's own people a read-only view of their protection, the [portal](#the-portal).
+
+Nothing here is stored. Every value is worked out when you ask, from the sensors' last reports, the canary tokens, the incidents and the delivery queue, and each is one of a fixed set of states. The console pages are described in [Console](console.md#dashboard), the routes in [API](api.md#monitoring).
+
+## Sensor states
+
+A sensor is a Docker sensor or an enrolled agent.
+
+| State | Decided by |
+|---|---|
+| `retired` | The sensor was retired or revoked. Checked first, so a retired sensor is never healthy |
+| `never` | It has not reported yet |
+| `healthy` | Its last report is less than 30 seconds old |
+| `stale` | Its last report is less than 15 minutes old |
+| `silent` | Its last report is older than that |
+
+`stale` and `silent` count as needing attention.
+
+## Decoy states
+
+A decoy is a listener (a network decoy) or a decoy file an agent placed. The list comes from the sensor's last report.
+
+| State | Decided by |
+|---|---|
+| `ok` | A listener that reports ready, or a file that is present |
+| `starting` | A listener that is not ready and gives no reason |
+| `failed` | A listener that is not ready and gives a reason, or a file the agent could not place. The reason is shown (up to 120 characters) |
+| `drifted` | A file that was changed on the host |
+| `restoring` | A file the agent is putting back |
+| `absent` | A file that is missing |
+| `unknown` | The sensor is not `healthy`, or the report has an entry the manager does not understand |
+
+- Every decoy of a sensor that is not `healthy` is `unknown`. An old report is not evidence of what is on the host now.
+- A retired sensor has no decoys.
+- `drifted`, `absent` and `failed` count as needing attention. `unknown` does not: the sensor's own state already does.
+
+## Surface states
+
+The coverage map has one row per surface: `network`, `endpoint` and `tokens`, then any surface the client's profile names that decoys cannot cover yet (`identity`, `cloud`, `ai`).
+
+| State | Decided by |
+|---|---|
+| `protected` | `network`: at least one healthy network sensor has a listener that is `ok`. `endpoint`: at least one healthy sensor has a decoy file that is `ok`. `tokens`: the client has at least one active canary token |
+| `degraded` | `network` or `endpoint`: the client has sensors for the surface, but none is healthy with a working decoy |
+| `unprotected` | `network` or `endpoint`: no sensor for the surface. `tokens`: no active canary token |
+| `planned` | Decoys for this surface are not available yet |
+
+- A network sensor is a Docker sensor or an agent in network mode. The listeners of an agent in endpoint mode do not count toward `network`.
+- A sensor counts for `endpoint` when it is an agent in endpoint mode or its report lists decoy files.
+- Retired sensors are left out.
+- The detail column says how many sensors have a working decoy, for example `1 of 3 sensors healthy with a working decoy`.
+
+## Coverage score
+
+The coverage score is the percent of the `network`, `endpoint` and `tokens` surfaces that are `protected`, rounded down: 0, 33, 66 or 100. `planned` surfaces are not counted.
+
+- A client with no saved profile has no score (`null`, shown as No plan yet).
+- A new client with a profile and nothing deployed reads 0.
+- The client list (`coverage` in `GET /api/v1/clients`) gives the same number.
+
+## Delivery states
+
+There is one row per enabled destination that carries the client's data: site and installation destinations (observation records) and the organization and client destinations that the client's [routing](notifications.md#routing) lets its incident notices reach.
+
+| State | Decided by |
+|---|---|
+| `failing` | A delivery was rejected in the last 24 hours, or the destination's last completed test failed |
+| `backlog` | The oldest waiting delivery is more than 5 minutes old |
+| `idle` | Nothing was ever sent to it for this client |
+| `ok` | None of the above |
+
+- The states are checked in that order, so a destination that is both failing and behind shows `failing`.
+- Each row also gives the number waiting (`pending`, which includes the delayed ones), the number `delayed`, the number rejected in 24 hours, the time of the oldest waiting delivery and the result sentence of the last test.
+- A row never contains the destination's address, configuration or secret.
+- `failing` and `backlog` count as needing attention.
+
+## Overview ranking
+
+`GET /api/v1/monitoring/overview` and the console dashboard list the clients you can see, the one that most needs attention first:
+
+1. Worst severity among its unresolved incidents (critical first; a client with none comes last).
+2. Number of unresolved incidents, most first.
+3. Attention count, highest first: sensors that are `stale` or `silent`, plus decoys that are `drifted`, `absent` or `failed`, plus deliveries that are `failing` or `backlog`.
+4. Slug, alphabetically.
+
+The server decides the order. The console shows the rows as it receives them and does not sort them.
+
+## Client monitoring page
+
+`/app/clients/SLUG/monitoring` shows one client:
+
+- **Coverage**: the score as a bar and words, and the coverage map with each surface's state and detail.
+- **Sensors**: name, site, state, last seen, mode (network or endpoint) and agent version. Retired sensors are listed as Retired.
+- **Decoys**: name, kind (listener or file), sensor, state and the reason for a failed one.
+- **Delivery**: destination, type, scope (organization, client or site), state, pending, delayed, rejected in 24 hours, oldest pending and last test.
+
+Rows that need attention are marked. The page has no controls: it changes nothing.
+
+## The portal
+
+The portal is the `client_viewer` role. It is not a separate product or sign-in: invite a person to a client as a client viewer and they are a portal user.
+
+A user is a portal user (`portal: true` in `GET /api/v1/me`) when every grant they hold is `client_viewer`. An organization role, a site role or a stronger role on any client ends it, including a grant on an archived client.
+
+**What a portal user sees**
+
+- Their client's monitoring page. With one client they land on it; with several they first get the ranked overview of their own clients.
+- Their client's incidents and each incident's page, without the Acknowledge and Resolve actions.
+- The header shows Monitoring and Incidents only. The client page, onboarding and the destination pages redirect to the landing page.
+- The organization's branding (name, colours, logo).
+
+**What a portal user cannot do**
+
+- Change anything. Every API operation that is not a read answers 403 or 404 for a client viewer, on their own client and on any other.
+- See another client. A read that names another client answers 404 or an empty list.
+- Read their own client's destinations or routing (403). They see delivery health on the monitoring page instead.
+
+**Provider destinations.** On the monitoring page, an organization-scope destination is shown to a client viewer by its type only (for example `slack`), not by the name the provider gave it. Client and site destinations keep their names.
+
+**Their own API tokens.** A portal user can create and revoke API tokens for their own account (`POST /api/v1/me/tokens`, `DELETE /api/v1/me/tokens/{id}`). A token can do no more than its user, so these tokens are read-only too. Accepting an invitation and first-run setup are the only other writes open to them; both depend on a secret token or code, not on the role.
+
+The guarantee covers the REST API under `/api/v1`. The older manager screens are governed by site roles, which a portal user does not hold.
+
+## Known limits
+
+- **No history.** Health is the state at the moment you ask. There are no trends, no record of when a sensor went silent and no alert when a state changes; only incidents send [notices](notifications.md).
+- **Delivery health reads the delivery table.** Each request counts all of the client's deliveries, with no time limit. This is fine at expected volumes and will slow down on installations with a very large delivery history.
+- **A waiting notice's age is the incident event's time.** The age of a waiting notice is counted from when the incident was opened, raised, acknowledged or resolved, not from when the notice was queued. A notice queued late, such as a replay of an old one, shows as `backlog` at once. A waiting record's age is counted from when its observation arrived.
+- **The 24-hour window for rejections is fixed**, as are the 30-second, 15-minute and 5-minute thresholds.

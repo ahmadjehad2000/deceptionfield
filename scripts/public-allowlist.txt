@@ -1,0 +1,30 @@
+# Paths (git pathspecs) copied into the public snapshot, one per line.
+# Anything not listed here stays private. Lines starting with # are comments.
+deceptionfield/
+agent/
+console/
+tests/
+deploy/
+scripts/
+.github/
+examples/
+assets/
+fonts/
+keys/
+docs/
+:(exclude)docs/internal
+install.sh
+compose.yaml
+Dockerfile
+.dockerignore
+.gitignore
+.gitattributes
+pyproject.toml
+uv.lock
+tokens.css
+tokens.json
+README.md
+LICENSE
+CONTRIBUTING.md
+SECURITY.md
+CODE_OF_CONDUCT.md

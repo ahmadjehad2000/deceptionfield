@@ -1,0 +1,45 @@
+{
+  "ninjaone": {
+    "label": "NinjaOne",
+    "oses": [
+      "windows",
+      "macos",
+      "linux"
+    ]
+  },
+  "datto": {
+    "label": "Datto RMM",
+    "oses": [
+      "windows",
+      "macos",
+      "linux"
+    ]
+  },
+  "kaseya": {
+    "label": "Kaseya VSA",
+    "oses": [
+      "windows",
+      "macos",
+      "linux"
+    ]
+  },
+  "automate": {
+    "label": "ConnectWise Automate",
+    "oses": [
+      "windows"
+    ]
+  },
+  "ncentral": {
+    "label": "N-able N-central",
+    "oses": [
+      "windows"
+    ]
+  },
+  "intune": {
+    "label": "Microsoft Intune",
+    "oses": [
+      "windows",
+      "macos"
+    ]
+  }
+}

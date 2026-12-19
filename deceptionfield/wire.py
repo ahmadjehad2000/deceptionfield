@@ -1,0 +1,171 @@
+from django.http import JsonResponse
+from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_POST
+from pydantic import AwareDatetime, Field, model_validator
+from typing import ClassVar, Literal
+from .contracts import Batch, Contract, Name, RuntimeProfile, Short
+from . import deploykit, enrollment
+from .models import Sensor, RuntimeRevision
+from .services import digest, ingest
+
+
+class State(Contract):
+    ready: bool
+    actual: int | None
+    port: int | None
+    reason: str = Field(default="", max_length=80)
+
+
+class Loss(Contract):
+    count: int = Field(ge=1)
+    first: AwareDatetime
+    last: AwareDatetime
+
+
+class RuntimeStatus(Contract):
+    applied: int = Field(ge=0)
+    reason: str = Field(max_length=120)
+    collector_count: int = Field(ge=1, le=32)
+    effective: RuntimeProfile
+
+
+class AgentInfo(Contract):
+    version: Short
+    os: Literal["windows", "linux", "darwin"]
+    arch: Literal["amd64", "arm64"]
+    mode: Literal["network", "endpoint"]
+    capabilities: list[Name] = Field(max_length=16)
+
+
+class _Stated(Contract):
+    """One state of an explicit union: `reason` is given exactly when the state is the failing one."""
+    reason: str = Field(default="", max_length=120)
+
+    @model_validator(mode="after")
+    def reason_with_failure(self):
+        if (self.state == self.FAILING) != bool(self.reason):
+            raise ValueError(f"a reason is given exactly when the state is {self.FAILING}")
+        return self
+
+
+class FileState(_Stated):
+    """A placed decoy file: absent | present | drifted | restoring | failed{reason}."""
+    FAILING: ClassVar[str] = "failed"
+    state: Literal["absent", "present", "drifted", "restoring", "failed"]
+
+
+class WatchState(_Stated):
+    """The access watcher: off | starting | watching | unavailable{reason}."""
+    FAILING: ClassVar[str] = "unavailable"
+    state: Literal["off", "starting", "watching", "unavailable"]
+
+
+class Enrol(Contract):
+    token: str = Field(max_length=200)
+    hostname: str = Field(max_length=255)
+    agent: AgentInfo
+
+
+class Report(Contract):
+    agent: AgentInfo | None = None
+    runtime: RuntimeStatus | None = None
+    contract: Literal[1,2,3] = 1
+    receipt_fault: bool = False
+    oldest_pending: AwareDatetime | None = None
+    backlog: int = Field(ge=0)
+    stored: AwareDatetime | None
+    ack: AwareDatetime | None
+    loss: Loss | None
+    gaps: list[Loss] = Field(default_factory=list,max_length=16)
+    listeners: dict[Name, State] = Field(max_length=32)
+    reached: dict[Name, AwareDatetime] = Field(max_length=32)
+    renderer: Literal["disabled","rendered","fallback"] = "disabled"
+    files: dict[Name, FileState] = Field(default_factory=dict, max_length=64)
+    watch: WatchState | None = None
+
+    @property
+    def file_decoy(self):
+        return bool(self.agent) and deploykit.FILE_DECOY in self.agent.capabilities
+
+
+def without_files(manifest):
+    """The manifest without file listeners, their placements, exceptions and assets: for sensors and agents
+    without `file-decoy`, which would refuse them."""
+    files = {row["id"] for row in manifest["listeners"] if row["protocol"] == "file"}
+    if not files:
+        return manifest
+    placements = [row for row in manifest["placements"] if row["listener"] not in files]
+    kept = {row["id"] for row in placements}
+    used = {asset for row in placements for asset in (row["asset"], row.get("repeat_asset")) if asset}
+    removed = {row["asset"] for row in manifest["placements"] if row["listener"] in files} - used
+    return {**manifest, "listeners": [row for row in manifest["listeners"] if row["id"] not in files],
+            "placements": placements,
+            "exceptions": [row for row in manifest.get("exceptions", []) if row["placement"] in kept],
+            "assets": {key: value for key, value in manifest["assets"].items() if key not in removed}}
+
+
+@csrf_exempt
+@require_POST
+def wire(request, operation):
+    if operation == "enroll":
+        # Unauthenticated: the one-time token is the credential. The body carries it, so it is never logged.
+        try:
+            body = Enrol.model_validate_json(request.body)
+        except ValueError:
+            return JsonResponse({"error": "Enrolment outside contract"}, status=422)
+        try:
+            sensor, credential = enrollment.redeem(body.token, body.hostname, body.agent.model_dump(mode="json"))
+        except enrollment.Rejected:
+            return JsonResponse({"error": "Enrolment token rejected"}, status=403)
+        except ValueError:
+            # The sensor's plan is outside the contract; the token claim rolled back with it.
+            return JsonResponse({"error": "Enrolment outside contract"}, status=422)
+        return JsonResponse({"credential": credential, "sensor": sensor.name, "site": sensor.site_id}, status=201)
+    header = request.headers.get("Authorization","")
+    # Sensors of an archived client are refused exactly like a revoked credential.
+    sensor = Sensor.objects.filter(credential=digest(header[7:]), site__client__archived=False).first() \
+        if header.startswith("Bearer ") else None
+    if not sensor:
+        return JsonResponse({"error":"Sensor credential rejected"},status=403)
+    try:
+        if operation == "events":
+            return JsonResponse({"accepted":ingest(sensor,Batch.model_validate_json(request.body).events)})
+        if operation == "sync":
+            report = Report.model_validate_json(request.body)
+            Sensor.objects.filter(pk=sensor.pk).update(report=report.model_dump(mode="json"),seen=timezone.now())
+            # A sensor whose endpoint items were placed once (or that serves nothing) skips this on the row it has.
+            # Until then each file-decoy sync reads the client's plan, under no lock while there is nothing to add.
+            if report.file_decoy and deploykit.endpoint_pending(sensor):
+                sensor = deploykit.place_endpoint_items(sensor.pk)
+            revision=sensor.desired
+            manifest=revision.manifest if revision and not sensor.retired else None
+            if manifest and report.contract==1:
+                def compatible(m):
+                    return all(l["protocol"]!="ssh" for l in m["listeners"]) and not any(
+                        p.get("repeat_asset") or p.get("render") for p in m["placements"])
+                if not compatible(manifest):
+                    # Keep the actual compatible revision while the sensor awaits an upgrade.
+                    ids={s.actual for s in report.listeners.values() if s.actual}
+                    revision=next((r for r in sensor.revision_set.filter(pk__in=ids).order_by("-pk") if compatible(r.manifest)),None)
+                    manifest=revision.manifest if revision else None
+                if manifest:
+                    manifest={**manifest,"placements":[{k:v for k,v in p.items() if k not in ("repeat_asset","render")}
+                                                       for p in manifest["placements"]]}
+            if manifest and not report.file_decoy:
+                manifest = without_files(manifest)
+            if manifest:
+                # Topology is manager classification metadata, independent of adapter behavior.
+                manifest = {**manifest, "placements": [{k:v for k,v in row.items() if k != "distribution"}
+                                                       for row in manifest["placements"]],
+                            "listeners": [{k:v for k,v in row.items() if k != "peer_topology"}
+                                                      for row in manifest["listeners"]]}
+            profile = RuntimeRevision.objects.filter(sensor=sensor).order_by("-pk").first() if report.runtime else None
+            runtime = {"id": profile.pk, "profile": profile.profile} if profile else None
+            return JsonResponse({"runtime_supported": True, "runtime": runtime, "manifest":manifest, "commissioning": True, "session_lineage": True,
+                                 "revision":revision.pk if revision else None,"generation":sensor.generation,
+                                 "reset_epoch":sensor.change_set.filter(operation="reset").count()})
+    except ValueError:
+        return JsonResponse({"error":"Batch or status outside contract or quota"},status=422)
+    return JsonResponse({"error":"Unknown operation"},status=404)
+

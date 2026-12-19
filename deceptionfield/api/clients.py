@@ -1,0 +1,154 @@
+"""Clients, their sites and their members. Visibility comes from access.client_roles; invisible is 404."""
+from django.db.models import Count, IntegerField, OuterRef, Subquery, Value
+from django.db.models.functions import Coalesce
+from django.http import Http404
+from django.utils import timezone
+from ninja import Router
+
+from .. import access, health, tenancy
+from ..ai import config as ai_config
+from ..models import Client, ClientMembership, Finding, Incident, Organization, Site
+from .common import forbid, service_errors
+from .schemas import ClientAi, ClientIn, ClientOut, MemberOut, SiteIn, SiteOut
+
+router = Router(tags=["clients"])
+ADMIN = ("client_admin", "mssp_admin")
+
+
+def _count(rows, key):
+    """A correlated COUNT(*) of `rows` grouped by `key`, 0 when there are none."""
+    counted = rows.order_by().values(key).annotate(n=Count("pk")).values("n")
+    return Coalesce(Subquery(counted, output_field=IntegerField()), Value(0))
+
+
+def _clients(user, rows=None):
+    # Scope is the visible clients. A visible client means a client or org grant, which covers all of its sites,
+    # so counting every site and open finding of that client shows the user nothing outside their scope.
+    # Correlated subqueries keep this to one indexed count per client instead of a join over every observation.
+    sites = Site.objects.filter(client=OuterRef("pk"))
+    open_findings = Finding.objects.filter(evidence__sensor__site__client=OuterRef("pk"), disposition="open")
+    open_incidents = Incident.objects.filter(client=OuterRef("pk")).exclude(state="resolved")
+    rows = access.visible_clients(user) if rows is None else rows
+    return rows.annotate(
+        site_count=_count(sites, "client"),
+        open_count=_count(open_findings, "evidence__sensor__site__client"),
+        incident_count=_count(open_incidents, "client")).order_by("slug")
+
+
+def _client(user, slug):
+    client = _clients(user).filter(pk=slug).first()
+    if client is None:
+        raise Http404
+    return client
+
+
+def _admin_client(user, slug):
+    """Member administration: invisible is 404, visible without an admin role is 403."""
+    role = access.client_roles(user).get(slug)
+    if role is None:
+        raise Http404
+    if role not in ADMIN:
+        forbid()
+    return slug
+
+
+def _outs(clients):
+    """The clients as ClientOut rows. `coverage` is health.coverage_score, as the monitoring routes give it."""
+    coverage = health.coverage_of(clients, timezone.now())
+    providers = dict(Organization.objects.values_list("pk", "ai_provider"))
+    available = {pk: ai_config.available(name) for pk, name in providers.items()}
+    return [{"slug": client.slug, "name": client.name, "archived": client.archived,
+             "sites": client.site_count, "open_findings": client.open_count, "open_incidents": client.incident_count,
+             "coverage": coverage[client.slug], "ai": client.ai,
+             "ai_available": available.get(client.organization_id, False)} for client in clients]
+
+
+def _out(client):
+    return _outs([client])[0]
+
+
+def listing(user):
+    """The live clients `user` can see, as ClientOut rows."""
+    return _outs(list(_clients(user)))
+
+
+@router.get("", response=list[ClientOut])
+def list_clients(request, archived: bool = False):
+    if not archived:
+        return listing(request.auth)
+    # Archived clients grant nothing, so only the org admin, who can restore them, may list them.
+    if not access.is_org_admin(request.auth):
+        forbid()
+    return _outs(list(_clients(request.auth, Client.objects.filter(archived=True))))
+
+
+@router.post("", response={201: ClientOut})
+def create_client(request, body: ClientIn):
+    with service_errors():
+        client = tenancy.create_client(request.auth, body.slug, body.name, body.profile and body.profile.model_dump())
+    return _out(_client(request.auth, client.slug))
+
+
+@router.get("/{slug}", response=ClientOut)
+def get_client(request, slug: str):
+    return _out(_client(request.auth, slug))
+
+
+@router.post("/{slug}/archive", response=ClientOut)
+def archive_client(request, slug: str):
+    client = _client(request.auth, slug)
+    with service_errors():
+        client.archived = tenancy.archive_client(request.auth, slug).archived
+    return _out(client)
+
+
+@router.post("/{slug}/unarchive", response=ClientOut)
+def unarchive_client(request, slug: str):
+    if not access.is_org_admin(request.auth):
+        _client(request.auth, slug)  # 404 when invisible, which includes every archived client.
+        forbid()
+    if not Client.objects.filter(pk=slug).exists():
+        raise Http404
+    with service_errors():
+        tenancy.unarchive_client(request.auth, slug)
+    return _out(_client(request.auth, slug))
+
+
+@router.put("/{slug}/ai", response=ClientAi)
+def set_client_ai(request, slug: str, body: ClientAi):
+    """The client's AI opt-in: the MSSP admin or the client's admin."""
+    _admin_client(request.auth, slug)
+    with service_errors():
+        return {"state": tenancy.set_client_ai(request.auth, slug, body.state).ai}
+
+
+@router.get("/{slug}/sites", response=list[SiteOut])
+def list_sites(request, slug: str):
+    client = _client(request.auth, slug)
+    return [{"name": site.name, "client": site.client_id} for site in Site.objects.filter(client=client).order_by("name")]
+
+
+@router.post("/{slug}/sites", response={201: SiteOut})
+def create_site(request, slug: str, body: SiteIn):
+    _client(request.auth, slug)
+    with service_errors():
+        site = tenancy.create_site(request.auth, slug, body.slug)
+    return {"name": site.name, "client": site.client_id}
+
+
+@router.get("/{slug}/members", response=list[MemberOut])
+def list_members(request, slug: str):
+    rows = ClientMembership.objects.filter(client_id=_admin_client(request.auth, slug)).select_related("user")
+    return [{"username": row.user.get_username(), "role": row.role} for row in rows.order_by("user__username")]
+
+
+@router.delete("/{slug}/members/{username}", response={204: None})
+def remove_member(request, slug: str, username: str):
+    _admin_client(request.auth, slug)
+    # Unknown users and non-members are the same 404, so this route cannot enumerate usernames.
+    row = ClientMembership.objects.filter(client_id=slug, user__username=username).select_related("user").first()
+    if row is None:
+        raise Http404
+    with service_errors():
+        tenancy.revoke(request.auth, row.user, client=slug)
+    return None

@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% block content %}
+<section class="panel"><a href="{% url 'deployment' sensor.pk %}">← {{ sensor.pk }} deployment</a><h2>Draft for {{ sensor.pk }}</h2><p>{{ sensor.site_id }} · based on generation {{ generation }} · current generation {{ sensor.generation }}</p>
+<nav class="actions" aria-label="Configuration sections">{% for part in sections %}<a href="?section={{ part }}" {% if part == section %}aria-current="page"{% endif %}>{{ part|capfirst }}</a>{% endfor %}</nav>
+<h3>{{ section|capfirst }}</h3>{% for key,item in rows %}<p><a href="?section={{ section }}&amp;row={{ key|urlencode }}">{% if section == "assets" %}{{ key }}{% elif item.id %}{{ item.id }}{% else %}{{ item.placement }} · {{ item.peer }}{% endif %}</a></p>{% empty %}<p>No entries in this draft.</p>{% endfor %}
+{% if selected %}<a href="?section={{ section }}">Add another entry</a>{% endif %}
+<form method="post">{% csrf_token %}<input type="hidden" name="generation" value="{{ generation }}"><fieldset><legend>{% if selected %}Edit entry{% else %}New entry{% endif %}</legend>{{ form.as_p }}</fieldset>
+{% if error %}<p role="alert" class="fail">{{ error }}</p>{% endif %}
+<button name="action" value="save">Save to draft</button>{% if selected %}<button name="action" value="remove" formnovalidate>Remove from draft</button>{% endif %}</form></section>
+<section class="panel"><h2>Review proposed deployment</h2>{% if stale %}<p class="warn">△ The active generation changed. Copy any edits you want to keep before discarding the draft.</p>{% endif %}
+<form method="post" action="{% url 'deployment' sensor.pk %}">{% csrf_token %}<input type="hidden" name="generation" value="{{ generation }}"><details><summary>Draft YAML</summary><label>Deployment manifest<textarea name="source" rows="12">{{ source }}</textarea></label><button formaction="{% url 'editor' sensor.pk %}?section={{ section }}" name="action" value="import">Import YAML into draft</button></details><a href="?download=yaml">Download draft YAML</a><button name="operation" value="plan" {% if stale %}disabled{% endif %}>Validate and preview</button></form>
+<form method="post">{% csrf_token %}<button name="action" value="discard">Discard draft and reload active revision</button></form></section>{% endblock %}

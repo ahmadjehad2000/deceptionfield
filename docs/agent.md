@@ -1,0 +1,180 @@
+# Agent
+
+The agent is a single static Go binary, `deceptionfield-agent`, with no dependencies beyond the standard library. In Phase 2A it runs in network mode: it enrols with the manager, serves the decoy listeners the manager assigns to it, and ships what it sees back as events. It plays the same part as a sensor and appears in the console as one, in the group `agent`. The Python sensor is unchanged and still the only way to serve SSH decoys.
+
+Endpoint mode (decoy files) is described in [Endpoint mode](#endpoint-mode-decoy-files). On Windows the agent runs as a native service ([The Windows service](#the-windows-service)). Fleet-wide deployment from an RMM is described in [Deploy with an RMM](rmm.md). Registry decoys are a later phase.
+
+## Get a binary
+
+Release assets are named `deceptionfield-agent-<os>-<arch>[.exe]` for `windows-amd64`, `linux-amd64`, `linux-arm64`, `darwin-arm64` and `darwin-amd64`. Each release also carries `agent-SHA256SUMS` and `agent-SHA256SUMS.sig`, an Ed25519 signature over the checksum file made with the release key (`release.pub`). The manager's own `SHA256SUMS` is a different file and does not list the agent.
+
+From source, with Go installed: `cd agent && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.2.3" -o deceptionfield-agent ./cmd/deceptionfield-agent`. `main.version` takes the release tag without the leading `v`: tag `v1.2.3` builds version `1.2.3`.
+
+## Enrol and run
+
+1. A client admin issues a token: `POST /api/v1/clients/{slug}/enrollment-tokens` with body `{"site": "..."}`. The response is 201 with `{token, site, expires, ...}`. The token starts with `dfe_`, works once and expires after 24 hours. A fleet token (`"kind": "fleet"`) works for 1 to 1000 machines and 1 to 30 days instead; see [Deploy with an RMM](rmm.md#the-fleet-token). The manager stores only its SHA-256 digest.
+2. On the endpoint: `deceptionfield-agent enroll --manager URL --token TOKEN [--dir DIR] [--bind ADDR] [--force]`. Prefer the environment variable `DF_ENROLL_TOKEN` to `--token`: a command-line argument is visible in process lists, shell history and RMM job logs. `--bind` takes an IP address; the default `0.0.0.0` listens on every IPv4 address and `::` on every IPv6 address. Enrolment waits up to 30 seconds for the manager.
+3. Start it: `deceptionfield-agent run [--dir DIR]`. `deceptionfield-agent version` prints the version.
+
+`enroll` refuses a directory that is already enrolled unless you pass `--force`. Stop the running agent first. With `--force` the old spool is moved to `spool.replaced-<UTC timestamp>` and the command prints how many queued events were set aside; they belong to the old sensor and the manager would reject them. `--force` does not touch the old sensor on the manager: it stays active with a valid credential until you retire it or revoke its credential in the console.
+
+Use an `https://` manager URL. Over plain `http://` the enrolment token and the sensor credential cross the network in clear text.
+
+Windows Defender Firewall blocks inbound connections to a new listener by default, and on an interactive desktop it prompts on the first run. Allow inbound TCP on the decoy ports (18721 for the default plan) for `deceptionfield-agent.exe`, or the decoys are never reached.
+
+Enrolment creates a sensor from the host name (lowercased, non-alphanumerics become `-`, at most 50 characters, a numeric suffix on collision) and applies the client's saved plan, which includes an HTTP listener on port 18721.
+
+## Install from the console
+
+The onboarding wizard's Kit step offers the agent as the recommended choice (the Docker sensor remains the alternative). **Generate install command** issues an enrolment token and shows one command per OS in tabs: Linux, macOS and Windows. The token is shown once and held only in memory for that visit; Back and then forward issues a new one, and the earlier one stays unused until it expires or is revoked.
+
+- Linux and macOS: a `bash` command that reads its script from a quoted heredoc, so it works from any login shell and the token is never in a process command line. It downloads the binary for the host (amd64 or arm64), checks it against a pinned SHA-256, enrols, and only then installs the binary and registers the supervisor (systemd on Linux, launchd on macOS). A rejected token leaves an existing install untouched. Every command first checks the state directory: an already enrolled host prints `already enrolled` and exits 1 without downloading anything. Run it as root.
+- Windows: the console shows a readable PowerShell script to paste into an elevated PowerShell (the token is in `$env:DF_ENROLL_TOKEN` in that process only) and, as an alternative, a one-line `powershell -EncodedCommand ...` for tools that need one line. The one-liner is visible to process auditing, so prefer the script. The supervisor is the `DeceptionfieldAgent` Windows service ([The Windows service](#the-windows-service)); a host still running the Phase 2B scheduled task is moved to it. Long manager or download URLs can push the one-liner past cmd.exe's 8191-character line limit; then the Windows tab shows the script alone and says why there is no one-liner (paste the script, or shorten the URLs). The Linux and macOS commands are unaffected.
+- The binaries come from the manager at `/agent/download/<name>` (GET and HEAD, fixed names only), served from the agent directory of the image. The pinned sums come from the `SHA256SUMS` in that directory, which the Docker build produces from the binaries it builds. If the directory or its `SHA256SUMS` is incomplete, the console says so and offers no command: place the five binaries and `SHA256SUMS` there, or use the Docker sensor. The optional manager config key `agent_download_base` makes the commands download from another base URL (for example a mirror); the sums still come from the manager's `SHA256SUMS`, so the mirror must serve the same bytes. The agent enrols against `public_url`, or the address of the request.
+- The command starts the agent under the supervisor; then request the try path on port 18721; the trip test step then waits for the observation. The sensor is named after the host, and it appears in the client page's Agents table with its version, OS, mode and capabilities.
+
+**Revoke.** The client page lists the client's enrolment tokens (kind, uses, and state unused, used, active, exhausted, expired or revoked; never the token) and can revoke an unused or active one. A token's state is stored explicitly and changes only through guarded transitions, one table per kind: a single token goes `unused` to `used` or `revoked`; a fleet token goes `unused` to `active` or `revoked`, and `active` to `active`, `exhausted` or `revoked`. `expired` is derived at read time for unused and active tokens. A token that has already expired can still be revoked. An enrolled agent is revoked from the same page, which replaces its credential so its next sync is refused with 403 (see Behaviour), and also retires the sensor, so it leaves the live Agents table and no longer counts as live.
+
+**Test-only overrides.** The commands read `DF_AGENT_BIN_DIR`, `DF_AGENT_STATE_DIR`, `DF_AGENT_BIND` and `DF_AGENT_SKIP_SERVICE=1` from the environment of the shell that runs them. They exist so the end-to-end tests can install into a scratch directory without root and without a supervisor; do not use them in production. The test launcher also has `DF_E2E_PLAN_PORT` and `DF_E2E_AGENT_DIR` (`console/e2e/support/manager.py`), which exist nowhere in the product. A sample of the generated Windows script for linting: `uv run python -m deceptionfield.agentkit --sample windows`; `--samples DIR` writes every RMM script and the install commands' scripts.
+
+## The Windows service
+
+On Windows the agent runs as the service `DeceptionfieldAgent` ("Deception Field agent"), which administrators and RMMs can see, stop and restart. It is part of the agent binary (no wrapper) and is managed with:
+
+- `deceptionfield-agent service install [--dir DIR]`: registers the service, or updates an existing `DeceptionfieldAgent` in place, to run this executable as `"<exe>" service run [--dir "DIR"]`. Without `--dir` the service uses the default state directory. It needs an elevated prompt.
+- `deceptionfield-agent service start`, `service stop` and `service uninstall`. Start waits up to 30 seconds for the service to run and, if it stops again, points at `agent.log`; stop waits up to 30 seconds; uninstall stops the service first, and an absent service is not an error.
+- `service run` is the entry point the service control manager calls; it is not in the usage text. Started from a console it refuses ("use run in a console").
+
+The service runs as LocalSystem, starts automatically (delayed start), and has recovery actions: restart after 1 minute, three times, then every 5 minutes, with the failure count reset after a day. Recovery applies also when the agent exits on its own without crashing (failure actions on non-crash): an agent that stops without being asked reports a failure, so it is restarted. Stop and shutdown cancel the agent and report `stop_pending` with a 20 second wait hint, renewed while the agent shuts down.
+
+The service's state moves only through one table: `stopped` to `start_pending` to `running` to `stop_pending` to `stopped` (a stop during start goes straight to `stop_pending`; an agent that exits goes to `stopped`).
+
+**`agent.log`.** The service has no console, so its log lines go to `agent.log` in the state directory. Before a write would take it past 10 MiB it is renamed to `agent.log.1` (replacing the previous one) and a new `agent.log` is started; if that rename fails, `agent.log` starts again empty. It is created at the first line logged. If it cannot be opened or written, the lines go to stderr (which the service control manager discards) and the file is tried again at most once a minute. It holds the same lines as a console run and never the token or the credential.
+
+**Moving from the Phase 2B scheduled task.** Phase 2B ran the agent from the scheduled task `Deceptionfield Agent`. The new install command and the RMM scripts treat a host that is enrolled, with no `DeceptionfieldAgent` service, as such a host:
+
+1. Before trusting `agent.json`, they check that it and the state directory are owned by SYSTEM or Administrators; any local user can create folders under `%ProgramData%`, and a planted `agent.json` would otherwise skip enrolment.
+2. They download and verify the new binary, but do not enrol: no token use, and the sensor stays the same.
+3. They disable and stop the task (so its one-minute trigger cannot start the old agent again), replace the binary, run `service install`, which deletes the task once the service is registered, and `service start`. The output ends `already enrolled; moved to the DeceptionfieldAgent service`, exit 0.
+4. If the replacement or `service install` fails and no `DeceptionfieldAgent` service exists, the task is enabled and started again and the error reported, so the host keeps its 2B agent. Once the service is registered the task is never restored, so the two never run side by side: if `service start` fails, or `service install` registered the service but could not delete the task, the host has a stopped, automatic service (it starts at the next reboot or with `Start-Service DeceptionfieldAgent`) and, in the second case, the task disabled.
+5. A re-run on an enrolled host whose task file (`%windir%\System32\Tasks\Deceptionfield Agent`) still exists runs `service install` again, which updates the service in place and deletes the task, and then starts the service if it is stopped.
+
+`service install` finds the task by its file in `%SystemRoot%\System32\Tasks`, which does not depend on the system language; only if that file cannot be checked does it list every task with `schtasks`. If the task cannot be removed, install says the service is registered but the task remains.
+
+## Files
+
+The state directory is, by default:
+
+| OS | Directory |
+|---|---|
+| Linux | `/etc/deceptionfield-agent` |
+| macOS | `/Library/Application Support/Deceptionfield/agent` |
+| Windows | `%ProgramData%\Deceptionfield\Agent` |
+
+It holds `agent.json` (manager URL and bind address), `credential`, `agent.log` (Windows service only), `desired.json` (the cached plan, which tells anyone who reads it which ports and paths are decoys) and `spool/` (`events.jsonl`, `meta.json`). The agent never logs the token, the credential or request bytes.
+
+On Linux and macOS the directory is created mode 0700 and the files are written 0600.
+
+On Windows mode bits mean nothing, and `%ProgramData%` lets every local user read new folders and create their own, so `enroll` and `run` protect the directory by its ACL:
+
+- It gets a protected DACL (nothing inherited from `%ProgramData%`) granting full control to `SYSTEM` and `BUILTIN\Administrators` only, inherited by every file and folder in it, including the spool. When the agent runs without elevation (a developer or test run), the account running it is granted full control as well, since it could not use the directory otherwise. An elevated agent also makes `BUILTIN\Administrators` the owner.
+- A directory that does not exist yet is created with that DACL already in place, so no other user can slip a file into it first. A missing parent directory (for the default location, `%ProgramData%\Deceptionfield`) is created the same way.
+- Nothing is followed. The directory, its immediate parent and everything below the directory are opened without following reparse points, and a reparse point (a junction, symbolic link or mount point) is refused. Otherwise another user could point `Agent`, or the folder above it, at a system tree and have an elevated `enroll` rewrite that tree's ACL. The owner is read and the DACL set through the same open handle, so the directory checked is the directory changed.
+- The directory, its immediate parent, and every file and folder already in the directory (including `spool\` and leftover `*.tmp` files) must be owned by `SYSTEM`, `BUILTIN\Administrators` or the account running the agent; any other owner could have created them to read the credential or rewrite `agent.json`. The parent may also be owned by `NT SERVICE\TrustedInstaller`, which owns volume roots such as `C:\`. A file with more than one hard link is refused too, since the ACL change would reach its other names. The agent refuses with an error naming the offending path and, for an owner, the owner's SID: remove it and enrol again. The checks run on every `enroll` (before the token is spent), every `run`, and every time the agent saves its configuration, credential or cached plan.
+- The agent never reuses a temp file. Before writing `agent.json`, `credential`, `desired.json` or the spool's files, it deletes any leftover `<name>.tmp` and creates it anew (`O_EXCL`), so a planted temp file cannot keep its own ACL or point elsewhere. This applies on every OS.
+
+Run `enroll` and `run` as the same account, normally `SYSTEM` for a service or an elevated administrator. If an elevated agent cannot make Administrators the owner, the owner stays the enrolling account, and a later `run` as `SYSTEM` refuses the directory.
+
+## Behaviour
+
+- Every 5 seconds the agent syncs with the manager (reporting its listeners, what was reached, spool statistics and an `agent` block), reconciles its listeners to the plan, caches the plan and ships up to 100 events. An acknowledgement is accepted only when the receipt equals the submitted ids, in order.
+- The cached plan is served at start, before the first sync, and keeps serving through manager outages. Transient errors back off from 5 s, doubling to 60 s with jitter.
+- If the manager answers 403 to a sync (the credential was revoked), the agent stops all listeners, cutting in-flight connections, deletes `desired.json` and retries every 60 s. Retiring a sensor makes the manager send a null manifest, which also stops serving.
+- A 422 on events means the manager refuses an event for its content. The agent then sends the first event alone; after 3 consecutive rejections it drops that event and reports it as loss in the next sync, logging only the event id. A full retention quota also answers 422, so under a full quota events drop slowly and visibly.
+- The spool holds 20000 events. Beyond that, new events are dropped and reported as loss and gaps. Shipping sends batches of 100: after a full batch is acknowledged the next follows at once, up to 5 batches (500 events) per 5 second cycle, about 100 events per second, the same as the Python sensor's 100 per 1 second loop. An error, a receipt mismatch, a short batch or poison isolation ends the cycle.
+
+## Capabilities
+
+`http`, `tcp-banner` and `file-decoy` (plus `file-read-linux` or `file-read-windows` when open detection works; see [Capabilities per OS](#capabilities-per-os)). HTTP answers GET and HEAD only (405 otherwise, with no event), reads a request head of at most 8192 bytes within 3 seconds, and covers the outcomes served, headers sent, 410 expired, inactive and missing. TCP banner records the connect and the banner. Each listener allows at most 256 concurrent connections and uses a 10 second write timeout. Both match the Python sensor's HTTP and TCP handling byte for byte. There is no SSH listener.
+
+## Wire additions
+
+- `POST /wire/enroll/`, unauthenticated. Body `{token, hostname, agent}`; response 201 `{credential, sensor, site}`. An unknown, used, exhausted, revoked, expired or archived-client token gets a uniform 403 `{"error": "Enrolment token rejected"}`; a malformed body, or a plan the manager cannot build within the contract, gets 422 `{"error": "Enrolment outside contract"}` and leaves the token unused. Issue and redemption are audited as `enrollment.issue` and `enrollment.redeem`.
+- The sync report gains an optional `agent` block: `{version, os, arch, mode, capabilities}` (at most 16 capabilities). Version 1.x sensors that omit it are unaffected.
+- The agent declares `contract: 1`, so the manager never sends it SSH listeners, `repeat_asset` or `render`.
+
+## Endpoint mode (decoy files)
+
+Besides the network listeners, the agent places decoy files on the host and reports when one is opened, changed, renamed or deleted. This is Phase 2C. It runs in the same process and uses the same sync; the sensor appears in the console as before.
+
+**Plan items.** A plan item has a `surface`: `network` (a path served over HTTP, as before) or `endpoint` (a file). An endpoint item is `{id, title, surface: "endpoint", filename, location, text, audience}` and has no `path`; a network item has no `filename` or `location`. A saved plan from before surfaces existed reads as network items. `filename` is 1 to 80 letters, digits, spaces, dots, dashes or underscores, starting with a letter or digit, with no `..`, no trailing dot or space and no Windows reserved name (`CON`, `NUL`, `COM1` and so on). Names are unique within a location, ignoring case. A plan holds at most 20 items.
+
+**Location mapping.** `location` is `documents` or `shared`.
+
+| Location | Linux | macOS | Windows |
+|---|---|---|---|
+| `documents` | `/srv/share` | `/Users/Shared` | `C:\Users\Public\Documents` |
+| `shared` | `shared_dir` from `agent.json` | `shared_dir` | `shared_dir` |
+
+`shared_dir` is a key in `agent.json`; there is no enrolment flag for it. While it is unset, `shared` files go to the `documents` folder (its default would otherwise be the protected state directory, where the decoys would be unreadable by anyone else). A configured `shared_dir` is created if missing; the `documents` folder is not, and while it does not exist its items fail with the reason `location folder missing`. Most Linux hosts have no `/srv/share`, so set `shared_dir` there or the template's `shared` and `documents` items both report `location folder missing`. An unsupported OS fails the item with a reason.
+
+**Placement.** The manager gives file placements to an agent once it advertises `file-decoy`, on its next sync after enrolment (once per sensor, recorded on the sensor as `endpoint_placement`, `none` then `placed`; a plan edited afterwards is not pushed to agents that already have placements, and an operator's rollback to a revision without files stands). The agent never overwrites a file it did not place. It records the identity of every file it places in a ledger in its state directory; a file that already has the name but is not in the ledger makes the item fail with the reason `name in use`, and nothing is written. Rename or remove that file. Files are written through a no-follow handle, never through a link, and a reparse point or symbolic link in the path is refused (cloud placeholders such as OneDrive files are not refused).
+
+**Drift.** Every 30 seconds the agent compares each decoy with what it placed. A decoy that was deleted, renamed or rewritten raises a `decoy-drift` event and the agent restores it. A file that cannot be read (locked by another program) is retried on the next pass and counts as modified only after repeated failures, so a locked decoy cannot hide tampering. A decoy that could not be restored is retried as a restore and reported as failed, with a reason, until it is.
+
+**Opens.** A watcher reports an open of a decoy as an event carrying the actor (below). Opens by the agent itself are ignored. The first open of a file is reported; further opens within a minute are summarised in one event.
+
+**Findings.** Two rules apply to file events:
+
+- `restricted-file-opened` ("Restricted decoy file opened"): a decoy placed with audience `restricted` was opened, and no automation exception matched.
+- `decoy-drift` ("Decoy file changed"): a decoy was modified, renamed or deleted. The agent restores it.
+
+**Actor.** A file event carries `actor`: `{user, process, pid}`, each as far as the OS reports it. It is stored on the observation and shown with the finding's evidence ("Host actor") and in the API's observation. It never contains file contents. A short-lived opener may be known by its pid only.
+
+### Capabilities per OS
+
+| Capability | Linux | Windows | macOS |
+|---|---|---|---|
+| `file-decoy` (place, drift check, restore) | yes | yes | yes |
+| `file-read-linux` (open detection with fanotify) | needs root | n/a | n/a |
+| `file-read-windows` (open detection from the Security log) | n/a | needs SYSTEM or Administrator | n/a |
+
+On macOS there is drift detection only: no open detection exists yet. Without the privilege, or if the kernel or file system cannot be watched, the agent still places decoys and detects drift, and reports the open watcher as unavailable with a reason (for example `fanotify not permitted (needs root)`, `audit policy disabled`); the capability is advertised only when open detection works. Linux opens are matched by file identity on the decoy folders, with the agent never blocking the opener (notification class only).
+
+### What the agent changes on Windows
+
+Open detection on Windows reads event 4663 from the Security log, so the agent changes the host's audit setup. Exactly:
+
+- It adds an audit entry (a SACL ACE) to each decoy file for successful reads, set when the file is placed. It does not set an inheritable entry on the folder, which would audit every file in Public Documents.
+- It enables the File System audit subcategory (success) if it is off, and keeps it on: it re-checks on every sync and re-enables it if Group Policy turns it off. While the policy is off and cannot be re-enabled, the watcher reports `audit policy disabled` and the agent does not claim to be watching.
+- It leaves the subcategory enabled when the agent is uninstalled. Turn it off yourself (`auditpol /set /subcategory:"File System" /success:disable`) if you do not want it.
+- It needs `SeSecurityPrivilege` (SYSTEM or an elevated administrator) and uses it only for these calls.
+
+**Security-log volume.** The agent's own drift check opens every decoy every 30 seconds, and each open is a 4663 event: about 2,880 events per decoy per day, in addition to real opens. Size the Security log accordingly. The agent ignores its own pid and does not report these.
+
+**Scanner allowlist.** Defender and the search indexer read new files in shared folders. 4663 reads are dropped only when the image is one of these exact paths (case-insensitive): `%SystemRoot%\System32\SearchIndexer.exe`, `SearchProtocolHost.exe` and `SearchFilterHost.exe` (the last two also under `%SystemRoot%\SysWOW64`); `MsMpEng.exe`, `NisSrv.exe` and `MpDefenderCoreService.exe` in `%ProgramFiles%\Windows Defender` (and `%ProgramW6432%`), or in exactly one version folder under `%ProgramData%\Microsoft\Windows Defender\Platform`. The same names anywhere else (for example `Windows\Temp`, `System32\spool\drivers\color`, or `C:\Program Files Evil\`) are reported. The count of dropped reads is logged at most once a minute. A process injected into a real scanner is missed; that needs administrator rights already.
+
+## Upgrade
+
+Stop the agent, replace the binary, start it. State in the directory is kept. On Windows, running the current install command or RMM script on an enrolled host does not replace the binary: it says `already enrolled` (and moves a Phase 2B host to the service, replacing the binary then). There is no auto-update; that is Phase 5.
+
+## Not verified
+
+- Windows open detection end to end (SACL entry, Security-log watcher): no elevated run happened locally; the watcher test runs elevated only in CI, and the Windows open e2e test has not run anywhere (windows-latest has no Postgres for the manager). Linux open detection ran only in WSL as root. macOS has never run an endpoint agent, and only drift is implemented there.
+- macOS runtime: the binaries are cross-compiled and the macOS CI runner runs the unit tests, but no Mac has run an enrolled agent.
+- Windows Ctrl+C shutdown with a real console signal.
+- The Windows state directory ACL under elevation or as `SYSTEM`: local runs were unelevated. The elevated branch (no grant for the running account, owner set to Administrators) first runs in the Windows CI job, whose runner is elevated. The refusal of a directory, parent or entry owned by another user is covered by a unit test of the rule, not by a real foreign-owned object; the reparse-point refusals are tested with real junctions.
+- Code signing: nothing is signed yet (see below).
+- The Windows service, elevated: installing, starting, stopping and uninstalling the real service, the migration from the 2B task, and the service runs of the install command and the RMM scripts need an administrator. Locally they were seen only skipping (unelevated) or failing under `DF_REQUIRE_PRIVILEGED=1`; their first run is the elevated Windows CI jobs. The service code is otherwise tested against a fake service control manager.
+- The install commands: the Linux and Windows commands ran end to end on a real manager (Windows and WSL Debian) with the supervisor skipped; macOS `launchd` registration never ran. shellcheck ran locally on the generated bash scripts (through `uvx shellcheck-py`); PSScriptAnalyzer did not, and runs in CI.
+- The RMM scripts were never run by an RMM product; see [Deploy with an RMM](rmm.md).
+- The CI and release jobs for the agent have not yet run on GitHub.
+
+## Code signing (disabled)
+
+Unsigned binaries trigger SmartScreen on Windows and Gatekeeper on macOS. The release workflow carries both signing jobs but they do nothing until the owner turns them on.
+
+- Windows Authenticode: set the repository variable `AGENT_AUTHENTICODE` to `true` and add the secrets `AGENT_AUTHENTICODE_PFX_BASE64` (the code-signing certificate as a base64 PFX) and `AGENT_AUTHENTICODE_PASSWORD`.
+- macOS signing and notarization: set the repository variable `AGENT_NOTARIZE` to `true` and add `AGENT_APPLE_CERT_P12_BASE64` and `AGENT_APPLE_CERT_PASSWORD` (a Developer ID Application certificate), `AGENT_APPLE_ID`, `AGENT_APPLE_TEAM_ID` and `AGENT_APPLE_APP_PASSWORD` (an app-specific password).
+
+When a job runs, its signed binaries replace the unsigned ones before `agent-SHA256SUMS` is computed and signed. These secrets do not exist yet and the signing steps have never run.

@@ -1,0 +1,14 @@
+.venv/
+.local/
+dist/
+__pycache__/
+*.pyc
+.env
+
+.worktrees/
+release/
+dist-release/
+console/node_modules/
+console/test-results/
+console/playwright-report/
+deceptionfield/static/console/

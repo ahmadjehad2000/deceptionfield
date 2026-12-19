@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% block content %}<section class="panel reading">
+<a href="{% url 'deployment' sensor.pk %}">← {{ sensor.pk }} deployment</a>
+{% if marker %}<h2>Retrieve the restricted reference</h2>
+<p>Use an ordinary GET on the listener’s configured address. {% if tokenized %}Append this query to your existing tokenized reference.{% else %}Use this path and query on the listener.{% endif %}</p>
+<code>{% if not tokenized %}{{ path }}{% endif %}?rf_check={{ marker }}</code>
+<p>The check expires at {{ check.expires|date:"H:i:s" }} UTC. The normal placement and exception rules apply.</p>
+<a class="source" href="{% url 'commission-trace' sensor.pk check.pk %}">Follow this request →</a>
+{% else %}<h2>Check a restricted retrieval</h2><p>{{ sensor.site_id }} / {{ sensor.pk }}</p>
+{% if capable and choices and destinations %}<form method="post">{% csrf_token %}
+<label>Restricted placement<select name="placement">{% for p in choices %}<option value="{{ p.id }}">{{ p.title }} · {{ p.id }}</option>{% endfor %}</select></label>
+<label>Destination<select name="destination">{% for d in destinations %}<option>{{ d }}</option>{% endfor %}</select></label>
+<button class="primary">Issue ten-minute check</button></form>
+{% elif not capable %}<p class="warn">Awaiting a recent v1.1 sensor report. Check the sensor connection and refresh.</p>
+{% else %}<p>Configure a destination and apply a restricted placement to issue a check.</p>{% endif %}
+{% if recent %}<h3>Recent checks</h3>{% for c in recent %}<p><a href="{% url 'commission-trace' sensor.pk c.pk %}">{{ c.placement }} → {{ c.destination }}</a> · {{ c.issued|date:"Y-m-d H:i:s" }}</p>{% endfor %}{% endif %}{% endif %}</section>{% endblock %}

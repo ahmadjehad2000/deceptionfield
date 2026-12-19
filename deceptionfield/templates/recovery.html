@@ -1,0 +1,9 @@
+<section aria-label="Recovery timing"><h3>Recovery timing</h3>
+<form method="get" class="actions"><label>Recovery start (UTC)<input type="datetime-local" name="cutoff" value="{{ cutoff }}"></label><button>Compare event ages</button></form>
+<p>Fresh events were observed from {{ metrics.cutoff|date:"Y-m-d H:i:s" }} UTC onward. Earlier events are backlog.
+Delivery completions sampled {{ metrics.window|date:"H:i:s" }}–{{ metrics.now|date:"H:i:s" }} UTC ({{ metrics.seconds }} s).</p>
+<dl class="facts"><div><dt>Fresh delivery p95</dt><dd>{% if metrics.fresh %}{{ metrics.fresh_lag|floatformat:3 }} s · {{ metrics.fresh }} completed{% else %}No samples{% endif %}</dd></div>
+<div><dt>Backlog delivery p95</dt><dd>{% if metrics.replay %}{{ metrics.replay_lag|floatformat:3 }} s · {{ metrics.replay }} completed{% else %}No samples{% endif %}</dd></div>
+<div><dt>Backlog drain rate</dt><dd>{{ metrics.rate|floatformat:3 }} deliveries/s</dd></div>
+<div><dt>Pending backlog at destination</dt><dd>{{ metrics.pending }}{% if metrics.pending %} · oldest observed {{ metrics.oldest|floatformat:1 }} s ago{% endif %}</dd></div></dl>
+<p>Latency ends at file handoff or destination acknowledgment. Sensor-only backlog and destination search have separate evidence. Excluded clock-order anomalies: {{ metrics.skew }}.</p></section>

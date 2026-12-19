@@ -1,0 +1,12 @@
+schema_version: 1
+scenarios:
+  - label: Supplier handover
+    intended_response: Review the supplier distribution
+    placement: inventory
+    action: GET
+    outcome: served
+  - label: Internal handover
+    intended_response: Contact the internal owner
+    placement: inventory
+    action: GET
+    outcome: served

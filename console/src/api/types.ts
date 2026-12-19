@@ -1,0 +1,560 @@
+// Mirrors docs/api.md. Field names and nullability match the server schemas.
+
+export type OrgRole = "mssp_admin" | "mssp_analyst";
+export type ClientRole = "client_admin" | "client_viewer";
+
+export interface Me {
+  username: string;
+  org_role: string | null;
+  clients: Record<string, string>;
+  sites: Record<string, string>;
+  /** True when the user holds only client_viewer grants: the read-only client portal. Decided by the server. */
+  portal: boolean;
+}
+
+export interface AlertChannel {
+  type: "email" | "slack" | "teams" | "webhook";
+  target_hint: string;
+}
+
+export type AiState = "on" | "off";
+/** An AI profile from the host config. Keys are never part of this. */
+export interface AiProviderProfile {
+  name: string;
+  type: string;
+  /** A hosted provider only ever gets redacted data. */
+  hosted: boolean;
+}
+
+export interface Org {
+  name: string;
+  mode: "single" | "mssp";
+  branding: Record<string, string>;
+  alert_channel: AlertChannel | null;
+  /** The name of one of `ai_providers`, or "none". */
+  ai_provider: string;
+  ai_providers: AiProviderProfile[];
+  sso_configured: boolean;
+  setup_complete: boolean;
+}
+
+export interface Branding {
+  display_name: string | null;
+  primary: string | null;
+  accent: string | null;
+  logo: string | null;
+}
+
+export interface SetupStatus {
+  complete: boolean;
+  admin_created: boolean;
+}
+
+export interface Client {
+  slug: string;
+  name: string;
+  archived: boolean;
+  sites: number;
+  open_findings: number;
+  open_incidents: number;
+  coverage: number | null;
+  /** The client's AI opt-in. A call is made only when this is "on" and the organization has a provider. */
+  ai: AiState;
+  /** Whether the organization has an AI provider, for people who cannot read the organization. */
+  ai_available?: boolean;
+}
+
+export type Industry = "healthcare" | "finance" | "legal" | "manufacturing" | "education" | "technology" | "other";
+export type Size = "1-10" | "11-50" | "51-250" | "251+";
+export type Surface = "windows-ad" | "m365" | "google-workspace" | "aws" | "azure" | "gcp" | "rmm" | "ai-tools";
+
+export interface Profile {
+  industry: Industry;
+  size: Size;
+  environment: Surface[];
+}
+
+export type FileLocation = "documents" | "shared";
+
+interface PlanItemBase {
+  id: string;
+  title: string;
+  text: string;
+  audience: "restricted" | "public";
+}
+/** Served by a sensor at `path`. */
+export interface NetworkItem extends PlanItemBase {
+  surface: "network";
+  path: string;
+}
+/** A decoy file the agent places as `filename` in `location`. */
+export interface FileItem extends PlanItemBase {
+  surface: "endpoint";
+  filename: string;
+  location: FileLocation;
+}
+export type PlanItem = NetworkItem | FileItem;
+
+export interface Coverage {
+  surface: string;
+  status: "available" | "planned" | string;
+}
+
+export interface Plan {
+  items: PlanItem[];
+  coverage: Coverage[];
+  saved: boolean;
+}
+
+/** The plan's template items in recommended order, each with a one-line reason. */
+export interface PlanRecommendation {
+  source: "template" | "ai";
+  items: { id: string; reason: string }[];
+}
+
+export interface Deployment {
+  site: string;
+  sensor: string;
+  files: Record<string, string>; // "sensor.toml" and "sensor.key"
+  command: string;
+  try_path: string;
+}
+
+export interface TripTest {
+  status: "waiting" | "passed";
+  sensor: string | null;
+  observed: string | null;
+  finding_id: number | null;
+}
+
+export interface Invitation {
+  id: number;
+  role: ClientRole;
+  expires: string;
+  accepted: string | null;
+  invited_by: string;
+}
+
+export interface InvitationCreated {
+  token: string;
+  expires: string;
+}
+
+/** The Windows install: the one-liner and the readable script, or the script alone with why there is no one-liner. */
+export type WindowsInstall =
+  | { state: "ready"; command: string; script: string } // command: powershell -EncodedCommand one-liner, for cmd
+  | { state: "script_only"; script: string; reason: string }; // the one-liner would pass cmd.exe's line limit
+
+export interface Install {
+  linux: string;
+  macos: string;
+  windows: WindowsInstall;
+}
+
+export type RmmName = "ninjaone" | "automate" | "datto" | "ncentral" | "kaseya" | "intune";
+export type AgentOs = "windows" | "macos" | "linux";
+
+/** The generated deployment script for one RMM and OS (mirrors the server's rmm_script). */
+export interface RmmScript {
+  rmm: RmmName;
+  os: AgentOs;
+  filename: string;
+  script: string;
+  token_source: "variable" | "embedded";
+  variable: string | null;
+  steps: string[];
+}
+
+export interface EnrollmentToken {
+  token: string;
+  site: string;
+  expires: string;
+  kind: "single" | "fleet";
+  max_uses: number;
+  rmm: RmmScript | null;
+  install: Install | null;
+  install_unavailable: string | null;
+}
+
+export interface AgentInfo {
+  version: string;
+  os: string;
+  arch: string;
+  mode: string;
+  capabilities: string[];
+}
+
+export interface SensorOut {
+  name: string;
+  client: string;
+  site: string;
+  group: string;
+  seen: string | null;
+  retired: boolean;
+  healthy: boolean;
+  agent: AgentInfo | null;
+}
+
+export type TokenState = "unused" | "used" | "active" | "exhausted" | "expired" | "revoked";
+
+export interface EnrollmentTokenRow {
+  id: number;
+  site: string;
+  created: string;
+  expires: string;
+  used: string | null;
+  sensor: string | null;
+  kind: "single" | "fleet";
+  uses: number;
+  max_uses: number;
+  state: TokenState;
+}
+
+export type CanaryKind = "url" | "dns" | "aws_key" | "azure_app" | "gcp_key" | "entra_user" | "ad_user" | "mcp_server" | "llm_key" | "ai_doc" | "agent_card";
+export type CanaryForm = "runbook" | "skill" | "hidden";
+export type CanaryState = "active" | "disabled";
+export type CanaryResponse = "gif" | "notfound";
+
+export interface CanaryHit {
+  at: string;
+  source: string;
+  folded: number;
+  preview: string;
+  finding: number | null;
+}
+
+export interface Canary {
+  id: number;
+  site: string;
+  kind: CanaryKind;
+  label: string;
+  response: CanaryResponse | "";
+  state: CanaryState;
+  /** The URL or hostname to plant; null for a DNS token without a zone and for every log kind. */
+  trigger: string | null;
+  /** The identifier a log kind's hits are found by; "" for URL and DNS tokens. */
+  match: string;
+  /** What to plant for a log kind or an AI-agent kind: the stored fields plus `plant`, `note` (when it holds a bait secret) and, for
+   *  an AD account, `ingest_url`. {} for URL and DNS tokens. */
+  lure: Record<string, string>;
+  created: string;
+  disabled_at: string | null;
+  hits: number;
+  last_hit: string | null;
+  recent: CanaryHit[];
+}
+
+/** What a new token is made from; `match`, `secret` and `tenant` are sent only by the kinds that have them. */
+export interface CanaryIn {
+  site: string;
+  kind: CanaryKind;
+  label: string;
+  response?: CanaryResponse | null;
+  match?: string;
+  secret?: string;
+  tenant?: string;
+  /** A canary document only. */
+  form?: CanaryForm;
+}
+
+export interface KitScript {
+  filename: string;
+  script: string;
+}
+
+/** The Active Directory kit of an `ad_user` token. The forwarder script holds the token's signing key. */
+export interface AdKit {
+  account: KitScript;
+  forwarder: KitScript;
+  events: number[];
+}
+
+export type ConnectorType = "aws" | "azure" | "gcp";
+export type ConnectorState = "new" | "ok" | "failing" | "disabled";
+
+export interface Connector {
+  name: string;
+  type: ConnectorType;
+  state: ConnectorState;
+  /** One of the server's fixed reasons while `failing`, otherwise "". */
+  reason: string;
+  checked: string | null;
+}
+
+export interface CanaryList {
+  dns_zone: string | null;
+  items: Canary[];
+}
+
+export type Severity = "low" | "medium" | "high" | "critical";
+export type IncidentState = "open" | "acknowledged" | "resolved";
+export type ResolveReason = "benign" | "expected" | "contained" | "false-positive" | "duplicate";
+
+export interface Incident {
+  id: number;
+  client: string;
+  site: string;
+  source_kind: "peer" | "host";
+  source: string;
+  source_user: string;
+  state: IncidentState;
+  resolution: ResolveReason | "";
+  severity: Severity;
+  opened: string;
+  last_seen: string;
+  acknowledged_at: string | null;
+  resolved_at: string | null;
+  reopened: number;
+  findings: number;
+  open_findings: number;
+}
+
+export interface IncidentPage {
+  items: Incident[];
+  next_cursor: string | null;
+}
+
+export interface IncidentFinding {
+  id: number;
+  rule: string;
+  title: string;
+  severity: Severity;
+  disposition: IncidentState;
+  resolution: ResolveReason | "";
+  observed: string;
+  sensor: string;
+  evidence: string; // "/observations/<obs>/"
+  packet: string; // "/findings/<id>/packet/"
+}
+
+export interface IncidentMove {
+  at: string;
+  actor: string;
+  event: "acknowledge" | "resolve" | "reopen";
+  state: IncidentState;
+  reason: string;
+}
+
+export interface IncidentDetail extends Incident {
+  attack: string[];
+  timeline: IncidentFinding[];
+  moves: IncidentMove[];
+  can_act: boolean;
+}
+
+export interface ExplanationAction {
+  key: string;
+  text: string;
+}
+export interface ExplanationBody {
+  what: string;
+  how_bad: string;
+  actions: ExplanationAction[];
+}
+export type SummaryState = "queued" | "generating" | "ready" | "failed" | "stale";
+export interface IncidentSummary {
+  state: SummaryState;
+  /** A fixed sentence from the server, set when the state is failed. */
+  reason: string;
+  body: ExplanationBody | null;
+  provider: string;
+  model: string;
+  requested_by: string;
+  updated: string;
+}
+/** The playbook explanation, always present, plus the AI summary row when one exists. */
+export interface Explanation extends ExplanationBody {
+  source: "playbook";
+  ai: { available: boolean; client_state: AiState };
+  summary: IncidentSummary | null;
+  can_request: boolean;
+}
+
+/** The destination types that carry incident notices (notify.NOTICE_TYPES). */
+export type DestinationType =
+  | "webhook" | "slack" | "teams" | "email" | "pagerduty" | "opsgenie" | "syslog" | "splunk_hec"
+  | "connectwise" | "autotask" | "halopsa";
+export type NoticeEvent = "opened" | "raised" | "reopened" | "acknowledged" | "resolved";
+export type RoutingMode = "inherit" | "override" | "off";
+export type DestinationScope = "org" | "client";
+
+/** A host-approved profile: the endpoint and secrets stay on the host, only its name and type are shown. */
+export interface DestinationProfile {
+  name: string;
+  type: DestinationType;
+}
+
+export interface DestinationFilter {
+  min_severity?: Severity;
+  events?: NoticeEvent[];
+  clients?: string[];
+}
+
+/** What the console edits: the filter and the type's own fields. Never an endpoint or a secret. */
+export interface DestinationOptions {
+  filter?: DestinationFilter;
+  [field: string]: unknown;
+}
+
+export interface DestinationProbe {
+  id: number;
+  actor: string;
+  requested: string;
+  completed: string | null; // null until the worker has run it
+  result: string; // a fixed sentence; empty until completed
+}
+
+export interface Destination {
+  id: number; // the revision; a save makes a new one
+  scope: DestinationScope;
+  client: string | null;
+  name: string;
+  type: DestinationType;
+  profile: string;
+  options: DestinationOptions;
+  enabled: boolean;
+  actor: string;
+  created: string;
+  last_probe: DestinationProbe | null;
+}
+
+export interface DestinationIn {
+  scope: DestinationScope;
+  client: string | null;
+  name: string;
+  profile: string;
+  options: DestinationOptions;
+  enabled: boolean;
+  previous: number; // the revision being edited; 0 for a new destination
+}
+
+export interface Routing {
+  modes: Partial<Record<DestinationType, RoutingMode>>; // a type left out inherits
+}
+
+export type DeliveryState = "queued" | "leased" | "written" | "acknowledged" | "delayed" | "rejected";
+
+export interface Delivery {
+  id: number;
+  kind: "record" | "notice";
+  incident: number | null;
+  event: NoticeEvent | "";
+  state: DeliveryState;
+  attempts: number;
+  reason: string;
+  due: string;
+  replays: number;
+}
+
+export interface DeliveryPage {
+  items: Delivery[];
+  next_cursor: string | null;
+}
+
+// Monitoring. Health is derived by the server; each state is one of a closed set (docs/monitoring.md).
+export type SensorState = "healthy" | "stale" | "silent" | "never" | "retired";
+export type DecoyState = "ok" | "starting" | "drifted" | "restoring" | "absent" | "failed" | "unknown";
+export type SurfaceState = "protected" | "degraded" | "unprotected" | "planned";
+export type DeliveryHealthState = "ok" | "backlog" | "failing" | "idle";
+
+/** How many of something are in each state; a state with none may be absent. */
+export type Counts<S extends string> = Partial<Record<S, number>>;
+
+export interface OverviewRow {
+  slug: string;
+  name: string;
+  open_incidents: number;
+  worst_severity: Severity | null;
+  coverage: number | null;
+  sensors: Counts<SensorState>;
+  decoys: Counts<DecoyState>;
+  deliveries: Counts<DeliveryHealthState>;
+  attention: number;
+}
+
+/** GET /monitoring/overview: the visible clients, already ranked by the server. */
+export interface Overview {
+  clients: OverviewRow[];
+}
+
+export interface SurfaceHealth {
+  surface: string;
+  state: SurfaceState;
+  detail: string;
+}
+
+export interface SensorHealth {
+  name: string;
+  site: string;
+  mode: "network" | "endpoint";
+  state: SensorState;
+  seen: string | null;
+  version: string | null;
+}
+
+export interface DecoyHealth {
+  sensor: string;
+  decoy: string;
+  kind: "listener" | "file";
+  state: DecoyState;
+  reason: string;
+}
+
+export interface DeliveryHealth {
+  destination: string;
+  scope: "org" | "client" | "site";
+  type: string;
+  state: DeliveryHealthState;
+  pending: number;
+  delayed: number;
+  rejected_24h: number;
+  oldest_pending: string | null;
+  /** The last test's result in the server's fixed vocabulary; null when never tested. */
+  last_probe: string | null;
+}
+
+/** GET /clients/{slug}/monitoring. */
+export interface ClientMonitoring {
+  coverage: number | null;
+  surfaces: SurfaceHealth[];
+  sensors: SensorHealth[];
+  decoys: DecoyHealth[];
+  deliveries: DeliveryHealth[];
+}
+
+// Monthly client reports (docs/reports.md). The server moves a report through these states and nothing else.
+export type ReportState = "queued" | "rendering" | "ready" | "failed";
+
+/** One row of GET /clients/{slug}/reports; also the answer to POST there. */
+export interface ClientReport {
+  id: number;
+  /** "YYYY-MM". */
+  month: string;
+  state: ReportState;
+  /** Why a failed report failed, in the server's fixed vocabulary; empty otherwise. */
+  reason: string;
+  requested_by: string;
+  created: string;
+  rendered: string | null;
+  sha256: string;
+}
+
+/** POST /clients/{slug}/reports. `regenerate` renders a ready report again. */
+export interface ReportRequest {
+  month: string;
+  regenerate?: boolean;
+}
+
+/** One row of GET /usage: a client's month. Peaks are the highest daily counts in the month. */
+export interface UsageRow {
+  client: string;
+  client_name: string;
+  /** "YYYY-MM". */
+  month: string;
+  events: number;
+  peak_sensors: number;
+  peak_decoys: number;
+  peak_tokens: number;
+  /** False while any day of the month is still open: the figures can still rise. */
+  complete: boolean;
+}

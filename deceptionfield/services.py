@@ -1,0 +1,268 @@
+import difflib
+import hashlib
+import json
+import secrets
+
+import yaml
+from django.conf import settings
+from django.db import transaction
+from django.db.models import Sum
+from .contracts import CAPABILITIES, Manifest
+from .incidents import attach
+from .policy import finding_rule, matched_exception
+from .rules import RULES
+from .models import Change, Client, Commission, Delivery, Finding, Observation, Revision, Sensor, SensorUsage, Site
+
+
+
+def parse_manifest(source):
+    if len(source) > 128000:
+        raise ValueError("Manifest exceeds 128 KB")
+    return validate_manifest(yaml.safe_load(source))
+
+
+def validate_manifest(data):
+    """The stored form of an already parsed manifest."""
+    manifest = Manifest.model_validate(data).model_dump(mode="json")
+    # Preserve 1.0 manifest digests when the author has not changed peer policy.
+    for listener in manifest["listeners"]:
+        if listener["peer_topology"] is None:
+            del listener["peer_topology"]
+    for item in manifest["placements"]:
+        # File fields only on file placements, so a network placement keeps its 1.x form and digest.
+        for key in ("distribution", "path", "file_name", "file_location"):
+            if item[key] is None:
+                del item[key]
+    return manifest
+
+
+def digest(value):
+    return hashlib.sha256(value.encode()).hexdigest()
+
+
+def preview(sensor, manifest):
+    previous = sensor.desired.manifest if sensor.desired else {}
+    # PostgreSQL JSONB need not preserve the author's mapping order.
+    before = yaml.safe_dump(previous, sort_keys=True).splitlines()
+    after = yaml.safe_dump(manifest, sort_keys=True).splitlines()
+    lines = list(difflib.unified_diff(before, after, "desired", "proposed", lineterm=""))
+    if lines:
+        listeners = {row["id"]: row.get("peer_topology") for row in manifest["listeners"]}
+        placements = {row["id"]: row["listener"] for row in manifest["placements"]}
+        former_listeners = {row["id"]: row.get("peer_topology") for row in previous.get("listeners", [])}
+        former_placements = {row["id"]: row["listener"] for row in previous.get("placements", [])}
+        effect = {"direct": "eligible for an exact peer match", None: "legacy socket-peer matching (topology unknown)"}
+        for rule in manifest.get("exceptions", []):
+            topology = listeners[placements[rule["placement"]]]
+            was = "new rule"
+            if rule in previous.get("exceptions", []):
+                old = former_listeners[former_placements[rule["placement"]]]
+                was = effect.get(old, "inactive for this topology")
+            lines.append(f'Peer exception · {rule["placement"]} · {rule["reason"]} · '
+                         f'{was} → {effect.get(topology, "inactive for this topology")}')
+    return "\n".join(lines)
+
+
+@transaction.atomic
+def enroll(site, name, group):
+    from .bootstrap import site_or_default
+
+    token = secrets.token_urlsafe(32)
+    Sensor.objects.create(site=site_or_default(site), name=name, group=group, credential=digest(token))
+    return token
+
+
+def operations(sensor):
+    if sensor.credential.startswith("!"):
+        return []
+    result = ["validate", "plan", "apply"]
+    if sensor.desired and not sensor.retired:
+        result += ["reset","retire"]
+    if sensor.revision_set.exclude(pk=sensor.desired_id).exists() or sensor.retired:
+        result.append("rollback")
+    return result
+
+
+@transaction.atomic
+def change(name, operation, actor, manifest=None, revision=None, expected=None):
+    sensor = Sensor.objects.select_for_update().get(pk=name)
+    if expected is not None and expected != sensor.generation:
+        raise ValueError("Desired state changed. Preview again.")
+    if operation not in operations(sensor):
+        raise ValueError("Operation unavailable for this deployment")
+    if operation == "apply":
+        if (manifest["site"], manifest["sensor"]) != (sensor.site_id, name):
+            raise ValueError("Manifest site and sensor must match enrollment")
+        key = digest(json.dumps(manifest, sort_keys=True))
+        rev, _ = Revision.objects.get_or_create(sensor=sensor, digest=key, defaults={"manifest":manifest,"actor":actor})
+        if sensor.desired_id == rev.pk and not sensor.retired:
+            return sensor
+        sensor.desired, sensor.retired = rev, False
+        if any(row["protocol"] == "file" for row in manifest["listeners"]):
+            # The one transition of Sensor.endpoint_placement, made under this row lock. A rollback never undoes it.
+            sensor.endpoint_placement = "placed"
+    elif operation == "rollback":
+        sensor.desired = sensor.revision_set.get(pk=revision)
+        sensor.retired = False
+    elif operation == "retire":
+        sensor.retired = True
+    elif operation != "reset":
+        raise ValueError("Expected a lifecycle operation")
+    sensor.generation += 1
+    sensor.save()
+    Change.objects.create(sensor=sensor, revision=sensor.desired, operation=operation, actor=actor)
+    return sensor
+
+
+def revoke_credential(name, retire=False):
+    """Replace the sensor's credential with an unguessable one nobody holds, so its next request is refused.
+
+    With retire=True the sensor is also marked retired, so it stops counting as a live sensor."""
+    sensor = Sensor.objects.select_for_update().get(pk=name)
+    sensor.credential = digest(secrets.token_urlsafe(48))
+    fields = ["credential"]
+    if retire and not sensor.retired:
+        sensor.retired = True
+        sensor.generation += 1
+        fields += ["retired", "generation"]
+    sensor.save(update_fields=fields)
+
+
+def placement(revision, key):
+    return next((p for p in revision.manifest["placements"] if p["id"] == key), {})
+
+
+def peer_list(site):
+    """Optional site-specific reputation snapshot. Never transmit source addresses."""
+    filename = settings.CONFIG.get("peer_lists",{}).get(site)
+    if not filename:
+        return "disabled",set()
+    try:
+        with (settings.CONFIG_PATH.parent/filename).open("rb") as source:
+            content = source.read(1048577)
+        if len(content)>1048576:
+            raise ValueError("oversized snapshot")
+        from ipaddress import ip_address
+        return "enabled",{str(ip_address(x.strip())) for x in content.decode("ascii").splitlines() if x.strip()}
+    except (ValueError,OSError):
+        return "unavailable",set()
+
+
+# The outcomes each action may report; the listener's protocol limits the actions (contracts.CAPABILITIES).
+OUTCOMES = {"GET": {"served", "expired", "missing", "inactive", "interrupted"},
+            "HEAD": {"headers sent", "expired", "missing", "inactive", "interrupted"},
+            "connect": {"accepted"}, "banner": {"written", "interrupted"},
+            "read": {"opened"}, "modify": {"drifted"}, "rename": {"drifted"}, "delete": {"drifted"}}
+
+
+def validate_event(event, revision):
+    listener = next((x for x in revision.manifest["listeners"] if x["id"] == event.listener), None)
+    item = placement(revision,event.placement)
+    if not listener or event.action not in CAPABILITIES[listener["protocol"]] or event.outcome not in OUTCOMES[event.action]:
+        raise ValueError("Event outside listener capabilities")
+    if event.placement and item.get("listener") != event.listener:
+        raise ValueError("Placement does not belong to listener")
+    if event.action in ("GET","HEAD") and event.outcome in ("served","headers sent","expired","inactive") and not item:
+        raise ValueError("Missing placement")
+    if listener["protocol"] == "file" and not item:
+        raise ValueError("A file event names its placement")
+    if listener["protocol"] == "file" and str(event.peer) not in ("127.0.0.1", "::1"):
+        raise ValueError("A file event comes from the host itself")
+
+
+def retained_count(site):
+    usage = SensorUsage.objects.filter(sensor__site_id=site.pk)
+    return usage.aggregate(total=Sum("retained", default=0))["total"]
+
+
+def client_retained_count(client):
+    usage = SensorUsage.objects.filter(sensor__site__client_id=client.pk)
+    return usage.aggregate(total=Sum("retained", default=0))["total"]
+
+
+def finding_for(obs):
+    slug = finding_rule(obs.outcome, obs.audience, obs.exception)
+    if not slug:
+        return None
+    rule = RULES[slug]
+    return Finding(evidence=obs, rule=rule.slug, title=rule.title, reason=rule.why, severity=rule.severity)
+
+
+def record_findings(site, findings):
+    """Store new findings of `site`, each in its incident; the caller holds the site and client locks."""
+    attach(site, findings)
+    return Finding.objects.bulk_create(findings)
+
+
+@transaction.atomic
+def ingest(sensor, events):
+    revisions = sensor.revision_set.in_bulk({rev for event in events
+                                            for rev in (event.revision, event.transport_revision) if rev})
+    exceptions = {}
+    provider, peers = peer_list(sensor.site_id)
+    candidates = {}
+    for event in events:
+        revision = revisions.get(event.revision)
+        if revision is None:
+            raise ValueError("Unknown sensor revision")
+        validate_event(event, revision)
+        if event.id in candidates:
+            continue
+        if revision.pk not in exceptions:
+            exceptions[revision.pk] = Manifest.model_validate(revision.manifest).exceptions
+        peer = str(event.peer)
+        item = placement(revision, event.placement)
+        if event.lineage and not item.get("repeat_asset"):
+            raise ValueError("Session lineage requires a stateful placement")
+        transport = revisions.get(event.transport_revision or event.revision)
+        listener = next((l for l in transport.manifest["listeners"] if l["id"] == event.listener), None) if transport else None
+        if listener is None:
+            raise ValueError("Unknown transport revision or listener")
+        topology = listener.get("peer_topology")
+        exception = matched_exception(exceptions[revision.pk], event.placement, event.peer, topology, event.observed)
+        enrichment = ("match" if peer in peers else "no match") if provider == "enabled" else provider
+        candidates[event.id] = Observation(
+            sensor=sensor, event_id=event.id, revision=revision, transport_revision=transport, observed=event.observed,
+            action=event.action, outcome=event.outcome, placement=event.placement or "",
+            listener=event.listener, peer=peer, audience=item.get("audience", ""),
+            exception=exception, enrichment=enrichment, peer_topology=topology or "unknown",
+            lineage=event.lineage, lineage_until=event.lineage_until,
+            actor=event.actor.model_dump(exclude_none=True) if event.actor else None,
+        )
+    admit(sensor, candidates, {event.id: event.check_digest for event in events if event.check_digest})
+    return [str(event.id) for event in events]
+
+
+def admit(sensor, candidates, checks=None):
+    """Store new observations of one sensor, keyed by event id, with their findings and deliveries; returns them.
+
+    Runs inside the caller's transaction. Already stored event ids are dropped; ValueError over a quota.
+    `checks` maps an event id to the commissioning check digest it carried."""
+    checks = checks or {}
+    # Admission and deduplication share the site lock with imports and retention.
+    site = Site.objects.select_for_update().get(pk=sensor.site_id)
+    existing = Observation.objects.filter(sensor=sensor, event_id__in=candidates).values_list("event_id", flat=True)
+    for event_id in existing:
+        del candidates[event_id]
+    if candidates:
+        if retained_count(site) + len(candidates) > site.quota:
+            raise ValueError("Site retention quota reached")
+        # Sites of one client ingest concurrently under different site locks; the client row serializes them.
+        # Lock order is always site, then client. Duplicate-only batches never take the client lock.
+        # NO KEY: incidents.act writes an audit row naming the client (a key-share lock) while holding an incident
+        # that attach may be waiting for; a plain FOR UPDATE here would deadlock with it.
+        client = Client.objects.select_for_update(no_key=True).get(pk=site.client_id)
+        if client_retained_count(client) + len(candidates) > client.quota:
+            raise ValueError("Client retention quota reached")
+    saved = Observation.objects.bulk_create(list(candidates.values()))
+    for obs in saved:
+        if obs.event_id in checks and obs.action == "GET" and obs.outcome == "served":
+            Commission.objects.filter(digest=checks[obs.event_id], revision_id=obs.revision_id,
+                                      placement=obs.placement, issued__lte=obs.observed, expires__gt=obs.observed,
+                                      evidence__isnull=True).update(evidence=obs)
+    record_findings(site, [finding for obs in saved if (finding := finding_for(obs))])
+    from .targets import targets
+    destinations = targets(sensor.site_id)
+    Delivery.objects.bulk_create([Delivery(kind="record", evidence=obs, destination=name, target=rev)
+                                  for obs in saved for name, (_, rev) in destinations.items()])
+    return saved

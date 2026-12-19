@@ -1,0 +1,334 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/deceptionfield/deceptionfield
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pep440: ${{ steps.ver.outputs.pep440 }}
+      image_tag: ${{ steps.ver.outputs.image_tag }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - name: Build the console
+        working-directory: console
+        run: npm ci && npm run build
+      - name: Derive and check versions
+        id: ver
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          uv sync --locked
+          pep=$(uv run --no-sync python scripts/sign_release.py pep440 "$TAG")
+          pkg=$(uv run --no-sync python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          if [ "$pep" != "$pkg" ]; then
+            echo "Tag $TAG maps to $pep but pyproject.toml has $pkg" >&2
+            exit 1
+          fi
+          echo "pep440=$pep" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # install.sh and deploy/ must default to the version being released.
+          uv run --no-sync python scripts/sign_release.py check-versions "${TAG#v}"
+          if uv run --no-sync python scripts/sign_release.py is-prerelease "$TAG"; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+      - run: uv build --out-dir dist-release
+      - name: Check the console is in the wheel and the sdist
+        run: |
+          set -eu
+          unzip -l dist-release/*.whl | grep -q 'deceptionfield/static/console/index.html'
+          tar -tzf dist-release/*.tar.gz | grep -q 'deceptionfield/static/console/index.html'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-dist
+          path: dist-release/*
+          if-no-files-found: error
+
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Compute image tags
+        id: tags
+        env:
+          IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          set -eu
+          {
+            echo "list<<EOF"
+            echo "${IMAGE}:${IMAGE_TAG}"
+            if [ "$PRERELEASE" = "false" ]; then echo "${IMAGE}:latest"; fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+      - name: Build and push image
+        id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: AGENT_VERSION=${{ needs.build.outputs.image_tag }}
+          tags: ${{ steps.tags.outputs.list }}
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Sign image (keyless, by digest)
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: SBOM of the pushed image (CycloneDX)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ghcr.io/deceptionfield/deceptionfield@${{ steps.push.outputs.digest }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+
+  agent:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.build.outputs.image_tag }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache: false
+      - name: Build the five binaries
+        working-directory: agent
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          set -eu
+          mkdir -p ../agent-dist
+          for t in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+            os=${t%/*}
+            arch=${t#*/}
+            ext=""
+            if [ "$os" = windows ]; then ext=".exe"; fi
+            GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$VERSION" \
+              -o "../agent-dist/deceptionfield-agent-$os-$arch$ext" ./cmd/deceptionfield-agent
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-unsigned
+          path: agent-dist/*
+          if-no-files-found: error
+
+  # Disabled by default. Enable with the repository variable AGENT_AUTHENTICODE=true after adding
+  # the signing secrets described in docs/agent.md. No secret is referenced until then.
+  agent-sign-windows:
+    if: vars.AGENT_AUTHENTICODE == 'true'
+    needs: agent
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agent-unsigned
+          path: agent-dist
+      - name: Authenticode-sign the Windows binary
+        shell: pwsh
+        env:
+          CERT_PFX_BASE64: ${{ secrets.AGENT_AUTHENTICODE_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.AGENT_AUTHENTICODE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "agent-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX_BASE64))
+          try {
+            $tool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+              Where-Object { $_.FullName -match "x64" } | Select-Object -Last 1).FullName
+            & $tool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:CERT_PASSWORD agent-dist\deceptionfield-agent-windows-amd64.exe
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-signed-windows
+          path: agent-dist/deceptionfield-agent-windows-amd64.exe
+          if-no-files-found: error
+
+  # Disabled by default. Enable with the repository variable AGENT_NOTARIZE=true after adding
+  # the Apple secrets described in docs/agent.md. No secret is referenced until then.
+  agent-notarize-macos:
+    if: vars.AGENT_NOTARIZE == 'true'
+    needs: agent
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agent-unsigned
+          path: agent-dist
+      - name: Sign and notarize the macOS binaries
+        env:
+          CERT_P12_BASE64: ${{ secrets.AGENT_APPLE_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.AGENT_APPLE_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.AGENT_APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.AGENT_APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.AGENT_APPLE_APP_PASSWORD }}
+        run: |
+          set -eu
+          keychain="$RUNNER_TEMP/agent-signing.keychain-db"
+          trap 'security delete-keychain "$keychain" || true' EXIT
+          security create-keychain -p "$CERT_PASSWORD" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$CERT_PASSWORD" "$keychain"
+          printf '%s' "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security list-keychains -d user -s "$keychain" login.keychain
+          for f in agent-dist/deceptionfield-agent-darwin-*; do
+            codesign --force --options runtime --timestamp --sign "Developer ID Application" "$f"
+            ditto -c -k "$f" "$f.zip"
+            xcrun notarytool submit "$f.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_PASSWORD" --wait
+            rm -f "$f.zip"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-signed-macos
+          path: agent-dist/deceptionfield-agent-darwin-*
+          if-no-files-found: error
+
+  publish:
+    # The optional signing jobs are skipped by default; publish still needs build, image and agent.
+    needs: [build, image, agent, agent-sign-windows, agent-notarize-macos]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.image.result == 'success' && needs.agent.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.agent-sign-windows.result) && contains(fromJSON('["success","skipped"]'), needs.agent-notarize-macos.result) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - run: uv sync --locked --no-dev
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-dist
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sbom
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agent-unsigned
+          path: agent-release
+      # Signed binaries, when the optional jobs ran, replace the unsigned ones of the same name.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.agent-sign-windows.result == 'success'
+        with:
+          name: agent-signed-windows
+          path: agent-release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.agent-notarize-macos.result == 'success'
+        with:
+          name: agent-signed-macos
+          path: agent-release
+      - name: Check the committed release key
+        env:
+          DF_RELEASE_ED25519_PEM: ${{ secrets.DF_RELEASE_ED25519_PEM }}
+        run: |
+          set -eu
+          if [ ! -f keys/release.pub ]; then
+            echo "keys/release.pub is missing: commit the Ed25519 release public key before tagging a release." >&2
+            exit 1
+          fi
+          if [ -z "$DF_RELEASE_ED25519_PEM" ]; then
+            echo "The DF_RELEASE_ED25519_PEM secret is not set." >&2
+            exit 1
+          fi
+          umask 077
+          keyfile=$(mktemp)
+          derived=$(mktemp)
+          trap 'rm -f "$keyfile" "$derived"' EXIT
+          printf '%s\n' "$DF_RELEASE_ED25519_PEM" > "$keyfile"
+          uv run --no-sync python scripts/sign_release.py public-key "$keyfile" --out "$derived"
+          if ! cmp -s "$derived" keys/release.pub; then
+            echo "The public key derived from DF_RELEASE_ED25519_PEM does not match keys/release.pub." >&2
+            exit 1
+          fi
+      - name: Sign checksums and verify
+        env:
+          DF_RELEASE_ED25519_PEM: ${{ secrets.DF_RELEASE_ED25519_PEM }}
+          VERSION: ${{ needs.build.outputs.pep440 }}
+        run: |
+          set -eu
+          umask 077
+          keyfile=$(mktemp)
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s\n' "$DF_RELEASE_ED25519_PEM" > "$keyfile"
+          uv run --no-sync python scripts/sign_release.py sign release --key-file "$keyfile" --version "$VERSION"
+          # Ship the committed key, the trust root, as the release's release.pub asset.
+          cp keys/release.pub release/release.pub
+          cp install.sh release/install.sh
+          # Refuse to publish anything that does not verify against the committed key.
+          uv run --no-sync deceptionfield-verify-update release --trusted-key keys/release.pub --version "$VERSION"
+          # The agent binaries get their own signed checksum list. SHA256SUMS above is the manager's
+          # update manifest, checked by deceptionfield-verify-update, so it is left alone.
+          cp agent-release/deceptionfield-agent-* release/
+          (cd release && sha256sum deceptionfield-agent-* > agent-SHA256SUMS)
+          openssl pkeyutl -sign -inkey "$keyfile" -rawin -in release/agent-SHA256SUMS -out release/agent-SHA256SUMS.sig
+          openssl pkeyutl -verify -pubin -inkey keys/release.pub -rawin -in release/agent-SHA256SUMS -sigfile release/agent-SHA256SUMS.sig
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          prerelease: ${{ needs.build.outputs.prerelease == 'true' }}
+          generate_release_notes: true
+          files: |
+            release/*.whl
+            release/*.tar.gz
+            release/sbom.cdx.json
+            release/SHA256SUMS
+            release/SHA256SUMS.sig
+            release/release.pub
+            release/install.sh
+            release/agent-SHA256SUMS
+            release/agent-SHA256SUMS.sig
+            release/deceptionfield-agent-*
