@@ -17,6 +17,19 @@ const PASSWORD = "correct horse battery staple";
 // The second test signs in as the administrator the first one creates.
 test.describe.configure({ mode: "serial" });
 
+// Stops the agent and waits for it to exit: it flushes its spool on the way out, so removing its state directory
+// while it is still running races with that write (ENOTEMPTY). A hung agent is killed after ten seconds.
+async function stopAgent(agent: ChildProcess | undefined): Promise<void> {
+  if (!agent || agent.exitCode !== null || agent.signalCode !== null) return;
+  const exited = new Promise<boolean>((resolve) => agent.once("exit", () => resolve(true)));
+  agent.kill();
+  const timeout = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 10_000));
+  if (!(await Promise.race([exited, timeout]))) {
+    agent.kill("SIGKILL");
+    await exited;
+  }
+}
+
 test("an MSSP goes from a fresh install to a verified client", async ({ page, baseURL }) => {
   const scratch = mkdtempSync(join(tmpdir(), "df-e2e-"));
   try {
@@ -197,7 +210,7 @@ test("an MSSP adds a client and enrols an agent with the generated command", asy
     await expect(page.getByRole("heading", { name: "Setup complete" })).toBeVisible();
     await expect(page.getByText(/Verified: the sensor reported the test request/)).toBeVisible();
   } finally {
-    agent?.kill();
-    rmSync(scratch, { recursive: true, force: true });
+    await stopAgent(agent);
+    rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
 });

@@ -139,6 +139,10 @@ _LAUNCHD = r"""  plist=/Library/LaunchDaemons/com.deceptionfield.agent.plist
 #   install` run again (it updates the service in place and deletes the task) before a stopped service is started,
 #   so a re-run finishes a migration whose task delete failed.
 # - The old agent may take a moment to exit after it is stopped, so the move is retried (10 x 500 ms).
+# - Every *-ScheduledTask call carries -ea 1 (Stop; the short form keeps the command under CMD_LIMIT). Those
+#   cmdlets come from a CDXML script module, which does not see this script's $ErrorActionPreference: without it a
+#   host with no 2B task (most hosts) gets an error record on stderr, which RMMs report as a failed job, and $off is
+#   set for a task this run never disabled. Only a task this run disabled is stopped.
 _WINDOWS = r"""& {
 $ErrorActionPreference='Stop'
 if($PSEdition -ne 'Core'){$env:PSModulePath=($env:PSModulePath -split ';' -notmatch '\\PowerShell\\|powershell_7') -join ';'}
@@ -186,11 +190,11 @@ $env:DF_ENROLL_TOKEN=@TOKEN@
 try{Agent $new $a 'Enrolment'}finally{Remove-Item Env:DF_ENROLL_TOKEN}
 }
 $off=0
-if($svc){try{Stop-Service $n}catch{};try{$null=Disable-ScheduledTask $t;$off=1}catch{};try{Stop-ScheduledTask $t}catch{}}
+if($svc){try{Stop-Service $n}catch{};try{$null=Disable-ScheduledTask $t -ea 1;$off=1;Stop-ScheduledTask $t -ea 1}catch{}}
 try{
 for($i=1;;$i++){try{Move-Item -Force -LiteralPath $new $exe;break}catch{if($i -ge 10){throw};Start-Sleep -m 500}}
 if($svc){Agent $exe $s 'Service install';Agent $exe 'service','start' 'Service start'}
-}catch{if($off -and !(Get-Service $n -ea 0)){try{$null=Enable-ScheduledTask $t;Start-ScheduledTask $t}catch{}};throw}
+}catch{if($off -and !(Get-Service $n -ea 0)){try{$null=Enable-ScheduledTask $t -ea 1;Start-ScheduledTask $t -ea 1}catch{}};throw}
 if($state -eq 'legacy'){"already enrolled; moved to the $n service"}else{"deceptionfield-agent installed in $dir"}
 }finally{foreach($f in $tmp,$new){if(Test-Path -LiteralPath $f){[IO.File]::Delete($f)}}}
 }

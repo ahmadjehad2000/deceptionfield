@@ -15,7 +15,7 @@ git clone https://github.com/ahmadjehad2000/deceptionfield
 deceptionfield-verify-update DIR --trusted-key deceptionfield/keys/release.pub --version X
 ```
 
-`X` is the package version, for example `0.2.2`. The command checks the signature, then every file against `SHA256SUMS`, and installs nothing.
+`X` is the package version, for example `0.2.3`. The command checks the signature, then every file against `SHA256SUMS`, and installs nothing.
 
 Generate the file from the private key with `python scripts/sign_release.py public-key PRIVATE.pem --out keys/release.pub`; the release workflow compares the key derived from the `DF_RELEASE_ED25519_PEM` secret byte for byte with this file.
 
