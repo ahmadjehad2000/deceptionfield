@@ -87,7 +87,7 @@ git -C "$repo" ls-files -s -- "${paths[@]}" | while read -r mode _ _ file; do
   fi
 done
 git -C "$out" -c commit.gpgsign=false -c core.hooksPath=/dev/null \
-  commit -q -m 'deceptionfield 0.2.2'
+  commit -q -m "deceptionfield $(sed -n 's/^version = "\([^"]*\)".*/\1/p' "$out/pyproject.toml" | tr -d '\r')"
 if ! git -C "$out" ls-files | LC_ALL=C sort | diff - "$list" >/dev/null; then
   rm -f "$list"
   echo "error: committed files differ from the scanned files" >&2

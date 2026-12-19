@@ -179,10 +179,21 @@ def test_failed_move_restores_the_2b_task(commands):
     script = commands["windows"]["script"]
     guarded = script.index("try{\n", script.index("Stop-ScheduledTask $t"))
     assert guarded < script.index("Move-Item") < script.index("Agent $exe 'service','start'")
-    recover = script.index("}catch{if($off -and !(Get-Service $n -ea 0)){try{$null=Enable-ScheduledTask $t;"
-                           "Start-ScheduledTask $t}catch{}};throw}")
+    recover = script.index("}catch{if($off -and !(Get-Service $n -ea 0)){try{$null=Enable-ScheduledTask $t -ea 1;"
+                           "Start-ScheduledTask $t -ea 1}catch{}};throw}")
     assert script.index("Agent $exe 'service','start'") < recover
-    assert script.index("$off=0\n") < script.index("$null=Disable-ScheduledTask $t;$off=1")
+    assert script.index("$off=0\n") < script.index("$null=Disable-ScheduledTask $t -ea 1;$off=1")
+
+
+def test_scheduled_task_calls_stop_on_error(commands):
+    """The *-ScheduledTask cmdlets come from a CDXML script module, which does not see the caller's
+    $ErrorActionPreference: without -ea 1 (Stop) a missing task writes an error record to stderr (which RMMs report as a
+    failed job) and is not caught, so $off would be set for a task this run never disabled."""
+    script = commands["windows"]["script"]
+    calls = re.findall(r"(?:Disable|Stop|Enable|Start)-ScheduledTask \$t[^;}]*", script)
+    assert len(calls) == 4
+    for call in calls:
+        assert call.endswith(" -ea 1"), call  # 1 is ActionPreference.Stop.
 
 
 def test_state_dir_owner_checked_before_classifying(commands):

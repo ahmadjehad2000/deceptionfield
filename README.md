@@ -11,6 +11,8 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/ahmadjehad2000/deceptionfield/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ahmadjehad2000/deceptionfield/actions/workflows/ci.yml/badge.svg?branch=main"></a>
+  <a href="https://github.com/ahmadjehad2000/deceptionfield/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ahmadjehad2000/deceptionfield?sort=semver"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <img alt="Multi-tenant" src="https://img.shields.io/badge/multi--tenant-MSSP%20ready-success">
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED">
@@ -115,7 +117,7 @@ The manager and the database have no route to the internet. Only the workers sen
 You need Linux with Docker (Compose v2) and curl.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.2/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.3/install.sh | sh
 ```
 
 The installer pulls the published image, starts PostgreSQL, the manager, a worker and a sensor in `~/deceptionfield`, bound to `127.0.0.1`, and prints a one-time setup code:
@@ -137,6 +139,19 @@ DF_IMAGE=deceptionfield DF_VERSION=dev ./install.sh
 
 [Install](docs/install.md) covers both paths, the options, the optional services and how to verify a release.
 
+### Upgrading
+
+Back up first ([Configuration](docs/configuration.md#backup)), set `DF_VERSION` to the new release in `~/deceptionfield/.env`, then pull, migrate and restart:
+
+```sh
+cd ~/deceptionfield
+docker compose pull
+docker compose run --rm manager --config /config/manager.toml migrate
+docker compose up -d
+```
+
+The [changelog](CHANGELOG.md) lists what each release changes and anything to do beyond these steps. From 0.2.2 to 0.2.3 there is nothing else: no database change, and enrolled agents keep running.
+
 ## Free and open source
 
 Deceptionfield is free software under the [AGPL-3.0](LICENSE). Every feature is in the open edition: there is no paid tier and nothing is held back.
@@ -150,11 +165,13 @@ Deceptionfield delivers the full platform above today. Next on the list:
 
 Follow progress in [the roadmap](docs/roadmap.md).
 
+**Design partners wanted.** If you run a managed security service and want to deploy Deceptionfield on real client environments, with your feedback shaping the next releases, [open an issue](https://github.com/ahmadjehad2000/deceptionfield/issues/new).
+
 ## Documentation
 
 **Run it**
 
-- [Install](docs/install.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [Verification](docs/verification.md)
+- [Install](docs/install.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [Verification](docs/verification.md) · [Changelog](CHANGELOG.md)
 
 **Deploy decoys**
 

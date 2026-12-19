@@ -8,3 +8,8 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # pyproject.toml holds Django to the 5.2 LTS (<5.3). A major bump cannot resolve against that pin and only
+      # fails the update job; moving off the LTS is a deliberate change, not a dependency bump.
+      - dependency-name: django
+        update-types: ["version-update:semver-major"]
