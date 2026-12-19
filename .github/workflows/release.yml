@@ -317,7 +317,7 @@ jobs:
           openssl pkeyutl -sign -inkey "$keyfile" -rawin -in release/agent-SHA256SUMS -out release/agent-SHA256SUMS.sig
           openssl pkeyutl -verify -pubin -inkey keys/release.pub -rawin -in release/agent-SHA256SUMS -sigfile release/agent-SHA256SUMS.sig
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           prerelease: ${{ needs.build.outputs.prerelease == 'true' }}
           generate_release_notes: true
