@@ -1,0 +1,17 @@
+.venv/
+.local/
+dist/
+__pycache__/
+*.pyc
+.env
+
+.worktrees/
+release/
+dist-release/
+console/node_modules/
+console/test-results/
+console/playwright-report/
+deceptionfield/static/console/
+
+# The local vendor stack's certificates and passwords (tests/live/stack.py).
+tests/live/.stack/

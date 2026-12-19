@@ -1,0 +1,491 @@
+name: Release
+
+# Publishes a release without any secret the maintainers have to hold. It runs when a GitHub release is published
+# for a version tag, or by hand on a version tag (Actions, Run workflow, choose the tag under "Use workflow from").
+#
+#   build    the console, the wheel and the source archive, after checking the tag against the package version
+#   image    the manager image for linux/amd64 and linux/arm64, pushed to GHCR as :<version>, signed with keyless
+#            cosign (the certificate names this workflow and the tag), with an SBOM and build provenance attached
+#   smoke    install.sh against the image just pushed, with the signature check required
+#   agent    the five agent binaries, taken out of that image so a release hands out what every manager hands out
+#   publish  checksums, their cosign bundles, the release assets, and :latest for a final release
+#
+# Everything is signed through GitHub's OIDC token (id-token: write) and pushed with GITHUB_TOKEN. The Ed25519
+# signature of SHA256SUMS, Authenticode and notarization are optional and skipped until their secrets exist.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/ahmadjehad2000/deceptionfield
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      pep440: ${{ steps.ver.outputs.pep440 }}
+      image_tag: ${{ steps.ver.outputs.image_tag }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
+    steps:
+      - name: Only a version tag can be released
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          case "$REF_TYPE:$TAG" in
+            tag:v*) ;;
+            *) echo "Run this workflow on a version tag (v1.2.3), not on $REF_TYPE $TAG." >&2; exit 1 ;;
+          esac
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: console/package-lock.json
+      - name: Build the console
+        working-directory: console
+        run: npm ci && npm run build
+      - name: Derive and check versions
+        id: ver
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          uv sync --locked
+          pep=$(uv run --no-sync python scripts/sign_release.py pep440 "$TAG")
+          pkg=$(uv run --no-sync python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
+          if [ "$pep" != "$pkg" ]; then
+            echo "Tag $TAG maps to $pep but pyproject.toml has $pkg" >&2
+            exit 1
+          fi
+          echo "pep440=$pep" >> "$GITHUB_OUTPUT"
+          echo "image_tag=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # install.sh and deploy/ must default to the version being released.
+          uv run --no-sync python scripts/sign_release.py check-versions "${TAG#v}"
+          # install.sh, the deployment kit and this workflow must name the same image repository.
+          repo=$(sed -n 's/^REPO=//p' install.sh)
+          if [ "ghcr.io/$repo" != "$IMAGE" ] || [ "$repo" != "$GITHUB_REPOSITORY" ]; then
+            echo "install.sh installs from $repo, this workflow publishes $IMAGE from $GITHUB_REPOSITORY" >&2
+            exit 1
+          fi
+          if uv run --no-sync python scripts/sign_release.py is-prerelease "$TAG"; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
+          fi
+      - run: uv build --out-dir dist-release
+      - name: Check the console is in the wheel and the sdist
+        run: |
+          set -eu
+          unzip -l dist-release/*.whl | grep -q 'deceptionfield/static/console/index.html'
+          tar -tzf dist-release/*.tar.gz | grep -q 'deceptionfield/static/console/index.html'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: python-dist
+          path: dist-release/*
+          if-no-files-found: error
+
+  image:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Only :<version> here. :latest is moved by the publish job, after the smoke install has passed.
+      - name: Build and push image
+        id: push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: AGENT_VERSION=${{ needs.build.outputs.image_tag }}
+          tags: ${{ env.IMAGE }}:${{ needs.build.outputs.image_tag }}
+          labels: |
+            org.opencontainers.image.version=${{ needs.build.outputs.image_tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          # BuildKit's own attestations, stored in the image index: SLSA provenance and an SPDX SBOM per platform.
+          provenance: mode=max
+          sbom: true
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Sign image (keyless, by digest)
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: SBOM of the pushed image (CycloneDX)
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0.24.0
+        with:
+          image: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+          upload-release-assets: false
+      - name: Attach the SBOM to the image as a signed attestation
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "${IMAGE}@${DIGEST}"
+      - name: Build provenance of the image (GitHub attestation, also pushed to the registry)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+      # The same check install.sh and docs/install.md make, so a release that users cannot verify never goes out.
+      - name: Verify the signature and the SBOM attestation
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -eu
+          identity="^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/release\.yml@refs/tags/v"
+          issuer=https://token.actions.githubusercontent.com
+          cosign verify "${IMAGE}@${DIGEST}" --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" > /dev/null
+          cosign verify-attestation --type cyclonedx "${IMAGE}@${DIGEST}" \
+            --certificate-identity-regexp "$identity" --certificate-oidc-issuer "$issuer" > /dev/null
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: sbom
+          path: sbom.cdx.json
+          if-no-files-found: error
+
+  # The documented install, against the image just pushed: install.sh with its defaults, the signature check
+  # required, then the first-run page and the agent downloads. Nothing is attached to the release before it passes.
+  smoke:
+    needs: [build, image]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      # A new GHCR package is private until its owner makes it public, so pull as the workflow.
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install with the signature check required
+        env:
+          DF_VERIFY: "1"
+          DF_HOME: ${{ runner.temp }}/deceptionfield
+        run: |
+          set -euo pipefail
+          sh ./install.sh 2>&1 | tee install.log
+      - name: The installed stack answers
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: |
+          set -eu
+          grep -q "Verified: ${IMAGE}@${DIGEST} is signed by the release workflow" install.log
+          grep -q "enter this setup code: " install.log
+          curl -fsS -o /dev/null http://127.0.0.1:19720/app/setup
+          curl -fsS http://127.0.0.1:19720/api/v1/setup
+          curl -fsS -o /dev/null http://127.0.0.1:19721/build-inventory
+          test "$(curl -fsS http://127.0.0.1:19720/agent/download/SHA256SUMS | grep -c '  deceptionfield-agent-')" -eq 5
+      - if: failure()
+        env:
+          DF_HOME: ${{ runner.temp }}/deceptionfield
+        run: docker compose --project-directory "$DF_HOME" -f "$DF_HOME/compose.yaml" logs --tail 80 || true
+
+  # The agent binaries of a release are the ones inside its image (built by the Dockerfile's agent stage for
+  # windows/amd64, linux/amd64, linux/arm64, darwin/amd64 and darwin/arm64), so the checksums signed here are the
+  # checksums every manager of this version serves at /agent/download/SHA256SUMS.
+  agent:
+    needs: [build, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Take the five binaries out of the image
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+          VERSION: ${{ needs.build.outputs.image_tag }}
+        run: |
+          set -euo pipefail
+          mkdir agent-dist
+          docker run --rm --entrypoint python "${IMAGE}@${DIGEST}" -c '
+          import sys, tarfile
+          from pathlib import Path
+          import deceptionfield
+          root = Path(deceptionfield.__file__).parent / "static" / "agent"
+          with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as out:
+              for path in sorted(root.iterdir()):
+                  out.add(path, arcname=path.name)
+          ' | tar -xf - -C agent-dist
+          cd agent-dist
+          ls -l
+          set -- deceptionfield-agent-*
+          test "$#" -eq 5
+          sha256sum -c SHA256SUMS
+          rm SHA256SUMS
+          chmod +x deceptionfield-agent-linux-amd64
+          ./deceptionfield-agent-linux-amd64 version | grep -F "$VERSION"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-unsigned
+          path: agent-dist/*
+          if-no-files-found: error
+
+  # Disabled by default. Enable with the repository variable AGENT_AUTHENTICODE=true after adding
+  # the signing secrets described in docs/agent.md. No secret is referenced until then.
+  agent-sign-windows:
+    if: vars.AGENT_AUTHENTICODE == 'true'
+    needs: agent
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agent-unsigned
+          path: agent-dist
+      - name: Authenticode-sign the Windows binary
+        shell: pwsh
+        env:
+          CERT_PFX_BASE64: ${{ secrets.AGENT_AUTHENTICODE_PFX_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.AGENT_AUTHENTICODE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "agent-signing.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:CERT_PFX_BASE64))
+          try {
+            $tool = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+              Where-Object { $_.FullName -match "x64" } | Select-Object -Last 1).FullName
+            & $tool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:CERT_PASSWORD agent-dist\deceptionfield-agent-windows-amd64.exe
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed" }
+          } finally {
+            Remove-Item $pfx -Force -ErrorAction SilentlyContinue
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-signed-windows
+          path: agent-dist/deceptionfield-agent-windows-amd64.exe
+          if-no-files-found: error
+
+  # Disabled by default. Enable with the repository variable AGENT_NOTARIZE=true after adding
+  # the Apple secrets described in docs/agent.md. No secret is referenced until then.
+  agent-notarize-macos:
+    if: vars.AGENT_NOTARIZE == 'true'
+    needs: agent
+    runs-on: macos-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agent-unsigned
+          path: agent-dist
+      - name: Sign and notarize the macOS binaries
+        env:
+          CERT_P12_BASE64: ${{ secrets.AGENT_APPLE_CERT_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.AGENT_APPLE_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.AGENT_APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.AGENT_APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.AGENT_APPLE_APP_PASSWORD }}
+        run: |
+          set -eu
+          keychain="$RUNNER_TEMP/agent-signing.keychain-db"
+          trap 'security delete-keychain "$keychain" || true' EXIT
+          security create-keychain -p "$CERT_PASSWORD" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$CERT_PASSWORD" "$keychain"
+          printf '%s' "$CERT_P12_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security import "$RUNNER_TEMP/cert.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+          rm -f "$RUNNER_TEMP/cert.p12"
+          security list-keychains -d user -s "$keychain" login.keychain
+          for f in agent-dist/deceptionfield-agent-darwin-*; do
+            codesign --force --options runtime --timestamp --sign "Developer ID Application" "$f"
+            ditto -c -k "$f" "$f.zip"
+            xcrun notarytool submit "$f.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+              --password "$APPLE_APP_PASSWORD" --wait
+            rm -f "$f.zip"
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: agent-signed-macos
+          path: agent-dist/deceptionfield-agent-darwin-*
+          if-no-files-found: error
+
+  publish:
+    # The optional signing jobs are skipped by default; publish still needs build, image, smoke and agent.
+    needs: [build, image, smoke, agent, agent-sign-windows, agent-notarize-macos]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.image.result == 'success' && needs.smoke.result == 'success' && needs.agent.result == 'success' && contains(fromJSON('["success","skipped"]'), needs.agent-sign-windows.result) && contains(fromJSON('["success","skipped"]'), needs.agent-notarize-macos.result) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      TAG: ${{ github.ref_name }}
+      VERSION: ${{ needs.build.outputs.pep440 }}
+      # Whether the optional Ed25519 release key is configured. A secret cannot be read in an `if`, so it is
+      # compared here; the key itself is only handed to the two steps that use it.
+      HAVE_ED25519_KEY: ${{ secrets.DF_RELEASE_ED25519_PEM != '' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: python-dist
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: sbom
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: agent-unsigned
+          path: release
+      # Signed binaries, when the optional jobs ran, replace the unsigned ones of the same name.
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.agent-sign-windows.result == 'success'
+        with:
+          name: agent-signed-windows
+          path: release
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.agent-notarize-macos.result == 'success'
+        with:
+          name: agent-signed-macos
+          path: release
+      # Two lists, as before: SHA256SUMS is the manager's update manifest (exactly the wheel, the source archive
+      # and the SBOM, which deceptionfield-verify-update insists on); agent-SHA256SUMS lists the five binaries.
+      - name: Write the checksum lists
+        working-directory: release
+        run: |
+          set -eu
+          cp ../install.sh install.sh
+          sha256sum "deceptionfield-${VERSION}-py3-none-any.whl" "deceptionfield-${VERSION}.tar.gz" sbom.cdx.json > SHA256SUMS
+          set -- deceptionfield-agent-*
+          test "$#" -eq 5
+          sha256sum deceptionfield-agent-* > agent-SHA256SUMS
+          cat SHA256SUMS agent-SHA256SUMS
+      - uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3.9.1
+      - name: Sign the checksum lists and the installer (keyless) and verify
+        working-directory: release
+        run: |
+          set -eu
+          identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}"
+          issuer=https://token.actions.githubusercontent.com
+          for f in SHA256SUMS agent-SHA256SUMS install.sh; do
+            cosign sign-blob --yes --bundle "$f.cosign.bundle" "$f"
+            cosign verify-blob --bundle "$f.cosign.bundle" --certificate-identity "$identity" \
+              --certificate-oidc-issuer "$issuer" "$f"
+          done
+          sha256sum -c SHA256SUMS
+          sha256sum -c agent-SHA256SUMS
+      - name: Build provenance of the release files (GitHub attestation)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            release/*.whl
+            release/*.tar.gz
+            release/deceptionfield-agent-*
+      # Optional: the Ed25519 signature deceptionfield-verify-update checks. Skipped until the maintainers add
+      # the DF_RELEASE_ED25519_PEM secret and commit keys/release.pub (keys/README.md).
+      - name: Ed25519 signature is not configured
+        if: env.HAVE_ED25519_KEY != 'true'
+        run: echo "::notice::DF_RELEASE_ED25519_PEM is not set, so SHA256SUMS.sig is not published. The cosign bundles are."
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+        if: env.HAVE_ED25519_KEY == 'true'
+      - name: Sign the checksum lists with the Ed25519 release key and verify
+        if: env.HAVE_ED25519_KEY == 'true'
+        env:
+          DF_RELEASE_ED25519_PEM: ${{ secrets.DF_RELEASE_ED25519_PEM }}
+        run: |
+          set -eu
+          if [ ! -f keys/release.pub ]; then
+            echo "DF_RELEASE_ED25519_PEM is set but keys/release.pub is not committed (keys/README.md)." >&2
+            exit 1
+          fi
+          uv sync --locked --no-dev
+          umask 077
+          keyfile=$(mktemp)
+          derived=$(mktemp)
+          trap 'rm -f "$keyfile" "$derived"' EXIT
+          printf '%s\n' "$DF_RELEASE_ED25519_PEM" > "$keyfile"
+          uv run --no-sync python scripts/sign_release.py public-key "$keyfile" --out "$derived"
+          if ! cmp -s "$derived" keys/release.pub; then
+            echo "The public key derived from DF_RELEASE_ED25519_PEM does not match keys/release.pub." >&2
+            exit 1
+          fi
+          cp release/SHA256SUMS "$RUNNER_TEMP/SHA256SUMS.keyless"
+          uv run --no-sync python scripts/sign_release.py sign release --key-file "$keyfile" --version "$VERSION"
+          # The list the key signs must be byte for byte the list cosign signed above.
+          cmp release/SHA256SUMS "$RUNNER_TEMP/SHA256SUMS.keyless"
+          # Ship the committed key, the trust root, as the release's release.pub asset.
+          cp keys/release.pub release/release.pub
+          # Refuse to publish anything that does not verify against the committed key.
+          uv run --no-sync deceptionfield-verify-update release --trusted-key keys/release.pub --version "$VERSION"
+          openssl pkeyutl -sign -inkey "$keyfile" -rawin -in release/agent-SHA256SUMS -out release/agent-SHA256SUMS.sig
+          openssl pkeyutl -verify -pubin -inkey keys/release.pub -rawin -in release/agent-SHA256SUMS -sigfile release/agent-SHA256SUMS.sig
+      # The release exists already when this run was started by publishing it; a manual run creates it.
+      - name: Attach the files to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          set -eu
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            flags=""
+            if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "deceptionfield ${TAG#v}" $flags
+          fi
+          ls -l release
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber release/*
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Same digest under a second tag, so the signature and the attestations apply to :latest as they are.
+      - name: Point :latest at this release
+        if: needs.build.outputs.prerelease == 'false'
+        env:
+          DIGEST: ${{ needs.image.outputs.digest }}
+        run: docker buildx imagetools create --tag "${IMAGE}:latest" "${IMAGE}@${DIGEST}"
+      # install.sh pulls without signing in. A new package on GHCR is private until its owner changes that once.
+      - name: Check the image can be pulled without signing in
+        env:
+          IMAGE_TAG: ${{ needs.build.outputs.image_tag }}
+        run: |
+          set -eu
+          docker logout ghcr.io
+          if docker manifest inspect "${IMAGE}:${IMAGE_TAG}" > /dev/null 2>&1; then
+            echo "${IMAGE}:${IMAGE_TAG} is public."
+          else
+            echo "::warning::${IMAGE}:${IMAGE_TAG} cannot be pulled anonymously. Make the package public: github.com/users/${GITHUB_REPOSITORY_OWNER}/packages/container/${GITHUB_REPOSITORY#*/}/settings, Danger Zone, Change visibility. Until then the one-line install fails for everyone else."
+          fi

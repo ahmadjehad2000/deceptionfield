@@ -1,0 +1,39 @@
+{
+    "eventVersion": "1.11",
+    "userIdentity": {
+        "type": "AWSService",
+        "invokedBy": "AWS Internal"
+    },
+    "eventTime": "2026-08-12T19:50:27Z",
+    "eventSource": "organizations.amazonaws.com",
+    "eventName": "ResponsibilityTransferAccepted",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "AWS Internal",
+    "userAgent": "AWS Internal",
+    "requestParameters": null,
+    "responseElements": null,
+    "eventID": "EXAMPLE8-90ab-cdef-fedc-ba987EXAMPLE",
+    "readOnly": false,
+    "eventType": "AwsServiceEvent",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "sharedEventID": "EXAMPLEa-121c-425d-bb01-1d94aEXAMPLE",
+    "serviceEventDetails": {
+        "id": "rt-5ipg3ess",
+        "transferChain": [
+            "rt-5ipg3ess",
+            "rt-9zpzuocg"
+        ],
+        "type": "BILLING",
+        "status": "ACCEPTED",
+        "source": {
+            "managementAccountId": "555555555555"
+        },
+        "target": {
+            "managementAccountId": "444455556666"
+        },
+        "requester": "555555555555",
+        "startTimestamp": 1790812800000
+    },
+    "eventCategory": "Management"
+}

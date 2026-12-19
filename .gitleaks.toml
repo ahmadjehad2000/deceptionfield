@@ -1,0 +1,8 @@
+# Secret scan settings for the public export (scripts/public-snapshot.sh).
+[extend]
+useDefault = true
+
+# The providers' own published example records: sample identifiers from their documentation, not secrets.
+[[allowlists]]
+description = "Vendor documentation examples used as parser fixtures"
+paths = ['''tests/fixtures/providers/''']

@@ -1,0 +1,120 @@
+name: ${COMPOSE_PROJECT_NAME:-deceptionfield}
+# The one image every deceptionfield service runs. install.sh writes DF_IMAGE and DF_VERSION to .env.
+x-image: &image ${DF_IMAGE:-ghcr.io/ahmadjehad2000/deceptionfield}:${DF_VERSION:-0.2.2}
+services:
+  postgres:
+    restart: unless-stopped
+    image: postgres:16@sha256:820b1558a744efeda508506fd85bff573cec8b6941ff4790ef4884a526dd6e86
+    environment:
+      POSTGRES_USER: df
+      POSTGRES_DB: deceptionfield
+      POSTGRES_PASSWORD_FILE: /run/secrets/db
+    secrets: [db]
+    volumes: [database:/var/lib/postgresql/data]
+    networks: [database]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U df -d deceptionfield"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+  manager:
+    restart: unless-stopped
+    image: *image
+    command: ["--config","/config/manager.toml","manager","--bind","0.0.0.0"]
+    environment:
+      DF_CANARY_DNS_ZONE: ${DF_CANARY_DNS_ZONE:-}
+      DF_CANARY_BASE_URL: ${DF_CANARY_BASE_URL:-}
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [database,wire]
+  worker:
+    restart: unless-stopped
+    image: *image
+    command: ["--config","/config/manager.toml","worker"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME:?set DF_HOME}/out:/out"]
+    depends_on: [manager]
+    networks: [database,egress]
+  sensor:
+    restart: unless-stopped
+    image: *image
+    command: ["--config","/sensor/sensor.toml","sensor"]
+    volumes: ["${DF_HOME:?set DF_HOME}/sensor:/sensor"]
+    networks: [wire,emulation]
+    depends_on: [manager]
+  intel-worker:
+    profiles: [intelligence]
+    image: *image
+    command: ["--config","/config/manager.toml","intel-worker"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
+    networks: [database,egress]
+    depends_on: [manager]
+  ai-worker:
+    # Generates incident summaries when the organization has an AI provider.
+    profiles: [ai]
+    restart: unless-stopped
+    image: *image
+    command: ["--config","/config/manager.toml","ai-worker"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
+    networks: [database,egress]
+    depends_on: [manager]
+  cloud-worker:
+    profiles: [cloud]
+    restart: unless-stopped
+    image: *image
+    command: ["--config","/config/manager.toml","cloud-worker"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
+    networks: [database,egress]
+    depends_on: [manager]
+  ingress:
+    restart: unless-stopped
+    image: nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a
+    ports: ["127.0.0.1:${DF_MANAGER_PORT:-19720}:18720","127.0.0.1:${DF_SENSOR_PORT:-19721}:18721"]
+    volumes: ["${DF_HOME}/ingress.conf:/etc/nginx/nginx.conf:ro"]
+    depends_on: [manager,sensor]
+    networks: [entry,wire]
+  canary-dns:
+    profiles: [dns]
+    # Not unless-stopped: without DF_CANARY_DNS_ZONE it exits 1 at once, and it should stop, not loop.
+    restart: on-failure:5
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    image: *image
+    command: ["--config","/config/manager.toml","canary-dns","--bind","0.0.0.0:5353"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
+    environment:
+      DF_CANARY_DNS_ZONE: ${DF_CANARY_DNS_ZONE:-}
+      DF_CANARY_DNS_NS: ${DF_CANARY_DNS_NS:-}
+      DF_CANARY_DNS_HOSTMASTER: ${DF_CANARY_DNS_HOSTMASTER:-}
+      DF_CANARY_DNS_NS_ADDRESS: ${DF_CANARY_DNS_NS_ADDRESS:-}
+    # Loopback by default; for a delegated zone set DF_CANARY_DNS_PUBLISH to <public address>:53. Internal
+    # networks cannot publish, so it has its own network, shared with no other service.
+    ports: ["${DF_CANARY_DNS_PUBLISH:-127.0.0.1:5353}:5353/udp"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [database,dns]
+  cowrie:
+    profiles: [ssh]
+    image: cowrie/cowrie:3.1.8@sha256:115ed9b682dce64a112d6185dcd64c94969599e5b63f13c3e85927a9b2f0292f
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: none}
+    volumes:
+      - ${DF_HOME}/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
+      - ${DF_HOME}/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro
+    networks: [emulation]
+secrets:
+  db:
+    file: ${DF_HOME:?set DF_HOME}/manager/pg.pass
+volumes:
+  database:
+networks:
+  database: {internal: true}
+  wire: {internal: true}
+  emulation: {internal: true}
+  entry: {}
+  egress: {}  # The workers send outbound (notices, tickets, SIEM, AI and cloud providers); nothing listens on it.
+  dns: {}
+

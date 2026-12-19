@@ -1,0 +1,32 @@
+# Read by the Splunk image at start. HEC over TLS with the stack's certificate, an index for the tests, and a raw
+# TCP input that reads syslog one line per event.
+splunk:
+  hec:
+    enable: true
+    ssl: true
+    port: 8088
+    cert: /certs/splunk.pem
+  conf:
+    - key: indexes
+      value:
+        directory: /opt/splunk/etc/apps/dfv/local
+        content:
+          dfv:
+            homePath: $SPLUNK_DB/dfv/db
+            coldPath: $SPLUNK_DB/dfv/colddb
+            thawedPath: $SPLUNK_DB/dfv/thaweddb
+    - key: inputs
+      value:
+        directory: /opt/splunk/etc/apps/dfv/local
+        content:
+          tcp://5140:
+            sourcetype: dfv:syslog
+            index: dfv
+            connection_host: ip
+    - key: props
+      value:
+        directory: /opt/splunk/etc/apps/dfv/local
+        content:
+          dfv:syslog:
+            SHOULD_LINEMERGE: "false"
+            LINE_BREAKER: ([\r\n]+)

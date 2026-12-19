@@ -1,0 +1,14 @@
+{
+  "logName": "projects/my-project/logs/cloudaudit.googleapis.com%2Factivity",
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "authenticationInfo": {
+      "principalEmail": "my-service-account@my-project.iam.gserviceaccount.com",
+      "serviceAccountKeyName": "//iam.googleapis.com/projects/my-project/serviceAccounts/my-service-account@my-project.iam.gserviceaccount.com/keys/c71e040fb4b71d798ce4baca14e15ab62115aaef"
+    },
+    "methodName": "google.cloud.redis.v1.CloudRedis.CreateInstance",
+    "request": {
+      "@type": "type.googleapis.com/google.cloud.redis.v1.CreateInstanceRequest"
+    }
+  }
+}

@@ -1,0 +1,52 @@
+{
+    "eventVersion": "1.08",
+    "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "EXAMPLEUU4MH7OYK5ZCOA:JohnDoe",
+        "arn": "arn:aws:sts::123456789012:assumed-role/roleName/JohnDoe",
+        "accountId": "123456789012",
+        "accessKeyId": "originalAccessKeyID",
+        "sessionContext": {
+            "sessionIssuer": {
+                "type": "Role",
+                "principalId": "EXAMPLEUU4MH7OYK5ZCOA",
+                "arn": "arn:aws:iam::123456789012:role/roleName",
+                "accountId": "123456789012",
+                "userName": "roleName"
+            },
+            "webIdFederationData": {},
+            "attributes": {
+                "creationDate": "2023-09-25T21:30:39Z",
+                "mfaAuthenticated": "false"
+            }
+        }
+    },
+    "eventTime": "2023-09-25T21:30:39Z",
+    "eventSource": "signin.amazonaws.com",
+    "eventName": "GetSigninToken",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.0",
+    "userAgent": "Java/1.8.0_382",
+    "requestParameters": null,
+    "responseElements": {
+        "credentials": {
+            "accessKeyId": "accessKeyID"
+        },
+        "GetSigninToken": "Success"
+    },
+    "additionalEventData": {
+        "MobileVersion": "No",
+        "MFAUsed": "No"
+    },
+    "eventID": "1d66615b-a417-40da-a38e-EXAMPLE8c89b",
+    "readOnly": false,
+    "eventType": "AwsConsoleSignIn",
+    "managementEvent": true,
+    "recipientAccountId": "123456789012",
+    "eventCategory": "Management",
+    "tlsDetails": {
+        "tlsVersion": "TLSv1.3",
+        "cipherSuite": "TLS_AES_128_GCM_SHA256",
+        "clientProvidedHostHeader": "us-east-1.signin.aws.amazon.com"
+    }
+}

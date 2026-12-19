@@ -1,0 +1,72 @@
+{
+    "eventVersion": "1.08",
+    "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "AROA123456789EXAMPLE:developer",
+        "arn": "arn:aws:sts::777788889999:assumed-role/Admin/developer",
+        "accountId": "777788889999",
+        "accessKeyId": "ASIAIOSFODNN7EXAMPLE",
+        "sessionContext": {
+            "sessionIssuer": {
+                "type": "Role",
+                "principalId": "AROA123456789EXAMPLE",
+                "arn": "arn:aws:iam::777788889999:role/Admin",
+                "accountId": "777788889999",
+                "userName": "Admin"
+            },
+            "webIdFederationData": {},
+            "attributes": {
+                "creationDate": "2025-02-12T21:44:28Z",
+                "mfaAuthenticated": "false"
+            }
+        }
+    },
+    "eventTime": "2025-02-12T22:16:30Z",
+    "eventSource": "sts.amazonaws.com",
+    "eventName": "AssumeRole",
+    "awsRegion": "eu-north-1",
+    "sourceIPAddress": "192.0.2.0",
+    "userAgent": "aws-cli/2.15.33 Python/3.11.8 Linux/5.10.233-204.894.amzn2int.x86_64 exe/x86_64.amzn.2 prompt/off command/sts.assume-role",
+    "requestParameters": {
+        "roleArn": "arn:aws:iam::777788889999:role/test-role",
+        "roleSessionName": "test-global-assume-role"
+    },
+    "responseElements": {
+        "credentials": {
+            "accessKeyId": "ASIAIOSFODNN7EXAMPLE",
+            "sessionToken": "<encoded session token blob>",
+            "expiration": "Feb 12, 2025, 11:16:30 PM"
+        },
+        "assumedRoleUser": {
+            "assumedRoleId": "AROA987654321EXAMPLE:test-global-assume-role",
+            "arn": "arn:aws:sts::777788889999:assumed-role/test-role/test-global-assume-role"
+        },
+        "sessionTokenSize": 1096,
+        "sessionTokenUtilization": 26
+    },
+    "additionalEventData": {
+        "RequestDetails": {
+            "endpointType": "regional",
+            "awsServingRegion": "eu-north-1"
+        }
+    },
+    "requestID": "EXAMPLEd-2116-4cd7-bd72-9f72fEXAMPLE",
+    "eventID": "EXAMPLEd-219a-48ed-bc54-00e3cEXAMPLE",
+    "readOnly": true,
+    "resources": [
+        {
+            "accountId": "777788889999",
+            "type": "AWS::IAM::Role",
+            "ARN": "arn:aws:iam::777788889999:role/test-role"
+        }
+    ],
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "777788889999",
+    "eventCategory": "Management",
+    "tlsDetails": {
+        "tlsVersion": "TLSv1.3",
+        "cipherSuite": "TLS_AES_128_GCM_SHA256",
+        "clientProvidedHostHeader": "sts.eu-north-1.amazonaws.com"
+    }
+}

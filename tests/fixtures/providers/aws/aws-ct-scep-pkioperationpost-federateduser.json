@@ -1,0 +1,35 @@
+{
+        "eventVersion": "1.10",
+        "userIdentity": {
+          "type": "FederatedUser",
+          "principalId": "111122223333",
+          "accountId": "111122223333"
+        },
+        "eventTime": "2024-08-16T17:40:09Z",
+        "eventSource": "pca-connector-scep.amazonaws.com",
+        "eventName": "PkiOperationPost",
+        "awsRegion": "us-east-1",
+        "sourceIPAddress": "10.0.0.0",
+        "userAgent": "Python/3.11.8 Darwin/22.6.0 exe/x86_64",
+        "errorCode": "BadRequestException",
+        "errorMessage": "The certificate authority is not in a valid state for issuing certificates (Service: AcmPca, Status Code: 400, Request ID: a1b2c3d4-5678-90ab-cdef-EXAMPLE55555)",
+        "requestParameters": null,
+        "responseElements": null,
+        "requestID": "a1b2c3d4-5678-90ab-cdef-EXAMPLEaaaaa",
+        "eventID": "a1b2c3d4-5678-90ab-cdef-EXAMPLEbbbbb",
+        "readOnly": false,
+        "resources": [
+          {
+              "accountId": "111122223333",
+              "type": "AWS::PCAConnectorSCEP::Connector",
+              "ARN": "arn:aws:pca-connector-scep:us-east-1:111122223333:connector/a1b2c3d4-5678-90ab-cdef-EXAMPLE33333"
+          }
+        ],
+        "eventType": "AwsApiCall",
+        "managementEvent": false,
+        "recipientAccountId": "905418114790",
+        "eventCategory": "Data",
+        "tlsDetails": {
+          "clientProvidedHostHeader": "111122223333-a1b2c3d4-5678-90ab-cdef-EXAMPLE33333.enroll.pca-connector-scep.us-east-1.api.aws"
+        }
+        }

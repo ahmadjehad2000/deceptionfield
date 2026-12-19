@@ -1,0 +1,164 @@
+# Cloud tripwires
+
+A cloud tripwire is a honey credential: an AWS access key, an Azure application or a GCP service account that has no permissions and that nothing legitimate uses. You plant it where an intruder looks for credentials (a repository, a CI variable, a laptop's `~/.aws/credentials`), and a cloud connector on the manager reads the provider's own log for any use of it. A use raises a finding with rule `cloud-key-used` (critical, ATT&CK T1552.001 and T1078.004) and an incident on the token's site.
+
+Two things make it work, and they are set up separately:
+
+- **A token** of kind `aws_key`, `azure_app` or `gcp_key`, created in the console's tokens page or with the [API](api.md#canary-tokens). It names the honey credential by its `match` (the access key id, the application id, the service-account email) and holds what to plant.
+- **A connector**, a `[cloud.<name>]` block in the manager config. It holds read-only credentials for one client's provider account. The `cloud-worker` process polls it once a minute.
+
+Connectors are polled by their own process, so a slow provider never delays alert delivery. Start it once the first block is in the config: `docker compose --profile cloud up -d cloud-worker` (or `deceptionfield --config manager.toml cloud-worker`). Without it no connector is polled and every connector stays `new`. With no block configured it makes no outbound call.
+
+The manager never creates, changes or disables anything at the provider. You create the honey principal yourself with the snippets below, and remediation stays with you.
+
+## The honey secret is bait
+
+A token stores the honey credential's secret (the AWS secret access key, an application's client secret, a service account's key file) and shows it to client admins in the console and the API. That is deliberate: it is the thing you plant, and it opens nothing, because the principal behind it has no permissions. It is labelled as bait wherever it is shown. Never give a token a credential that can do anything.
+
+The connector's own credentials are the opposite case. They are read from the files the config names at each poll, sent only to the provider, and never stored in the database, logged, audited or returned by the API.
+
+## AWS
+
+### Create the honey key
+
+A user with no policy at all, and one access key. CloudFormation:
+
+```yaml
+Resources:
+  HoneyUser:
+    Type: AWS::IAM::User
+    Properties:
+      UserName: svc-backup-legacy
+  HoneyKey:
+    Type: AWS::IAM::AccessKey
+    Properties:
+      UserName: !Ref HoneyUser
+Outputs:
+  AccessKeyId:
+    Value: !Ref HoneyKey
+  SecretAccessKey:
+    Value: !GetAtt HoneyKey.SecretAccessKey
+```
+
+Or with the CLI:
+
+```sh
+aws iam create-user --user-name svc-backup-legacy
+aws iam create-access-key --user-name svc-backup-legacy
+```
+
+Attach no policy and add the user to no group. Create the token with the key id as `match` and the secret as `secret`, then plant the lure the token shows.
+
+### Give the connector a reader
+
+The connector needs one action. Create a separate IAM user (or role credentials) with only this policy:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "cloudtrail:LookupEvents",
+      "Resource": "*"
+    }
+  ]
+}
+```
+
+```toml
+[cloud.acme-aws]
+type = "aws"
+client = "acme"
+access_key_id = "AKIAIOSFODNN7EXAMPLE"
+secret_access_key_file = "secrets/acme-aws-reader"
+regions = ["us-east-1", "eu-west-1"]
+```
+
+`secret_access_key_file` is relative to the manager config, like every `*_file`. List every region the account uses, and always `us-east-1`: the global services (IAM, the global STS endpoint) log there. Each poll makes one `LookupEvents` call per region and honey key (more when a result has several pages), signed with Signature Version 4; CloudTrail allows two such calls a second per region, so the connector waits half a second between calls to one region; keep the list to the regions that matter. A poll has 20 seconds. When the queries do not fit, the connector stays `ok` and the next poll goes on from the region and key it stopped at, so every pair is still read; it shows `failing` (`Poll time spent`) only when a poll got no further than the one before. When CloudTrail throttles it shows `failing` (`Provider unavailable`) and resumes the same way. `url` replaces `https://cloudtrail.<region>.amazonaws.com/` for a VPC endpoint; an endpoint serves one region, so a block with `url` and more than one region is `Config invalid`: write one block per region.
+
+### What to expect
+
+- CloudTrail's event history is on in every account; no trail needs creating. It records management events. A call the honey user is refused is still recorded for most services, and `sts:GetCallerIdentity`, the first thing most intruders run with a found key, always succeeds and is always recorded.
+- **CloudTrail delivers events some minutes after the call**, typically 5 to 15. The finding appears on the first poll after the event does. To allow for that, every poll reads the last 15 minutes again; an event is counted once, by its CloudTrail event id.
+- A hit records the event name, the service, the region, the caller's address and user agent as CloudTrail wrote them, the error code if the call was refused, and who CloudTrail says called (`userIdentity`: its type, ARN, account, principal id and, for a role session, the role that issued it). That caller is the honey principal, so the client portal's read-only role does not see it, as it does not see the key id. Calls inside one minute fold into one hit, as URL token hits do.
+
+## Azure
+
+A token of kind `azure_app` names an app registration by its application (client) id; `tenant` and the bait client `secret` are optional and only make the lure complete. Create the bait with the CLI and grant it nothing:
+
+```sh
+az ad app create --display-name svc-backup-legacy
+az ad sp create --id <application id>
+az ad app credential reset --id <application id>
+```
+
+The connector is a second app registration with the application permission `AuditLog.Read.All` on Microsoft Graph (admin consent granted) and nothing else. Reading sign-in logs through Graph needs a Microsoft Entra ID P1 or P2 licence on the tenant.
+
+```toml
+[cloud.acme-entra]
+type = "azure"
+client = "acme"
+tenant = "00000000-0000-0000-0000-000000000000"
+client_id = "11111111-1111-1111-1111-111111111111"
+client_secret_file = "secrets/acme-entra-reader"
+```
+
+The same connector reads sign-ins of honey users: see [Identity tripwires](identity-tripwires.md). Service-principal sign-ins are read from Graph's beta endpoint, the only one that lists them. `url` and `auth_url` replace `https://graph.microsoft.com` and `https://login.microsoftonline.com` for a national cloud.
+
+## GCP
+
+A token of kind `gcp_key` names a service account by its email. Create it with no role, and a key for the lure:
+
+```sh
+gcloud iam service-accounts create svc-backup-legacy --project <project>
+gcloud iam service-accounts keys create bait.json --iam-account <the account's email>
+```
+
+The connector is another service account with `roles/logging.privateLogViewer` on the project, and its JSON key in a file. That role reads Data Access audit logs, where refused calls are written; `roles/logging.viewer` is enough only if you watch Admin Activity logs alone. Turn on Data Access audit logs for the services an intruder would try (at least Cloud Storage, IAM and Resource Manager), or a refused call leaves no entry to find.
+
+```toml
+[cloud.acme-gcp]
+type = "gcp"
+client = "acme"
+project = "acme-prod-1"
+service_account_file = "secrets/acme-gcp-reader.json"
+```
+
+The connector signs a ten-minute JWT with the key (RS256), trades it for a token with the `logging.read` scope, and lists entries whose `protoPayload.authenticationInfo.principalEmail` is a honey account.
+
+## Connector settings and states
+
+Every block has `type`, `client` (the client slug) and the provider's fields above. `enabled = false` switches a connector off without removing it. `allow_private` and `allow_http` are off by default and mean what they mean for a [destination profile](configuration.md): leave them off. The cloud worker reads a credential file at each poll, so a rotated credential is picked up within a minute; a changed block needs a `cloud-worker` restart, as any config change needs a restart of the processes that read it.
+
+**The cursor rule.** A connector's cursor is a watermark: everything before it has been read and recorded. A successful poll moves it to 15 minutes before that poll began, and nothing else moves it. So every poll reads the last 15 minutes again, to catch events the provider delivered late, and an event is counted once by its provider event id however often it is read. A failed poll leaves the cursor where it was. For AWS a round of queries (every region and key) may take several polls: the cursor moves when the round is complete, to 15 minutes before the round began. A fault in the connector itself is logged by the cloud worker, shows as `Provider answer malformed`, and stops neither the worker nor the other connectors.
+
+A connector belongs to one client and only ever asks for, and counts, that client's active tokens. An event that names any other identifier is ignored and logged without the identifier. A connector's name never moves to another client: change `client` or `type` under the same name and it fails with `Config invalid` until you give it a new name.
+
+The console's connectors panel and `GET /api/v1/clients/{slug}/connectors` show each connector's state, to the client's admins and the MSSP's admins and analysts:
+
+| State | Meaning |
+|---|---|
+| `new` | Configured; not polled yet |
+| `ok` | The last poll read the log |
+| `failing` | The last poll failed; `reason` says how. Nothing is lost: the next poll reads the same window again, and events already counted are not counted twice |
+| `disabled` | Removed from the config, switched off, or its client is archived |
+
+| Reason | What to check |
+|---|---|
+| `Config invalid` | The block does not validate, or its `client` or `type` changed. The cloud worker's log names the field |
+| `Credentials unreadable` | The credential file is missing, empty or not a key |
+| `Destination address refused` | The provider address resolves to an address the outbound guard refuses |
+| `Access refused` | The provider refused the credentials or they lack the permission above |
+| `Provider unavailable` | A timeout, a 429 or a 5xx; it will be tried again in a minute |
+| `Request rejected` | The provider refused the request itself |
+| `Provider answer malformed` | The answer was not what the provider documents |
+| `Poll time spent` | The poll ran past its 20 seconds |
+
+The reason is always one of these sentences, never the provider's own text. A connector that stays `failing` for more than seven days starts again from seven days back.
+
+The client's coverage map gains a `cloud` surface when its profile names a cloud or it has a cloud token: `protected` with an active token whose connector is `ok`, `degraded` when there are tokens but no working connector for any of them, `unprotected` with none.
+
+## Check a new connector
+
+The readers follow the providers' public documentation of their log formats as of late 2026. Try a new connector with a harmless call from the honey credential (`aws sts get-caller-identity`) and wait for the finding before relying on it.

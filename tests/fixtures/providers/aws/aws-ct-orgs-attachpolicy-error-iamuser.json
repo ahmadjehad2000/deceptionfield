@@ -1,0 +1,28 @@
+{
+    "eventVersion": "1.06",
+    "userIdentity": {
+        "type": "IAMUser",
+        "principalId": "AIDAMVNPBQA3EXAMPLE",
+        "arn": "arn:aws:iam::111111111111:user/diego",
+        "accountId": "111111111111",
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+        "userName": "diego"
+    },
+    "eventTime": "2017-01-18T21:42:44Z",
+    "eventSource": "organizations.amazonaws.com",
+    "eventName": "AttachPolicy",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.0",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_11_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/55.0.2883.95 Safari/537.36",
+    "errorCode": "PolicyTypeNotEnabledException",
+    "errorMessage": "The given policy type ServiceControlPolicy is not enabled on the current view",
+    "requestParameters": {
+        "policyId": "p-examplepolicyid111",
+        "targetId": "ou-examplerootid111-exampleouid111"
+    },
+    "responseElements": null,
+    "requestID": "EXAMPLE8-90ab-cdef-fedc-ba987EXAMPLE",
+    "eventID": "EXAMPLE8-90ab-cdef-fedc-ba987EXAMPLE",
+    "eventType": "AwsApiCall",
+    "recipientAccountId": "111111111111"
+}

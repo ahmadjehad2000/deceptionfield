@@ -1,0 +1,164 @@
+// Package state persists the agent's configuration, credential and cached
+// desired manifest under one directory.
+//
+// The credential lives in its own file, written mode 0600 inside a directory
+// created 0700. Windows ignores those mode bits; there the directory gets a
+// protected DACL instead and a directory created by another user is refused
+// (see acl_windows.go).
+package state
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
+)
+
+// Config is agent.json. Dir is where it was loaded from and is not serialised.
+type Config struct {
+	Manager string `json:"manager"`
+	Bind    string `json:"bind"`
+	// SharedDir is the folder for `shared` decoy files, typically a real
+	// share. When it is empty, `shared` files go in the documents location:
+	// a folder inside this restricted state directory would hide them from
+	// everyone else.
+	SharedDir string `json:"shared_dir,omitempty"`
+	Dir       string `json:"-"`
+}
+
+// LedgerPath is where the agent records the decoy files it placed.
+func (c Config) LedgerPath() string {
+	return filepath.Join(c.Dir, "decoys.json")
+}
+
+// WriteFile writes data to path atomically, through a fresh O_EXCL temp file
+// renamed over it. The folder must exist.
+func WriteFile(path string, data []byte, mode os.FileMode) error {
+	return writeFile(path, data, mode)
+}
+
+func ensureDir(dir string) error {
+	return protectDir(dir, true)
+}
+
+// Prepare creates dir if needed and restricts it to the agent. Enrolment calls
+// it before using the directory, so a directory planted by another user is
+// refused before the token is spent.
+func Prepare(dir string) error {
+	return ensureDir(dir)
+}
+
+func writeFile(path string, data []byte, mode os.FileMode) error {
+	tmp := path + ".tmp"
+	// A stale temp file is never reused: it could be a hard link, or on
+	// Windows carry another user's ACEs, so it is removed and created afresh.
+	if err := os.Remove(tmp); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	_ = os.Chmod(tmp, mode)
+	return os.Rename(tmp, path)
+}
+
+// Load reads agent.json from dir. A missing file is an error, and so on
+// Windows is a directory another user could have created.
+func Load(dir string) (Config, error) {
+	if err := protectDir(dir, false); err != nil {
+		return Config{}, err
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "agent.json"))
+	if err != nil {
+		return Config{}, err
+	}
+	var c Config
+	if err := json.Unmarshal(raw, &c); err != nil {
+		return Config{}, err
+	}
+	c.Dir = dir
+	return c, nil
+}
+
+// Save writes agent.json into c.Dir, creating it if needed.
+func Save(c Config) error {
+	if c.Dir == "" {
+		return errors.New("state: config has no directory")
+	}
+	if err := ensureDir(c.Dir); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(c, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(c.Dir, "agent.json"), raw, 0o600)
+}
+
+// SaveCredential writes the manager credential to its own 0600 file.
+func SaveCredential(dir, credential string) error {
+	if err := ensureDir(dir); err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(dir, "credential"), []byte(credential), 0o600)
+}
+
+// LoadCredential returns the stored credential; a missing file is an error.
+func LoadCredential(dir string) (string, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "credential"))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(raw)), nil
+}
+
+// SaveDesired caches the last desired state received from the manager.
+func SaveDesired(dir string, d wire.Desired) error {
+	if err := ensureDir(dir); err != nil {
+		return err
+	}
+	raw, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(dir, "desired.json"), raw, 0o600)
+}
+
+// LoadDesired returns the cached desired state; ok is false when none is cached.
+func LoadDesired(dir string) (d wire.Desired, ok bool, err error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "desired.json"))
+	if os.IsNotExist(err) {
+		return d, false, nil
+	}
+	if err != nil {
+		return d, false, err
+	}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		return d, false, err
+	}
+	return d, true, nil
+}
+
+// ClearDesired deletes the cached desired state; a missing cache is not an error.
+func ClearDesired(dir string) error {
+	err := os.Remove(filepath.Join(dir, "desired.json"))
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
+}

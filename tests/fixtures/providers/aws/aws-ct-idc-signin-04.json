@@ -1,0 +1,37 @@
+{
+   "eventVersion":"1.08",
+   "userIdentity":{
+      "type":"IdentityCenterUser",
+      "arn":"",
+      "accountId":"111122223333",
+      "accessKeyId":"",
+      "onBehalfOf":{
+         "userId":"94d00cd8-e9e6-4810-b177-b08e84725435",
+         "identityStoreArn":"arn:aws:identitystore::111122223333:identitystore/d-1234567890"
+      },
+      "credentialId":"8f761cae-883d-4a3d-af67-3abf46488f71"
+   },
+   "eventTime":"2020-12-07T20:34:09Z",
+   "eventSource":"signin.amazonaws.com",
+   "eventName":"CredentialVerification",
+   "awsRegion":"us-east-1",
+   "sourceIPAddress":"203.0.113.0",
+   "userAgent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.66 Safari/537.36",
+   "requestParameters":null,
+   "responseElements":null,
+   "additionalEventData":{
+      "AuthWorkflowID":"9de74b32-8362-4a01-a524-de21df59fd83",
+      "CredentialType":"EXTERNAL_IDP",
+      "IdentityProviderId":"12345678-90ab-4cde-8f01-234567890abc"
+   },
+   "requestID":"f3cf52ad-fd3d-4889-8c15-f18d1a7c7393",
+   "eventID":"9edb3230-d132-42ab-81ad-63634413c34f",
+   "readOnly":false,
+   "eventType":"AwsServiceEvent",
+   "managementEvent":true,
+   "eventCategory":"Management",
+   "recipientAccountId":"111122223333",
+   "serviceEventDetails":{
+      "CredentialVerification":"Success"
+   }
+}

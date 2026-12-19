@@ -1,0 +1,689 @@
+"""Request and response models for the tenant-scoped API resources."""
+from datetime import datetime
+from typing import Any, Literal
+from uuid import UUID
+
+from ninja import Schema
+from pydantic import Field
+
+from ..cloud import CONNECTOR_REASONS, CONNECTOR_STATES, CONNECTOR_TYPES
+from ..contracts import NAME_PATTERN
+from ..deliveries import STATES as DELIVERY_STATES
+from ..evidence import FAMILIES as EVIDENCE_FAMILIES
+from ..health import DECOY_STATES, SENSOR_STATES, SURFACE_STATES
+from ..health import DELIVERY_STATES as DELIVERY_HEALTH_STATES
+from ..notify import MODES, NOTICE_TYPES
+from ..onboarding import Profile
+from ..reports import REPORT_STATES
+from ..rules import SEVERITIES
+from ..states import RESOLVE_REASONS, SOURCE_KINDS, STATES
+from ..tripwires import AI_DOC_FORMS
+from ..tripwires import KINDS as TOKEN_KINDS
+
+SLUG = NAME_PATTERN  # Same rule as manifest names, so every site can be named in a manifest.
+
+
+class MeOut(Schema):
+    username: str
+    org_role: str | None
+    clients: dict[str, str]
+    sites: dict[str, str]
+    portal: bool  # access.is_portal: every grant is client_viewer, so the console shows the read-only portal.
+
+
+class TokenOut(Schema):
+    id: int
+    token: str
+
+
+class TokenInfo(Schema):
+    id: int
+    name: str
+    created: datetime
+    last_used: datetime | None
+    expires: datetime | None
+    revoked: datetime | None
+
+
+class ClientIn(Schema):
+    slug: str = Field(min_length=1, max_length=50, pattern=SLUG)
+    name: str = Field(min_length=1, max_length=120)
+    profile: Profile | None = None
+
+
+class ClientOut(Schema):
+    slug: str
+    name: str
+    archived: bool
+    sites: int
+    open_findings: int
+    open_incidents: int  # Not resolved: open or acknowledged.
+    coverage: int | None = None
+    ai: Literal["off", "on"]  # The client's AI opt-in.
+    ai_available: bool  # The organization has a usable AI provider; without one the opt-in does nothing.
+
+
+class ClientAi(Schema):
+    state: Literal["off", "on"]
+
+
+class SiteIn(Schema):
+    slug: str = Field(min_length=1, max_length=50, pattern=SLUG)
+
+
+class SiteOut(Schema):
+    name: str
+    client: str
+
+
+class MemberOut(Schema):
+    username: str
+    role: str
+
+
+class FindingOut(Schema):
+    id: int
+    client: str
+    site: str
+    sensor: str
+    rule: str
+    title: str
+    severity: Literal[SEVERITIES]
+    disposition: Literal[STATES]  # The finding's state; it moves only with its incident.
+    observed: datetime
+
+
+class FindingPage(Schema):
+    items: list[FindingOut]
+    next_cursor: str | None
+
+
+class EvidenceOut(Schema):
+    event_id: UUID
+    site: str
+    sensor: str
+    listener: str
+    revision: int
+    action: str
+    outcome: str
+    observed: datetime
+    ingested: datetime
+    peer_topology: str
+    actor: dict[str, str | int] | None = None
+    source: str
+
+
+class PlacementOut(Schema):
+    id: str
+    audience: str
+    owner_at_observation: str | None
+
+
+class ReviewOut(Schema):
+    """One finding move. Older rows keep their free-text reason; a resolve carries a resolve reason."""
+    at: datetime
+    actor: str
+    event: str
+    disposition: str
+    reason: str
+
+
+class FindingDetail(FindingOut):
+    """The finding summary plus the evidence fields of the HTML handoff packet."""
+    version: int
+    explanation: str
+    observation: EvidenceOut
+    placement: PlacementOut
+    attribution: str
+    assessment: dict[str, Any]
+    session_lineage: str | None
+    reviews: list[ReviewOut]
+
+
+class NamedValue(Schema):
+    name: str
+    value: str
+
+
+class EvidenceDecoy(Schema):
+    """The decoy an agent saw touched, as the manifest revision of that moment describes it."""
+    listener: str
+    protocol: str  # http, https, tcp, ssh or file; "" when the revision no longer says.
+    port: int | None  # None for a decoy file.
+    placement: str | None
+    title: str | None
+    owner: str | None
+    audience: str | None
+    path: str | None  # An HTTP decoy's path.
+    file_name: str | None  # A decoy file's name and where it is placed (documents or shared).
+    file_location: str | None
+    exception: str | None  # The automation exception that matched, if one did.
+    session: str | None  # The session the request belongs to, when the listener tracked one.
+
+
+class EvidenceActor(Schema):
+    """Who touched a decoy file, as the agent saw them on its host; never a network identity."""
+    user: str | None
+    process: str | None
+    pid: int | None
+
+
+class EvidenceToken(Schema):
+    kind: Literal[TOKEN_KINDS]
+    label: str | None  # Null for a reader whose strongest role on the site is viewer; so is `identifier`.
+    identifier: str | None  # What a log tripwire's hits are matched by (a key id, an account); null for other kinds.
+    repeats: int  # Later hits inside the same minute.
+    preview: str | None  # The link-preview service that fetched it, by its user agent.
+
+
+class EvidenceBody(Schema):
+    """What a decoy kept of a request body. Sent by the source: text to show, never to act on."""
+    bytes: int  # Bytes the decoy read: at most 4096.
+    declared: int | None  # The Content-Length the client stated.
+    sha256: str | None  # Of the bytes read; null when the excerpt was redacted.
+    excerpt: str | None  # At most 256 printable characters, password-like values replaced by [redacted].
+    redacted: bool
+
+
+class EvidenceRequest(Schema):
+    """What a hit kept of an HTTP request: never a cookie, an Authorization value, a password or a query value."""
+    method: str | None
+    path: str | None
+    query_names: list[str]
+    user_agent: str | None
+    referer: str | None
+    headers: list[NamedValue]
+    authorization: Literal["basic", "bearer", "other"] | None  # The scheme of an Authorization header; never its value.
+    body: EvidenceBody | None  # A decoy listener's request only.
+
+
+class EvidenceConnection(Schema):
+    """What a TCP decoy kept of a connection. Sent by the source: text to show, never to act on."""
+    bytes_in: int  # Bytes the client sent that the decoy read: at most 1024 (every byte of a proxied SSH session).
+    bytes_out: int
+    duration_ms: int
+    truncated: bool  # The client sent more than the decoy reads.
+    excerpt: str | None  # At most 256 printable characters; every other byte is a dot.
+    hex: str | None  # The first 64 bytes; null when the excerpt was redacted.
+    sha256: str | None  # Of the bytes read; null when the excerpt was redacted.
+    redacted: bool
+    client_version: str | None  # An SSH client's version line.
+
+
+class EvidenceCredential(Schema):
+    """A sign-in tried on a decoy. The password is never kept: there is no field for it."""
+    method: Literal["basic", "form", "json"]
+    username: str | None
+    password_length: int | None  # Null when no password came with the user name.
+    password_digest: str | None  # 8 hex digits, keyed by this manager: equal for a repeat of the same guess, no use for testing one.
+
+
+class EvidenceLookup(Schema):
+    name: str
+    type: str
+    labels: list[str]  # The labels in front of the token's name.
+
+
+class EvidenceLog(Schema):
+    """An event from a provider's log or a domain controller's."""
+    provider: Literal["aws", "azure", "gcp", "entra", "ad"]
+    event: str | None  # The provider's name for what was done: an AWS event name, a GCP method, a Windows event id.
+    service: str | None
+    region: str | None
+    user: str | None
+    application: str | None
+    client_application: str | None
+    service_principal: str | None
+    resource: str | None
+    user_agent: str | None
+    error: str | None
+    event_id: str | None
+    reported_by: str | None  # The address of the forwarder that posted an Active Directory event.
+    principal_type: str | None  # AWS: the kind of identity that called (IAMUser, AssumedRole).
+    # Who the provider says called, AWS only; like the token's identifier, null for a viewer.
+    principal: str | None  # The caller's ARN.
+    principal_id: str | None
+    account: str | None
+    issuer: str | None  # The role a session was issued by.
+    location: str | None  # Entra: the city and country of the sign-in.
+    os: str | None  # Entra: the device's operating system and browser, as the log names them.
+    browser: str | None
+
+
+class EvidenceAgent(Schema):
+    """What an AI-agent tripwire kept."""
+    request: str | None  # tools/list, tools/call, the method a task called, or `malformed`.
+    tool: str | None
+    arguments: list[NamedValue]  # Each value cut to 80 characters when the hit was recorded; at most 20 are kept.
+    argument_count: int | None  # How many the call carried.
+    client: str | None  # The client's own name and version.
+    key: Literal["matched", "other", "absent"] | None  # Whether a presented key was the bait key; never the key.
+    api_family: Literal["messages", "openai"] | None  # Whose API a honey key's request path belongs to.
+    form: str | None  # A canary document's form.
+    reader: str | None  # Who its reader's user agent says it is: agent, browser, preview or unknown.
+    model: str | None  # The model a request to a honey key's endpoint asked for; never a message.
+    message_count: int | None
+    tool_count: int | None
+    stream: bool | None
+    max_tokens: int | None
+    skill: str | None  # The skill a task named, if it named one.
+    part_count: int | None  # The parts of a task's message, and their size as JSON; never their content.
+    part_bytes: int | None
+
+
+class FindingEvidence(Schema):
+    """What a finding was raised on. `family` says which of the blocks below are filled; the rest are null."""
+    finding: int
+    incident: int
+    rule: str
+    family: Literal[EVIDENCE_FAMILIES]
+    explanation: str
+    event_id: UUID
+    observed: datetime
+    received: datetime
+    site: str
+    sensor: str | None  # Null when a token saw it.
+    action: str
+    outcome: str
+    source: str | None  # The address the evidence names; null when a log named none.
+    source_topology: str
+    attribution: str  # What that address does and does not establish.
+    attack: list[str]
+    references: list[str]  # MITRE ATLAS technique ids of a rule about an AI agent.
+    decoy: EvidenceDecoy | None
+    actor: EvidenceActor | None
+    token: EvidenceToken | None
+    request: EvidenceRequest | None
+    connection: EvidenceConnection | None
+    credential: EvidenceCredential | None
+    lookup: EvidenceLookup | None
+    log: EvidenceLog | None
+    agent: EvidenceAgent | None
+
+
+class SensorOut(Schema):
+    name: str
+    client: str
+    site: str
+    group: str
+    seen: datetime | None
+    retired: bool
+    healthy: bool
+    agent: dict | None = None
+
+
+class AuditOut(Schema):
+    id: int
+    at: datetime
+    actor: str
+    action: str
+    client: str | None
+    target_type: str
+    target_id: str
+    detail: dict[str, Any]
+
+
+class AuditPage(Schema):
+    items: list[AuditOut]
+    next_cursor: str | None
+
+
+class AlertChannelIn(Schema):
+    type: Literal["email", "slack", "teams", "webhook"]  # orgsettings.ALERT_TYPES
+    target: str
+
+
+class AlertChannelOut(Schema):
+    type: str
+    target_hint: str
+
+
+class OrgPatch(Schema):
+    """An omitted or null field is left unchanged, except that an explicit null `alert_channel` clears it.
+    `branding` replaces the whole object."""
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    mode: Literal["single", "mssp"] | None = None
+    branding: dict[str, Any] | None = None
+    alert_channel: AlertChannelIn | None = None
+    ai_provider: str | None = Field(default=None, min_length=1, max_length=50)  # A host profile's name, or "none".
+
+
+class AiProviderOut(Schema):
+    """A host `[ai.<name>]` profile, as far as the console may know it: never its URL or key file."""
+    name: str
+    type: str
+    hosted: bool
+
+
+class OrgOut(Schema):
+    name: str
+    mode: str
+    branding: dict[str, str]
+    alert_channel: AlertChannelOut | None
+    ai_provider: str
+    ai_providers: list[AiProviderOut]  # What `ai_provider` may be set to, beside "none".
+    sso_configured: bool
+    setup_complete: bool
+
+
+class BrandingOut(Schema):
+    display_name: str | None = None
+    primary: str | None = None
+    accent: str | None = None
+    logo: str | None = None
+
+
+class CanaryIn(Schema):
+    site: str = Field(pattern=SLUG)
+    kind: Literal[TOKEN_KINDS]
+    label: str = Field(min_length=1, max_length=80)  # Stripped; a blank label is refused with 422.
+    response: Literal["gif", "notfound"] | None = None  # URL tokens only; null means gif.
+    # The log kinds only (tripwires.plan): the identifier hits are found by, the bait secret and, for an Azure
+    # application, its tenant id.
+    match: str | None = Field(default=None, max_length=200)
+    secret: str | None = Field(default=None, max_length=8192)
+    tenant: str | None = Field(default=None, max_length=36)
+    form: Literal[AI_DOC_FORMS] | None = None  # A canary document (`ai_doc`) only, and required for it.
+
+
+class CanaryHitOut(Schema):
+    at: datetime
+    source: str
+    folded: int  # Later hits inside this hit's window.
+    preview: str  # The link-preview service that fetched it, or "".
+    finding: int | None
+    incident: int | None  # The incident that finding belongs to.
+
+
+class CanaryOut(Schema):
+    id: int
+    site: str
+    kind: Literal[TOKEN_KINDS]
+    label: str
+    response: Literal["gif", "notfound", ""]
+    state: Literal["active", "disabled"]
+    # The URL or hostname to plant, or the URL an AI-agent lure points at; null for a DNS token while no zone is
+    # set, and for the log kinds.
+    trigger: str | None
+    match: str  # The identifier a log kind's hits are found by; "" for every other kind.
+    # What to plant for a log kind or an AI-agent kind (bait secrets included, `plant` the text ready to copy);
+    # {} for URL and DNS tokens.
+    lure: dict[str, str]
+    created: datetime
+    disabled_at: datetime | None
+    hits: int
+    last_hit: datetime | None
+    recent: list[CanaryHitOut]  # The newest hits, at most five.
+
+
+class ScriptOut(Schema):
+    filename: str
+    script: str
+
+
+class AdKitOut(Schema):
+    account: ScriptOut  # Run once by a domain administrator: makes the honey account.
+    forwarder: ScriptOut  # Run on every domain controller: installs the event forwarder. Holds the signing key.
+    events: list[int]  # The Security event ids the forwarder posts.
+
+
+class ConnectorOut(Schema):
+    name: str
+    type: Literal[CONNECTOR_TYPES]
+    state: Literal[CONNECTOR_STATES]
+    reason: Literal[("", *CONNECTOR_REASONS)]  # Set only while `failing`.
+    checked: datetime | None  # When its last poll began or ended; null before the first.
+
+
+class CanaryList(Schema):
+    dns_zone: str | None  # Null: DNS tokens need a delegated zone.
+    items: list[CanaryOut]
+
+
+class IncidentOut(Schema):
+    id: int
+    client: str
+    client_name: str
+    site: str
+    source_kind: Literal[SOURCE_KINDS]
+    source: str
+    source_user: str
+    state: Literal[STATES]
+    resolution: str
+    severity: Literal[SEVERITIES]
+    opened: datetime
+    last_seen: datetime
+    acknowledged_at: datetime | None
+    resolved_at: datetime | None
+    reopened: int
+    findings: int
+    open_findings: int
+
+
+class IncidentPage(Schema):
+    items: list[IncidentOut]
+    next_cursor: str | None
+
+
+class IncidentFindingOut(Schema):
+    id: int
+    rule: str
+    title: str
+    severity: Literal[SEVERITIES]
+    disposition: Literal[STATES]
+    resolution: str
+    observed: datetime
+    sensor: str
+    canary: bool  # A canary token saw it, not a sensor: `sensor` is then the site's stand-in for its tokens.
+    token: EvidenceToken | None  # That token; its label only for a reader who may know it (see FindingEvidence).
+    evidence: str  # Where its evidence is read: /api/v1/findings/<id>/evidence.
+    packet: str  # The handoff packet, a download: /findings/<id>/packet/.
+
+
+class IncidentMoveOut(Schema):
+    at: datetime
+    actor: str
+    event: str
+    state: str
+    reason: str
+
+
+class IncidentDetail(IncidentOut):
+    attack: list[str]  # The sorted union of the findings' rules' ATT&CK techniques.
+    timeline: list[IncidentFindingOut]  # Observed ascending.
+    moves: list[IncidentMoveOut]
+    can_act: bool  # The caller may acknowledge and resolve: site analyst or operator.
+
+
+class ResolveIn(Schema):
+    reason: Literal[RESOLVE_REASONS]
+
+
+class ActionOut(Schema):
+    key: str  # One of playbooks.ACTIONS.
+    text: str
+
+
+class SummaryBodyOut(Schema):
+    what: str
+    how_bad: str
+    actions: list[ActionOut]
+
+
+class AiOut(Schema):
+    provider: str  # The organization's provider: a host profile's name, or "none".
+    available: bool  # The organization has a provider that the host configured.
+    client_state: Literal["off", "on"]  # The client's opt-in.
+
+
+class SummaryOut(Schema):
+    state: Literal["queued", "generating", "ready", "failed", "stale"]
+    reason: str  # Why it failed, a fixed sentence; "" in every other state.
+    body: SummaryBodyOut | None  # The summary while ready, and the outdated one while stale.
+    provider: str
+    model: str
+    requested_by: str
+    updated: datetime
+
+
+class ExplanationOut(SummaryBodyOut):
+    """The playbook explanation of an incident, and its AI summary when one was requested. Plain text throughout."""
+    source: Literal["playbook"]
+    ai: AiOut
+    summary: SummaryOut | None
+    can_request: bool  # The caller may ask for a summary now: an acting role, a provider, and the client opted in.
+
+
+class ProfileOut(Schema):
+    name: str
+    type: str
+
+
+class ProbeOut(Schema):
+    id: int
+    actor: str
+    requested: datetime
+    completed: datetime | None  # Null while the worker has not run it.
+    result: str  # A fixed sentence; empty until completed.
+
+
+class ProbeAnswer(Schema):
+    probe: ProbeOut
+
+
+class DestinationOut(Schema):
+    id: int  # The latest revision: `previous` of the next save.
+    scope: Literal["org", "client"]
+    client: str | None
+    name: str
+    type: str
+    profile: str  # The host profile's name; never its endpoint or secret paths.
+    options: dict[str, Any]
+    enabled: bool
+    actor: str
+    created: datetime
+    last_probe: ProbeOut | None  # Of this revision.
+
+
+class DestinationIn(Schema):
+    scope: Literal["org", "client"]
+    client: str | None = None
+    name: str = Field(pattern=NAME_PATTERN, max_length=50)
+    profile: str = Field(min_length=1, max_length=50)
+    options: dict[str, Any] = Field(default_factory=dict)
+    enabled: bool = True
+    previous: int = Field(ge=0)  # The id of the revision being replaced; 0 for a new destination.
+
+
+class RoutingModes(Schema):
+    modes: dict[Literal[NOTICE_TYPES], Literal[MODES]]
+
+
+class DeliveryOut(Schema):
+    id: int
+    kind: Literal["record", "notice"]
+    incident: int | None  # A notice's incident; null for a record.
+    event: str  # A notice's event; empty for a record.
+    state: Literal[DELIVERY_STATES]
+    attempts: int
+    reason: str
+    due: datetime
+    replays: int
+
+
+class DeliveryPage(Schema):
+    items: list[DeliveryOut]
+    next_cursor: str | None
+class SurfaceHealth(Schema):
+    surface: str  # network, endpoint, tokens, or a surface of the profile that decoys cannot cover yet.
+    state: Literal[SURFACE_STATES]
+    detail: str
+
+
+class SensorHealth(Schema):
+    name: str
+    site: str
+    mode: Literal["network", "endpoint"]
+    state: Literal[SENSOR_STATES]
+    seen: datetime | None
+    version: str | None  # The agent's version; null for a sensor that is not an agent.
+
+
+class DecoyHealth(Schema):
+    sensor: str
+    decoy: str
+    kind: Literal["listener", "file"]
+    state: Literal[DECOY_STATES]
+    reason: str  # Why it failed; "" in every other state.
+
+
+class DeliveryHealth(Schema):
+    """One destination that carries the client's records or notices. Nothing of its config, endpoint or secret."""
+    destination: str
+    scope: Literal["org", "client", "site"]
+    type: str
+    state: Literal[DELIVERY_HEALTH_STATES]
+    pending: int  # Every waiting delivery, the delayed ones included.
+    delayed: int
+    rejected_24h: int
+    oldest_pending: datetime | None
+    last_probe: str | None  # The fixed sentence of the last completed test; null when never tested.
+
+
+class ClientMonitoringOut(Schema):
+    coverage: int | None
+    surfaces: list[SurfaceHealth]
+    sensors: list[SensorHealth]
+    decoys: list[DecoyHealth]
+    deliveries: list[DeliveryHealth]
+
+
+class OverviewRow(Schema):
+    slug: str
+    name: str
+    open_incidents: int  # Not resolved: open or acknowledged.
+    worst_severity: Literal[SEVERITIES] | None  # Of the open incidents.
+    coverage: int | None
+    sensors: dict[str, int]  # Each tally is {state: count} with every state of its set present.
+    decoys: dict[str, int]
+    deliveries: dict[str, int]
+    attention: int
+
+
+class OverviewOut(Schema):
+    clients: list[OverviewRow]  # Ranked: the client that most needs attention first.
+
+
+class UsageRow(Schema):
+    """One client's month (usage.monthly)."""
+    client: str
+    client_name: str
+    month: str  # YYYY-MM.
+    events: int  # Observations the manager accepted in the month.
+    peak_sensors: int  # The highest day of the month, as are the two below.
+    peak_decoys: int
+    peak_tokens: int
+    complete: bool  # Every day of the month is closed: the row can no longer change.
+    ai_calls: int  # Calls to an AI provider for the client in the month.
+    ai_tokens: int  # Their tokens, in and out.
+
+
+class ReportIn(Schema):
+    month: str  # YYYY-MM; the month must have ended.
+    regenerate: bool = False  # Render a ready report again.
+
+
+class ReportOut(Schema):
+    id: int
+    month: str  # YYYY-MM.
+    state: Literal[REPORT_STATES]
+    reason: str  # Why it failed, one of reports.REPORT_REASONS; "" in every other state.
+    requested_by: str  # "" for a scheduled report.
+    created: datetime
+    rendered: datetime | None  # Set while ready.
+    sha256: str  # Of the PDF, while ready; "" otherwise.
+
+
+class ReportDetail(ReportOut):
+    client: str
+    data: dict[str, Any] | None  # reports.collect: everything the PDF shows; null unless ready.

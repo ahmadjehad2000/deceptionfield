@@ -1,0 +1,51 @@
+{
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "status": {},
+    "authenticationInfo": {
+      "principalSubject": "eb532265-7206-4479-a6f6-44f08d6b2f0b"
+    },
+    "requestMetadata": {
+      "callerIp": "203.0.113.10",
+      "callerSuppliedUserAgent": "Mozilla/5.0"
+    },
+    "serviceName": "sts.googleapis.com",
+    "methodName": "google.identity.sts.SecurityTokenService.OauthSignIn",
+    "authorizationInfo": [
+      {
+        "resource": "locations/global/workforcePools/my-pool/providers/my-oidc-provider",
+        "permission": "sts.identityProviders.checkLogging",
+        "granted": true
+      }
+    ],
+    "resourceName": "locations/global/workforcePools/my-pool/providers/my-oidc-provider",
+    "request": {
+      "@type": "type.googleapis.com/google.identity.sts.SecurityTokenService.OauthSignInRequest",
+      "provider": "//iam.googleapis.com/locations/global/workforcePools/my-pool/providers/my-oidc-provider"
+    },
+    "metadata": {
+      "@type": "type.googleapis.com/google.protobuf.Struct",
+      "clientDisplayName": "Gemini Enterprise mobile Android",
+      "clientId": "1234567890-example.apps.googleusercontent.com",
+      "extendedSessionNotProvidedReason": "Google Cloud didn't apply the extended session length policy because the external identity provider didn't return an OAuth refresh token. Add the 'offline_access' scope to the workforce identity pool provider's 'additionalScopes' field and enable offline access in the external identity provider. For more information, see https://cloud.google.com/access-context-manager/docs/extended-session-length-for-workforce-identity-federation.",
+      "mappedPrincipal": "principal://iam.googleapis.com/locations/global/workforcePools/my-pool/subject/alex@example.com",
+      "requestedScopes": [
+        "openid",
+        "offline_access",
+        "https://www.googleapis.com/auth/cloud-platform"
+      ]
+    }
+  },
+  "insertId": "7c6b5a4d3e",
+  "resource": {
+    "type": "audited_resource",
+    "labels": {
+      "method": "google.identity.sts.SecurityTokenService.OauthSignIn",
+      "service": "sts.googleapis.com"
+    }
+  },
+  "timestamp": "2026-10-23T08:00:00.000000000Z",
+  "severity": "INFO",
+  "logName": "organizations/123456789012/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "receiveTimestamp": "2026-10-23T08:00:00.500000000Z"
+}

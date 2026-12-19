@@ -1,0 +1,38 @@
+{
+    "eventVersion": "1.08",
+    "userIdentity": {
+        "type": "Root",
+        "principalId": "111122223333",
+        "arn": "arn:aws:iam::111122223333:root",
+        "accountId": "111122223333",
+        "accessKeyId": "EXAMPLE4XX3IEV4PFQTH",
+        "userName": "AWS ROOT USER",
+        "sessionContext": {
+            "sessionIssuer": {},
+            "webIdFederationData": {},
+            "attributes": {
+                "creationDate": "2023-07-15T03:51:12Z",
+                "mfaAuthenticated": "false"
+            }
+        }
+    },
+    "eventTime": "2023-07-15T04:37:08Z",
+    "eventSource": "iam.amazonaws.com",
+    "eventName": "EnableMFADevice",
+    "awsRegion": "us-east-1",
+    "sourceIPAddress": "192.0.2.0",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/111.0.0.0 Safari/537.36",
+    "requestParameters": {
+        "userName": "AWS ROOT USER",
+        "serialNumber": "arn:aws:iam::111122223333:mfa/root-account-mfa-device"
+    },
+    "responseElements": null,
+    "requestID": "9b45cd4c-a598-41e7-9170-EXAMPLE535f0",
+    "eventID": "b4f18d55-d36f-49a0-afcb-EXAMPLEc026b",
+    "readOnly": false,
+    "eventType": "AwsApiCall",
+    "managementEvent": true,
+    "recipientAccountId": "111122223333",
+    "eventCategory": "Management",
+    "sessionCredentialFromConsole": "true"
+}

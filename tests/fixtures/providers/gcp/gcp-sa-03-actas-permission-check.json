@@ -1,0 +1,41 @@
+{
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "authenticationInfo": {
+      "principalEmail": "example-user@example.com"
+    },
+    "serviceName": "iam.googleapis.com",
+    "methodName": "iam.serviceAccounts.actAs",
+    "authorizationInfo": [
+      {
+        "resource": "projects/-/serviceAccounts/sample-service-account@sample-project.iam.gserviceaccount.com",
+        "permission": "iam.serviceAccounts.actAs",
+        "granted": true,
+        "permissionType": "ADMIN_WRITE"
+      }
+    ],
+    "resourceName": "projects/-/serviceAccounts/sample-service-account@sample-project.iam.gserviceaccount.com",
+    "request": {
+      "name": "sample-service-account@sample-project.iam.gserviceaccount.com",
+      "project_number": "787155667719",
+      "@type": "type.googleapis.com/CanActAsServiceAccountRequest"
+    },
+    "response": {
+      "success": true,
+      "@type": "type.googleapis.com/CanActAsServiceAccountResponse"
+    }
+  },
+  "insertId": "vojt0vd4fdy",
+  "resource": {
+    "type": "audited_resource",
+    "labels": {
+      "project_id": "sample-project",
+      "method": "iam.serviceAccounts.actAs",
+      "service": "iam.googleapis.com"
+    }
+  },
+  "timestamp": "2024-08-05T21:56:56.097601933Z",
+  "severity": "NOTICE",
+  "logName": "projects/sample-project/logs/cloudaudit.googleapis.com%2Factivity",
+  "receiveTimestamp": "2024-08-05T21:56:56.097601933Z"
+}

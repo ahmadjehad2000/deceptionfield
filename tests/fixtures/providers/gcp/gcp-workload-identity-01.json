@@ -1,0 +1,29 @@
+{
+  "logName": "projects/my-project/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "status": {},
+    "authenticationInfo": {
+      "principalSubject": "b6112abb-5791-4507-adb5-7e8cc306eb2e"
+    },
+    "metadata": {
+      "mapped_principal": "principal://iam.googleapis.com/projects/1234567890123/locations/global/workloadIdentityPools/azure-pool/subject/a1234bcd-5678-9012-efa3-4b5cd678ef9a"
+    },
+    "methodName": "google.identity.sts.v1.SecurityTokenService.ExchangeToken",
+    "resourceName": "projects/1234567890123/locations/global/workloadIdentityPools/azure-pool/providers/azure",
+    "request": {
+      "@type": "type.googleapis.com/google.identity.sts.v1.ExchangeTokenRequest",
+      "grantType": "urn:ietf:params:oauth:grant-type:token-exchange"
+    },
+    "authorizationInfo": [
+      {
+        "permission": "sts.identityProviders.checkLogging",
+        "granted": false,
+        "permissionType": "ADMIN_READ"
+      }
+    ]
+  },
+  "resource": {
+    "type": "audited_resource"
+  }
+}

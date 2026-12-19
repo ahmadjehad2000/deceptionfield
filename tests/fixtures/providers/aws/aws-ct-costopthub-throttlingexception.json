@@ -1,0 +1,42 @@
+    {
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "EXAMPLEAIZ5FYRFP3POCC:john-doe",
+        "arn": "arn:aws:sts::111122223333:assumed-role/Admin/john-doe",
+        "accountId": "111122223333",
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "principalId": "EXAMPLEAIZ5FYRFP3POCC",
+            "arn": "arn:aws:iam::111122223333:role/Admin",
+            "accountId": "111122223333",
+            "john-doe": "Admin"
+          },
+          "attributes": {
+            "creationDate": "2023-10-14T00:48:50Z",
+            "mfaAuthenticated": "false"
+          }
+        }
+      },
+      "eventTime": "2023-10-14T01:16:45Z",
+      "eventSource": "cost-optimization-hub.amazonaws.com",
+      "eventName": "ListEnrollmentStatuses",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.0",
+      "userAgent": "PostmanRuntime/7.28.3",
+      "errorCode": "ThrottlingException",
+      "requestParameters": null,
+      "responseElements": null,
+      "requestID": "cc04aa10-7417-4c46-b1eb-EXAMPLE1df2b",
+      "eventID": "754a3aad-1b54-456a-ac1f-EXAMPLE0e9c3",
+      "readOnly": true,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "tlsDetails": {
+        "clientProvidedHostHeader": "localhost:8080"
+      }
+    }

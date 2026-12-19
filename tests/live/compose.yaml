@@ -1,0 +1,146 @@
+# The local vendor stack: real products, each in its own container, for tests/live/test_stack_*.py.
+# Bring it up with `uv run python tests/live/stack.py up` (it writes .stack/ first: certificates and passwords),
+# take it down with `uv run python tests/live/stack.py down`. Every port is bound to 127.0.0.1 only.
+# Splunk starts on its trial licence: SPLUNK_START_ARGS and SPLUNK_GENERAL_TERMS below accept Splunk's licence
+# and general terms on your behalf. Read them before you run this.
+name: dfv
+
+x-certs: &certs ./.stack/certs:/certs:ro
+
+services:
+  splunk:
+    image: splunk/splunk:10.6.2.5
+    container_name: dfv-splunk
+    profiles: ["splunk", "all"]
+    environment:
+      SPLUNK_START_ARGS: "--accept-license"
+      SPLUNK_GENERAL_TERMS: "--accept-sgt-current-at-splunk-com"
+      SPLUNK_PASSWORD: "${DFV_SPLUNK_PASSWORD}"
+      SPLUNK_HEC_TOKEN: "${DFV_SPLUNK_HEC_TOKEN}"
+    volumes:
+      - *certs
+      - ./stack/splunk/default.yml:/tmp/defaults/default.yml:ro
+    ports:
+      - "127.0.0.1:18088:8088"   # HEC, TLS with the stack's certificate
+      - "127.0.0.1:18089:8089"   # management REST (search), Splunk's own certificate
+      - "127.0.0.1:15140:5140"   # a raw TCP input, for syslog with newline framing
+
+  elastic:
+    image: elasticsearch:9.6.0
+    container_name: dfv-elastic
+    profiles: ["elastic", "all"]
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      ELASTIC_PASSWORD: "${DFV_ELASTIC_PASSWORD}"
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "true"
+      xpack.security.http.ssl.key: /usr/share/elasticsearch/config/certs/server.key
+      xpack.security.http.ssl.certificate: /usr/share/elasticsearch/config/certs/server.crt
+      xpack.security.authc.api_key.enabled: "true"
+    volumes:
+      - ./.stack/certs:/usr/share/elasticsearch/config/certs:ro
+    ports:
+      - "127.0.0.1:19200:9200"
+
+  elastic8:
+    image: elasticsearch:8.19.26
+    container_name: dfv-elastic8
+    profiles: ["elastic8", "all"]
+    environment:
+      discovery.type: single-node
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      ELASTIC_PASSWORD: "${DFV_ELASTIC_PASSWORD}"
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "true"
+      xpack.security.http.ssl.key: /usr/share/elasticsearch/config/certs/server.key
+      xpack.security.http.ssl.certificate: /usr/share/elasticsearch/config/certs/server.crt
+      xpack.security.authc.api_key.enabled: "true"
+    volumes:
+      - ./.stack/certs:/usr/share/elasticsearch/config/certs:ro
+    ports:
+      - "127.0.0.1:19202:9200"
+
+  opensearch:
+    image: opensearchproject/opensearch:3.10.1
+    container_name: dfv-opensearch
+    profiles: ["opensearch", "all"]
+    environment:
+      discovery.type: single-node
+      OPENSEARCH_JAVA_OPTS: "-Xms512m -Xmx512m"
+      DISABLE_SECURITY_PLUGIN: "true"   # The elastic destination sends an API key or nothing; see README.md.
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+    ports:
+      - "127.0.0.1:19201:9200"
+
+  syslog-ng:
+    image: balabit/syslog-ng:4.13.1
+    container_name: dfv-syslog-ng
+    profiles: ["syslog", "all"]
+    command: ["--no-caps", "-F", "-f", "/etc/syslog-ng/dfv.conf"]
+    volumes:
+      - *certs
+      - ./stack/syslog-ng/syslog-ng.conf:/etc/syslog-ng/dfv.conf:ro
+    ports:
+      - "127.0.0.1:15514:5514/udp"   # RFC 5424, one message per datagram
+      - "127.0.0.1:16514:6514"       # RFC 6587 octet counting over TCP
+      - "127.0.0.1:16515:6515"       # RFC 5425 (TLS, octet counting)
+      - "127.0.0.1:16516:6516"       # newline framing over TCP
+
+  rsyslog:
+    build: ./stack/rsyslog
+    image: dfv-rsyslog:local
+    container_name: dfv-rsyslog
+    profiles: ["syslog", "all"]
+    volumes:
+      - *certs
+    ports:
+      - "127.0.0.1:15524:5514/udp"
+      - "127.0.0.1:16524:6514"       # imtcp: octet counting or newline framing, detected per message
+      - "127.0.0.1:16525:6515"       # imtcp with TLS
+
+  wazuh:
+    image: wazuh/wazuh-manager:4.14.11
+    container_name: dfv-wazuh
+    profiles: ["wazuh", "all"]
+    ports:
+      - "127.0.0.1:16534:5514"       # remoted's syslog input; stack.py adds it to ossec.conf after the first start
+
+  postfix:
+    build: ./stack/postfix
+    image: dfv-postfix:local
+    container_name: dfv-postfix
+    profiles: ["smtp", "all"]
+    hostname: mail.dfv.test
+    environment:
+      SMTP_PASSWORD: "${DFV_SMTP_PASSWORD}"
+    volumes:
+      - *certs
+    ports:
+      - "127.0.0.1:12525:587"
+
+  samba:
+    build: ./stack/samba
+    image: dfv-samba:local
+    container_name: dfv-samba
+    profiles: ["ad", "all"]
+    hostname: dc1
+    domainname: corp.dfv.test
+    privileged: true   # Provisioning a domain writes NT ACLs as extended attributes.
+    environment:
+      ADMIN_PASSWORD: "${DFV_AD_ADMIN_PASSWORD}"
+    networks:
+      default:
+        aliases: ["dc1.corp.dfv.test"]
+
+  impacket:
+    build: ./stack/impacket
+    image: dfv-impacket:local
+    container_name: dfv-impacket
+    profiles: ["ad", "all"]
+    command: ["sleep", "infinity"]
+    depends_on: ["samba"]
+
+networks:
+  default:
+    name: dfv-net

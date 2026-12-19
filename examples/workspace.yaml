@@ -1,0 +1,14 @@
+schema_version: 1
+site: north
+sensor: build
+assets:
+  inventory: |
+    Sample inventory
+    Inspection window: Thursday, 09:00 UTC.
+listeners:
+  - {id: archive, protocol: http, port: 18721, peer_topology: intermediary}
+placements:
+  - {id: inventory, listener: archive, asset: inventory, title: Build inventory, audience: restricted, owner: Platform engineering, path: /build-inventory}
+  - {id: bulletin, listener: archive, asset: inventory, title: Public bulletin, audience: public, owner: Communications, path: /bulletin}
+  - {id: retired-note, listener: archive, asset: inventory, title: Prior inspection note, audience: restricted, owner: Operations, path: /prior-note, expires: '2025-01-01T00:00:00Z'}
+

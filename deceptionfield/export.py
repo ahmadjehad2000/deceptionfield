@@ -1,0 +1,235 @@
+"""PostgreSQL job leases. Stable destination IDs survive replay."""
+import json
+import os
+import time
+from collections import defaultdict
+
+import httpx
+from django.conf import settings
+from django.db import transaction
+from django.core.exceptions import ObjectDoesNotExist
+from django.db import OperationalError, close_old_connections
+from django.db.models import Exists, OuterRef, Q
+from django.utils import timezone
+from . import channels, ocsf
+from .deliveries import LEASE, PENDING, RESULT_EVENT, move_delivery
+from .models import Delivery, DestinationRevision
+from .targets import probe_once, search_once
+from .intelligence import assessment
+
+
+def detection(obs):
+    """The OCSF Detection Finding of the observation's finding and its incident; None without a finding. The
+    finding that opened its incident creates it, a later one updates it. A rule unknown to RULES is titled by the
+    finding's own stored title."""
+    try:
+        found = obs.finding
+    except ObjectDoesNotExist:
+        return None
+    incident = found.incident
+    activity = "create" if obs.observed <= incident.opened else "update"
+    return ocsf.finding(incident, activity=activity, at=obs.observed, rules=[found.rule], observation=obs,
+                        untitled=found.title)
+
+
+def record(job):
+    """An observation as every record destination gets it. `detail` (what a network decoy kept of the request or
+    connection: contracts.Detail, bounded and never a password) is there only when the observation has one."""
+    obs = job.evidence
+    return {**({"detail": obs.detail} if obs.detail else {}),
+            "id":f"{obs.sensor_id}-{obs.event_id}", "event_id":str(obs.event_id),
+            "site":obs.sensor.site_id,"sensor":obs.sensor_id,"revision":obs.revision_id,
+            "observed":obs.observed.isoformat(),"ingested":obs.ingested.isoformat(),
+            "listener":obs.listener,"action":obs.action,"outcome":obs.outcome,
+            "peer":obs.peer,"placement":obs.placement,"assessment":assessment(obs),
+            "session_lineage":str(obs.lineage) if obs.lineage else None,
+            "session_until":obs.lineage_until.isoformat() if obs.lineage_until else None,
+            "ocsf":detection(obs)}
+
+
+def elastic_headers(config):
+    headers = {"Content-Type":"application/x-ndjson"}
+    if config.get("key_file"):
+        headers["Authorization"] = "ApiKey " + (settings.CONFIG_PATH.parent/config["key_file"]).read_text().strip()
+    return headers
+
+
+def verify(destination, sensor, event_id):
+    job=Delivery.objects.select_related("target").get(destination=destination,evidence__sensor_id=sensor,evidence__event_id=event_id)
+    config=job.target.config if job.target_id else settings.CONFIG["destinations"][destination]
+    if config["type"]!="elastic":
+        raise ValueError("Search verification is unsupported for this destination")
+    key=record(job)["id"]
+    headers=elastic_headers(config)
+    headers["Content-Type"]="application/json"
+    with httpx.Client(timeout=5,trust_env=False,verify=channels.trust(config)) as client:
+        result=client.post(config["url"].rstrip("/")+"/"+config["index"]+"/_search",headers=headers,
+                           json={"size":1,"query":{"ids":{"values":[key]}}})
+        result.raise_for_status()
+        hits=result.json()["hits"]["hits"]
+    if not any(h["_id"]==key and h["_source"].get("id")==key for h in hits):
+        return False
+    job.verified=timezone.now()
+    job.save(update_fields=["verified"])
+    return True
+
+
+def send_batch(config, jobs):
+    # Elastic and NDJSON here; the rest through channels.send (a PSA through psa.send; an unknown type is rejected).
+    if config["type"] not in ("ndjson", "elastic"):
+        return channels.send(config, jobs)
+    records = [record(j) for j in jobs]
+    if config["type"] == "ndjson":
+        path = settings.CONFIG_PATH.parent / config["path"]
+        with path.open("ab",buffering=0) as stream:
+            for item in records:
+                stream.write((json.dumps(item)+"\n").encode())
+            os.fsync(stream.fileno())
+        return [("written","")] * len(jobs)
+    payload = "".join(json.dumps({"index":{"_id":r["id"]}})+"\n"+json.dumps(r)+"\n" for r in records)
+    base = config["url"].rstrip("/")+"/"+config["index"]
+    headers = elastic_headers(config)
+    with httpx.Client(timeout=4,headers=headers,trust_env=False,verify=channels.trust(config)) as client:
+        res = client.post(base+"/_bulk",content=payload)
+        if res.status_code in (400, 401, 403, 404, 405, 413):
+            # The cluster refused the whole request (a wrong or missing key, no right to the index, a batch it
+            # will not take): the same request would be refused again, so the reason is kept and nothing retries.
+            return [("rejected", f"Bulk HTTP {res.status_code}")] * len(jobs)
+        res.raise_for_status()
+        items = res.json()["items"]
+        if len(items) != len(records):
+            raise ValueError("Unexpected bulk result count")
+        results = []
+        for item,r in zip(items,records,strict=True):
+            reply = item["index"]
+            if reply.get("_id") != r["id"]:
+                raise ValueError("Unexpected bulk ID")
+            code = reply["status"]
+            if 200 <= code < 300:
+                results.append(("acknowledged",""))
+            elif code in (408,429) or code >= 500:
+                results.append(("delayed",f"Bulk HTTP {code}"))
+            else:
+                kind=reply.get("error",{})
+                kind=kind.get("type","") if isinstance(kind,dict) else ""
+                safe=kind if kind in {"mapper_parsing_exception","document_parsing_exception","security_exception",
+                                      "illegal_argument_exception","strict_dynamic_mapping_exception"} else "record rejected"
+                results.append(("rejected",f"Bulk HTTP {code} · {safe}"))
+        return results
+
+
+CLAIM = 100  # Deliveries one pass claims for a destination.
+
+
+def _claimable(name, target_id, now):
+    return (Delivery.objects.select_for_update(skip_locked=True, of=("self",))
+            .filter(destination=name, target_id=target_id, state__in=PENDING, due__lte=now)
+            .select_related("evidence__sensor", "evidence__finding__incident", "incident")
+            .prefetch_related("evidence__revision"))
+
+
+def _in_incident_order(name, target_id, now, jobs):
+    """The claimed jobs a destination may send now, in send order: an incident's notices go out one after another
+    (pk order), so a later one (a resolve) never overtakes an earlier one (a delayed trigger). The claim query
+    already skipped notices blocked by an older one not yet due. An older due notice that fell past the cap (a
+    delayed trigger is due later than its follow-ups, so it sorts after them) is claimed here as well: otherwise a
+    long backlog of follow-ups would fill every claim and nothing would ever be sent. A notice is dropped from the
+    claim only while an older one is held by another worker or belongs to another revision's claim.
+    Two queries, only when the claim holds notices."""
+    notices = [job for job in jobs if job.kind == "notice"]
+    if not notices:
+        return jobs
+    pending = defaultdict(list)
+    for incident_id, pk in (Delivery.objects.filter(kind="notice", destination=name, state__in=PENDING,
+                                                    incident_id__in={job.incident_id for job in notices})
+                            .values_list("incident_id", "pk")):
+        pending[incident_id].append(pk)
+    kept = {job.pk for job in jobs}
+    newest = {}
+    for job in notices:
+        newest[job.incident_id] = max(newest.get(job.incident_id, 0), job.pk)
+    missing = [pk for incident_id, pks in pending.items() for pk in pks
+               if pk not in kept and pk < newest[incident_id]]
+    if missing:
+        older = list(_claimable(name, target_id, now).filter(pk__in=missing))
+        jobs = jobs + older
+        notices = notices + older
+        kept.update(job.pk for job in older)
+    for job in sorted(notices, key=lambda job: job.pk):
+        if any(pk < job.pk and pk not in kept for pk in pending[job.incident_id]):
+            kept.discard(job.pk)
+    jobs = [job for job in jobs if job.pk in kept]
+    # Each incident's notices take the batch places its notices held, in pk order.
+    queues = defaultdict(list)
+    for job in sorted(jobs, key=lambda job: job.pk):
+        if job.kind == "notice":
+            queues[job.incident_id].append(job)
+    return [queues[job.incident_id].pop(0) if job.kind == "notice" else job for job in jobs]
+
+
+def work():
+    claimed = probe_once() + search_once()
+    routes = [(name, None, cfg) for name,cfg in settings.CONFIG.get("destinations",{}).items()]
+    ready = Delivery.objects.filter(target__isnull=False,state__in=PENDING,due__lte=timezone.now())
+    routes.extend((rev.name,rev.pk,rev.config) for rev in DestinationRevision.objects.filter(pk__in=ready.values("target_id")))
+    for name, target_id, config in routes:
+        with transaction.atomic():
+            now = timezone.now()
+            # A notice waits while an older notice of its incident to this destination is pending and not yet due.
+            waiting = Delivery.objects.filter(kind="notice", destination=OuterRef("destination"),
+                                              incident_id=OuterRef("incident_id"), pk__lt=OuterRef("pk"),
+                                              state__in=PENDING, due__gt=now)
+            jobs = list(_claimable(name, target_id, now).exclude(Q(kind="notice") & Exists(waiting))
+                        .order_by("due", "pk")[:CLAIM])
+            jobs = _in_incident_order(name, target_id, now, jobs)
+            lease = timezone.now()+LEASE
+            move_delivery(Delivery.objects.filter(pk__in=[j.pk for j in jobs]), "lease", due=lease)
+        if not jobs:
+            continue
+        claimed += len(jobs)
+        try:
+            results = send_batch(config,jobs)
+        except (OSError,httpx.HTTPError,ValueError,KeyError) as error:
+            reason = channels.unreachable(error)[1]
+            if reason == channels.UNAVAILABLE[1]:
+                reason = "Destination unavailable or invalid acknowledgment"
+            results = [("delayed",reason)]*len(jobs)
+        # The lease fence: a row whose lease ended and was taken by another worker has a different due.
+        leased = Delivery.objects.filter(due=lease)
+        moves = defaultdict(list)
+        for job, (state, reason) in zip(jobs, results, strict=True):
+            moves[RESULT_EVENT[state], reason].append(job.pk)
+        for (event, reason), ids in moves.items():
+            move_delivery(leased.filter(pk__in=ids), event, reason=reason)
+    return claimed
+
+
+def minute(now):
+    """What the delivery worker does once a minute beside delivering. None of it calls a provider: reports that
+    may have an AI narrative are left to the AI worker (reports.tick)."""
+    from . import reports, usage
+    from .sampling import sample
+    sample()
+    usage.roll(now)  # Before the reports, so last month's last day is closed on the 1st.
+    reports.tick(now, narrate=False)
+
+
+def worker(once=False, process=work):
+    last_minute = None
+    while True:
+        try:
+            claimed = process()
+            this_minute = timezone.now().replace(second=0,microsecond=0)
+            if not once and process is work and this_minute != last_minute:
+                minute(timezone.now())
+                last_minute = this_minute
+        except OperationalError:
+            if once:
+                raise
+            close_old_connections()
+            claimed = 0
+        if once:
+            return
+        if not claimed:
+            time.sleep(1)
+

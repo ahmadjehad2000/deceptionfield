@@ -1,0 +1,70 @@
+# Contributing
+
+Thanks for helping. Open an issue before large changes so we can agree on direction. By contributing you agree your work is licensed under the [AGPL-3.0](LICENSE). Please follow the [code of conduct](CODE_OF_CONDUCT.md).
+
+## Set up
+
+You need Python 3.12 or newer, [uv](https://docs.astral.sh/uv/) and Docker.
+
+```sh
+uv sync
+```
+
+## Run the tests
+
+The suite needs PostgreSQL. Start one in Docker:
+
+```sh
+docker run -d --name df-test-pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:16
+uv run pytest -q
+```
+
+The defaults match that container. To use another database set `DF_TEST_PG_HOST`, `DF_TEST_PG_PORT`, `DF_TEST_PG_USER`, `DF_TEST_PG_PASSWORD` and `DF_TEST_PG_NAME` (default `deceptionfield_test`). `tests/conftest.py` writes a throwaway manager config and configures Django itself, so do not set `DJANGO_SETTINGS_MODULE` and do not add one to the pytest settings. Remove the container when done: `docker rm -f df-test-pg`.
+
+## Lint
+
+```sh
+uv run ruff check .
+```
+
+CI also runs `shellcheck -s sh install.sh` and `shellcheck scripts/public-snapshot.sh`.
+
+## Installer end-to-end test
+
+`tests/install/run.sh` runs `install.sh` against a real Docker Compose stack. Its first install is the one-line install: `install.sh` piped from a local web server, with the published image name tagged onto the image built here. It needs Linux, Docker with Compose v2, curl, python3 and free ports 19720, 19721 and 19729. It builds the image by default; set `DF_E2E_SKIP_BUILD=1` to reuse an existing `deceptionfield:e2e` image.
+
+```sh
+bash tests/install/run.sh
+```
+
+## Run a stack from a checkout
+
+Build the image from your working tree, then let the installer start it with the Compose files in `deploy/`:
+
+```sh
+docker build -t deceptionfield:dev .
+DF_IMAGE=deceptionfield DF_VERSION=dev DF_HOME=$HOME/df-dev ./install.sh
+```
+
+After a code change, rebuild and recreate the services:
+
+```sh
+docker build -t deceptionfield:dev .
+docker compose --project-directory "$HOME/df-dev" up -d --force-recreate
+```
+
+The root `compose.yaml` is a thin override for the same purpose: it sets `build: .` and `image: deceptionfield:dev` on the services that use the application image, and is layered on `deploy/compose.yaml` against an existing install directory.
+
+```sh
+export DF_HOME=$HOME/df-dev
+docker compose --project-directory . -f deploy/compose.yaml -f compose.yaml up -d --build
+```
+
+Set `COMPOSE_PROJECT_NAME` to keep a dev stack apart from a real install (the default is `deceptionfield`).
+
+## Pull requests
+
+- Add or update tests with the change. Write the failing test first.
+- Keep the change focused and the suite and lint green.
+- Do not commit secrets, customer data or names of deployments.
+- Update the docs in `docs/` when behavior changes. Describe only what is built.

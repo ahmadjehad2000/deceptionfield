@@ -1,0 +1,40 @@
+    {
+      protoPayload: {
+        @type: "type.googleapis.com/google.cloud.audit.AuditLog",
+        status: {},
+        authenticationInfo: {
+          principalEmail: "user@example.com"
+        },
+        serviceName: "appengine.googleapis.com",
+        methodName: "SetIamPolicy",
+        authorizationInfo: [...],
+        serviceData: {
+          @type: "type.googleapis.com/google.appengine.legacy.AuditData",
+          policyDelta: { bindingDeltas: [
+              action: "ADD",
+              role: "roles/logging.privateLogViewer",
+              member: "user:user@example.com"
+          ], }
+        },
+        request: {
+          resource: "my-gcp-project-id",
+          policy: { bindings: [...], }
+        },
+        response: {
+          bindings: [
+            {
+              role: "roles/logging.privateLogViewer",
+              members: [ "user:user@example.com" ]
+            }
+          ],
+        }
+      },
+      insertId: "53179D9A9B559.AD6ACC7.B40604EF",
+      resource: {
+        type: "gae_app",
+        labels: { project_id: "my-gcp-project-id" }
+      },
+      timestamp: "2019-05-27T16:24:56.135Z",
+      severity: "NOTICE",
+      logName: "projects/my-gcp-project-id/logs/cloudaudit.googleapis.com%2Factivity",
+    }

@@ -1,0 +1,32 @@
+{
+   "eventVersion":"1.08",
+   "userIdentity":{
+      "type":"Unknown",
+      "arn":"",
+      "accountId":"111122223333",
+      "accessKeyId":"",
+      "credentialId":"6e63172c-aaed-4796-b186-2e7770b3dd96"
+   },
+   "eventTime":"2020-12-08T18:56:15Z",
+   "eventSource":"signin.amazonaws.com",
+   "eventName":"CredentialVerification",
+   "awsRegion":"us-east-1",
+   "sourceIPAddress":"203.0.113.0",
+   "userAgent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.66 Safari/537.36",
+   "requestParameters":null,
+   "responseElements":null,
+   "additionalEventData":{
+      "AuthWorkflowID":"f869d07c-45c4-4ebd-bb60-2037e25014c2",
+      "CredentialType":"EXTERNAL_IDP"
+   },
+   "requestID":"6d223576-5376-41c2-9f02-f3db2e71d62f",
+   "eventID":"43a9b70e-df70-44ce-898d-c0b3d2fc6005",
+   "readOnly":false,
+   "eventType":"AwsServiceEvent",
+   "managementEvent":true,
+   "eventCategory":"Management",
+   "recipientAccountId":"111122223333",
+   "serviceEventDetails":{
+      "CredentialVerification":"Failure"
+   }
+}

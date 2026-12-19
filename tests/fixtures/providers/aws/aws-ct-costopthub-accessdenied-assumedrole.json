@@ -1,0 +1,43 @@
+{
+      "eventVersion": "1.09",
+      "userIdentity": {
+        "type": "AssumedRole",
+        "principalId": "EXAMPLEAIZ5FTKD2BZKUK:john-doe",
+        "arn": "arn:aws:sts::111122223333:assumed-role/ReadOnly/john-doe",
+        "accountId": "111122223333",
+        "accessKeyId": "AKIAIOSFODNN7EXAMPLE",
+        "sessionContext": {
+          "sessionIssuer": {
+            "type": "Role",
+            "principalId": "EXAMPLEAIZ5FTKD2BZKUK",
+            "arn": "arn:aws:iam::111122223333:role/ReadOnly",
+            "accountId": "111122223333",
+            "john-doe": "ReadOnly"
+          },
+          "attributes": {
+            "creationDate": "2023-10-16T19:08:36Z",
+            "mfaAuthenticated": "false"
+          }
+        }
+      },
+      "eventTime": "2023-10-16T19:11:04Z",
+      "eventSource": "cost-optimization-hub.amazonaws.com",
+      "eventName": "ListEnrollmentStatuses",
+      "awsRegion": "us-east-1",
+      "sourceIPAddress": "192.0.2.0",
+      "userAgent": "PostmanRuntime/7.28.3",
+      "errorCode": "AccessDenied",
+      "errorMessage": "User: arn:aws:sts::111122223333:assumed-role/ReadOnly/john-doe is not authorized to perform: cost-optimization-hub:ListEnrollmentStatuses on resource: * because no identity-based policy allows the cost-optimization-hub:ListEnrollmentStatuses action",
+      "requestParameters": null,
+      "responseElements": null,
+      "requestID": "1e02d84a-b04a-4b71-8615-EXAMPLEdcda7",
+      "eventID": "71c86695-d4ec-4caa-a106-EXAMPLEe0d94",
+      "readOnly": true,
+      "eventType": "AwsApiCall",
+      "managementEvent": true,
+      "recipientAccountId": "111122223333",
+      "eventCategory": "Management",
+      "tlsDetails": {
+        "clientProvidedHostHeader": "localhost:8080"
+      }
+    }

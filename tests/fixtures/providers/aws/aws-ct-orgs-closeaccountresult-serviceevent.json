@@ -1,0 +1,31 @@
+{
+  "eventVersion": "1.08",
+  "userIdentity": {
+    "accountId": "111122223333",
+    "invokedBy": "organizations.amazonaws.com"
+  },
+  "eventTime": "2022-03-18T18:17:06Z",
+  "eventSource": "organizations.amazonaws.com",
+  "eventName": "CloseAccountResult",
+  "awsRegion": "us-east-1",
+  "sourceIPAddress": "organizations.amazonaws.com",
+  "userAgent": "organizations.amazonaws.com",
+  "requestParameters": null,
+  "responseElements": null,
+  "eventID": "EXAMPLE8-90ab-cdef-fedc-ba987EXAMPLE",
+  "readOnly": false,
+  "eventType": "AwsServiceEvent",
+  "readOnly": false,
+  "eventType": "AwsServiceEvent",
+  "managementEvent": true,
+  "recipientAccountId": "111122223333",
+  "serviceEventDetails": {
+    "closeAccountStatus": {
+      "accountId": "555555555555",
+      "state": "SUCCEEDED",
+      "requestedTimestamp": "Mar 18, 2022 6:16:58 PM",
+      "completedTimestamp": "Mar 18, 2022 6:16:58 PM"
+    }
+   },
+   "eventCategory": "Management"
+}

@@ -1,0 +1,24 @@
+# Development override. Not a standalone stack: layer it on deploy/compose.yaml so the
+# services run an image built from this checkout instead of the published one.
+#
+#   export DF_HOME=$HOME/df-dev   # an install directory created by install.sh
+#   docker compose --project-directory . -f deploy/compose.yaml -f compose.yaml build manager
+#   docker compose --project-directory . -f deploy/compose.yaml -f compose.yaml up -d
+#
+# See CONTRIBUTING.md.
+services:
+  manager:
+    build: .
+    image: deceptionfield:dev
+  worker:
+    image: deceptionfield:dev
+  sensor:
+    image: deceptionfield:dev
+  intel-worker:
+    image: deceptionfield:dev
+  ai-worker:
+    image: deceptionfield:dev
+  cloud-worker:
+    image: deceptionfield:dev
+  canary-dns:
+    image: deceptionfield:dev

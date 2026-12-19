@@ -1,0 +1,33 @@
+{
+   "eventVersion":"1.08",
+   "userIdentity":{
+      "type":"Unknown",
+      "arn":"",
+      "accountId":"111122223333",
+      "accessKeyId":"",
+      "credentialId":"8f761cae-883d-4a3d-af67-3abf46488f71"
+   },
+   "eventTime":"2020-12-07T20:33:58Z",
+   "eventSource":"signin.amazonaws.com",
+   "eventName":"CredentialChallenge",
+   "awsRegion":"us-east-1",
+   "sourceIPAddress":"203.0.113.0",
+   "userAgent":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/87.0.4280.66 Safari/537.36",
+   "requestParameters":null,
+   "responseElements":null,
+   "additionalEventData":{
+      "AuthWorkflowID":"9de74b32-8362-4a01-a524-de21df59fd83",
+      "CredentialType":"EXTERNAL_IDP",
+      "IdentityProviderId":"12345678-90ab-4cde-8f01-234567890abc"
+   },
+   "requestID":"e4328875-1e2d-42ef-ae31-ccb96fe28597",
+   "eventID":"30bbbd25-3da3-42cf-9a2d-3a539800c605",
+   "readOnly":false,
+   "eventType":"AwsServiceEvent",
+   "managementEvent":true,
+   "eventCategory":"Management",
+   "recipientAccountId":"111122223333",
+   "serviceEventDetails":{
+      "CredentialChallenge":"Success"
+   }
+}

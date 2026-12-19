@@ -1,0 +1,383 @@
+"""Health of sensors, decoys, surfaces and deliveries, and the client ranking built on it.
+
+Derived from rows that already exist and never stored. Each value is one of a closed set of states, decided by the
+one function named beside the set; callers read the state and never the raw fields. The state functions are pure
+(preloaded rows in, plain data out); `load` and `overview` fetch the rows in a number of queries that does not grow
+with the number of clients.
+"""
+from datetime import timedelta
+
+from django.conf import settings
+from django.db.models import Case, Count, DateTimeField, F, Min, Q, Value, When
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Cast, Coalesce
+
+from . import access, notify, onboarding, tripwires
+from .deliveries import PENDING
+from .models import CanaryToken, ClientRouting, CloudConnector, Delivery, DestinationProbe, DestinationRevision, Incident, Sensor, Site
+from .rules import highest, rank
+
+HEALTHY_WINDOW = timedelta(seconds=30)
+STALE_WINDOW = timedelta(minutes=15)
+BACKLOG_AFTER = timedelta(minutes=5)
+REJECTED_WINDOW = timedelta(hours=24)
+
+SENSOR_STATES = ("healthy", "stale", "silent", "never", "retired")  # sensor_state
+DECOY_STATES = ("ok", "starting", "drifted", "restoring", "absent", "failed", "unknown")  # decoys
+SURFACE_STATES = ("protected", "degraded", "unprotected", "planned")  # surfaces
+DELIVERY_STATES = ("ok", "backlog", "failing", "idle")  # delivery_state
+
+# What needs someone's attention, per kind: the overview's `attention` is the count of these.
+SENSOR_ATTENTION = ("stale", "silent")
+DECOY_ATTENTION = ("drifted", "absent", "failed")
+DELIVERY_ATTENTION = ("failing", "backlog")
+
+# wire.State (a listener): (ready, a reason given) -> decoy state.
+LISTENER_STATE = {(True, False): "ok", (True, True): "ok", (False, True): "failed", (False, False): "starting"}
+# wire.FileState.state (a decoy file) -> decoy state.
+FILE_STATE = {"present": "ok", "absent": "absent", "drifted": "drifted", "restoring": "restoring", "failed": "failed"}
+# Which decoys protect a surface that decoys can cover today.
+SURFACE_DECOY = {"network": "listener", "endpoint": "file"}
+# The probe sentences that mean the destination answered: targets.probe_once, channels.probe and psa.probe.
+PROBE_OK = frozenset(("Index reachable", "Archive opened for append", "Test written", "Test delivered",
+                      "Access confirmed"))
+SCOPE_ORDER = ("org", "client", "site")
+LOG_SURFACES = ("identity", "cloud")  # Covered by honey identities and credentials (tripwires.FAMILY).
+AI_SURFACE = "ai"  # Covered by AI-agent tripwires (tripwires.AI_KINDS).
+
+
+def sensor_state(sensor, now) -> str:
+    """One of SENSOR_STATES: retired; never reported; reported within 30 seconds; within 15 minutes; or longer ago."""
+    if sensor.retired:
+        return "retired"
+    if sensor.seen is None:
+        return "never"
+    if sensor.seen > now - HEALTHY_WINDOW:
+        return "healthy"
+    if sensor.seen > now - STALE_WINDOW:
+        return "stale"
+    return "silent"
+
+
+def _part(report, key) -> dict:
+    """A block of a stored report as a dict; {} when the report or the block is missing or of another shape."""
+    value = report.get(key) if isinstance(report, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
+def sensor_mode(sensor) -> str:
+    """`network` or `endpoint`, as the agent's last report says; a sensor that is not an agent is a network sensor."""
+    mode = _part(sensor.report, "agent").get("mode")
+    return mode if mode in ("network", "endpoint") else "network"
+
+
+def _reported(kind, row) -> tuple[str, str]:
+    """(state, reason) of one reported listener or file; `unknown` for a row outside the wire contract."""
+    if not isinstance(row, dict):
+        return "unknown", ""
+    reason = row.get("reason")
+    reason = reason[:120] if isinstance(reason, str) else ""
+    if kind == "listener":
+        ready = row.get("ready")
+        state = LISTENER_STATE[ready, bool(reason)] if isinstance(ready, bool) else "unknown"
+    else:
+        state = FILE_STATE.get(row.get("state"), "unknown")
+    return state, reason if state == "failed" else ""
+
+
+def decoys(sensor, now) -> list[dict]:
+    """The sensor's decoys from its last report, each in one of DECOY_STATES: its listeners, then its files.
+
+    A sensor that is not healthy reports them all as `unknown`: an old report is not evidence of what is there
+    now. A retired sensor has none."""
+    state = sensor_state(sensor, now)
+    if state == "retired":
+        return []
+    rows = []
+    for kind, block in (("listener", "listeners"), ("file", "files")):
+        for name, row in sorted(_part(sensor.report, block).items()):
+            decoy_state, reason = _reported(kind, row) if state == "healthy" else ("unknown", "")
+            rows.append({"sensor": sensor.name, "decoy": name, "kind": kind, "state": decoy_state, "reason": reason})
+    return rows
+
+
+def _decoy_surface(surface, sensors, now) -> dict:
+    """A surface decoys cover: protected by one healthy sensor with a working decoy of the surface's kind."""
+    kind = SURFACE_DECOY[surface]
+    if surface == "network":
+        candidates = [s for s in sensors if sensor_mode(s) == "network"]
+    else:
+        candidates = [s for s in sensors if sensor_mode(s) == "endpoint" or _part(s.report, "files")]
+    working = sum(any(d["kind"] == kind and d["state"] == "ok" for d in decoys(s, now)) for s in candidates)
+    if working:
+        state = "protected"
+    elif candidates:
+        state = "degraded"
+    else:
+        state = "unprotected"
+    detail = f"{working} of {len(candidates)} sensors healthy with a working decoy" if candidates else "No sensor"
+    return {"surface": surface, "state": state, "detail": detail}
+
+
+def _log_surface(surface, tokens, connectors) -> dict:
+    """`identity` or `cloud`: protected by one active honey credential or account of the family that something
+    watches (a connector of its type in state `ok`; an AD account's events are posted, so it needs none);
+    degraded when there are such tokens and nothing watches any."""
+    active = [token for token in tokens if token.state == "active" and tripwires.FAMILY.get(token.kind) == surface]
+    working = {connector.type for connector in connectors if connector.state == "ok"}
+    watched = sum(tripwires.READER[token.kind] in (None, *working) for token in active)
+    if watched:
+        state, detail = "protected", f"{watched} of {len(active)} active tripwires watched"
+    elif active:
+        state, detail = "degraded", "No working connector reads these tripwires"
+    else:
+        state, detail = "unprotected", "No active tripwire"
+    return {"surface": surface, "state": state, "detail": detail}
+
+
+def _ai_surface(tokens) -> dict:
+    """`ai`: protected by one active AI-agent tripwire. The canary listener serves and watches them itself, so
+    there is no degraded state."""
+    active = sum(token.state == "active" and token.kind in tripwires.AI_KINDS for token in tokens)
+    return {"surface": AI_SURFACE, "state": "protected" if active else "unprotected",
+            "detail": f"{active} active AI-agent tripwires" if active else "No active AI-agent tripwire"}
+
+
+def surfaces(client, sensors, tokens, now, connectors=()) -> list[dict]:
+    """The client's coverage map: `network`, `endpoint` and `tokens` (URL and DNS tokens only); then `identity`
+    and `cloud` when its profile names them or it has such a tripwire (_log_surface); then `ai` when its profile
+    names AI tools or it has an AI-agent tripwire, active or not (_ai_surface); then the surfaces its profile
+    names that nothing can cover yet (`planned`). Each row is {surface, state, detail} with a state of
+    SURFACE_STATES. `sensors`, `tokens` and `connectors` are the client's own rows."""
+    live = [sensor for sensor in sensors if not sensor.retired]
+    rows, planned, named = [], [], set()
+    for row in onboarding.coverage_for(client):
+        if row["surface"] in (*LOG_SURFACES, AI_SURFACE):
+            named.add(row["surface"])
+        elif row["status"] == "planned":
+            planned.append({"surface": row["surface"], "state": "planned", "detail": "Decoys are planned"})
+        else:
+            rows.append(_decoy_surface(row["surface"], live, now))
+    active = sum(token.state == "active" and token.kind in tripwires.URL_KINDS for token in tokens)
+    rows.append({"surface": "tokens", "state": "protected" if active else "unprotected",
+                 "detail": f"{active} active canary token{'' if active == 1 else 's'}" if active else "No active canary token"})
+    held = {tripwires.FAMILY.get(token.kind) for token in tokens if token.state == "active"}
+    rows += [_log_surface(surface, tokens, connectors) for surface in LOG_SURFACES
+             if surface in named or surface in held]
+    if AI_SURFACE in named or any(token.kind in tripwires.AI_KINDS for token in tokens):
+        rows.append(_ai_surface(tokens))
+    return rows + planned
+
+
+def coverage_score(client, rows) -> int | None:
+    """Percent of the surfaces decoys can cover today that are protected; None until the client has a profile."""
+    if not client.profile:
+        return None
+    counted = [row for row in rows if row["state"] != "planned"]
+    return 100 * sum(row["state"] == "protected" for row in counted) // len(counted)
+
+
+def delivery_state(*, total, rejected_24h, oldest_pending, probe_ok, now) -> str:
+    """One of DELIVERY_STATES. `failing`: a delivery was rejected in the last 24 hours or the last probe failed.
+    `backlog`: the oldest waiting delivery is more than 5 minutes old. `idle`: nothing was ever sent. Else `ok`."""
+    if rejected_24h or probe_ok is False:
+        return "failing"
+    if oldest_pending is not None and oldest_pending <= now - BACKLOG_AFTER:
+        return "backlog"
+    return "ok" if total else "idle"
+
+
+def _slugs(clients):
+    return [client.slug for client in clients]
+
+
+def _fleet(clients):
+    """({client: its sensors by name}, {client: its canary tokens}, {client: its cloud connectors}) in two
+    queries, and a third only when some client has a tripwire a connector reads. The synthetic sensor that canary
+    observations belong to (canaries.token_sensor) is not part of a fleet."""
+    slugs = _slugs(clients)
+    sensors, tokens = {slug: [] for slug in slugs}, {slug: [] for slug in slugs}
+    connectors = {slug: [] for slug in slugs}
+    if not slugs:
+        return sensors, tokens, connectors
+    for sensor in (Sensor.objects.filter(site__client_id__in=slugs).exclude(credential__startswith="!")
+                   .select_related("site").only("name", "retired", "seen", "report", "site__client").order_by("name")):
+        sensors[sensor.site.client_id].append(sensor)
+    for token in CanaryToken.objects.filter(site__client_id__in=slugs).annotate(
+            client_slug=F("site__client_id")).only("state", "kind"):
+        tokens[token.client_slug].append(token)
+    if any(tripwires.READER.get(token.kind) for rows in tokens.values() for token in rows):
+        for connector in CloudConnector.objects.filter(client_id__in=slugs).only("client_id", "type", "state"):
+            connectors[connector.client_id].append(connector)
+    return sensors, tokens, connectors
+
+
+def coverage_of(clients, now) -> dict:
+    """{client slug: coverage_score}; the fleet is read (two queries) only for clients that have a profile."""
+    profiled = [client for client in clients if client.profile]
+    sensors, tokens, connectors = _fleet(profiled)
+    scores = {client.slug: None for client in clients}
+    for client in profiled:
+        scores[client.slug] = coverage_score(client, surfaces(client, sensors[client.slug], tokens[client.slug], now,
+                                                              connectors[client.slug]))
+    return scores
+
+
+# When a waiting delivery's subject happened: a record's observation arrived, or the notice's event took place.
+_WAITING_SINCE = Case(
+    *(When(kind="notice", event=event, then=Cast(KeyTextTransform(stamp, "snapshot"), DateTimeField()))
+      for event, stamp in notify.TIME_OF.items()),
+    default=F("evidence__ingested"), output_field=DateTimeField())
+
+
+def _delivery_counts(slugs, now):
+    """{(client, scope, destination): counts} in one grouped query. A record belongs to its site's client, a notice
+    to its incident's. A delivery sent for an installation destination (no revision) counts under `site`."""
+    waiting = Q(state__in=PENDING)
+    rows = (Delivery.objects
+            .filter(Q(kind="notice", incident__client_id__in=slugs)
+                    | Q(kind="record", evidence__sensor__site__client_id__in=slugs))
+            .annotate(owner=Coalesce("incident__client_id", "evidence__sensor__site__client_id"),
+                      scope=Coalesce("target__scope", Value("site")))
+            .order_by().values("owner", "scope", "destination")
+            .annotate(total=Count("pk"), pending=Count("pk", filter=waiting),
+                      delayed=Count("pk", filter=Q(state="delayed")),
+                      # deliveries.move_delivery stamps `due` with the time of the rejection.
+                      rejected_24h=Count("pk", filter=Q(state="rejected", due__gt=now - REJECTED_WINDOW)),
+                      oldest_pending=Min(_WAITING_SINCE, filter=waiting)))
+    return {(row["owner"], row["scope"], row["destination"]): row for row in rows}
+
+
+def _destinations(slugs):
+    """{client: {(scope, name): [the enabled revisions that decide it]}} for every destination that carries the
+    client's records or notices, in three queries; an installation destination has no revision ([])."""
+    sites = {}
+    for name, slug in Site.objects.filter(client_id__in=slugs).values_list("name", "client_id"):
+        sites[name] = slug
+    latest = (DestinationRevision.objects
+              .filter(Q(scope="org") | Q(scope="client", client_id__in=slugs) | Q(scope="site", site_id__in=list(sites)))
+              .order_by("scope", "client_id", "site_id", "name", "-pk").distinct("scope", "client_id", "site_id", "name"))
+    modes = {slug: {} for slug in slugs}
+    for slug, type, mode in ClientRouting.objects.filter(client_id__in=slugs).values_list("client_id", "type", "mode"):
+        modes[slug][type] = mode
+    found = {slug: {} for slug in slugs}
+    overridden = {slug: {} for slug in slugs}  # Installation names, and the sites whose revision replaces each.
+    for revision in latest:
+        if revision.scope == "site":
+            owners = [sites[revision.site_id]]
+            overridden[owners[0]].setdefault(revision.name, set()).add(revision.site_id)
+        else:
+            route = notify._route(revision)
+            owners = [slug for slug in slugs if route and notify.reaches(route, slug, modes[slug])]
+        if revision.enabled:
+            for slug in owners:
+                found[slug].setdefault((revision.scope, revision.name), []).append(revision)
+    of_client = {}
+    for site, slug in sites.items():
+        of_client.setdefault(slug, set()).add(site)
+    for name in settings.CONFIG.get("destinations", {}):
+        for slug, own in of_client.items():
+            if own - overridden[slug].get(name, set()):  # A site that still sends to the installation's own.
+                found[slug].setdefault(("site", name), [])
+    return found
+
+
+def _destination_type(scope, name, revisions) -> str:
+    config = revisions[0].config if revisions else settings.CONFIG.get("destinations", {}).get(name)
+    type = config.get("type") if isinstance(config, dict) else None
+    return type if isinstance(type, str) else "unknown"
+
+
+def delivery_health(clients, now) -> dict:
+    """{client slug: its delivery rows}, one row per destination that carries the client's records or notices:
+    {destination, scope, type, state, pending, delayed, rejected_24h, oldest_pending, last_probe}. `pending` counts
+    every waiting delivery, the delayed ones included. Nothing of a destination's config, endpoint or secret is in
+    a row: `last_probe` is the fixed sentence of the last completed probe, or None. Five queries for any number of
+    clients."""
+    slugs = _slugs(clients)
+    if not slugs:
+        return {}
+    found = _destinations(slugs)
+    counts = _delivery_counts(slugs, now)
+    ids = [revision.pk for rows in found.values() for revisions in rows.values() for revision in revisions]
+    probes = {}
+    if ids:
+        for probe in (DestinationProbe.objects.filter(revision_id__in=ids, completed__isnull=False)
+                      .order_by("revision_id", "-pk").distinct("revision_id")):
+            probes[probe.revision_id] = probe
+    result = {}
+    for slug in slugs:
+        rows = []
+        for (scope, name), revisions in found[slug].items():
+            count = counts.get((slug, scope, name), {})
+            probe = max((probes[r.pk] for r in revisions if r.pk in probes), key=lambda p: p.pk, default=None)
+            row = {"destination": name, "scope": scope, "type": _destination_type(scope, name, revisions),
+                   "pending": count.get("pending", 0), "delayed": count.get("delayed", 0),
+                   "rejected_24h": count.get("rejected_24h", 0), "oldest_pending": count.get("oldest_pending"),
+                   "last_probe": probe and probe.result}
+            row["state"] = delivery_state(total=count.get("total", 0), rejected_24h=row["rejected_24h"],
+                                          oldest_pending=row["oldest_pending"],
+                                          probe_ok=probe and probe.result in PROBE_OK, now=now)
+            rows.append(row)
+        result[slug] = sorted(rows, key=lambda row: (SCOPE_ORDER.index(row["scope"]), row["destination"]))
+    return result
+
+
+def load(clients, now) -> dict:
+    """{client slug: {coverage, surfaces, sensors, decoys, deliveries}}: everything derived for each client, in
+    seven queries for any number of clients."""
+    sensors, tokens, connectors = _fleet(clients)
+    deliveries = delivery_health(clients, now)
+    result = {}
+    for client in clients:
+        fleet = sensors[client.slug]
+        rows = surfaces(client, fleet, tokens[client.slug], now, connectors[client.slug])
+        result[client.slug] = {
+            "coverage": coverage_score(client, rows),
+            "surfaces": rows,
+            "sensors": [{"name": s.name, "site": s.site_id, "mode": sensor_mode(s), "state": sensor_state(s, now),
+                         "seen": s.seen, "version": _part(s.report, "agent").get("version")} for s in fleet],
+            "decoys": [row for s in fleet for row in decoys(s, now)],
+            "deliveries": deliveries[client.slug],
+        }
+    return result
+
+
+def _tally(states, rows) -> dict:
+    """{state: how many rows are in it}, with every state of the set present."""
+    counts = dict.fromkeys(states, 0)
+    for row in rows:
+        counts[row["state"]] += 1
+    return counts
+
+
+def ranked(rows) -> list[dict]:
+    """Overview rows, the client that most needs attention first: the worst open severity, then the number of open
+    incidents, then `attention` (all descending), then the slug."""
+    return sorted(rows, key=lambda row: (-(rank(row["worst_severity"]) if row["worst_severity"] else -1),
+                                         -row["open_incidents"], -row["attention"], row["slug"]))
+
+
+def overview(user, now) -> list[dict]:
+    """One row per client visible to `user`, in `ranked` order: {slug, name, open_incidents, worst_severity,
+    coverage, sensors, decoys, deliveries, attention}. An incident is open until it is resolved. The three tallies
+    are {state: count}; `attention` counts the sensors, decoys and deliveries in a state of the *_ATTENTION sets.
+    The number of queries does not grow with the number of clients."""
+    clients = list(access.visible_clients(user).order_by("slug"))
+    health = load(clients, now)
+    severities = {client.slug: {} for client in clients}
+    for slug, severity, n in (Incident.objects.filter(client_id__in=_slugs(clients)).exclude(state="resolved")
+                              .order_by().values_list("client_id", "severity").annotate(n=Count("pk"))):
+        severities[slug][severity] = n
+    rows = []
+    for client in clients:
+        mine, by_severity = health[client.slug], severities[client.slug]
+        tallies = {"sensors": _tally(SENSOR_STATES, mine["sensors"]), "decoys": _tally(DECOY_STATES, mine["decoys"]),
+                   "deliveries": _tally(DELIVERY_STATES, mine["deliveries"])}
+        attention = sum(tallies[kind][state] for kind, states in (
+            ("sensors", SENSOR_ATTENTION), ("decoys", DECOY_ATTENTION), ("deliveries", DELIVERY_ATTENTION))
+            for state in states)
+        rows.append({"slug": client.slug, "name": client.name, "open_incidents": sum(by_severity.values()),
+                     "worst_severity": highest(by_severity) if by_severity else None, "coverage": mine["coverage"],
+                     **tallies, "attention": attention})
+    return ranked(rows)

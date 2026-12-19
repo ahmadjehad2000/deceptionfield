@@ -1,0 +1,53 @@
+{
+"eventVersion": "1.11",
+"userIdentity": {
+"type": "AssumedRole",
+"principalId": "AROATJHQDX737YZP72NTF:thesjain-Isengard",
+"arn": "arn:aws:sts::225989345271:assumed-role/Admin/thesjain-Isengard",
+"accountId": "225989345271",
+"sessionContext": {
+"sessionIssuer": {
+"type": "Role",
+"principalId": "AROATJHQDX737YZP72NTF",
+"arn": "arn:aws:iam::225989345271:role/Admin",
+"accountId": "225989345271",
+"userName": "Admin"
+},
+"attributes": {
+"creationDate": "2025-11-17T22:50:14Z",
+"mfaAuthenticated": "false"
+}
+}
+},
+"eventTime": "2025-11-17T22:51:32Z",
+"eventSource": "signin.amazonaws.com",
+"eventName": "AuthorizeOAuth2Access",
+"awsRegion": "us-east-1",
+"sourceIPAddress": "52.94.133.136",
+"userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+"requestParameters": {
+"scope": "openid",
+"redirect_uri": "http://127.0.0.1:53037/oauth/callback",
+"code_challenge_method": "SHA-256",
+"client_id": "arn:aws:signin:::devtools/same-device"
+},
+"responseElements": null,
+"additionalEventData": {
+"success": "true",
+"x-amzn-vpce-id": ""
+},
+"requestID": "e2854c76-1cba-4360-9fd1-5037b591466b",
+"eventID": "59e1720d-3deb-44ff-933d-6828be2a860a",
+"readOnly": true,
+"eventType": "AwsApiCall",
+"managementEvent": true,
+"recipientAccountId": "225989345271",
+"eventCategory": "Management",
+"tlsDetails": {
+"tlsVersion": "TLSv1.3",
+"cipherSuite": "TLS_AES_128_GCM_SHA256",
+"clientProvidedHostHeader": "us-east-1.signin.aws.amazon.com"
+}
+}
+
+              

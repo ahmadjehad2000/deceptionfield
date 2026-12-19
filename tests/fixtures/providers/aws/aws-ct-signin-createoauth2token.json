@@ -1,0 +1,49 @@
+{
+"eventVersion": "1.11",
+"userIdentity": {
+"type": "AssumedRole",
+"principalId": "AROATJHQDX737YZP72NTF:jacobjoj-Isengard",
+"arn": "arn:aws:sts::225989345271:assumed-role/Admin/jacobjoj-Isengard",
+"accountId": "225989345271",
+"sessionContext": {
+"sessionIssuer": {
+"type": "Role",
+"principalId": "AROATJHQDX737YZP72NTF",
+"arn": "arn:aws:iam::225989345271:role/Admin",
+"accountId": "225989345271",
+"userName": "Admin"
+},
+"attributes": {
+"creationDate": "2025-11-18T20:38:10Z",
+"mfaAuthenticated": "false"
+}
+}
+},
+"eventTime": "2025-11-18T20:38:44Z",
+"eventSource": "signin.amazonaws.com",
+"eventName": "CreateOAuth2Token",
+"awsRegion": "us-east-1",
+"sourceIPAddress": "15.248.6.6",
+"userAgent": "aws-cli/2.32.0 md/awscrt#0.28.4 ua/2.1 os/macos#24.6.0 md/arch#arm64 lang/python#3.13.9 md/pyimpl#CPython m/b,AA,Z,E cfg/retry-mode#standard md/installer#exe sid/35033f4ca1bd md/prompt#off md/command#login",
+"requestParameters": {
+"client_id": "arn:aws:signin:::devtools/same-device"
+},
+"responseElements": null,
+"additionalEventData": {
+"success": "true",
+"x-amzn-vpce-id": ""
+},
+"requestID": "94562943-c85b-4dc1-bf72-43b0fd42d6de",
+"eventID": "0b338fac-6a10-4740-b34d-1bb6923e799e",
+"readOnly": true,
+"eventType": "AwsApiCall",
+"managementEvent": true,
+"recipientAccountId": "225989345271",
+"eventCategory": "Management",
+"tlsDetails": {
+"tlsVersion": "TLSv1.3",
+"cipherSuite": "TLS_AES_128_GCM_SHA256",
+"clientProvidedHostHeader": "us-east-1.signin.aws.amazon.com"
+}
+}
+      

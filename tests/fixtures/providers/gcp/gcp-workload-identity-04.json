@@ -1,0 +1,23 @@
+{
+  "logName": "projects/my-project/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "authenticationInfo": {
+      "principalSubject": "principal://iam.googleapis.com/projects/1234567890123/locations/global/workloadIdentityPools/aws-pool/subject/012345678901"
+    },
+    "methodName": "GenerateAccessToken",
+    "request": {
+      "@type": "type.googleapis.com/google.iam.credentials.v1.GenerateAccessTokenRequest",
+      "name": "projects/-/serviceAccounts/my-service-account@my-project.iam.gserviceaccount.com"
+    },
+    "resourceName": "projects/-/serviceAccounts/123456789012345678901"
+  },
+  "resource": {
+    "labels": {
+      "email_id": "my-service-account@my-project.iam.gserviceaccount.com",
+      "project_id": "my-project",
+      "unique_id": "123456789012345678901"
+    },
+    "type": "service_account"
+  }
+}

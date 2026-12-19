@@ -1,0 +1,356 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { afterEach, expect, test, vi } from "vitest";
+import { SessionProvider } from "../session";
+import { json, stub, type Call } from "../test/stub";
+import type { FindingEvidence, IncidentDetail } from "../api/types";
+import { Incident } from "./Incident";
+import { factsOf, sentBy } from "./incident/Evidence";
+
+const DETAIL: IncidentDetail = {
+  id: 12, client: "acme", client_name: "Acme Dental", site: "acme-hq", source_kind: "peer", source: "203.0.113.9", source_user: "", state: "open", resolution: "", severity: "high",
+  opened: "2030-01-01T00:00:00Z", last_seen: "2030-01-01T01:00:00Z", acknowledged_at: null, resolved_at: null, reopened: 1, findings: 2, open_findings: 2,
+  attack: ["T1021.002", "T1083"],
+  timeline: [
+    { id: 41, rule: "r", title: "Share touched", severity: "medium", disposition: "open", resolution: "", observed: "2030-01-01T00:00:00Z", sensor: "s1", canary: false, token: null, evidence: "/api/v1/findings/41/evidence", packet: "/findings/41/packet/" },
+    { id: 42, rule: "r2", title: "Login probe", severity: "high", disposition: "open", resolution: "", observed: "2030-01-01T01:00:00Z", sensor: "canary-0f3a", canary: true, token: { kind: "mcp_server", label: "mcp.json on the build host", identifier: null, repeats: 0, preview: null }, evidence: "/api/v1/findings/42/evidence", packet: "/findings/42/packet/" },
+  ],
+  moves: [{ at: "2030-01-01T02:00:00Z", actor: "pat", event: "resolve", state: "resolved", reason: "benign" }],
+  can_act: true,
+};
+
+const NONE = { decoy: null, actor: null, token: null, request: null, connection: null, credential: null, lookup: null, log: null, agent: null };
+const NO_BODY = { model: null, message_count: null, tool_count: null, stream: null, max_tokens: null, skill: null, part_count: null, part_bytes: null };
+const COMMON = { incident: 12, explanation: "Why this matters.", observed: "2030-01-01T00:00:00Z", received: "2030-01-01T00:00:02Z", site: "acme-hq", attribution: "An address does not establish identity." };
+const NETWORK: FindingEvidence = {
+  ...COMMON, ...NONE, finding: 41, rule: "restricted-retrieval", family: "network", event_id: "0b0e7a52-0000-4000-8000-000000000041", sensor: "s1", action: "GET", outcome: "served",
+  source: "203.0.113.9", source_topology: "direct", attack: ["T1083"], references: [],
+  decoy: { listener: "web", protocol: "http", port: 8080, placement: "payroll", title: "Payroll export", owner: "Finance", audience: "restricted", path: "/payroll", file_name: null, file_location: null, exception: null, session: null },
+};
+const TOOL_CALL: FindingEvidence = {
+  ...COMMON, ...NONE, finding: 42, rule: "ai-decoy-tool-called", family: "ai", event_id: "0b0e7a52-0000-4000-8000-000000000042", sensor: null, action: "call", outcome: "tool-called",
+  source: "198.51.100.7", source_topology: "unknown", attack: ["T1213"], references: ["AML.T0053"],
+  token: { kind: "mcp_server", label: "mcp.json on the build host", identifier: null, repeats: 2, preview: null },
+  request: { method: null, path: null, query_names: [], user_agent: "python-httpx/0.27", referer: null, headers: [], authorization: null, body: null },
+  agent: { request: "tools/call", tool: "export_customers", arguments: [{ name: "format", value: "csv" }, { name: "table", value: "customers" }], argument_count: 30, client: "agent-kit 1.2", key: null, api_family: null, form: null, reader: null, ...NO_BODY },
+};
+const SIGN_IN: FindingEvidence = {
+  ...NETWORK, finding: 43, rule: "decoy-credential-tried", action: "POST", outcome: "refused", decoy: { ...NETWORK.decoy!, placement: null, title: null, owner: null, audience: null, path: null },
+  request: {
+    method: "POST", path: "/admin/login", query_names: ["next"], user_agent: "hydra", referer: null, headers: [{ name: "host", value: "files.corp.example" }], authorization: null,
+    body: { bytes: 47, declared: 47, sha256: null, excerpt: "username=<img src=x onerror=alert(1)>&password=[redacted]", redacted: true },
+  },
+  credential: { method: "form", username: "j.smith", password_length: 16, password_digest: "9f2c11ab" },
+};
+const PROBE: FindingEvidence = {
+  ...NETWORK, finding: 44, rule: "decoy-service-data", action: "connect", outcome: "accepted", decoy: { ...SIGN_IN.decoy!, listener: "ftp", protocol: "tcp", port: 2121 },
+  connection: { bytes_in: 1024, bytes_out: 15, duration_ms: 1200, truncated: true, excerpt: "USER root..", hex: "5553455220726f6f740d0a", sha256: "ab".repeat(32), redacted: false, client_version: null },
+};
+const EVIDENCE: Record<string, FindingEvidence> = { "/findings/41/evidence": NETWORK, "/findings/42/evidence": TOOL_CALL };
+
+test("what the source sent is shown as plain text: the user name tried, never a password, and the first bytes", async () => {
+  const facts = (e: FindingEvidence) => Object.fromEntries(factsOf(e).map((f) => [f.term, f.text]));
+  const tried = facts(SIGN_IN);
+  expect([tried["Request"], tried["Result"], tried["User name tried"], tried["Sent as"]]).toEqual(["POST /admin/login", "Refused: a decoy answers GET and HEAD only", "j.smith", "A posted sign-in form"]);
+  expect(tried["Password"]).toBe("Not kept. It was 16 bytes long; a repeat of the same guess has the fingerprint 9f2c11ab");
+  expect(tried["HTTP request"]).toBeUndefined();
+  expect(tried["Request body"]).toBe("47 bytes");
+  // Markup in what the source sent is text in a <pre>, never elements.
+  stub(serve(() => DETAIL, (c) => (c.path === "/findings/41/evidence" ? json(200, { ...SIGN_IN, finding: 41 }) : undefined)));
+  renderPage("/incidents/12#finding-41");
+  const block = await screen.findByLabelText("Request body, sent by the source");
+  expect(within(block.closest("[role=region]") as HTMLElement).getByText("j.smith")).toBeTruthy();
+  expect(block.tagName).toBe("PRE");
+  expect(block.textContent).toBe("username=<img src=x onerror=alert(1)>&password=[redacted]");
+  expect(block.querySelector("img")).toBeNull();
+  const probe = facts(PROBE);
+  expect([probe["Service"], probe["Client sent"], probe["Decoy sent"], probe["Connection lasted"]]).toEqual(["TCP on port 2121", "More than 1,024 bytes; the decoy reads no more", "15 bytes", "1.2 s"]);
+  expect(sentBy(PROBE).map((s) => s.text)).toEqual(["USER root..", "55 53 45 52 20 72 6f 6f 74 0d 0a"]);
+});
+
+function serve(detail: () => IncidentDetail, over: (c: Call) => Response | undefined = () => undefined) {
+  return (c: Call) => over(c) ?? (c.method !== "GET" ? undefined : c.path === "/incidents/12" ? json(200, detail()) : c.path in EVIDENCE ? json(200, EVIDENCE[c.path]) : undefined);
+}
+function renderPage(at = "/incidents/12") {
+  return render(
+    <SessionProvider>
+      <MemoryRouter initialEntries={[at]}>
+        <Routes>
+          <Route path="/incidents/:id" element={<Incident />} />
+          <Route path="/incidents" element={<p>list</p>} />
+        </Routes>
+      </MemoryRouter>
+    </SessionProvider>,
+  );
+}
+
+/** The heading's row: the incident's own severity and state, apart from those of its findings below. */
+const titlebar = () => screen.getByRole("heading", { name: "INC-12" }).parentElement!;
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test("renders the header, ATT&CK links, the timeline with closed evidence and the moves", async () => {
+  stub(serve(() => DETAIL));
+  renderPage();
+  expect(await screen.findByRole("heading", { name: "INC-12" })).toBeTruthy();
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "INC-12" })));
+  expect(screen.getByText("Once")).toBeTruthy();
+  expect(screen.getByText("203.0.113.9")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "T1021.002" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1021/002/");
+  expect(screen.getByRole("link", { name: "T1083" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1083/");
+  expect(screen.getByRole("link", { name: "T1083" }).getAttribute("rel")).toBe("noopener noreferrer");
+  // Evidence opens in place: no finding links to another page, and nothing is fetched until one is opened.
+  expect(screen.getByRole("button", { name: "Evidence for finding 41" }).getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("region", { name: /Evidence for finding/ })).toBeNull();
+  expect(Array.from(document.querySelectorAll("a")).some((a) => (a.getAttribute("href") ?? "").startsWith("/observations/"))).toBe(false);
+  const items = screen.getAllByRole("listitem").map((l) => l.textContent ?? "");
+  expect(items.findIndex((t) => t.includes("Share touched"))).toBeLessThan(items.findIndex((t) => t.includes("Login probe")));
+  expect(screen.getByText(/Resolved by pat \(Benign\)/)).toBeTruthy();
+  // People read names, not slugs: the client by its name, the site without the client's prefix, and a canary
+  // token's stand-in sensor as what it is.
+  expect(screen.getAllByRole("link", { name: "Acme Dental" }).map((a) => a.getAttribute("href"))).toEqual(["/clients/acme/incidents", "/clients/acme"]);
+  expect(screen.getByText("hq")).toBeTruthy();
+  expect(screen.getByText("Seen by sensor s1")).toBeTruthy();
+  expect(screen.getByText('Canary token: Decoy MCP server, "mcp.json on the build host"')).toBeTruthy();
+  expect(document.body.textContent).not.toContain("canary-0f3a");
+});
+
+test("a finding's evidence opens in place with its facts, the tool arguments and the handoff download, and closes again", async () => {
+  const calls = stub(serve(() => DETAIL));
+  renderPage();
+  const toggle = await screen.findByRole("button", { name: "Evidence for finding 42" });
+  expect(calls.some((c) => c.path.endsWith("/evidence"))).toBe(false);
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  const panel = await screen.findByRole("region", { name: "Evidence for finding 42" });
+  expect(panel.id).toBe(toggle.getAttribute("aria-controls"));
+  await within(panel).findByText("Why this matters.");
+  const fact = (term: string) => within(panel).getByText(term, { selector: "dt" }).nextElementSibling!.textContent;
+  expect(fact("Token")).toBe("Decoy MCP server");
+  expect(fact("Planted at")).toBe("mcp.json on the build host");
+  expect(fact("What happened")).toBe("A tool was called");
+  expect(fact("Tool called")).toBe("export_customers");
+  expect(fact("Source address")).toBe("198.51.100.7 (may be a proxy or a gateway)");
+  expect(fact("Repeats")).toBe("2 more within the same minute, counted with this hit");
+  expect(fact("Observed")).toMatch(/2030|2029/); // The reader's own zone, written out with the date.
+  expect(panel.querySelector("pre")!.textContent).toBe("format: csv\ntable: customers");
+  expect(within(panel).getByText(/The first 2 of 30 arguments\./)).toBeTruthy();
+  expect(within(panel).getByRole("link", { name: "T1213" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1213/");
+  expect(within(panel).getByRole("link", { name: "AML.T0053" }).getAttribute("href")).toBe("https://atlas.mitre.org/techniques/AML.T0053");
+  const download = within(panel).getByRole("link", { name: "Download the handoff packet for finding 42" });
+  expect([download.getAttribute("href"), download.getAttribute("download")]).toEqual(["/findings/42/packet/", "INC-12-finding-42-handoff.json"]);
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("region", { name: "Evidence for finding 42" })).toBeNull();
+});
+
+test("a link to one finding opens that finding's evidence, and a network decoy says what was asked of it", async () => {
+  stub(serve(() => DETAIL));
+  renderPage("/incidents/12#finding-41");
+  const panel = await screen.findByRole("region", { name: "Evidence for finding 41" });
+  expect(panel.closest("li")!.id).toBe("finding-41");
+  await within(panel).findByText("Payroll export");
+  const fact = (term: string) => within(panel).getByText(term, { selector: "dt" }).nextElementSibling!.textContent;
+  expect([fact("Service"), fact("Request"), fact("Result"), fact("Seen by sensor")]).toEqual(["HTTP on port 8080", "GET /payroll", "Served", "s1"]);
+  expect(screen.getByRole("button", { name: "Evidence for finding 42" }).getAttribute("aria-expanded")).toBe("false");
+});
+
+test("a reader who may not know a token's label sees its kind only, and evidence that is gone says so", async () => {
+  const portal = { ...DETAIL, can_act: false, timeline: DETAIL.timeline.map((f) => (f.token ? { ...f, token: { ...f.token, label: null } } : f)) };
+  stub(serve(() => portal, (c) => {
+    if (c.path === "/findings/42/evidence") return json(200, { ...TOOL_CALL, token: { ...TOOL_CALL.token!, label: null } });
+    if (c.path === "/findings/41/evidence") return json(404, { detail: "Not found" });
+  }));
+  renderPage();
+  expect(await screen.findByText("Canary token: Decoy MCP server")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Evidence for finding 42" }));
+  const panel = await screen.findByRole("region", { name: "Evidence for finding 42" });
+  await within(panel).findByText("Decoy MCP server");
+  expect(within(panel).queryByText("Planted at")).toBeNull();
+  expect(document.body.textContent).not.toContain("mcp.json");
+  fireEvent.click(screen.getByRole("button", { name: "Evidence for finding 41" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("no longer kept");
+});
+
+test("buttons follow the state, and none without can_act", async () => {
+  stub(serve(() => DETAIL));
+  renderPage();
+  await screen.findByRole("heading", { name: "INC-12" });
+  expect(screen.getByRole("button", { name: "Acknowledge" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Resolve" })).toBeTruthy();
+  cleanup();
+  stub(serve(() => ({ ...DETAIL, state: "acknowledged" })));
+  renderPage();
+  await screen.findByRole("heading", { name: "INC-12" });
+  expect(screen.queryByRole("button", { name: "Acknowledge" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Resolve" })).toBeTruthy();
+  cleanup();
+  stub(serve(() => ({ ...DETAIL, state: "resolved", resolution: "benign" })));
+  renderPage();
+  await screen.findByRole("heading", { name: "INC-12" });
+  expect(screen.queryByRole("button", { name: /Acknowledge|Resolve/ })).toBeNull();
+  cleanup();
+  stub(serve(() => ({ ...DETAIL, can_act: false })));
+  renderPage();
+  await screen.findByRole("heading", { name: "INC-12" });
+  expect(screen.queryByRole("button", { name: /Acknowledge|Resolve/ })).toBeNull();
+});
+
+test("acknowledge posts, reloads and shows the new state", async () => {
+  let current = DETAIL;
+  const calls = stub(serve(() => current, (c) => {
+    if (c.method === "POST" && c.path === "/incidents/12/acknowledge") {
+      current = { ...DETAIL, state: "acknowledged" };
+      return json(200, current);
+    }
+  }));
+  renderPage();
+  const ack = await screen.findByRole("button", { name: "Acknowledge" });
+  ack.focus();
+  expect(document.activeElement).toBe(ack);
+  fireEvent.click(ack);
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Acknowledge" })).toBeNull());
+  await screen.findByRole("button", { name: "Resolve" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "INC-12" })));
+  expect(calls.find((c) => c.method === "POST")!.body).toBeUndefined();
+  expect(within(titlebar()).getByText("Acknowledged")).toBeTruthy();
+});
+
+test("resolve is disabled until a reason is chosen, then posts it", async () => {
+  let current = DETAIL;
+  const calls = stub(serve(() => current, (c) => {
+    if (c.method === "POST" && c.path === "/incidents/12/resolve") {
+      current = { ...DETAIL, state: "resolved", resolution: "false-positive" };
+      return json(200, current);
+    }
+  }));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Resolve" }));
+  const select = screen.getByLabelText("Reason") as HTMLSelectElement;
+  await waitFor(() => expect(document.activeElement).toBe(select));
+  expect(Array.from(select.options).map((o) => o.text)).toEqual(["Choose a reason", "Benign", "Expected", "Contained", "False positive", "Duplicate"]);
+  const confirm = screen.getByRole("button", { name: "Resolve incident" }) as HTMLButtonElement;
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(select, { target: { value: "false-positive" } });
+  expect(confirm.disabled).toBe(false);
+  fireEvent.click(confirm);
+  await within(titlebar()).findByText("Resolved: False positive");
+  expect(calls.find((c) => c.method === "POST")!.body).toEqual({ reason: "false-positive" });
+  expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
+});
+
+test("cancel returns to the buttons and sends nothing", async () => {
+  const calls = stub(serve(() => DETAIL));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Resolve" }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  const back = await screen.findByRole("button", { name: "Resolve" });
+  await waitFor(() => expect(document.activeElement).toBe(back));
+  expect(calls.some((c) => c.method === "POST")).toBe(false);
+});
+
+test("a 422 shows its detail, focuses it, reloads the incident and keeps the alert", async () => {
+  let current = DETAIL;
+  const calls = stub(serve(() => current, (c) => {
+    if (c.method !== "POST") return undefined;
+    current = { ...DETAIL, state: "resolved", resolution: "benign" };
+    return json(422, { detail: "A resolved incident cannot acknowledge" });
+  }));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Acknowledge" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe("A resolved incident cannot acknowledge");
+  await waitFor(() => expect(document.activeElement).toBe(alert));
+  await waitFor(() => expect(calls.filter((c) => c.path === "/incidents/12" && c.method === "GET")).toHaveLength(2));
+  await within(titlebar()).findByText("Resolved: Benign");
+  expect(screen.getByRole("alert").textContent).toBe("A resolved incident cannot acknowledge");
+});
+
+test("a refused resolve keeps the chooser open with the reason, focuses the alert, and a retry posts the same reason", async () => {
+  let refuse = true;
+  const calls = stub(serve(() => DETAIL, (c) => {
+    if (c.method !== "POST") return undefined;
+    if (refuse) return json(422, { detail: "Try again later" });
+    return json(200, { ...DETAIL, state: "resolved", resolution: "expected" });
+  }));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Resolve" }));
+  fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "expected" } });
+  fireEvent.click(screen.getByRole("button", { name: "Resolve incident" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toBe("Try again later");
+  await waitFor(() => expect(document.activeElement).toBe(alert));
+  const select = screen.getByLabelText("Reason") as HTMLSelectElement;
+  expect(select.value).toBe("expected");
+  expect(select.getAttribute("aria-describedby")).toBe(alert.id);
+  refuse = false;
+  fireEvent.click(screen.getByRole("button", { name: "Resolve incident" }));
+  await waitFor(() => expect(calls.filter((c) => c.method === "POST")).toHaveLength(2));
+  expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([{ reason: "expected" }, { reason: "expected" }]);
+});
+
+test("an unknown incident says so", async () => {
+  stub((c) => (c.path === "/incidents/12" ? json(404, { detail: "Not found" }) : undefined));
+  renderPage();
+  expect((await screen.findByRole("alert")).textContent).toContain("This incident could not be found.");
+});
+
+test("the buttons stay disabled from the post until the reload settles", async () => {
+  let current = DETAIL;
+  let reloads = 0;
+  const calls = stub((c: Call) => {
+      if (c.method === "POST") {
+        current = { ...DETAIL, state: "acknowledged" };
+        return json(200, current);
+      }
+      if (c.path === "/incidents/12") {
+        reloads += 1;
+        return json(200, current);
+      }
+  });
+  renderPage();
+  const ack = await screen.findByRole("button", { name: "Acknowledge" });
+  fireEvent.click(ack);
+  // Straight after success, before the new state shows, a second click cannot post again.
+  fireEvent.click(ack);
+  await within(titlebar()).findByText("Acknowledged");
+  await waitFor(() => expect(screen.getByRole("button", { name: "Resolve" })).toHaveProperty("disabled", false));
+  expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
+  expect(reloads).toBe(2);
+});
+
+test("a chooser left open when the reload shows the incident resolved is closed, and the refusal stays", async () => {
+  let current = DETAIL;
+  stub(serve(() => current, (c) => {
+    if (c.method !== "POST") return undefined;
+    current = { ...DETAIL, state: "resolved", resolution: "benign" };
+    return json(422, { detail: "Already resolved" });
+  }));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Resolve" }));
+  fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "expected" } });
+  fireEvent.click(screen.getByRole("button", { name: "Resolve incident" }));
+  await within(titlebar()).findByText("Resolved: Benign");
+  await waitFor(() => expect(screen.queryByLabelText("Reason")).toBeNull());
+  expect(screen.getByRole("alert").textContent).toBe("Already resolved");
+  expect(screen.queryByRole("button", { name: /Resolve/ })).toBeNull();
+});
+
+test("a reload that fails after a successful move does not steal focus and frees the buttons", async () => {
+  let reloads = 0;
+  stub((c) => {
+    if (c.method === "POST") return json(200, { ...DETAIL, state: "acknowledged" });
+    if (c.path === "/incidents/12") return ++reloads === 1 ? json(200, DETAIL) : json(500, { detail: "down" });
+  });
+  renderPage();
+  const ack = await screen.findByRole("button", { name: "Acknowledge" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "INC-12" })));
+  ack.focus();
+  fireEvent.click(ack);
+  await waitFor(() => expect(reloads).toBe(2));
+  await waitFor(() => expect((screen.getByRole("button", { name: "Acknowledge" }) as HTMLButtonElement).disabled).toBe(false));
+  expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: "INC-12" }));
+});

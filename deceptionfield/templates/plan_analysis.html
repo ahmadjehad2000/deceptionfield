@@ -1,0 +1,29 @@
+<section aria-label="Preview results">
+{% if analysis.scenario_count %}
+  <h3>Scenario comparison</h3>
+  <p>{{ analysis.scenario_count }} authored scenarios. A distinct edition can identify the reference used. Its location and the requester's identity remain unobserved.</p>
+  {% for pair in analysis.pairs %}
+    <article class="record"><h4>{{ pair.left }} / {{ pair.right }}</h4>
+      <p><strong>{{ pair.status|capfirst }}</strong>{% if pair.distinguishing %} · {{ pair.distinguishing|join:", " }}{% endif %}</p>
+      <p>{{ pair.left_response }} · {{ pair.left_record.listener }} / {{ pair.left_record.placement|default:"unknown placement" }} · {{ pair.left_record.audience }} · {{ pair.left_record.action }} {{ pair.left_record.outcome }}</p>
+      <p>{{ pair.right_response }} · {{ pair.right_record.listener }} / {{ pair.right_record.placement|default:"unknown placement" }} · {{ pair.right_record.audience }} · {{ pair.right_record.action }} {{ pair.right_record.outcome }}</p>
+    </article>
+  {% empty %}<p>All scenarios specify the same intended response.</p>{% endfor %}
+{% else %}
+  <h3>Exception simulation</h3>
+  <p>{{ analysis.sample_count }} cases · {{ analysis.selection }}{% if analysis.truncated %} · Earlier records omitted{% endif %}</p>
+  {% if analysis.first_observed %}<p>Observed window · {{ analysis.first_observed }} to {{ analysis.last_observed }}</p>{% endif %}
+  {% for status,count in analysis.counts.items %}<span>{{ status|capfirst }} {{ count }}{% if not forloop.last %} · {% endif %}</span>{% endfor %}
+  {% for row in analysis.rows %}
+    <div class="record"><strong>{{ row.status|capfirst }}</strong>
+      {% if row.observation_id %}<a href="{% url 'observation' row.observation_id %}">{{ row.event_id }}</a>
+      <p>{{ row.observed }} · revision {{ row.revision }} · recorded: {{ row.old_rule|default:"no finding" }}{% if row.old_exception %} ({{ row.old_exception }}){% endif %}
+      {% if row.proposed_rule != None %} · proposed: {{ row.proposed_rule|default:"no finding" }}{% endif %}</p>{% else %}{{ row.event_id }}{% endif %}
+      <p>{{ row.reason }}</p>
+    </div>
+  {% empty %}<p>No retained observations in this selection.</p>{% endfor %}
+{% endif %}
+  <details><summary>Comparison inputs</summary><p>{{ analysis.site }} / {{ analysis.sensor }} · generation {{ analysis.generation }} · evaluator {{ analysis.evaluator_version }}</p>
+  <p>Base revision {{ analysis.base_revision|default:"unassigned" }}</p><pre>{{ analysis.base_digest|default:"unassigned" }}</pre>
+  <p>Candidate digest</p><pre>{{ analysis.candidate_digest }}</pre></details>
+</section>

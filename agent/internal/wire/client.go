@@ -1,0 +1,122 @@
+package wire
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// Timeout matches the Python sensor's manager client.
+const Timeout = 4 * time.Second
+
+// EnrollTimeout bounds enrolment. Redeeming a token is not idempotent: a
+// timeout after the manager committed spends the token, so it gets far more
+// time than a sync.
+const EnrollTimeout = 30 * time.Second
+
+var (
+	// ErrRejected means the manager answered 403: bad credential or token.
+	ErrRejected = errors.New("wire: rejected by manager")
+	// ErrContract means the manager answered 422: the request is outside the
+	// contract. It is neither transient nor a rejection.
+	ErrContract = errors.New("wire: request outside manager contract")
+)
+
+type Client struct {
+	base string
+	hc   *http.Client
+}
+
+// NewClient returns a client for the manager at base. A nil hc gets a 4 s timeout.
+func NewClient(base string, hc *http.Client) *Client {
+	if hc == nil {
+		hc = &http.Client{Timeout: Timeout}
+	}
+	return &Client{base: strings.TrimRight(base, "/"), hc: hc}
+}
+
+// NewEnrollClient returns a client for the manager at base with EnrollTimeout.
+func NewEnrollClient(base string) *Client {
+	return NewClient(base, &http.Client{Timeout: EnrollTimeout})
+}
+
+func (c *Client) Enroll(ctx context.Context, token, hostname string, info AgentInfo) (EnrollResult, error) {
+	var out EnrollResult
+	body := struct {
+		Token    string    `json:"token"`
+		Hostname string    `json:"hostname"`
+		Agent    AgentInfo `json:"agent"`
+	}{token, hostname, info}
+	err := c.post(ctx, "enroll", "", body, &out)
+	return out, err
+}
+
+func (c *Client) Sync(ctx context.Context, credential string, r Report) (Desired, error) {
+	var out Desired
+	err := c.post(ctx, "sync", credential, r, &out)
+	return out, err
+}
+
+// Send posts events and returns the IDs the manager accepted. The caller
+// compares them with what it sent before acknowledging.
+func (c *Client) Send(ctx context.Context, credential string, events []Event) ([]string, error) {
+	var out struct {
+		Accepted []string `json:"accepted"`
+	}
+	if events == nil {
+		events = []Event{}
+	}
+	if err := c.post(ctx, "events", credential, struct {
+		Events []Event `json:"events"`
+	}{events}, &out); err != nil {
+		return nil, err
+	}
+	return out.Accepted, nil
+}
+
+// post never puts the credential or token into an error string.
+func (c *Client) post(ctx context.Context, op, credential string, in, out any) error {
+	payload, err := json.Marshal(in)
+	if err != nil {
+		return fmt.Errorf("wire: encode %s: %w", op, err)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/wire/"+op+"/", bytes.NewReader(payload))
+	if err != nil {
+		return fmt.Errorf("wire: build %s request: %w", op, err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if credential != "" {
+		req.Header.Set("Authorization", "Bearer "+credential)
+	}
+	res, err := c.hc.Do(req)
+	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return fmt.Errorf("wire: %s: %w", op, err)
+	}
+	defer func() {
+		io.Copy(io.Discard, io.LimitReader(res.Body, 64<<10))
+		res.Body.Close()
+	}()
+	switch {
+	case res.StatusCode == http.StatusForbidden:
+		return ErrRejected
+	case res.StatusCode == http.StatusUnprocessableEntity:
+		return ErrContract
+	case res.StatusCode < 200 || res.StatusCode > 299:
+		return fmt.Errorf("wire: %s: manager answered %d", op, res.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(res.Body, 32<<20)).Decode(out); err != nil {
+		return fmt.Errorf("wire: %s: unreadable response: %w", op, err)
+	}
+	return nil
+}

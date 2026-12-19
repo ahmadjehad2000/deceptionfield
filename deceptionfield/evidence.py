@@ -1,0 +1,232 @@
+"""A finding's evidence as typed facts: what the API returns (api.schemas.FindingEvidence) and the console shows.
+
+Everything here is read from what is already stored: the observation, the manifest revision it was made under,
+and, for a token, its hit. A hit's `detail` is an allowlist written at ingest (never a cookie, an Authorization
+header, a query value, a message or a presented key), and so is a network observation's (contracts.Detail: what
+the client sent, cut and reduced to printable text by the sensor and again at ingest, never a password). A
+token's lure (its bait secret, an AD token's
+signing key) is never read here at all.
+
+`labels` says whether the reader may know how a token is configured: its label (the operator's note on where it
+is planted) and the identifier its hits are matched by. A reader whose strongest role on the site is viewer may
+not, as on the token list, and gets the token's kind only; of a provider's log event they do not get who the
+caller was (the honey principal itself, its account and the role it came through) either.
+"""
+from . import aitraps, canaries, intelligence, tripwires
+from .models import CanaryHit
+from .rules import RULES
+from .services import placement
+
+TEXT_MAX = 512  # Characters of any one text; ingest already cuts shorter (256, or 80 for a tool argument).
+ITEMS_MAX = 32  # Entries of any one list.
+FAMILIES = ("network", "endpoint", "token", "cloud", "identity", "ai")
+# Of a log hit's detail, who the caller was: it names the honey principal, so a viewer does not get it.
+CALLER_FIELDS = ("principal", "principal_id", "account", "issuer")
+PROVIDERS = {"aws_key": "aws", "azure_app": "azure", "gcp_key": "gcp", "entra_user": "entra", "ad_user": "ad"}
+_FAMILY = {**dict.fromkeys(tripwires.URL_KINDS, "token"), **dict.fromkeys(tripwires.CLOUD_KINDS, "cloud"),
+           **dict.fromkeys(tripwires.IDENTITY_KINDS, "identity"), **dict.fromkeys(tripwires.AI_KINDS, "ai")}
+
+
+def sees_labels(role):
+    """Whether a site role may know a token's label and identifier: every role but viewer."""
+    return role is not None and role != "viewer"
+
+
+def _text(value):
+    """A stored value as bounded text; "" for nothing. Numbers (a Windows event id) are written out."""
+    if value is None or isinstance(value, (bool, dict, list)):
+        return ""
+    return str(value)[:TEXT_MAX]
+
+
+def _pairs(mapping):
+    """A stored mapping as bounded {name, value} rows, by name (the database keeps no order of its own); rows
+    without a name or a value are left out."""
+    if not isinstance(mapping, dict):
+        return []
+    rows = [{"name": _text(name), "value": _text(value)} for name, value in sorted(mapping.items())]
+    return [row for row in rows if row["name"] and row["value"]][:ITEMS_MAX]
+
+
+def _names(values):
+    return [_text(value) for value in values if _text(value)][:ITEMS_MAX] if isinstance(values, list) else []
+
+
+def token_block(hit, labels):
+    """The token behind a hit: its kind always, its label and identifier only for a reader who may know them."""
+    token = hit.token
+    return {"kind": token.kind, "label": token.label if labels else None,
+            "identifier": (token.match or None) if labels else None,
+            "repeats": hit.folded, "preview": hit.preview or None}
+
+
+def _decoy(obs):
+    """The decoy an agent's observation is about, from the manifest revision it was observed under."""
+    manifest = obs.revision.manifest
+    listener = next((row for row in manifest.get("listeners", []) if row.get("id") == obs.listener), {})
+    item = placement(obs.revision, obs.placement) if obs.placement else {}
+    return {"listener": obs.listener, "protocol": _text(listener.get("protocol")), "port": listener.get("port"),
+            "placement": obs.placement or None, "title": _text(item.get("title")) or None,
+            "owner": _text(item.get("owner")) or None, "audience": obs.audience or None,
+            "path": item.get("path"), "file_name": item.get("file_name"),
+            "file_location": item.get("file_location"), "exception": obs.exception or None,
+            "session": str(obs.lineage) if obs.lineage else None}
+
+
+def _actor(obs):
+    actor = obs.actor or {}
+    return {"user": _text(actor.get("user")) or None, "process": _text(actor.get("process")) or None,
+            "pid": actor.get("pid") if isinstance(actor.get("pid"), int) else None}
+
+
+def _number(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _request(detail):
+    """The HTTP facts a hit kept, or None when it kept none (a DNS query, a log event, an MCP message)."""
+    block = {"method": _text(detail.get("method")) or None, "path": _text(detail.get("path")) or None,
+             "query_names": _names(detail.get("query_names")), "user_agent": _text(detail.get("user_agent")) or None,
+             "referer": _text(detail.get("referer")) or None, "headers": _pairs(detail.get("headers"))}
+    return {**block, "authorization": None, "body": None} if any(block.values()) else None
+
+
+def _decoy_request(obs, decoy):
+    """The HTTP request a decoy listener kept (an observation's `detail.http`), or None when it kept none."""
+    kept = (obs.detail or {}).get("http")
+    if not isinstance(kept, dict):
+        return None
+    headers = kept.get("headers") if isinstance(kept.get("headers"), dict) else {}
+    body = None
+    if kept.get("body_bytes") or kept.get("body_declared"):
+        body = {"bytes": _number(kept.get("body_bytes")) or 0, "declared": _number(kept.get("body_declared")),
+                "sha256": _text(kept.get("body_sha256")) or None, "excerpt": _text(kept.get("body_excerpt")) or None,
+                "redacted": kept.get("redacted") is True}
+    return {"method": obs.action, "path": _text(kept.get("path")) or decoy["path"],
+            "query_names": _names(kept.get("query_names")), "user_agent": _text(headers.get("user-agent")) or None,
+            "referer": _text(headers.get("referer")) or None,
+            "headers": _pairs({name: value for name, value in headers.items() if name not in ("user-agent", "referer")}),
+            "authorization": _text(kept.get("auth")) or None, "body": body}
+
+
+def _connection(obs):
+    """What a TCP decoy kept of the connection (an observation's `detail.stream`), or None."""
+    kept = (obs.detail or {}).get("stream")
+    if not isinstance(kept, dict):
+        return None
+    return {"bytes_in": _number(kept.get("bytes_in")) or 0, "bytes_out": _number(kept.get("bytes_out")) or 0,
+            "duration_ms": _number(kept.get("duration_ms")) or 0, "truncated": kept.get("truncated") is True,
+            "excerpt": _text(kept.get("excerpt")) or None, "hex": _text(kept.get("hex")) or None,
+            "sha256": _text(kept.get("sha256")) or None, "redacted": kept.get("redacted") is True,
+            "client_version": _text(kept.get("client_version")) or None}
+
+
+def _credential(obs):
+    """The sign-in tried on a decoy (an observation's `detail.credential`), or None. There is no password to
+    give: ingest keeps its length and a short digest only."""
+    kept = (obs.detail or {}).get("credential")
+    if not isinstance(kept, dict):
+        return None
+    return {"method": _text(kept.get("method")), "username": _text(kept.get("username")) or None,
+            "password_length": _number(kept.get("password_length")),
+            "password_digest": _text(kept.get("password_digest")) or None}
+
+
+def _lookup(detail):
+    return {"name": _text(detail.get("qname")), "type": _text(detail.get("qtype")),
+            "labels": _names(detail.get("labels"))}
+
+
+def _log(kind, detail, labels):
+    """A provider's or a domain controller's log event. `event` is the provider's name for what was done (an AWS
+    event name, a GCP method, a Windows event id); a field the provider's log has none of is null. Who the caller
+    was names the honey principal, so, like the token's identifier, only a reader with `labels` gets it."""
+    def field(name):
+        return _text(detail.get(name)) or None
+
+    def caller(name):
+        return field(name) if labels and name in CALLER_FIELDS else None
+
+    return {"provider": PROVIDERS[kind], "event": field("event") or field("method"), "service": field("service"),
+            "region": field("region"), "user": field("user"), "application": field("app"),
+            "client_application": field("client_app"), "service_principal": field("service_principal"),
+            "resource": field("resource"), "user_agent": field("user_agent"), "error": field("error"),
+            "event_id": field("event_id"), "reported_by": field("reported_by"),
+            "principal_type": field("principal_type"), "principal": caller("principal"),
+            "principal_id": caller("principal_id"), "account": caller("account"), "issuer": caller("issuer"),
+            "location": field("location"), "os": field("os"), "browser": field("browser")}
+
+
+def _agent(kind, detail):
+    """What an AI-agent tripwire kept: the protocol request, a called tool with its arguments (each value already
+    cut at ingest), the client's own name, whether a presented key was the bait key (never the key), whose API a
+    honey key's path belongs to, and who a canary document's reader says it is."""
+    arguments = detail.get("arguments")
+    count = detail.get("argument_count")
+    path = detail.get("path") if isinstance(detail.get("path"), str) else ""
+    return {"request": _text(detail.get("request")) or None, "tool": _text(detail.get("tool")) or None,
+            "arguments": _pairs(arguments),
+            "argument_count": count if isinstance(count, int) and not isinstance(count, bool) else None,
+            "client": _text(detail.get("client")) or None, "key": _text(detail.get("key")) or None,
+            "api_family": aitraps.llm_family(path) if kind == "llm_key" else None,
+            "form": _text(detail.get("form")) or None, "reader": _text(detail.get("reader")) or None,
+            "model": _text(detail.get("model")) or None, "message_count": _number(detail.get("message_count")),
+            "tool_count": _number(detail.get("tool_count")),
+            "stream": detail.get("stream") if isinstance(detail.get("stream"), bool) else None,
+            "max_tokens": _number(detail.get("max_tokens")), "skill": _text(detail.get("skill")) or None,
+            "part_count": _number(detail.get("part_count")), "part_bytes": _number(detail.get("part_bytes"))}
+
+
+def detail_rows(detail):
+    """A network observation's detail as (name, text) rows for the observation page; [] when it has none."""
+    if not isinstance(detail, dict):
+        return []
+    rows = []
+    for block, title in (("credential", "Sign-in tried"), ("http", "Request"), ("stream", "Connection")):
+        part = detail.get(block)
+        for name, value in (part.items() if isinstance(part, dict) else ()):
+            if isinstance(value, dict):
+                rows += [(f"{title}: {name} {key}", _text(text)) for key, text in sorted(value.items())]
+            elif isinstance(value, list):
+                rows.append((f"{title}: {name.replace('_', ' ')}", ", ".join(_names(value))))
+            elif value not in ("", None, False):
+                rows.append((f"{title}: {name.replace('_', ' ')}", "yes" if value is True else _text(value)))
+    return [row for row in rows if row[1]][:ITEMS_MAX * 2]
+
+
+def of(finding, labels):
+    """The evidence of `finding` (with `evidence__sensor` and `evidence__revision` loaded) for a reader who may
+    (`labels`) or may not know how a token is configured."""
+    obs = finding.evidence
+    rule = RULES.get(finding.rule)  # A row from before rules were fixed may name one that no longer exists.
+    hit = None
+    if obs.provenance == canaries.PROVENANCE:
+        hit = CanaryHit.objects.select_related("token").filter(observation=obs).first()
+    kind = hit.token.kind if hit else None
+    detail = hit.detail if hit and isinstance(hit.detail, dict) else {}
+    if hit or obs.provenance == canaries.PROVENANCE:
+        family = _FAMILY.get(kind, "token")
+    else:
+        family = "endpoint" if obs.actor or _decoy(obs)["protocol"] == "file" else "network"
+    agent_side = family in ("network", "endpoint")
+    decoy = _decoy(obs) if agent_side else None
+    return {
+        "finding": finding.pk, "incident": finding.incident_id, "rule": finding.rule, "family": family,
+        "explanation": finding.reason, "event_id": obs.event_id, "observed": obs.observed, "received": obs.ingested,
+        "site": obs.sensor.site_id, "sensor": obs.sensor_id if agent_side else None,
+        "action": obs.action, "outcome": obs.outcome,
+        "source": None if obs.peer == tripwires.UNKNOWN_SOURCE and family in ("cloud", "identity") else obs.peer,
+        "source_topology": obs.peer_topology,
+        "attribution": intelligence.attribution(obs, canaries.evidence(obs) if hit else None),
+        "attack": list(rule.attack) if rule else [], "references": list(rule.references) if rule else [],
+        "decoy": decoy,
+        "actor": _actor(obs) if family == "endpoint" and obs.actor else None,
+        "token": token_block(hit, labels) if hit else None,
+        "request": _request(detail) if family in ("token", "ai") else
+                   _decoy_request(obs, decoy) if family == "network" else None,
+        "connection": _connection(obs) if family == "network" else None,
+        "credential": _credential(obs) if family == "network" else None,
+        "lookup": _lookup(detail) if kind == "dns" else None,
+        "log": _log(kind, detail, labels) if family in ("cloud", "identity") else None,
+        "agent": _agent(kind, detail) if family == "ai" else None,
+    }

@@ -1,0 +1,55 @@
+{
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "status": {
+      "code": 3,
+      "message": "The current count of 800 mapped attribute google.groups exceeds the 400 count limit. Either modify your attribute mapping or the incoming assertion to produce a mapped attribute that is less than 400."
+    },
+    "authenticationInfo": {
+      "principalSubject": "3Kn-kJQal4N-WXVjxMqcOF1tQcCdBliu97lV-2P-Khc"
+    },
+    "requestMetadata": {
+      "callerIp": "2601:647:4680:9140:9d68:88c9:cab9:a908",
+      "callerSuppliedUserAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
+      "requestAttributes": {
+        "time": "2025-04-09T18:32:34.979311Z",
+        "auth": {}
+      },
+      "destinationAttributes": {}
+    },
+    "serviceName": "sts.googleapis.com",
+    "methodName": "google.identity.sts.SecurityTokenService.WebSignIn",
+    "authorizationInfo": [
+      {
+        "permission": "sts.identityProviders.checkLogging",
+        "granted": false,
+        "permissionType": "ADMIN_READ"
+      }
+    ],
+    "resourceName": "locations/global/workforcePools/my-pool/providers/my-provider",
+    "request": {
+      "@type": "type.googleapis.com/google.identity.sts.SecurityTokenService.WebSignInRequest",
+      "provider": "//iam.googleapis.com/locations/global/workforcePools/my-pool/providers/my-provider",
+      "host": "auth-staging.corp.cloud.google"
+    },
+    "metadata": {
+      "mappedAttributes": {
+        "google.subject": "3Nk-kJQal4N-WXVjxMqcOF1tQcCdBliu97lV-2P-Khc",
+        "google.providerId": "my-provider-id",
+        "google.groups": "[group-claim-1, group-claim-2, ..., group-claim-800]"
+      }
+    }
+  },
+  "insertId": "-llnhbmck3a",
+  "resource": {
+    "type": "audited_resource",
+    "labels": {
+      "service": "sts.googleapis.com",
+      "method": "google.identity.sts.SecurityTokenService.WebSignIn"
+    }
+  },
+  "timestamp": "2025-04-09T18:32:34.208412Z",
+  "severity": "ERROR",
+  "logName": "organizations/123456789012/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "receiveTimestamp": "2025-04-09T18:32:35.059811619Z"
+}

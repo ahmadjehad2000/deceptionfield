@@ -1,0 +1,272 @@
+import type { ReactNode } from "react";
+import type { CanaryForm, EvidenceToken, FindingEvidence, LogProvider } from "../../api/types";
+import { zonedTime } from "../../time";
+import { useLoad } from "../../useLoad";
+import { FORM, KIND } from "../client/canaryKinds";
+
+/** "T1021.002" links to attack.mitre.org/techniques/T1021/002/. */
+export const attackUrl = (id: string) => `https://attack.mitre.org/techniques/${id.replace(".", "/")}/`;
+const atlasUrl = (id: string) => `https://atlas.mitre.org/techniques/${id}`;
+
+// What the sensors and tokens report, in words. A value this console does not know is shown as sent.
+const OUTCOME: Record<string, string> = {
+  served: "Served", "headers sent": "Headers sent", expired: "Declined: the placement had expired", missing: "Nothing at that path",
+  interrupted: "Interrupted", accepted: "Connection accepted", written: "Banner sent", inactive: "Declined: the placement is not active",
+  opened: "The file was opened", drifted: "The file was changed", triggered: "The token was triggered", "key-used": "The honey credential was used",
+  "signed-in": "A sign-in was attempted", "ticket-requested": "A Kerberos service ticket was requested", "tools-listed": "The tools were listed",
+  "tool-called": "A tool was called", "llm-key-used": "A request reached the honey key's endpoint", "canary-followed": "The planted instruction was followed",
+  "card-read": "The agent card was read", "task-sent": "A task was sent to the decoy agent",
+  refused: "Refused: a decoy answers GET and HEAD only",
+};
+const SIGN_IN: Record<string, string> = { basic: "HTTP Basic authentication", form: "A posted sign-in form", json: "A posted JSON body" };
+const AUTHORIZATION: Record<string, string> = {
+  basic: "Basic. Its value is not kept", bearer: "Bearer token. The token is not kept", other: "Another scheme. Its value is not kept",
+};
+const count = (n: number, unit: string) => `${n.toLocaleString("en-US")} ${unit}${n === 1 ? "" : "s"}`;
+/** How long a connection lasted, in the unit a person would say. */
+export const lasted = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`);
+const FILE_ACTION: Record<string, string> = { read: "Read", modify: "Modified", rename: "Renamed", delete: "Deleted" };
+const PROTOCOL: Record<string, string> = { http: "HTTP", https: "HTTPS", tcp: "TCP", ssh: "SSH", file: "File" };
+const LOCATION: Record<string, string> = { documents: "Documents folder", shared: "Shared folder" };
+const AUDIENCE: Record<string, string> = { restricted: "Restricted", public: "Public" };
+const TOPOLOGY: Record<string, string> = {
+  direct: "the client connects directly", intermediary: "an intermediary, not the client", unknown: "may be a proxy or a gateway",
+  "cloud-log": "as the provider's log names it", "identity-log": "as the directory's log names it",
+};
+const PROVIDER: Record<LogProvider, string> = { aws: "AWS CloudTrail", azure: "Microsoft Entra sign-in log", gcp: "Google Cloud audit log", entra: "Microsoft Entra sign-in log", ad: "Active Directory security log" };
+const KEY: Record<string, string> = {
+  matched: "The bait key itself was presented", other: "Another key was presented. It was not kept", absent: "No key was presented",
+};
+const API_FAMILY: Record<string, string> = { messages: "Messages API", openai: "Chat completions API" };
+const READER: Record<string, string> = { agent: "An AI agent or a script", browser: "A browser", preview: "A link-preview service", unknown: "Unknown" };
+const words = (table: Record<string, string>, id: string) => table[id] ?? id;
+
+/** A token in a few words: its kind, and its label when the reader may know it. */
+export function tokenName(t: Pick<EvidenceToken, "kind" | "label">): string {
+  return t.label ? `${KIND[t.kind]}, "${t.label}"` : KIND[t.kind];
+}
+
+export interface Fact {
+  term: string;
+  text: string;
+  /** Shown in the data face: an address, a path, an id. */
+  mono?: boolean;
+  /** A few plain words after the value: what an address is. */
+  note?: string;
+}
+
+/** The evidence as rows of plain facts, in reading order. A fact nothing is known about is left out. */
+export function factsOf(e: FindingEvidence): Fact[] {
+  const rows: Fact[] = [];
+  const add = (term: string, text: string | null | undefined, mono = false) => {
+    if (text) rows.push({ term, text, mono });
+  };
+  const { decoy, actor, token, request, connection, credential, lookup, log, agent } = e;
+
+  add("Observed", zonedTime(e.observed));
+  if (token) {
+    add("Token", KIND[token.kind]);
+    add("Planted at", token.label);
+    add(e.family === "identity" ? "Honey account" : "Honey credential", token.identifier, true);
+  }
+  if (decoy && e.family === "endpoint") {
+    add("Decoy file", decoy.file_name ?? decoy.title ?? decoy.placement, Boolean(decoy.file_name));
+    add("Placed in", decoy.file_location && words(LOCATION, decoy.file_location));
+    add("Operation", words(FILE_ACTION, e.action));
+    add("Result", words(OUTCOME, e.outcome));
+    if (actor) {
+      add("Local user", actor.user ?? "Unknown", true);
+      add("Process", `${actor.process ?? "Unknown"}${actor.pid !== null ? ` (process id ${actor.pid})` : ""}`, true);
+    }
+    add("On the host of sensor", e.sensor, true);
+  } else if (decoy) {
+    add("Decoy", decoy.title ?? decoy.placement);
+    add("Service", decoy.protocol ? `${words(PROTOCOL, decoy.protocol)}${decoy.port !== null ? ` on port ${decoy.port}` : ""}` : decoy.listener);
+    const path = request?.path ?? decoy.path;
+    // A TCP decoy has no request: the connection is described below.
+    if (!connection) add("Request", path ? `${e.action} ${path}` : e.action, true);
+    add("Result", words(OUTCOME, e.outcome));
+    if (credential) {
+      add("User name tried", credential.username ?? "None was sent", Boolean(credential.username));
+      add("Sent as", words(SIGN_IN, credential.method));
+      add("Password", credential.password_length === null ? "None was sent"
+        : `Not kept. It was ${count(credential.password_length, "byte")} long; a repeat of the same guess has the fingerprint ${credential.password_digest}`);
+    }
+    if (connection) {
+      add("Client sent", connection.truncated ? `More than ${count(connection.bytes_in, "byte")}; the decoy reads no more` : count(connection.bytes_in, "byte"));
+      add("Decoy sent", count(connection.bytes_out, "byte"));
+      add("Connection lasted", lasted(connection.duration_ms));
+      add("Client version", connection.client_version, true);
+      add("SHA-256 of what was read", connection.sha256, true);
+    }
+    add("Seen by sensor", e.sensor, true);
+  }
+  if (decoy) {
+    add("Audience", decoy.audience && words(AUDIENCE, decoy.audience));
+    add("Decoy owner", decoy.owner);
+    add("Exception matched", decoy.exception);
+    add("Session", decoy.session, true);
+  }
+  if (!decoy) add("What happened", words(OUTCOME, e.outcome));
+  if (log) {
+    add("Read from", PROVIDER[log.provider]);
+    add(log.provider === "ad" ? "Windows event" : "Event", log.event, true);
+    add("Service", log.service, true);
+    add("Region", log.region, true);
+    add("Account named", log.user, true);
+    add("Application", log.application);
+    add("Client application", log.client_application);
+    add("Service principal", log.service_principal);
+    add("Resource", log.resource);
+    add("User agent", log.user_agent, true);
+    add("Error", log.error, true);
+    add("Caller", log.principal, true);
+    add("Caller type", log.principal_type);
+    add("Caller id", log.principal_id, true);
+    add("Account", log.account, true);
+    add("Role the session came from", log.issuer, true);
+    add("Sign-in location", log.location);
+    add("Device", [log.os, log.browser].filter(Boolean).join(", "));
+    add("Provider's event id", log.event_id, true);
+    add("Forwarded by", log.reported_by, true);
+  }
+  if (agent) {
+    add("Request", agent.request, true);
+    add("Tool called", agent.tool, true);
+    add("Client", agent.client);
+    add("Key presented", agent.key && words(KEY, agent.key));
+    add("API", agent.api_family && words(API_FAMILY, agent.api_family));
+    add("Model asked for", agent.model, true);
+    add("Request carried", [agent.message_count !== null && count(agent.message_count, "message"), agent.tool_count !== null && count(agent.tool_count, "tool")].filter(Boolean).join(", "));
+    add("Streaming", agent.stream === null ? null : agent.stream ? "Asked for" : "Not asked for");
+    add("Token limit asked for", agent.max_tokens === null ? null : agent.max_tokens.toLocaleString("en-US"));
+    add("Skill named", agent.skill, true);
+    add("Message sent", agent.part_count === null ? null : `${count(agent.part_count, "part")}, ${count(agent.part_bytes ?? 0, "byte")}. Its content is not kept`);
+    add("Document form", agent.form && (FORM[agent.form as CanaryForm] ?? agent.form));
+    add("Reader", agent.reader && words(READER, agent.reader));
+  }
+  if (lookup) {
+    add("Name looked up", lookup.name, true);
+    add("Record type", lookup.type, true);
+    add("Labels in front of it", lookup.labels.join("."), true);
+  }
+  if (request) {
+    // A decoy listener's request is already named above, with the decoy it reached.
+    if (!decoy) add("HTTP request", [request.method, request.path].filter(Boolean).join(" "), true);
+    add("Query parameter names", request.query_names.join(", "), true);
+    add("User agent", request.user_agent, true);
+    add("Referer", request.referer, true);
+    for (const h of request.headers) add(`Header ${h.name}`, h.value, true);
+    add("Authorization header", request.authorization && words(AUTHORIZATION, request.authorization));
+    if (request.body) {
+      const { bytes, declared } = request.body;
+      add("Request body", declared !== null && declared > bytes ? `${count(bytes, "byte")} read of ${declared.toLocaleString("en-US")} stated` : count(bytes, "byte"));
+      add("SHA-256 of the body read", request.body.sha256, true);
+    }
+  }
+  const address = lookup ? "Resolver address" : "Source address";
+  // A decoy file is touched on the sensor's own host: the address of that report says nothing about who did it.
+  if (e.family !== "endpoint") {
+    if (e.source) rows.push({ term: address, text: e.source, mono: true, note: words(TOPOLOGY, e.source_topology) });
+    else if (e.family === "cloud" || e.family === "identity") add(address, "The log names none");
+  }
+  if (token) {
+    add("Repeats", token.repeats > 0 ? `${token.repeats} more within the same minute, counted with this hit` : null);
+    add("Link preview", token.preview && `Fetched by ${token.preview}'s link-preview service, by its user agent`);
+  }
+  add("Received", zonedTime(e.received));
+  add("Event id", e.event_id, true);
+  return rows;
+}
+
+export interface Sent {
+  title: string;
+  text: string;
+  note: string;
+}
+
+/** What the source itself sent, as blocks of text: a request body's excerpt, a connection's first bytes and their hex. */
+export function sentBy(e: FindingEvidence): Sent[] {
+  const blocks: Sent[] = [];
+  const cut = (redacted: boolean) =>
+    redacted ? " Values that look like a password were replaced by [redacted] before it was stored, so no digest of it is kept." : "";
+  const body = e.request?.body;
+  if (body?.excerpt)
+    blocks.push({ title: "Request body, sent by the source", text: body.excerpt, note: `The first 256 characters at most. Bytes that are not printable text are shown as dots.${cut(body.redacted)}` });
+  const link = e.connection;
+  if (link?.excerpt)
+    blocks.push({ title: "First bytes, sent by the source", text: link.excerpt, note: `The first 256 characters at most. Bytes that are not printable text are shown as dots.${cut(link.redacted)}` });
+  if (link?.hex) blocks.push({ title: "The same bytes in hexadecimal", text: hexLines(link.hex), note: "The first 64 bytes at most." });
+  return blocks;
+}
+
+/** Hex digits as rows of 16 bytes, each byte apart. */
+export const hexLines = (hex: string) => (hex.match(/.{1,32}/g) ?? []).map((row) => (row.match(/.{1,2}/g) ?? []).join(" ")).join("\n");
+
+/** The arguments of a tool call, one per line, as the hit kept them. */
+export const argumentLines = (rows: { name: string; value: string }[]) => rows.map((a) => `${a.name}: ${a.value}`).join("\n");
+
+/** One finding's evidence, loaded when its row is opened. */
+export function EvidencePanel({ finding, incident, packet }: { finding: number; incident: number; packet: string }) {
+  const { result } = useLoad<FindingEvidence>(`/findings/${finding}/evidence`);
+  let body: ReactNode;
+  if (result.state === "loading") body = <p role="status">Loading the evidence</p>;
+  else if (result.state === "error")
+    body = <p role="alert">{result.status === 404 ? "This finding's evidence is no longer kept. Retention may have removed it." : "The evidence could not be loaded."}</p>;
+  else {
+    const e = result.data;
+    const shown = e.agent?.arguments ?? [];
+    const total = e.agent?.argument_count ?? shown.length;
+    body = (
+      <>
+        <p>{e.explanation}</p>
+        <dl className="facts">
+          {factsOf(e).map((f, n) => (
+            <div key={n}>
+              <dt>{f.term}</dt>
+              <dd><span className={f.mono ? "mono" : undefined}>{f.text}</span>{f.note && <span className="muted"> ({f.note})</span>}</dd>
+            </div>
+          ))}
+        </dl>
+        {shown.length > 0 && (
+          <>
+            <h4 className="minor" id={`arguments-${finding}`}>Tool arguments</h4>
+            <pre className="block" aria-labelledby={`arguments-${finding}`} tabIndex={0}>{argumentLines(shown)}</pre>
+            <p className="muted">
+              {total > shown.length ? `The first ${shown.length} of ${total} arguments. ` : ""}Each value is cut to 80 characters when the call is recorded.
+            </p>
+          </>
+        )}
+        {sentBy(e).map((s, n) => (
+          <div key={s.title}>
+            <h4 className="minor" id={`sent-${finding}-${n}`}>{s.title}</h4>
+            <pre className="block" aria-labelledby={`sent-${finding}-${n}`} tabIndex={0}>{s.text}</pre>
+            <p className="muted">{s.note}</p>
+          </div>
+        ))}
+        <p className="muted">{e.attribution}</p>
+        {(e.attack.length > 0 || e.references.length > 0) && (
+          <ul className="chips" aria-label={`Techniques for finding ${finding}`}>
+            {e.attack.map((t) => <li key={t}><a href={attackUrl(t)} rel="noopener noreferrer">{t}</a></li>)}
+            {e.references.map((t) => <li key={t}><a href={atlasUrl(t)} rel="noopener noreferrer">{t}</a></li>)}
+          </ul>
+        )}
+      </>
+    );
+  }
+  return (
+    <div className="evidence" id={`evidence-${finding}`} role="region" aria-label={`Evidence for finding ${finding}`}>
+      {body}
+      <p className="handoff">
+        <a className="button" href={packet} download={`INC-${incident}-finding-${finding}-handoff.json`} aria-label={`Download the handoff packet for finding ${finding}`}>Download handoff packet</a>
+        <span className="muted">The same evidence with the finding's review history, as one JSON file to hand to another team or attach to a ticket.</span>
+      </p>
+    </div>
+  );
+}
+
+/** The line under a finding's title that says what saw it. */
+export function SeenBy({ sensor, canary, token }: { sensor: string; canary: boolean; token: EvidenceToken | null }) {
+  if (token) return <span>Canary token: {tokenName(token)}</span>;
+  return <span>{canary ? "Seen by a canary token" : `Seen by sensor ${sensor}`}</span>;
+}

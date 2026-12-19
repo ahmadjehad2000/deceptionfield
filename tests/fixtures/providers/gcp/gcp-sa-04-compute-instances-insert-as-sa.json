@@ -1,0 +1,22 @@
+{
+  "logName": "projects/my-project/logs/cloudaudit.googleapis.com%2Factivity",
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "authenticationInfo": {
+      "principalEmail": "example-user@example.com"
+    },
+    "methodName": "v1.compute.instances.insert",
+    "request": {
+      "@type": "type.googleapis.com/compute.instances.insert",
+      "serviceAccounts": [
+        {
+          "email": "my-service-account@my-project.iam.gserviceaccount.com"
+        }
+      ]
+    },
+    "resourceName": "projects/my-project/zones/us-central1-a/instances/my-instance"
+  },
+  "resource": {
+    "type": "gce_instance"
+  }
+}

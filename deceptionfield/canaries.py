@@ -1,0 +1,423 @@
+"""Canary tokens: a URL or hostname planted where no agent can go. Following or resolving one raises a finding.
+
+Honey cloud credentials and honey identities (tripwires.LOG_KINDS) are tokens too: their hits are events a cloud
+connector reads from the provider's log, or a forwarder posts, each with the provider's event id so that no event
+is ever counted twice.
+
+A token's `ident` is not a credential; anyone who sees it can trigger the token, which is the point. Its states
+and their moves are TRANSITIONS; `disabled_at` is stamped on disable and cleared on enable, and every move is
+audited. Disabling a token also withdraws its decoy file (`place`), and enabling it does not put the file back. Audit details never carry the label, which is the operator's note on where the token is planted.
+"""
+import base64
+import json
+import logging
+import secrets
+import threading
+import time
+import uuid
+from datetime import timedelta
+
+from django.conf import settings
+from django.db import IntegrityError, transaction
+from django.db.models import Prefetch
+from django.utils import timezone
+
+from . import aitraps, audit, decoys, deploykit, onboarding, services, tenancy, tripwires
+from .models import CanaryEvent, CanaryHit, CanaryToken, Client, Finding, Observation, Revision, Sensor, Site
+
+log = logging.getLogger(__name__)
+QUOTA_LOG_EVERY = 60  # Seconds between over-quota warnings for one site.
+_quota_logged, _quota_lock = {}, threading.Lock()
+
+KINDS = tripwires.KINDS
+RESPONSES = ("gif", "notfound")  # URL tokens only; DNS tokens have none ("").
+STATES = ("active", "disabled")
+EVENTS = ("disable", "enable")
+# The only legal moves: (state, event) -> new state. Anything else is a ValueError (the API's 422).
+TRANSITIONS = {("active", "disable"): "disabled", ("disabled", "enable"): "active"}
+LABEL_MAX = 80
+RECENT = 5  # Hits shown with each token.
+NO_ZONE = "DNS tokens need a delegated zone (DF_CANARY_DNS_ZONE)"
+NO_BASE = "Set DF_CANARY_BASE_URL or public_url first: a decoy file names the address its tripwire is reached at"
+WINDOW = timedelta(seconds=60)  # The rate cap: later hits inside a recorded hit's window are folded into it.
+LISTENERS = {"url": "canary-url", "dns": "canary-dns", "aws_key": "cloud-aws", "azure_app": "cloud-azure",
+             "gcp_key": "cloud-gcp", "entra_user": "identity-entra", "ad_user": "identity-ad",
+             "mcp_server": "ai-mcp", "llm_key": "ai-llm", "ai_doc": "ai-doc", "agent_card": "ai-card"}
+# A URL hit's source is the socket peer, perhaps a proxy, and so is an AI-agent tripwire's; a DNS hit's is always
+# the querying resolver; a log hit's is the caller address the provider or the domain controller wrote down.
+TOPOLOGY = {"url": "unknown", "dns": "intermediary", **dict.fromkeys(tripwires.CLOUD_KINDS, "cloud-log"),
+            **dict.fromkeys(tripwires.IDENTITY_KINDS, "identity-log"),
+            **dict.fromkeys(tripwires.AI_KINDS, "unknown")}
+EVENT_ID_MAX = 200
+EVENT_KEEP = timedelta(days=8)  # How long a counted event id is remembered; no reader looks back so far.
+IN_USE = "This identifier is already a tripwire"
+PROVENANCE = "canary-token"
+SENSOR_GROUP = "canary"  # The group of a site's stand-in sensor for its tokens (token_sensor).
+# Link-preview fetchers by user agent (case-insensitive substring) -> the service. A preview is labelled, never
+# suppressed: it means someone pasted the token into that service. Outlook SafeLinks has no stable user agent of its
+# own, so it is not matched; its fetches look like any other client.
+LINK_PREVIEWS = (
+    ("Slackbot-LinkExpanding", "Slack"),
+    ("Slack-ImgProxy", "Slack"),
+    ("SkypeUriPreview", "Microsoft Teams"),
+    ("MicrosoftPreview", "Microsoft Outlook or Teams"),
+    ("Discordbot", "Discord"),
+    ("TelegramBot", "Telegram"),
+    ("WhatsApp/", "WhatsApp"),  # The preview fetcher's "WhatsApp/<version>"; not pages naming WhatsApp.
+    ("facebookexternalhit", "Facebook"),
+    ("Twitterbot", "X"),
+    ("LinkedInBot", "LinkedIn"),
+    ("Mattermost-Bot", "Mattermost"),
+)
+KIND_NAMES = {"url": "URL token", "dns": "DNS token", "aws_key": "Honey AWS key",
+              "azure_app": "Honey Azure application", "gcp_key": "Honey GCP service account",
+              "entra_user": "Honey Entra user", "ad_user": "Honey AD account", "mcp_server": "Decoy MCP server",
+              "llm_key": "Honey LLM API key", "ai_doc": "Canary document", "agent_card": "Decoy agent card"}
+# Fetchers that act for an AI agent or a script, by user agent (case-insensitive substring). Checked before the
+# browser test, since several of them also say "Mozilla".
+AGENT_FETCHERS = ("ChatGPT-User", "GPTBot",
+                  "OAI-SearchBot", "PerplexityBot", "Perplexity-User", "Google-Extended", "GoogleAgent",
+                  "MistralAI-User", "cohere-ai", "Meta-ExternalAgent", "Bytespider", "Amazonbot", "langchain",
+                  "llama-index", "python-requests", "python-httpx", "python-urllib", "aiohttp", "curl/", "Wget/",
+                  "node-fetch", "undici", "axios", "Go-http-client", "okhttp", "HeadlessChrome")
+READERS = ("agent", "browser", "preview", "unknown")
+
+
+def preview_service(user_agent):
+    """The link-preview service whose fetcher sent `user_agent`, or None for anything else."""
+    agent = (user_agent or "").lower()
+    return next((service for pattern, service in LINK_PREVIEWS if pattern.lower() in agent), None)
+
+
+def reader_class(user_agent):
+    """Who a user agent says is reading, one of READERS: a link-preview service (`preview`), a known agent
+    fetcher or HTTP library (`agent`), a browser, or `unknown`. The client chooses its user agent: a label for
+    the analyst, never a reason to drop a hit."""
+    if preview_service(user_agent):
+        return "preview"
+    agent = (user_agent or "").lower()
+    if any(pattern.lower() in agent for pattern in AGENT_FETCHERS):
+        return "agent"
+    return "browser" if "mozilla/" in agent else "unknown"
+
+
+def base_url():
+    """The configured base of the URLs lures point at: DF_CANARY_BASE_URL, else `public_url`; None while neither
+    is set. Text that is planted or served to a caller is built from this alone, never from a request's Host."""
+    return settings.CANARY_BASE_URL or settings.CONFIG.get("public_url") or None
+
+
+def new_ident():
+    """26 lower-case base32 characters from 128 random bits."""
+    return base64.b32encode(secrets.token_bytes(16)).decode().rstrip("=").lower()
+
+
+def _detail(row):
+    return {"token": row.pk, "kind": row.kind, "site": row.site_id}
+
+
+def _response(kind, response):
+    if kind == "url":
+        response = "gif" if response is None else response
+        if response not in RESPONSES:
+            raise ValueError("A URL token answers with gif or notfound")
+        return response
+    if kind == "dns":
+        if response is not None:
+            raise ValueError("A DNS token has no response")
+        if not settings.CANARY_DNS_ZONE:
+            raise ValueError(NO_ZONE)
+        return ""
+    if kind in tripwires.LOG_KINDS + tripwires.AI_KINDS:
+        if response is not None:
+            raise ValueError("Only a URL token has a response")
+        return ""
+    raise ValueError(f"Token kind must be one of {', '.join(KINDS)}")
+
+
+def _plan(kind, match, secret, tenant, form):
+    """(match, lure) of a new token: tripwires.plan, or aitraps.plan for an AI-agent kind."""
+    if kind not in tripwires.AI_KINDS:
+        if form is not None:
+            raise ValueError("Only a canary document has a form")
+        return tripwires.plan(kind, match, secret, tenant)
+    if match is not None or secret is not None or tenant is not None:
+        raise ValueError("An AI-agent tripwire has no match, secret or tenant")
+    return "", aitraps.plan(kind, form)
+
+
+def create(actor, client_slug, site, kind, label, response=None, match=None, secret=None, tenant=None, form=None):
+    """A new active token on a site of the client; client admin or MSSP admin. ValueError on a refusal.
+
+    A log kind takes its `match`, the bait `secret` (an AWS key must have one) and, for an Azure application, the
+    `tenant`: tripwires.plan. A match another token of the kind already has, of any client, is refused. An
+    AI-agent kind takes none of them, and a canary document its `form`: aitraps.plan."""
+    label = label.strip() if isinstance(label, str) else ""
+    if not 1 <= len(label) <= LABEL_MAX:
+        raise ValueError(f"The label must be 1 to {LABEL_MAX} characters")
+    response = _response(kind, response)
+    key, lure = _plan(kind, match, secret, tenant, form)
+    with transaction.atomic():
+        client = tenancy._authorized_client(actor, client_slug)
+        row_site = Site.objects.filter(pk=site, client=client).first()
+        if row_site is None:
+            raise ValueError("Unknown site for this client")
+        try:
+            with transaction.atomic():
+                row = CanaryToken.objects.create(site=row_site, kind=kind, label=label, ident=new_ident(),
+                                                 response=response, match=key, lure=lure,
+                                                 created_by=tenancy._label(actor))
+        except IntegrityError as error:
+            if "canarytoken_match_unique" not in str(error):
+                raise
+            raise ValueError(IN_USE) from None
+        audit.record(tenancy._label(actor), "canary.create", client=client, target_type="canary", target_id=row.pk,
+                     detail=_detail(row))
+    return row
+
+
+def move(actor, token_id, event):
+    """Apply `event` to the token under a row lock, stamp and audit it; ValueError if the table forbids it.
+
+    CanaryToken.DoesNotExist for an unknown id; PermissionError unless the actor administers its client.
+    Disabling an AI-agent token whose lure was placed as a decoy file (`place`) takes the file out of the saved
+    plan and out of the desired manifest of every live sensor that has it, in the same transaction.
+    """
+    with transaction.atomic():
+        row = CanaryToken.objects.select_for_update(of=("self",)).select_related("site__client").get(pk=token_id)
+        client = tenancy._authorized_client(actor, row.site.client)
+        to = TRANSITIONS.get((row.state, event))
+        if to is None:
+            raise ValueError(f"Cannot {event} a token that is {row.state}")
+        row.state = to
+        row.disabled_at = timezone.now() if to == "disabled" else None
+        row.save(update_fields=["state", "disabled_at"])
+        audit.record(tenancy._label(actor), f"canary.{event}", client=client, target_type="canary",
+                     target_id=row.pk, detail=_detail(row))
+        if to == "disabled" and row.kind in tripwires.AI_KINDS:
+            item = decoys.token_item_id(row.ident)
+            onboarding.remove_item(actor, client.slug, item)
+            deploykit.withdraw_item(client, item, tenancy._label(actor))
+    return row
+
+
+def trigger(token, base_url):
+    """What to plant: `<base>/c/<ident>` for URL tokens, `<ident>.<zone>` for DNS, the URL an AI-agent lure points
+    at (aitraps.trigger); None for DNS without a zone and for the log kinds, whose `lure` says what to plant."""
+    if token.kind == "url":
+        return f"{base_url.rstrip('/')}/c/{token.ident}"
+    if token.kind in tripwires.AI_KINDS:
+        return aitraps.trigger(token.kind, token.lure, token.ident, base_url)
+    if token.kind != "dns":
+        return None
+    zone = settings.CANARY_DNS_ZONE
+    return f"{token.ident}.{zone}" if zone else None
+
+
+def ingest_url(token, base_url):
+    """Where a forwarder posts the token's events (canaryhttp.event)."""
+    return f"{base_url.rstrip('/')}/t/{token.ident}/event"
+
+
+def lure(token, base_url):
+    """What to plant for a log kind, as text fields: the stored lure (bait secrets included, on purpose), `plant`
+    (the text ready to copy), `note` (the bait label, when there is a secret) and, for an AD account,
+    `ingest_url`. For an AI-agent kind, aitraps.shown. Empty for URL and DNS tokens."""
+    if token.kind in tripwires.AI_KINDS:
+        return aitraps.shown(token.kind, token.lure, token.ident, base_url)
+    if token.kind not in tripwires.LOG_KINDS:
+        return {}
+    shown = {**token.lure, "plant": tripwires.plant(token.kind, token.lure)}
+    shown.pop("key", None)  # An AD token's signing key is no bait: it leaves only inside the forwarder script.
+    if tripwires.SECRET_FIELD[token.kind] in token.lure:
+        shown["note"] = tripwires.BAIT_NOTE
+    if token.kind == "ad_user":
+        shown["ingest_url"] = ingest_url(token, base_url)
+    return shown
+
+
+def place(actor, token_id):
+    """Add the token's lure to its client's decoy plan as an endpoint decoy file (decoys.TOKEN_FILES) and return
+    the item; client admin or MSSP admin. ValueError (NO_BASE) while no base URL is configured, for a token whose
+    lure is not a file, a disabled one, or a plan that cannot take it (onboarding.add_item). The item carries
+    its text, so agents place it unchanged.
+
+    Agents that placed the plan's files before now get this one too (deploykit.place_item); the rest get it with
+    the plan. Under the token's row lock, as `move` is, so a disable cannot fall between the check and the plan."""
+    base = base_url()
+    if not base:
+        raise ValueError(NO_BASE)
+    with transaction.atomic():
+        row = CanaryToken.objects.select_for_update(of=("self",)).select_related("site").get(pk=token_id)
+        item = aitraps.decoy_file(row.kind, row.lure, row.ident, base) if row.kind in tripwires.AI_KINDS else None
+        if item is None:
+            raise ValueError("This tripwire's lure is not a file")
+        if row.state != "active":
+            raise ValueError("Enable the tripwire before placing its file")
+        client = onboarding.add_item(actor, row.site.client_id, item)
+        deploykit.place_item(client, item, tenancy._label(actor))
+    return item
+
+
+def _raised(observation):
+    """The finding the observation raised and that finding's incident, as ids; None for each when there is none."""
+    try:
+        finding = observation.finding
+    except Finding.DoesNotExist:
+        return {"finding": None, "incident": None}
+    return {"finding": finding.pk, "incident": finding.incident_id}
+
+
+def out(token, base_url):
+    """One token as the API shows it, with its newest hits (prefetched as `recent_hits` by `listing`)."""
+    recent = getattr(token, "recent_hits", None)
+    if recent is None:
+        recent = _recent(CanaryHit.objects.filter(token=token))
+    return {"id": token.pk, "site": token.site_id, "kind": token.kind, "label": token.label,
+            "response": token.response, "state": token.state, "trigger": trigger(token, base_url),
+            "match": token.match, "lure": lure(token, base_url),
+            "created": token.created, "disabled_at": token.disabled_at, "hits": token.hits,
+            "last_hit": token.last_hit,
+            "recent": [{"at": hit.at, "source": hit.source, "folded": hit.folded, "preview": hit.preview,
+                        **_raised(hit.observation)} for hit in recent]}
+
+
+def _recent(hits):
+    return hits.select_related("observation__finding").order_by("-at", "-pk")[:RECENT]
+
+
+def listing(client_slug, base_url):
+    """The client's tokens, newest first, and the DNS zone in use (None when DNS tokens cannot be made)."""
+    tokens = CanaryToken.objects.filter(site__client_id=client_slug).order_by("-created", "-pk").prefetch_related(
+        Prefetch("canaryhit_set", queryset=_recent(CanaryHit.objects.all()), to_attr="recent_hits"))
+    return {"dns_zone": settings.CANARY_DNS_ZONE, "items": [out(token, base_url) for token in tokens]}
+
+
+def token_sensor(site):
+    """The site's synthetic sensor that canary observations belong to, and its one revision (made on first use).
+
+    It is retired and its credential starts with "!", so it has no operations, never enrols and never reports.
+    """
+    name = "canary-" + services.digest(site.pk)[:24]
+    sensor, _ = Sensor.objects.get_or_create(name=name, site=site, defaults={
+        "retired": True, "credential": "!" + name, "group": SENSOR_GROUP})
+    manifest = {"site": site.pk, "sensor": name, "listeners": [], "placements": [], "provenance": PROVENANCE}
+    revision, _ = Revision.objects.get_or_create(sensor=sensor, digest=services.digest(json.dumps(
+        manifest, sort_keys=True)), defaults={"manifest": manifest, "actor": "canary tokens"})
+    return sensor, revision
+
+
+def _quota_reached(site):
+    """Log a dropped over-quota hit at most once a QUOTA_LOG_EVERY per site."""
+    now = time.monotonic()
+    with _quota_lock:
+        if now - _quota_logged.get(site.pk, -QUOTA_LOG_EVERY) < QUOTA_LOG_EVERY:
+            return
+        _quota_logged[site.pk] = now
+    log.warning("Canary hits on site %s dropped: retention quota reached", site.pk)
+
+
+def record(ident, kind, source, detail, preview=None, at=None, event_id=None, outcome=None):
+    """Record one trigger of the `kind` token `ident` from `source`; the hit it was recorded or folded into.
+
+    None, with nothing written, for an unknown ident, another kind, a disabled token or a hit over a quota.
+    The first hit in a WINDOW becomes an observation (through services.admit, so findings and deliveries follow)
+    and a CanaryHit; later ones only add to that hit's `folded`. Every hit counts in the token's `hits`.
+    `at` defaults to the clock read under the token lock, so recorded times follow the lock order.
+    `preview` (the link-preview service) defaults, for a URL hit, to preview_service of the detail's user agent.
+
+    An AI-agent hit (tripwires.AI_KINDS) names its `outcome` and, like a URL hit, has no event id.
+    A log hit carries `event_id`, the provider's id of the event: an id already counted for the token returns None
+    and writes nothing, however often the event is read or posted again (an event dropped over a quota stays
+    counted, as a dropped URL hit stays dropped). `outcome` is what happened, one of the kind's
+    tripwires.OUTCOMES (default: the first); hits fold only into a hit of the same outcome.
+    """
+    outcomes = tripwires.OUTCOMES.get(kind, ())
+    outcome = outcome or (outcomes[0] if outcomes else None)
+    if outcome not in outcomes or (event_id is None) != (kind in tripwires.DIRECT_KINDS):
+        raise ValueError("Not a hit of this token kind")
+    if event_id is not None and not (isinstance(event_id, str) and 1 <= len(event_id) <= EVENT_ID_MAX):
+        raise ValueError("A log hit names its event")
+    if preview is None:
+        preview = (preview_service(detail.get("user_agent")) if kind == "url" else None) or ""
+    with transaction.atomic():
+        # Lock order: the token row, then its site, then the site's client (admit takes the same two again).
+        # move() takes only the token row, and ingest() and retention take site then client: no cycle.
+        # The state is read from the row as locked: a hit racing a disable lands before it or not at all.
+        row = CanaryToken.objects.select_for_update(of=("self",)).filter(ident=ident).first()
+        if row is None or row.kind != kind or row.state != "active":
+            return None
+        at = at or timezone.now()
+        if event_id is not None:
+            # Under the token lock, so the same event read twice at once is still counted once.
+            _, new = CanaryEvent.objects.get_or_create(token=row, event_id=event_id)
+            if not new:
+                return None
+        hit = (CanaryHit.objects.filter(token=row, at__gt=at - WINDOW, observation__outcome=outcome)
+               .order_by("-at", "-pk").first())
+        if hit is not None:
+            hit.folded += 1
+            hit.save(update_fields=["folded"])
+        else:
+            site = Site.objects.select_for_update().get(pk=row.site_id)
+            client = Client.objects.select_for_update(no_key=True).get(pk=site.client_id)  # As in services.admit.
+            if (services.retained_count(site) + 1 > site.quota
+                    or services.client_retained_count(client) + 1 > client.quota):
+                _quota_reached(site)
+                return None
+            sensor, revision = token_sensor(site)
+            event = uuid.uuid4()
+            action = (detail.get("method", "GET") if kind == "url" else "query" if kind == "dns"
+                      else tripwires.ACTIONS[outcome])
+            candidate = Observation(
+                sensor=sensor, event_id=event, revision=revision, observed=at, listener=LISTENERS[kind], peer=source,
+                peer_topology=TOPOLOGY[kind], placement=row.ident, action=action, outcome=outcome,
+                provenance=PROVENANCE)
+            saved = services.admit(sensor, {event: candidate})
+            if len(saved) != 1:  # A fresh event id under the site lock is always new.
+                raise RuntimeError("A canary observation was not admitted")
+            hit = CanaryHit.objects.create(token=row, observation=saved[0], at=at, source=source, detail=detail,
+                                           preview=preview[:40])
+        row.hits += 1
+        row.last_hit = max(row.last_hit, at) if row.last_hit else at
+        row.save(update_fields=["hits", "last_hit"])
+    return hit
+
+
+def forget_events(now):
+    """Drop the event ids counted more than EVENT_KEEP ago; how many went."""
+    return CanaryEvent.objects.filter(seen__lt=now - EVENT_KEEP).delete()[0]
+
+
+def evidence(obs):
+    """The token and hit behind a canary observation, as the evidence page and handoff packet show them; else None.
+
+    `detail` is the hit's stored allowlist (never cookies, Authorization or query values); `folded` counts the
+    later hits inside its WINDOW; `preview` is the link-preview service that fetched it, or None.
+    """
+    if obs.provenance != PROVENANCE:
+        return None
+    hit = CanaryHit.objects.select_related("token").filter(observation=obs).first()
+    if hit is None:
+        return None
+    return {"label": hit.token.label, "kind": hit.token.kind, "site": hit.token.site_id, "detail": hit.detail,
+            "folded": hit.folded, "preview": hit.preview or None}
+
+
+def _text(value):
+    if isinstance(value, list):
+        return ", ".join(str(item) for item in value)
+    if isinstance(value, dict):
+        return ", ".join(f"{name}: {item}" for name, item in value.items())
+    return str(value)
+
+
+def detail_rows(detail):
+    """The hit's detail as (name, text) rows for the evidence page; empty values are left out."""
+    rows = []
+    for name, value in detail.items():
+        if name == "headers":
+            rows += [(header, _text(text)) for header, text in value.items() if text]
+        elif value not in ("", [], {}, None):
+            rows.append((name.replace("_", " ").capitalize(), _text(value)))
+    return rows

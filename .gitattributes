@@ -1,0 +1,9 @@
+install.sh text eol=lf
+tests/install/*.sh text eol=lf
+deploy/** text eol=lf
+scripts/*.sh text eol=lf
+*.go text eol=lf
+agent/go.mod text eol=lf
+agent/go.sum text eol=lf
+tests/live/stack/** text eol=lf
+tests/live/compose.yaml text eol=lf

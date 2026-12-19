@@ -1,0 +1,47 @@
+{
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "status": {},
+    "authenticationInfo": {
+      "principalSubject": "alex@example.com"
+    },
+    "requestMetadata": {
+      "callerIp": "203.0.113.10",
+      "callerSuppliedUserAgent": "Mozilla/5.0"
+    },
+    "serviceName": "sts.googleapis.com",
+    "methodName": "google.identity.sts.v1.SecurityTokenService.ExchangeOauthToken",
+    "authorizationInfo": [
+      {
+        "resource": "locations/global/workforcePools/my-pool/providers/my-oidc-provider",
+        "permission": "sts.identityProviders.checkLogging",
+        "granted": true
+      }
+    ],
+    "resourceName": "locations/global/workforcePools/my-pool/providers/my-oidc-provider",
+    "metadata": {
+      "@type": "type.googleapis.com/google.protobuf.Struct",
+      "client_id": "1234567890-example.apps.googleusercontent.com",
+      "client_display_name": "Gemini Enterprise mobile Android",
+      "mapped_principal": "principal://iam.googleapis.com/locations/global/workforcePools/my-pool/subject/alex@example.com",
+      "refresh_token_expire_time": "2027-01-21T08:00:00Z",
+      "requested_scopes": [
+        "openid",
+        "offline_access",
+        "https://www.googleapis.com/auth/cloud-platform"
+      ]
+    }
+  },
+  "insertId": "1a2b3c4d5e",
+  "resource": {
+    "type": "audited_resource",
+    "labels": {
+      "method": "google.identity.sts.v1.SecurityTokenService.ExchangeOauthToken",
+      "service": "sts.googleapis.com"
+    }
+  },
+  "timestamp": "2026-10-23T08:00:01.000000000Z",
+  "severity": "INFO",
+  "logName": "organizations/123456789012/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "receiveTimestamp": "2026-10-23T08:00:01.500000000Z"
+}

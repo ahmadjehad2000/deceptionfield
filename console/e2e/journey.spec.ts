@@ -1,0 +1,203 @@
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test as base } from "@playwright/test";
+import { PYTHON, REPO, SUPPORT } from "./support/paths";
+
+// The manager's port is only known once global setup has started it, so the base URL is resolved per test.
+const test = base.extend({
+  baseURL: async ({}, use) => {
+    await use(`http://127.0.0.1:${process.env.DF_E2E_PORT}`);
+  },
+});
+
+const PASSWORD = "correct horse battery staple";
+
+// The second test signs in as the administrator the first one creates.
+test.describe.configure({ mode: "serial" });
+
+test("an MSSP goes from a fresh install to a verified client", async ({ page, baseURL }) => {
+  const scratch = mkdtempSync(join(tmpdir(), "df-e2e-"));
+  try {
+    // An anonymous visit to the dashboard goes to sign-in; the installer prints /app/setup as the first address.
+    await page.goto("/app/");
+    await expect(page).toHaveURL(/\/login\/\?next=%2Fapp%2F$/);
+    await page.goto("/app/setup");
+    await expect(page.getByRole("heading", { name: "Create the administrator" })).toBeVisible();
+
+    await page.getByLabel("Setup code").fill(process.env.DF_E2E_CODE ?? "");
+    await page.getByLabel("Username", { exact: true }).fill("founder");
+    await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+    await page.getByLabel("Confirm password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Redeem code" }).click();
+
+    await expect(page.getByRole("heading", { name: "How will you use it?" })).toBeVisible();
+    await page.getByRole("radio", { name: "MSSP (several clients)" }).check();
+    await page.getByRole("button", { name: "Next" }).click();
+
+    await expect(page.getByRole("heading", { name: "Brand it" })).toBeVisible();
+    await page.getByLabel("Display name").fill("Northwind Security");
+    await page.getByLabel("Primary colour").fill("#1a3c5e");
+    await page.getByLabel("Accent colour").fill("#e8a33d");
+    await page.getByRole("button", { name: "Next" }).click();
+
+    await expect(page.getByRole("heading", { name: "Where should alerts go?" })).toBeVisible();
+    await page.getByRole("button", { name: "Skip for now" }).click();
+
+    await expect(page.getByRole("heading", { name: "You are set up" })).toBeVisible();
+    // The header already carries the new brand.
+    await expect(page.getByRole("banner").getByText("Northwind Security")).toBeVisible();
+    await page.getByRole("button", { name: "Add your first client" }).click();
+
+    // Client profile.
+    await expect(page).toHaveURL(/\/app\/clients\/new$/);
+    await expect(page.getByRole("heading", { name: "Describe the client" })).toBeVisible();
+    await page.getByLabel("Name", { exact: true }).fill("Acme Dental");
+    await expect(page.getByLabel("Identifier")).toHaveValue("acme-dental");
+    await page.getByLabel("Industry").selectOption("healthcare");
+    await page.getByLabel("Size").selectOption("11-50");
+    await page.getByRole("checkbox", { name: "Microsoft 365" }).check();
+    await page.getByRole("button", { name: "Save and continue" }).click();
+
+    // Plan: change one title and keep the rest.
+    await expect(page.getByRole("heading", { name: "Review the decoy plan" })).toBeVisible();
+    const firstTitle = page.getByRole("textbox", { name: /^Title of / }).first();
+    await firstTitle.fill("Quarterly patient export");
+    await page.getByRole("button", { name: "Save plan" }).click();
+
+    // Kit: the Docker sensor here; the agent path is the next test.
+    await expect(page.getByRole("heading", { name: "Deploy a sensor" })).toBeVisible();
+    await page.getByRole("radio", { name: "Docker sensor" }).check();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await page.getByRole("button", { name: "Generate deployment kit" }).click();
+    await expect(page.getByRole("heading", { name: "Your deployment kit" })).toBeVisible();
+    const sensor = (await page.locator("p", { hasText: /^Site .*, sensor / }).locator("strong").nth(1).textContent()) ?? "";
+    expect(sensor).toBe("acme-dental-hq-net");
+    const tryPath = (await page.locator("p", { hasText: /^Then request / }).locator("code").textContent()) ?? "";
+    expect(tryPath).toMatch(/^\//);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("link", { name: "Download sensor.key" }).click(),
+    ]);
+    const keyFile = join(scratch, "sensor.key");
+    await download.saveAs(keyFile);
+    expect(readFileSync(keyFile, "utf8").trim().length).toBeGreaterThan(20);
+    await page.getByRole("button", { name: "Continue to trip test" }).click();
+
+    // Trip test: the support script sends one real observation through the sensor wire.
+    await expect(page.getByRole("heading", { name: "Trip test" })).toBeVisible();
+    execFileSync(PYTHON[0], [...PYTHON.slice(1), join(SUPPORT, "manager.py"), "trip", "--url", baseURL ?? "", "--key-file", keyFile, "--path", tryPath], {
+      stdio: "inherit",
+      cwd: REPO,
+    });
+    await expect(page.getByText(/Trip received from acme-dental-hq-net/)).toBeVisible();
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await expect(page.getByRole("heading", { name: "Setup complete" })).toBeVisible();
+    await expect(page.getByText(/Verified: the sensor reported the test request/)).toBeVisible();
+    await page.getByRole("link", { name: "Go to the dashboard" }).click();
+
+    // Dashboard.
+    await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+    const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Acme Dental", exact: true }) });
+    await expect(row).toBeVisible();
+    await expect(row.getByText(/^\d+%$/)).toBeVisible();
+
+    // The edited plan item was saved, not only shown.
+    const plan = await (await page.request.get("/api/v1/clients/acme-dental/plan")).json();
+    expect(plan.saved).toBe(true);
+    expect(plan.items.map((item: { title: string }) => item.title)).toContain("Quarterly patient export");
+
+    // Sign out from the console header, then sign back in through /login/.
+    await page.getByRole("banner").getByRole("button", { name: "Sign out" }).click();
+    await expect(page).toHaveURL(/\/login\/$/);
+    await page.goto("/app/");
+    await expect(page).toHaveURL(/\/login\//);
+    await expect(page.getByRole("heading", { name: /^Sign in/ })).toBeVisible();
+    await page.getByLabel("Username").fill("founder");
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/app\/$/);
+    await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Acme Dental", exact: true })).toBeVisible();
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});
+
+// The agent path, on Linux only: the generated Linux command is run as given, with the test-only overrides that
+// keep it in a scratch directory, unprivileged and without a supervisor (see deceptionfield/agentkit.py). The agent
+// it installs is then started here, serves the plan on DF_E2E_PLAN_PORT and the trip shows in the console.
+test("an MSSP adds a client and enrols an agent with the generated command", async ({ page }) => {
+  test.skip(process.platform !== "linux", "the Linux install command runs on Linux");
+  // On CI a missing agent is a broken setup (Go not installed), not a reason to skip.
+  if (process.env.CI) expect(process.env.DF_E2E_AGENT, "the manager has no agent to download: is Go installed?").toBeTruthy();
+  else test.skip(!process.env.DF_E2E_AGENT, "the manager has no agent to download: go is not on PATH");
+  const scratch = mkdtempSync(join(tmpdir(), "df-e2e-agent-"));
+  let agent: ChildProcess | undefined;
+  try {
+    await page.goto("/app/");
+    await expect(page.getByRole("heading", { name: /^Sign in/ })).toBeVisible();
+    await page.getByLabel("Username").fill("founder");
+    await page.getByLabel("Password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+
+    await page.goto("/app/clients/new");
+    await expect(page.getByRole("heading", { name: "Describe the client" })).toBeVisible();
+    await page.getByLabel("Name", { exact: true }).fill("Bayside Clinic");
+    await expect(page.getByLabel("Identifier")).toHaveValue("bayside-clinic");
+    await page.getByLabel("Industry").selectOption("healthcare");
+    await page.getByLabel("Size").selectOption("11-50");
+    await page.getByRole("checkbox", { name: "Microsoft 365" }).check();
+    await page.getByRole("button", { name: "Save and continue" }).click();
+    await expect(page.getByRole("heading", { name: "Review the decoy plan" })).toBeVisible();
+    // The agent runs here with no shared folder set, so the template's decoy files would land in this machine's
+    // real documents folder: drop them, keeping the network items the trip test needs.
+    for (const id of ["server-inventory", "service-accounts"])
+      await page.getByRole("button", { name: `Remove ${id}` }).click();
+    await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
+    await page.getByRole("button", { name: "Save plan" }).click();
+
+    // Agent, the recommended choice.
+    await expect(page.getByRole("heading", { name: "Deploy a sensor" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Agent (recommended)" })).toBeChecked();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Install the agent" })).toBeVisible();
+    await page.getByRole("button", { name: "Generate install command" }).click();
+    await expect(page.getByRole("tab", { name: "Linux" })).toHaveAttribute("aria-selected", "true");
+    const command = await page.getByLabel("Linux install command").inputValue();
+    expect(command).toMatch(/^bash <<'DF_AGENT_INSTALL'/);
+    const tryPath = (await page.locator("p", { hasText: /^Then request / }).locator("code").textContent()) ?? "";
+    expect(tryPath).toMatch(/^\//);
+
+    const bin = join(scratch, "bin");
+    const state = join(scratch, "state");
+    const output = execFileSync("bash", ["-c", command], {
+      env: { ...process.env, DF_AGENT_BIN_DIR: bin, DF_AGENT_STATE_DIR: state, DF_AGENT_SKIP_SERVICE: "1", DF_AGENT_BIND: "127.0.0.1" },
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "inherit"],
+      timeout: 120_000,
+    });
+    expect(output).toContain(`deceptionfield-agent installed in ${bin}`);
+    const sensor = /enrolled as sensor (\S+)/.exec(output)?.[1] ?? "";
+    expect(sensor).not.toBe(""); // Named after the host.
+    agent = spawn(join(bin, "deceptionfield-agent"), ["run", "--dir", state], { stdio: "inherit" });
+    await page.getByRole("button", { name: "Continue to trip test" }).click();
+    await expect(page.getByRole("heading", { name: "Trip test" })).toBeVisible();
+
+    // Request the try path from the agent until it serves it; that request is the trip.
+    const url = `http://127.0.0.1:${process.env.DF_E2E_PLAN_PORT}${tryPath}`;
+    await expect
+      .poll(async () => (await fetch(url).catch(() => null))?.status ?? 0, { timeout: 30_000, intervals: [500] })
+      .toBe(200);
+    await expect(page.getByText(`Trip received from ${sensor}`)).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByRole("heading", { name: "Setup complete" })).toBeVisible();
+    await expect(page.getByText(/Verified: the sensor reported the test request/)).toBeVisible();
+  } finally {
+    agent?.kill();
+    rmSync(scratch, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,65 @@
+{
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "status": {
+      "code": 7,
+      "message": "Request is prohibited by organization's policy. vpcServiceControlsUniqueIdentifier: kmpY9Fgfuhgi2NE90lURjFWuiS1nGRqxCw4L12HdW8h46Un__-_LZw",
+      "details": [
+        {
+          "@type": "type.googleapis.com/google.rpc.PreconditionFailure",
+          "violations": [
+            {
+              "type": "VPC_SERVICE_CONTROLS",
+              "description": "kmpY9Fgfuhgi2NE90lURjFWuiS1nGRqxCw4L12HdW8h46Un__-_LZw"
+            }
+          ]
+        }
+      ]
+    },
+    "authenticationInfo": {
+      "principalEmail": "my-user@example.iam.gserviceaccount.com",
+      "serviceAccountKeyName": "//iam.googleapis.com/projects/my-project/serviceAccounts/my-user@example.iam.gserviceaccount.com/keys/<code><var>ACCOUNT_KEY</var></code>"
+    },
+    "requestMetadata": {
+      "callerIp": "gce-internal-ip",
+      "requestAttributes": {},
+      "destinationAttributes": {}
+    },
+    "serviceName": "cloudfunctions.googleapis.com",
+    "methodName": "google.cloud.functions.v1.CloudFunctionsService.ListFunctions",
+    "resourceName": "<code><var>PROJECT_ID_1</var></code>",
+    "metadata": {
+      "violationReason": "NETWORK_NOT_IN_SAME_SERVICE_PERIMETER",
+      "resourceNames": [
+        "projects/<code><var>PROJECT_ID_2</var></code>/locations/-"
+      ],
+      "securityPolicyInfo": {
+        "servicePerimeterName": "accessPolicies/<code><var>ACCESS_POLICY</var></code>/servicePerimeters/us_sandbox",
+        "organizationId": "<code><var>ORGANIZATION_ID</var></code>"
+      },
+      "deviceState": "Unknown",
+      "vpcServiceControlsUniqueId": "kmpY9Fgfuhgi2NE90lURjFWuiS1nGRqxCw4L12HdW8h46Un__-_LZw",
+      "ingressViolations": [
+        {
+          "targetResource": "projects/<code><var>PROJECT_ID_1</var></code>",
+          "servicePerimeter": "accessPolicies/<code><var>ACCESS_POLICY</var></code>/servicePerimeters/<code><var>PERIMETER_NAME</var></code>",
+          "source": "<code><var>PROJECT_ID_2</var></code>"
+        }
+      ],
+      "@type": "type.googleapis.com/google.cloud.audit.VpcServiceControlAuditMetadata"
+    }
+  },
+  "insertId": "tzf7fd103i",
+  "resource": {
+    "type": "audited_resource",
+    "labels": {
+      "service": "cloudfunctions.googleapis.com",
+      "method": "google.cloud.functions.v1.CloudFunctionsService.ListFunctions",
+      "project_id": "<code><var>PROJECT_ID_2</var></code>"
+    }
+  },
+  "timestamp": "2024-04-02T19:56:10.770681816Z",
+  "severity": "ERROR",
+  "logName": "projects/<code><var>PROJECT_ID_2</var></code>/logs/cloudaudit.googleapis.com%2Fpolicy",
+  "receiveTimestamp": "2024-04-02T19:56:11.463811603Z"
+}

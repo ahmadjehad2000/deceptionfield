@@ -1,0 +1,25 @@
+{
+  "logName": "organizations/123456789012/logs/cloudaudit.googleapis.com%2Fdata_access",
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "authenticationInfo": {
+      "principalSubject": "b6112abb-5791-4507-adb5-7e8cc306eb2e"
+    },
+    "metadata": {
+      "mapped_principal": "principal://iam.googleapis.com/locations/global/workforcePools/oidc-pool/subject/a1234bcd-5678-9012-efa3-4b5cd678ef9a"
+    },
+    "methodName": "google.identity.sts.v1.SecurityTokenService.ExchangeToken",
+    "resourceName": "locations/global/workforcePools/oidc-pool/providers/oidc-provider",
+    "serviceName": "sts.googleapis.com",
+    "request": {
+      "@type": "type.googleapis.com/google.identity.sts.v1.SecurityTokenService.ExchangeTokenRequest",
+      "audience": "//iam.googleapis.com/locations/global/workforcePools/oidc-pool/providers/oidc-provider",
+      "grantType": "urn:ietf:params:oauth:grant-type:token-exchange",
+      "requestedTokenType": "urn:ietf:params:oauth:token-type:access_token",
+      "subjectTokenType": "urn:ietf:params:oauth:token-type:id_token"
+    }
+  },
+  "resource": {
+    "type": "audited_resource"
+  }
+}

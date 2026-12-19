@@ -1,0 +1,25 @@
+{
+  "logName": "projects/my-project/logs/cloudaudit.googleapis.com%2Factivity",
+  "protoPayload": {
+    "@type": "type.googleapis.com/google.cloud.audit.AuditLog",
+    "authenticationInfo": {
+      "principalEmail": "my-service-account@my-project.iam.gserviceaccount.com",
+      "serviceAccountDelegationInfo": [
+        {
+          "firstPartyPrincipal": {
+            "principalEmail": "example-user@example.com"
+          }
+        }
+      ]
+    },
+    "methodName": "google.pubsub.v1.Publisher.CreateTopic",
+    "request": {
+      "@type": "type.googleapis.com/google.pubsub.v1.Topic",
+      "name": "projects/my-project/topics/my-topic"
+    },
+    "resourceName": "projects/my-project/topics/my-topic"
+  },
+  "resource": {
+    "type": "pubsub_topic"
+  }
+}
