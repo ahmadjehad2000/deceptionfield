@@ -1,0 +1,27 @@
+id: cloud-key-leak
+version: "1.0"
+title: Cloud or API key leaked
+use_case: Cloud
+summary: >-
+  A honey cloud key or a honey LLM API key was used. The key only existed where it was planted, so whoever used it
+  read that place: a repository, a laptop, a CI variable or a backup.
+applies_to:
+  rules: [cloud-key-used, ai-honey-key-used]
+  techniques: [T1552.001, T1078.004]
+  min_severity: high
+steps:
+  - text: Find where the key was planted (the token's label and location). That place is exposed; list everyone and everything with read access to it.
+    evidence: [placement]
+  - text: Rotate every real secret stored in the same place, not only the honey key.
+    who: client
+  - text: Read the provider's log event in the evidence for the calling address, user agent and the API it tried.
+  - text: If the place is a repository, check its history and forks, and whether it was ever public.
+  - text: Search the client's real cloud accounts for the same source address in the last week.
+    who: engineer
+actions:
+  - do: raise-severity
+    to: critical
+  - do: notify
+  - do: psa-ticket
+  - do: tag
+    tags: [cloud, secrets]

@@ -1,0 +1,25 @@
+id: web-app-attack
+version: "1.0"
+title: Web application attack
+use_case: Web
+summary: >-
+  A decoy route of a web application was requested, a honey cookie was tampered with, or a hidden form field was
+  filled. The visitor is probing the application rather than using it.
+applies_to:
+  rules: [web-decoy-route-hit, web-honey-cookie-tampered, web-honey-field-filled, restricted-retrieval, expired-reference]
+  techniques: [T1190, T1595.003]
+  min_severity: low
+steps:
+  - text: Read the path, user agent and form fields. Scanners announce themselves; a hand-edited cookie means a person is working on the application.
+    evidence: [http.path, http.user_agent]
+  - text: Search the application's real access logs for the same source and session, for requests that succeeded.
+    who: engineer
+  - text: A tampered role or price cookie is an access-control test. Tell the developers which parameter was changed.
+    who: client
+  - text: Block the source at the web application firewall if it keeps going.
+    who: engineer
+actions:
+  - do: tag
+    tags: [web]
+  - do: add-note
+    text: Web probing. Check the application's own logs for requests from this source that succeeded.

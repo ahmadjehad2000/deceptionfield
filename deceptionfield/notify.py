@@ -209,6 +209,10 @@ def enqueue(incident: Incident, event: str) -> int:
     many routes it has. A notice already queued (same destination, event and sequence) is left as it is."""
     from .models import Delivery
 
+    if event in ("raised", "reopened"):
+        from .packs import suppressed
+        if suppressed(incident):  # A playbook pack holds its repeat notices (suppress-repeats).
+            return 0
     chosen = routes_for(incident, event)
     if chosen:
         number, seen = sequence(incident, event), snapshot(incident)

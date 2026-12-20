@@ -1,0 +1,20 @@
+id: decoy-tampering
+version: "1.0"
+title: Decoy tampering
+use_case: Integrity
+summary: >-
+  A decoy file was modified, renamed or deleted. Besides ransomware, this is what an intruder cleaning up, or
+  a tool that recognised the decoy, does. The agent restores it either way.
+applies_to:
+  rules: [decoy-drift]
+  techniques: [T1565.001, T1070.004]
+  min_severity: medium
+steps:
+  - text: Check the process and user that changed the file. Backup, sync and antivirus tools are the usual benign causes; add an exception for them.
+    evidence: [actor.process, actor.user]
+  - text: If no tool explains it, look at what else the process did on the host in the same minute.
+    who: engineer
+  - text: Confirm the agent restored the decoy (the client's monitoring page shows decoy drift).
+actions:
+  - do: notify
+  - do: psa-ticket

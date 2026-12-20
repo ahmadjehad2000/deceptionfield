@@ -1,0 +1,24 @@
+id: mssp-cross-client-campaign
+version: "1.0"
+title: Campaign across clients
+use_case: MSSP
+summary: >-
+  The incident's source reached decoys at two or more of your clients in the last week. One actor is working
+  through several of your customers: what you learn at one protects the others.
+applies_to:
+  cross_client: true
+  min_severity: low
+steps:
+  - text: Open the source page to see every client it reached, the user names and passwords it tried, and its tools.
+    evidence: [source]
+  - text: Block the source for every client you manage at once, not one at a time.
+    who: engineer
+  - text: Check the other clients for the same user names and password fingerprints. A shared password means a shared leak.
+  - text: Tell each affected client's contact once, with the same facts.
+    who: mssp-admin
+actions:
+  - do: tag
+    tags: [campaign]
+  - do: notify
+  - do: add-note
+    text: The same source reached other clients this week. See its source page before closing.

@@ -807,3 +807,23 @@ export type BacktestHit = {
   action: string; outcome: string; listener: string;
 };
 export type Backtest = { scanned: number; matched: number; fired: number; complete: boolean; hits: BacktestHit[] };
+
+// Playbook packs v1.0 (docs/playbook-packs.md).
+export type PackSettings = { notify: string | null; webhook: string | null };
+export type PackEnablement = { client: string | null; enabled: boolean; dry_run: boolean; settings: PackSettings; changed_by: string; updated: string };
+export type PackAction = { do: string; to?: Severity | null; tags?: string[]; text?: string | null; hours?: number | null };
+export type Pack = {
+  id: string; version: string; title: string; use_case: string; summary: string;
+  applies_to: { rules: string[]; detections: string[]; techniques: string[]; cross_client: boolean; min_severity: Severity };
+  steps: { text: string; who: string; evidence: string[] }[]; actions: PackAction[]; limit_per_hour: number;
+  org: PackEnablement | null; clients: PackEnablement[];
+};
+export type PackDestination = { name: string; type: string; scope: string; client: string | null };
+export type Packs = { packs: Pack[]; destinations: PackDestination[]; can_edit: boolean };
+export type PackOutcome = "done" | "would" | "skipped" | "limited" | "failed";
+export type IncidentPack = {
+  id: string; version: string; title: string; use_case: string; summary: string; dry_run: boolean;
+  steps: { index: number; text: string; who: string; evidence: string[]; checked_by: string | null; checked_at: string | null }[];
+  runs: { kind: string; outcome: PackOutcome; detail: string; at: string; dry_run: boolean }[];
+};
+export type IncidentPacks = { packs: IncidentPack[]; tags: string[]; can_act: boolean };

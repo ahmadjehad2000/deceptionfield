@@ -1,0 +1,24 @@
+id: kubernetes-intrusion
+version: "1.0"
+title: Kubernetes intrusion
+use_case: Kubernetes
+summary: >-
+  A decoy Kubernetes API was probed, or a honey kubeconfig or service account token was used. Someone is
+  enumerating clusters or holds credentials taken from a node, a pod or a developer machine.
+applies_to:
+  rules: [kube-api-probed, k8s-honey-credential-used]
+  techniques: [T1613, T1552.007, T1078.004]
+  min_severity: medium
+steps:
+  - text: For a used honey credential, find where it was planted. A pod's mounted token points at that pod's container being compromised.
+    evidence: [placement]
+  - text: Check the real cluster's audit log for the same source address and user agent.
+    who: engineer
+  - text: Look for new pods, DaemonSets, CronJobs or ClusterRoleBindings created in the last day.
+    who: engineer
+  - text: Rotate service account tokens and kubeconfigs that lived beside the planted one.
+    who: client
+actions:
+  - do: notify
+  - do: tag
+    tags: [kubernetes]

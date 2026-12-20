@@ -1,0 +1,24 @@
+id: ai-agent-misuse
+version: "1.0"
+title: AI agent misuse
+use_case: AI
+summary: >-
+  A decoy MCP server or agent endpoint was enumerated or called, or a canary instruction in a document was
+  followed. An AI agent, or someone driving one, is acting on instructions it should not have.
+applies_to:
+  rules: [ai-tool-enumerated, ai-decoy-tool-called, ai-canary-followed, ai-agent-card-read, ai-agent-task-sent]
+  techniques: [T1059]
+  min_severity: low
+steps:
+  - text: Identify which agent or integration made the call (the client name, user agent and source in the evidence).
+    evidence: [source, http.user_agent]
+  - text: For a followed canary instruction, find the document it was in. Something fed that document to the agent; that is a prompt-injection path.
+    evidence: [placement]
+  - text: Review the agent's tool permissions. A tool it called on a decoy it could call on a real system.
+    who: client
+  - text: Check the agent's recent actions on real systems for the same session.
+    who: engineer
+actions:
+  - do: notify
+  - do: tag
+    tags: [ai]

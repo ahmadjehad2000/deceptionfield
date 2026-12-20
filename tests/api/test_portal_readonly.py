@@ -61,6 +61,8 @@ BODIES = {
     ("PUT", "/detections/{detection}/enabled"): {"enabled": False},
     ("POST", "/detections/validate"): {"yaml": DETECTION},
     ("POST", "/detections/test"): {"yaml": DETECTION, "days": 7},
+    ("PUT", "/packs/{pack}/enablement"): {"client": "{slug}", "enabled": True},
+    ("PUT", "/incidents/{incident_id}/packs/{pack}/steps/{step}"): {"checked": True},
 }
 QUERY = {"since": "2026-01-01T00:00:00Z", "from": "2026-11", "to": "2026-12"}  # Required query parameters.
 
@@ -105,6 +107,7 @@ def world(tenants, monkeypatch):
             config={"type": "slack", "url_file": "secrets/chat", "options": {}}, options={})
         targets[client]["destination_id"] = destination.pk
         targets[client]["item_id"] = "bc-000000000000"  # No such breadcrumb: a viewer is refused before that.
+        targets[client].update(pack="decoy-tampering", step=0, client=client)
         targets[client]["detection"] = "no-such-detection"  # Organization only: a viewer is refused first.
         targets[client]["sha256"] = "0" * 64  # A payload no one holds: a client viewer is refused before that.
         # A source only this client's sensor saw: another client's reader gets 404 for it.

@@ -1,0 +1,29 @@
+id: ad-lateral-movement
+version: "1.0"
+title: Active Directory lateral movement
+use_case: Lateral movement
+summary: >-
+  A domain account signed in to a decoy server, a planted credential was used, a decoy host was contacted, or a
+  service ticket was requested for a honey account. Something inside the network is moving with real credentials.
+applies_to:
+  rules: [decoy-lateral-movement, breadcrumb-followed, kerberoast-lure, decoy-host-contacted]
+  techniques: [T1021.002, T1550.002, T1558.003]
+  min_severity: medium
+steps:
+  - text: Identify the workstation the sign-in came from (the NTLM workstation name or the source address) and who uses it.
+    evidence: [credential.workstation, source]
+  - text: Treat the account in the evidence as compromised. Reset its password twice (to invalidate Kerberos tickets) and revoke its sessions.
+    who: engineer
+    evidence: [credential.user, credential.domain]
+  - text: For a planted credential or a honey account, find where it was planted. Whoever used it read that host's files or memory.
+    evidence: [credential.match]
+  - text: Search the domain controllers' logs for the same account and source in the last 24 hours, for sign-ins to real servers.
+  - text: If the tool fingerprint names Impacket, NetExec or similar, assume the attacker also dumped hashes. Plan a reset of privileged accounts.
+    evidence: [tool]
+  - text: Tell the client which account and which machine, and agree whether the workstation is isolated.
+    who: client
+actions:
+  - do: notify
+  - do: psa-ticket
+  - do: tag
+    tags: [lateral-movement, identity]

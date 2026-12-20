@@ -888,3 +888,61 @@ class DetectionCursor(models.Model):
     and id. One row (pk 1)."""
     ingested = models.DateTimeField(null=True)
     observation = models.BigIntegerField(default=0)
+
+
+class PackEnablement(models.Model):
+    """A playbook pack turned on (or off) for one client, or for the organization when `client` is null: a client's
+    own row wins over the organization's (packs.enablements). `settings` names the destinations its notify and
+    webhook actions use: {notify, webhook}."""
+    client = models.ForeignKey(Client, null=True, blank=True, on_delete=models.CASCADE)
+    pack = models.SlugField(max_length=49)
+    version = models.CharField(max_length=8, default="1.0")
+    enabled = models.BooleanField(default=True)
+    dry_run = models.BooleanField(default=False)
+    settings = models.JSONField(default=dict)
+    changed_by = models.CharField(max_length=150, blank=True)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client", "pack"], name="pack_enablement_client"),
+                       models.UniqueConstraint(fields=["pack"], condition=models.Q(client__isnull=True),
+                                               name="pack_enablement_org")]
+
+
+class PackRun(models.Model):
+    """One action of a pack on one incident: what it did (or in dry run would have done). Once per incident, pack,
+    action and mode; `until` is when a suppress-repeats hold ends."""
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name="pack_runs")
+    client = models.ForeignKey(Client, on_delete=models.CASCADE)
+    pack = models.SlugField(max_length=49)
+    version = models.CharField(max_length=8)
+    action = models.PositiveSmallIntegerField()  # Its index in the pack's actions.
+    kind = models.CharField(max_length=20)
+    dry_run = models.BooleanField(default=False)
+    outcome = models.CharField(max_length=8)
+    detail = models.CharField(max_length=400, blank=True)
+    at = models.DateTimeField(default=timezone.now)
+    until = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["incident", "pack", "action", "dry_run"], name="pack_run_once"),
+                       models.CheckConstraint(condition=models.Q(outcome__in=("done", "would", "skipped", "limited",
+                                                                              "failed")), name="pack_run_outcome")]
+        indexes = [models.Index(fields=["pack", "client", "at"], name="df_pack_run_rate")]
+
+
+class PackCheck(models.Model):
+    """A ticked step of a pack's checklist on one incident."""
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name="pack_checks")
+    pack = models.SlugField(max_length=49)
+    step = models.PositiveSmallIntegerField()
+    checked_by = models.CharField(max_length=150)
+    at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["incident", "pack", "step"], name="pack_check_once")]
+
+
+class PackCursor(models.Model):
+    """Where the worker's pack pass has reached: the last finding read. One row (pk 1)."""
+    finding = models.BigIntegerField(default=0)

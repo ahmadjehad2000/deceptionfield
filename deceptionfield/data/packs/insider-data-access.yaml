@@ -1,0 +1,25 @@
+id: insider-data-access
+version: "1.0"
+title: Insider data access
+use_case: Insider
+summary: >-
+  A restricted decoy file or document was opened, or a restricted reference was retrieved, from inside the
+  network. Someone with legitimate access is looking where they have no reason to.
+applies_to:
+  rules: [restricted-file-opened, restricted-retrieval, doc-token-opened]
+  min_severity: medium
+steps:
+  - text: Identify the user and the machine from the evidence. Keep the circle small; this may become an HR matter.
+    who: mssp-admin
+    evidence: [actor.user, sensor, source]
+  - text: Check whether the person's role explains it (a new admin, an auditor, a migration). Ask their manager discreetly through the client's named contact.
+    who: client
+  - text: Preserve the evidence. Download the handoff packet before anything is resolved.
+  - text: Look for other restricted files the same user opened or copied in the last week.
+    who: engineer
+actions:
+  - do: notify
+  - do: tag
+    tags: [insider]
+  - do: add-note
+    text: Possible insider. Handle through the client's named contact; do not discuss with the user or their team.

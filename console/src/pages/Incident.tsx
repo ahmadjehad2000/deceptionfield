@@ -7,6 +7,7 @@ import { useLoad } from "../useLoad";
 import { ACTIONS, actionReducer, REASONS, type ActionEvent, type ActionState, type IncidentAction } from "./incident/actions";
 import { attackUrl, EvidencePanel, SeenBy } from "./incident/Evidence";
 import { ExplanationPanel } from "./incident/Explanation";
+import { PacksPanel } from "./incident/Packs";
 import { IncidentStateBadge, SeverityBadge } from "../components/Badge";
 import { useHashScroll } from "../hash";
 import { RESOLVE_REASON, siteName, sourceOf } from "../labels";
@@ -101,6 +102,8 @@ function IncidentPage({ id }: { id: string }) {
       {i.can_act && <Actions incident={i} state={action} dispatch={dispatch} reload={reload} seen={result} />}
 
       <ExplanationPanel incident={i.id} stamp={`${i.state}/${i.findings}/${i.last_seen}`} portal={me?.portal ?? false} />
+
+      <PacksPanel incident={i.id} stamp={`${i.state}/${i.findings}/${i.last_seen}/${i.severity}`} />
 
       <section>
         <h2>Timeline</h2>

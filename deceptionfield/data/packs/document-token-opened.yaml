@@ -1,0 +1,22 @@
+id: document-token-opened
+version: "1.0"
+title: Decoy document or token opened
+use_case: Documents
+summary: >-
+  A decoy document called home when opened, a canary token was triggered, or mail reached a honey address.
+  Someone has the file, the link or the address, wherever it went.
+applies_to:
+  rules: [doc-token-opened, canary-token-triggered, email-token-received]
+  min_severity: low
+steps:
+  - text: Find where the token was planted from its label. That place was read or copied.
+    evidence: [placement]
+  - text: Read the opener's address and user agent. A link-preview service or a mail scanner opens tokens too; check before escalating.
+    evidence: [source, http.user_agent]
+  - text: For a honey address, read the mail's sender and headers. It shows which list or breach the address leaked in.
+  - text: Ask the client who had access to the place the token was in.
+    who: client
+actions:
+  - do: notify
+  - do: tag
+    tags: [documents]

@@ -1,0 +1,27 @@
+id: name-poisoning
+version: "1.0"
+title: Name poisoning on the LAN
+use_case: Lateral movement
+summary: >-
+  A host answered LLMNR, NBT-NS or mDNS queries for names that do not exist. That is Responder or a tool like it,
+  harvesting NTLM hashes from machines on the same network segment.
+applies_to:
+  rules: [name-poisoning-detected]
+  techniques: [T1557.001]
+  min_severity: medium
+steps:
+  - text: Find the host at the poisoning address (DHCP leases, switch MAC tables) and who has access to it.
+    who: engineer
+    evidence: [source]
+  - text: Isolate it unless it is an authorised penetration test. Ask the client before assuming it is.
+    who: client
+  - text: Assume every account that signed in on that segment since the first answer has had its NTLM hash captured. List them from the domain controllers.
+  - text: Reset the passwords of privileged accounts among them first.
+    who: engineer
+  - text: Recommend turning off LLMNR and NBT-NS by group policy, which removes this attack for good.
+    who: client
+actions:
+  - do: notify
+  - do: psa-ticket
+  - do: tag
+    tags: [lateral-movement]

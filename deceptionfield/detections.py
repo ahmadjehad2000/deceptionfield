@@ -307,6 +307,14 @@ class Spec(BaseModel):
             raise ValueError(f"not ATT&CK technique ids: {', '.join(bad)}")
         return value
 
+    @field_validator("playbook")
+    @classmethod
+    def pack(cls, value):
+        from .packs import catalogue
+        if value is not None and value not in catalogue():
+            raise ValueError(f"no playbook pack {value!r}; the packs are: {', '.join(catalogue())}")
+        return value
+
     @model_validator(mode="after")
     def blocks(self):
         if not self.match and not self.any_:
@@ -407,7 +415,7 @@ def compile_text(text):
 # --- The detections in use ---------------------------------------------------------------------------------------
 
 CACHE_SECONDS = 30
-_cache = {"at": None, "rules": {}, "active": []}
+_cache = {"at": None, "rules": {}, "active": [], "playbooks": {}}
 
 
 def forget():
@@ -422,16 +430,18 @@ def _load():
     now = timezone.now()
     if _cache["at"] is not None and (now - _cache["at"]).total_seconds() < CACHE_SECONDS:
         return _cache
-    found, active = {}, []
+    found, active, named = {}, [], {}
     for row in Detection.objects.order_by("slug"):
         try:
             compiled = Compiled.of(Spec.model_validate(row.spec))
         except (ValidationError, ValueError):
             continue  # Stored before a rule change made it invalid: it stays off until it is saved again.
         found[compiled.spec.rule] = as_rule(compiled.spec)
+        if compiled.spec.playbook:
+            named[compiled.spec.rule] = compiled.spec.playbook
         if row.enabled:
             active.append((row, compiled))
-    _cache.update(at=now, rules=found, active=active)
+    _cache.update(at=now, rules=found, active=active, playbooks=named)
     return _cache
 
 
@@ -443,6 +453,11 @@ def as_rule(spec):
 def custom_rules():
     """Every stored detection's rule (enabled or not, so its past findings keep their title and techniques)."""
     return _load()["rules"]
+
+
+def playbooks():
+    """{rule: pack id} of the stored detections that name a playbook pack (packs.facts)."""
+    return _load()["playbooks"]
 
 
 def active():

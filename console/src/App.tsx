@@ -9,6 +9,7 @@ import { ClientMonitoring } from "./pages/ClientMonitoring";
 import { Source } from "./pages/Source";
 import { Detections } from "./pages/detections/Detections";
 import { DetectionEditor } from "./pages/detections/Editor";
+import { Playbooks } from "./pages/playbooks/Playbooks";
 import { Sources } from "./pages/Sources";
 import { Incident } from "./pages/Incident";
 import { Incidents } from "./pages/Incidents";
@@ -62,6 +63,7 @@ export function ConsoleRoutes() {
             <Route path="/detections" element={<Detections />} />
             <Route path="/detections/new" element={<DetectionEditor />} />
             <Route path="/detections/:slug" element={<DetectionEditor />} />
+            <Route path="/playbooks" element={<Playbooks />} />
             <Route path="/clients/:slug" element={<ClientHome />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

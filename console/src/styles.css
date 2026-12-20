@@ -295,3 +295,30 @@ main > section:first-child, .wizard > section:first-child { margin-top: 0; }
 .detection-reference dl { margin: 0 0 0.75rem; }
 .detection-reference dt { font-weight: 600; margin-top: 0.5rem; }
 .detection-reference dd { margin: 0.1rem 0 0; color: var(--df-muted); }
+/* Playbook packs: the catalogue's cards and an incident's checklist. */
+.pack-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(26rem, 1fr)); gap: 1rem; }
+.pack { padding: 0.9rem 1rem; background: var(--df-surface); border: 1px solid var(--df-line); border-radius: 4px; }
+.pack header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.25rem 0.75rem; }
+.pack h3 { margin: 0; font-size: 1rem; }
+.pack > p { margin: 0.5rem 0; color: var(--df-muted); }
+.pack details summary { cursor: pointer; font-size: 0.875rem; }
+.pack-steps { margin: 0.5rem 0; padding-left: 1.25rem; font-size: 0.875rem; }
+.pack-steps li { margin: 0.25rem 0; }
+.pack-rows { display: grid; gap: 0.4rem; margin: 0.75rem 0 0.5rem; }
+.pack-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.pack-scope { min-width: 7.5rem; font-weight: 600; font-size: 0.875rem; }
+.pack-row select, .pack .inline-field select { min-height: 2rem; padding-block: 0.15rem; }
+.link-button { background: none; border: 0; padding: 0; min-height: 0; color: var(--df-evidence); text-decoration: underline; text-underline-offset: 0.2em; font-weight: 400; }
+.link-button:hover { background: none; }
+.incident-pack { margin-bottom: 1.25rem; }
+.incident-pack h3 { font-size: 1rem; margin: 0.5rem 0 0.25rem; }
+.checklist { list-style: none; padding: 0; margin: 0.5rem 0; }
+.checklist li { padding: 0.35rem 0; border-bottom: 1px solid var(--df-line); }
+.checklist label { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; font-weight: 400; }
+.pack .inline-field { margin-top: 0.25rem; }
+.pack .inline-field label { white-space: nowrap; font-weight: 600; }
+.checklist input { margin-top: 0.3rem; min-height: 0; }
+.checklist li.checked > label > span { color: var(--df-muted); }
+.pack-runs { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.875rem; }
+.pack-runs li { padding: 0.2rem 0; }
+.tag { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--df-raised); font-size: 0.8125rem; }

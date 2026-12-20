@@ -1,0 +1,22 @@
+id: exposed-service-scanning
+version: "1.0"
+title: Exposed service scanning (noise)
+use_case: Noise
+summary: >-
+  A client connected to a decoy service and sent it data, without signing in or exploiting anything. On a decoy
+  reachable from the internet this is background scanning. The pack files it quietly so people see what matters.
+applies_to:
+  rules: [decoy-service-data]
+  techniques: [T1046, T1595]
+  min_severity: low
+steps:
+  - text: Confirm the decoy is meant to be reachable from the internet. If it is internal only, this is not noise; treat it as lateral movement.
+    evidence: [source]
+  - text: Glance at the data sent. A known scanner's probe needs nothing more.
+actions:
+  - do: tag
+    tags: [noise]
+  - do: suppress-repeats
+    hours: 12
+  - do: auto-acknowledge
+limit_per_hour: 200

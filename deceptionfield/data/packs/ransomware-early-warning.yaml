@@ -1,0 +1,34 @@
+id: ransomware-early-warning
+version: "1.0"
+title: Ransomware early warning
+use_case: Ransomware
+summary: >-
+  A decoy file was changed, renamed or deleted, or a restricted decoy file was opened by a process on the host.
+  Encryptors walk file shares and touch every file they can reach; a decoy is often the first file they hit.
+applies_to:
+  rules: [decoy-drift, restricted-file-opened]
+  techniques: [T1486, T1490]
+  min_severity: high
+steps:
+  - text: Isolate the host named in the evidence from the network now, with your EDR or by pulling it from the switch. Minutes matter more than certainty here.
+    who: engineer
+    evidence: [sensor, actor.process, actor.user]
+  - text: Check the process that touched the decoy. An unknown binary, a script host or a renamed system tool running as a user is the encryptor or its loader.
+    evidence: [actor.process]
+  - text: Disable the local and domain account the process ran as, and look for the same account signing in elsewhere in the last day.
+    who: engineer
+    evidence: [actor.user]
+  - text: Look at the shares the host can reach for files with a new extension or ransom notes, and stop the file server's sharing if you find them.
+    who: engineer
+  - text: Confirm the newest good backup of the affected shares, and that it is offline or immutable, before anyone restores.
+    who: client
+  - text: Call the client's named contact and agree who declares the incident and who speaks to insurers and authorities.
+    who: mssp-admin
+actions:
+  - do: raise-severity
+    to: critical
+  - do: notify
+  - do: psa-ticket
+  - do: tag
+    tags: [ransomware]
+limit_per_hour: 10

@@ -33,6 +33,7 @@ export function Layout() {
                 <NavLink to="/incidents">Incidents</NavLink>
                 <NavLink to="/sources">Sources</NavLink>
                 {me?.org_role && <NavLink to="/detections">Detections</NavLink>}
+                {me?.org_role && <NavLink to="/playbooks">Playbooks</NavLink>}
                 {me?.org_role && <NavLink to="/destinations">Destinations</NavLink>}
                 {me && seesUsage(me) && <NavLink to="/usage">Usage</NavLink>}
                 {me?.org_role === "mssp_admin" && <NavLink to="/settings/ai">AI</NavLink>}
