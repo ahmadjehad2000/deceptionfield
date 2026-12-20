@@ -7,6 +7,7 @@ from django.views.decorators.http import require_GET
 
 from . import firstrun
 from .models import Organization
+from . import config
 
 # Everything the built app loads comes from this origin; styles allow inline for React style attributes.
 CSP = (
@@ -41,7 +42,7 @@ class SignIn(LoginView):
         organization = Organization.objects.filter(pk="default").first()  # A plain read: no row is created.
         branding = (organization.branding if organization else None) or {}
         return super().get_context_data(**kwargs) | {
-            "org_enabled": bool(settings.CONFIG.get("organization")),
+            "org_enabled": bool(config.section("organization")),
             "setup_pending": not firstrun.admin_created(),
             "display_name": branding.get("display_name") or "",
         }

@@ -2,7 +2,6 @@ from functools import lru_cache
 
 from authlib.integrations.django_client import OAuth
 from authlib.integrations.base_client.errors import OAuthError
-from django.conf import settings
 from django.contrib.auth import get_user_model, login
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponse
@@ -10,30 +9,37 @@ from django.shortcuts import redirect
 from requests import RequestException
 from joserfc.errors import JoseError
 
-from . import access
+from . import access, destconfig
+from . import config as install
 
 
 def has_access(user):
     return bool(access.site_roles(user) or access.client_roles(user))
 
 
-@lru_cache
 def client():
-    cfg=settings.CONFIG.get("organization")
+    """The OIDC client for the organization's single sign-on, rebuilt when its settings change."""
+    cfg=install.section("organization")
     if not cfg:
         raise Http404
+    return _client(repr(sorted(cfg.items())))
+
+
+@lru_cache(maxsize=4)
+def _client(_key):
+    cfg=install.section("organization")
     issuer=cfg["issuer"].rstrip("/")
     if not issuer.startswith("https://"):
         raise ValueError("Organization issuer requires HTTPS")
     return OAuth().register("organization",client_id=cfg["client_id"],
-        client_secret=(settings.CONFIG_PATH.parent/cfg["secret_file"]).read_text().strip(),
+        client_secret=destconfig.secret(cfg, "secret_file"),
         server_metadata_url=issuer+"/.well-known/openid-configuration",
         client_kwargs={"scope":"openid","code_challenge_method":"S256","timeout":5})
 
 
 def start(request):
     try:
-        return client().authorize_redirect(request,settings.CONFIG["organization"]["redirect_uri"])
+        return client().authorize_redirect(request,install.section("organization")["redirect_uri"])
     except (RequestException, OAuthError):
         return HttpResponse("Organization sign-in is unavailable.",status=503)
 
@@ -43,7 +49,7 @@ def callback(request):
         claims=client().authorize_access_token(request).get("userinfo",{})
     except (RequestException, OAuthError,JoseError,ValueError):
         raise PermissionDenied
-    config=settings.CONFIG["organization"]
+    config=install.section("organization")
     if claims.get("iss") != config["issuer"]:
         raise PermissionDenied
     username=config.get("subjects",{}).get(claims.get("sub"))

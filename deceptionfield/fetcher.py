@@ -45,6 +45,7 @@ from django.utils import timezone
 
 from . import netguard
 from .models import Fetch, Observation, Payload, SourceProfile
+from . import config
 
 log = logging.getLogger(__name__)
 
@@ -89,7 +90,7 @@ def digest(url):
 def enqueue(observations):
     """Queue the URLs of research sessions among `observations` (stored, with their detail). A URL queued within
     REPEAT_HOURS is queued as a repeat, which is never fetched."""
-    if not settings.FETCH_ENABLED:
+    if not config.value("fetch.enabled"):
         return []
     since = timezone.now() - timedelta(hours=REPEAT_HOURS)
     out = []
@@ -204,13 +205,13 @@ def direct(host, port, timeout=CONNECT_SECONDS):
 
 
 def connector(egress=None):
-    """A function (host, port) -> socket for `egress` (settings.FETCH_EGRESS by default)."""
-    egress = egress or settings.FETCH_EGRESS
+    """A function (host, port) -> socket for `egress` (config.value("fetch.egress") by default)."""
+    egress = egress or config.value("fetch.egress")
     if egress == "direct":
-        if not settings.FETCH_ALLOW_DIRECT:
+        if not config.value("fetch.allow_direct"):
             raise Refused('egress "direct" needs allow_direct')
         return direct
-    address = settings.FETCH_TOR if egress == "tor" else egress.removeprefix("socks5://")
+    address = config.value("fetch.tor") if egress == "tor" else egress.removeprefix("socks5://")
     host, _, port = address.rpartition(":")
     proxy = (host.strip("[]"), int(port))
     return lambda h, p: socks5(proxy, h, p)
@@ -367,10 +368,11 @@ def keep(data, sha256):
 # --- Lookups by hash -----------------------------------------------------------------------------------------
 
 
-def _key(path):
+def _key(name):
+    """A lookup service's key: set in the console (Settings, Payload fetching) or in a host key file; "" for none."""
     try:
-        return path.read_text().strip() if path else ""
-    except OSError:
+        return config.secret(name) or ""
+    except (OSError, ValueError):
         return ""
 
 
@@ -390,7 +392,7 @@ def lookups(sha256, open_socket):
     """What URLHaus and VirusTotal say of `sha256`, for each with a key file in the host configuration. Only the
     hash leaves; a lookup that fails is left out."""
     out = {}
-    key = _key(settings.FETCH_URLHAUS_KEY_FILE)
+    key = _key("fetch.urlhaus_key")
     if key:
         try:
             status, body = _call(open_socket, "urlhaus-api.abuse.ch", "POST", "/v1/payload/",
@@ -402,7 +404,7 @@ def lookups(sha256, open_socket):
                                   "first_seen": str(body.get("firstseen") or "")[:32]}
         except (OSError, ValueError, http.client.HTTPException, Failed, Refused):
             pass
-    key = _key(settings.FETCH_VIRUSTOTAL_KEY_FILE)
+    key = _key("fetch.virustotal_key")
     if key:
         try:
             status, body = _call(open_socket, "www.virustotal.com", "GET", f"/api/v3/files/{sha256}", {"x-apikey": key})
@@ -471,7 +473,7 @@ def work():
 
 def purge(now):
     """Remove payload files past [research] retention_days; the hashes and what they said stay."""
-    cutoff = now - timedelta(days=settings.RESEARCH_RETENTION_DAYS)
+    cutoff = now - timedelta(days=config.value("research.retention_days"))
     gone = []
     for payload in Payload.objects.filter(stored=True, first_seen__lt=cutoff)[:500]:
         try:
@@ -521,9 +523,9 @@ def socks_resolve(proxy, command, address, timeout=CONNECT_SECONDS):
 
 def ptr_proxy():
     """The SOCKS proxy reverse DNS goes through, or None: never with egress direct, never with [enrich] ptr off."""
-    if settings.ENRICH_PTR != "tor" or settings.FETCH_EGRESS == "direct":
+    if config.value("enrich.ptr") != "tor" or config.value("fetch.egress") == "direct":
         return None
-    address = settings.FETCH_TOR if settings.FETCH_EGRESS == "tor" else settings.FETCH_EGRESS.removeprefix("socks5://")
+    address = config.value("fetch.tor") if config.value("fetch.egress") == "tor" else config.value("fetch.egress").removeprefix("socks5://")
     host, _, port = address.rpartition(":")
     return host.strip("[]"), int(port)
 

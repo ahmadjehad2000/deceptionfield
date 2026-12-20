@@ -54,11 +54,11 @@ from ipaddress import ip_address
 from typing import Annotated, Literal, Union
 
 import httpx
-from django.conf import settings
 from pydantic import Field, StringConstraints, TypeAdapter, model_validator
 
 from .. import destconfig, netguard, tripwires
 from ..destconfig import FilePath, Text, Url, _Strict
+from .. import config as install
 
 log = logging.getLogger(__name__)
 
@@ -198,7 +198,7 @@ def move_connector(connector, event: str, now: datetime, *, reason: str = "", cu
 def configured() -> dict[str, _Connector | None]:
     """The host's `[cloud.<name>]` blocks by name: the validated config, or None for a block that is invalid
     (logged by name and rule, never by value)."""
-    blocks = settings.CONFIG.get("cloud", {})
+    blocks = install.section("cloud")
     found = {}
     for name, block in (blocks.items() if isinstance(blocks, dict) else ()):
         try:

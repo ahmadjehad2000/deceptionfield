@@ -43,6 +43,7 @@ from xml.sax.saxutils import escape
 from .rules import SEVERITIES, rank
 from .states import RESOLVE_REASONS
 from .usage import month_text, next_month, parse_month
+from . import config
 
 log = logging.getLogger(__name__)
 
@@ -321,17 +322,17 @@ def branding(client) -> dict:
 def _fonts():
     """(regular, bold, drawable): the font names to draw with and the code points the font has; `drawable` is
     None for the built-in Helvetica, which draws Windows-1252."""
-    from django.conf import settings
+    import io
 
-    path = settings.CONFIG.get("report_font")
-    if not path:
+    font = config.file_bytes("report_font") if config.value("report_font") else None
+    if not font:
         return "Helvetica", "Helvetica-Bold", None
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
 
     name = "ReportFont"
     if name not in pdfmetrics.getRegisteredFontNames():
-        pdfmetrics.registerFont(TTFont(name, str(settings.CONFIG_PATH.parent / path)))
+        pdfmetrics.registerFont(TTFont(name, io.BytesIO(font[1])))
     return name, name, pdfmetrics.getFont(name).face.charWidths
 
 

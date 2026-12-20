@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from ..models import EnrichSource, Observation, SourceProfile
 from . import data, feeds, profile
+from .. import config
 
 log = logging.getLogger(__name__)
 
@@ -25,7 +26,7 @@ PRUNE_EVERY = timedelta(hours=24)
 
 
 def wants_ptr(built):
-    return "wanted" if settings.ENRICH_PTR == "tor" and built.get("scope") == "public" else "none"
+    return "wanted" if config.value("enrich.ptr") == "tor" and built.get("scope") == "public" else "none"
 
 
 def unprofiled(now, limit=BATCH):
@@ -89,21 +90,21 @@ def record_state(store, feed_ids=None):
 
 
 def worker(once=False, client=None, sleep=time.sleep):
-    if not settings.ENRICH_ENABLED:
+    if not config.value("enrich.enabled"):
         log.warning("enrich: [enrich] enabled = false; nothing to do")
         if once:
             return
         while True:
             sleep(3600)
     store = data.Store(settings.ENRICH_DIR)
-    feed_ids = settings.ENRICH_FEEDS
+    feed_ids = config.value("enrich.feeds")
     dataset = None
     refreshed = pruned = None
     while True:
         now = timezone.now()
         try:
             if refreshed is None or now - refreshed >= REFRESH_EVERY:
-                changed = data.refresh(store, now=now, client=client, geo=settings.ENRICH_GEO, feed_ids=feed_ids)
+                changed = data.refresh(store, now=now, client=client, geo=config.value("enrich.geo"), feed_ids=feed_ids)
                 refreshed = now
                 if changed or dataset is None:
                     if dataset:

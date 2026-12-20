@@ -345,3 +345,19 @@ pre.script { max-height: 24rem; overflow: auto; font-size: 0.8rem; }
 .turn.server { border-inline-start-color: #338ced; margin-inline-start: 2rem; }
 .turn-head { display: flex; gap: 0.75rem; align-items: baseline; }
 pre.hex { font-size: 0.78rem; line-height: 1.35; max-height: 18rem; overflow: auto; margin: 0.25rem 0 0; }
+/* Settings. */
+.settings-tabs { flex-wrap: wrap; }
+.setting-list { display: grid; gap: 0; margin: 0 0 1.5rem; }
+.setting { display: grid; grid-template-columns: minmax(12rem, 18rem) 1fr; gap: 0.5rem 1.5rem; padding: 0.75rem 0; border-bottom: 1px solid var(--df-line); }
+.setting dt { font-weight: 600; padding-top: 0.4rem; }
+.setting dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
+.setting dd > p { flex-basis: 100%; margin: 0; }
+.setting .inline-field input[type="text"], .setting .inline-field input[type="password"], .setting .inline-field input[type="number"] { min-width: 22rem; }
+.source-host { border-color: var(--df-muted); }
+.source-console { border-color: var(--df-accent); }
+.settings-section { margin: 1.5rem 0; }
+.entries { display: grid; gap: 0.75rem; }
+.entry { border: 1px solid var(--df-line); border-radius: 4px; padding: 0.75rem 1rem; }
+.entry legend { font-weight: 600; padding: 0 0.35rem; }
+.setting-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.6rem 1rem; }
+.setting-fields .field { margin: 0; }

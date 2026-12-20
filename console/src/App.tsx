@@ -19,7 +19,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Onboard } from "./pages/Onboard";
 import { Setup } from "./pages/Setup";
 import { Usage } from "./pages/Usage";
-import { AiSettings } from "./pages/AiSettings";
+import { Settings } from "./pages/settings/Settings";
 import { monitoringPath } from "./portal";
 import { SessionProvider, useSession } from "./session";
 
@@ -53,7 +53,8 @@ export function ConsoleRoutes() {
               <Route path="/destinations" element={<Destinations />} />
               <Route path="/destinations/:id" element={<Destination />} />
               <Route path="/usage" element={<Usage />} />
-              <Route path="/settings/ai" element={<AiSettings />} />
+              <Route path="/settings" element={<Settings />} />
+              <Route path="/settings/ai" element={<Navigate to="/settings?tab=ai" replace />} />
             </Route>
             <Route path="/clients/:slug/monitoring" element={<ClientMonitoring />} />
             <Route path="/clients/:slug/incidents" element={<Incidents />} />

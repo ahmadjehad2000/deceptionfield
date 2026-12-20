@@ -37,10 +37,12 @@ django.setup()
 def _fresh_detections():
     """Custom detections are cached per process for 30 s (detections.active): a test's rolled-back rows must not
     reach the next test."""
-    from deceptionfield import detections
+    from deceptionfield import config, detections
     detections.forget()
+    config.forget()  # Console settings are cached per process too (config.CACHE_SECONDS).
     yield
     detections.forget()
+    config.forget()
 
 
 @pytest.fixture

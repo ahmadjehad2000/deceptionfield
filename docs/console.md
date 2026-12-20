@@ -86,6 +86,10 @@ Findings are grouped into incidents: one client, one site, one source (a network
 - **Evidence.** Each finding in the timeline has an Evidence button that opens what the finding was raised on, in place: the time with its time zone, the decoy or token, what was done to it, the source address and what that address does and does not establish, and the finding's ATT&CK techniques. A decoy file shows the local user and process; a cloud or identity tripwire shows the provider's log event; an AI-agent tripwire shows the tool called and its arguments. A link ending in `#finding-ID` (the hits on a client's page link this way) opens that finding's evidence and scrolls to it. Viewers see a token's kind but not its label. A sign-in whose password a research sensor captured says it is held encrypted; an MSSP admin gets **Reveal password**, which shows it until Hide and records each reveal in the audit log. A finding whose agent captured its packets says so, with the packet count and backend; an MSSP admin gets **Download pcapng** and **Show transcript** (the attacker's and the decoy's bytes as hex and text, in order), each recorded in the audit log. See [Packet capture](packet-capture.md). **Download handoff packet**, under the evidence, saves the same evidence with the finding's review history as one JSON file (`INC-n-finding-ID-handoff.json`) to hand to another team or attach to a ticket.
 - **Acting.** Analysts and operators of the incident's site (MSSP analysts and admins, client admins, site analysts and operators) see Acknowledge (on an open incident) and Resolve (on an open or acknowledged one). Resolve asks for a reason: Benign, Expected, Contained, False positive or Duplicate. Each move takes the incident's findings with it. If the server refuses a move, its message is shown and a chosen resolve reason is kept. Nobody reopens an incident by hand: a resolved incident reopens when a later finding from the same source arrives within 24 hours. Viewers and engineers read only, unless one of their roles on the site is analyst or operator.
 
+## Settings
+
+`/app/settings` (MSSP admins) edits every value the manager reads while it runs, by tab: Organization, Sign-in, Capture and research, Payload fetching, Enrichment, AI, Cloud connectors, Destinations, Threat intel, Reports and Agents. Each value says whether it comes from `manager.toml` (locked), was set here, or is the default; **Reset** returns it to the default. Secrets are write-only. A provider, connector, profile or feed is added from a form built from its type. See [Settings in the console](configuration.md#settings-in-the-console).
+
 ## Destinations and routing
 
 Incident notices (chat, email, paging, webhook, SIEM, PSA tickets) go to destinations. See [Notifications](notifications.md) for what each one sends.
@@ -101,13 +105,13 @@ Site destinations, which carry observation records, stay on the older manager's 
 
 ## Cloud connectors
 
-The client page lists the client's [cloud connectors](cloud-tripwires.md#connector-settings-and-states) to MSSP roles and client admins: name, type, state (Not polled yet, OK, Failing, Disabled), the reason of a failing one and when it was last checked. Connectors are configured on the manager host, not in the console. One that stays at Not polled yet usually means that no `cloud-worker` is running.
+The client page lists the client's [cloud connectors](cloud-tripwires.md#connector-settings-and-states) to MSSP roles and client admins: name, type, state (Not polled yet, OK, Failing, Disabled), the reason of a failing one and when it was last checked. MSSP admins add and edit connectors on **Settings, Cloud connectors**. One that stays at Not polled yet usually means that no `cloud-worker` is running.
 
 ## AI summaries
 
 Every incident page explains the incident from a fixed playbook: what happened, how bad it is and what to do. This needs no AI. When the organization has an AI provider and the client allows it, the page also offers a summary on request; it shows whether it is being written, ready, out of date or failed, and who asked for it. See [AI](ai.md).
 
-- `/app/settings/ai` (organization administrators) chooses the organization's provider from those the manager config names, or none.
+- **Settings, AI** (MSSP admins) adds or edits provider profiles and chooses the one in use, or none.
 - The client page has an **AI summaries** switch for administrators once a provider is chosen. Others see the state in words.
 - The onboarding plan step can show a reason beside each item. The order comes from the template; AI ranking is not built.
 

@@ -42,6 +42,7 @@ from .contracts import NAME_PATTERN
 from .models import Client
 from .rules import SEVERITIES
 from .states import RESOLVE_REASONS, STATES
+from . import config
 
 logger = logging.getLogger(__name__)
 
@@ -347,7 +348,7 @@ def own_origins(request):
     """The origins a browser page of this manager can have: the request's own scheme and host (the host is one of
     `hosts`, or Django has refused the request), `public_url`, and Django's CSRF_TRUSTED_ORIGINS."""
     origins = {f"{request.scheme}://{request.get_host()}".lower()}
-    public = settings.CONFIG.get("public_url")
+    public = config.value("public_url")
     if public:
         origins.add(_origin_of(public))
     return origins | {origin.lower() for origin in settings.CSRF_TRUSTED_ORIGINS}

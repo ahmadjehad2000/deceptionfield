@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -11,6 +10,7 @@ from .models import DestinationProbe, DestinationRevision, Organization, Site
 from .notify import RECORD_TYPES
 from .targets import latest_targets
 from .views import page, roles
+from . import config as install
 
 
 MSSP_UNRESTRICTED = "In MSSP mode, use a destination profile restricted to sites."
@@ -23,7 +23,7 @@ def _mssp():
 @login_required
 def destinations(request):
     grants = roles(request.user)
-    profiles = settings.CONFIG.get("destination_profiles", {})
+    profiles = install.section("destination_profiles")
     # In MSSP mode an unrestricted profile is a destination every client's operator can pick, so it would mix clients' data.
     mssp = _mssp()
     error = ""
@@ -43,7 +43,7 @@ def destinations(request):
                     if not DestinationProbe.objects.filter(revision=rev,completed__isnull=True).exists():
                         DestinationProbe.objects.create(revision=rev,actor=request.user.username)
                 elif op in ("save", "disable"):
-                    if name in settings.CONFIG.get("destinations",{}):
+                    if name in install.section("destinations"):
                         raise ValueError("This name belongs to an installation-managed destination.")
                     profile = request.POST.get("profile") if op == "save" else rev.profile if rev else None
                     cfg = profiles.get(profile)
@@ -66,6 +66,6 @@ def destinations(request):
         except ValueError as exc:
             error = str(exc)[:200]
     return page(request,"Destinations","destinations.html",error=error,profiles=[k for k,v in profiles.items() if v.get("type") in RECORD_TYPES and "clients" not in v and (("sites" not in v and not mssp) or "sites" in v and any(grants.get(s)=="operator" for s in v["sites"]))],
-                legacy=settings.CONFIG.get("destinations",{}).keys() if grants else [],
+                legacy=install.section("destinations").keys() if grants else [],
                 sites=[s for s,r in grants.items() if r=="operator"], revisions=latest_targets(grants),
                 probes=DestinationProbe.objects.filter(revision__site_id__in=grants).select_related("revision").order_by("-pk")[:20])

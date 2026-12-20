@@ -12,29 +12,12 @@ const NONE = "none";
 const PROVIDER_TYPE: Record<string, string> = { openai: "OpenAI-compatible", ollama: "Ollama" };
 type Saved = { step: "idle" } | { step: "saved" } | { step: "failed"; message: string };
 
-/** The organization's AI provider, for MSSP admins. The choices are the profiles in the host config. */
-export function AiSettings() {
-  const { me } = useSession();
-  if (me?.org_role !== "mssp_admin") return <Navigate to="/" replace />;
-  return <AiSettingsPage />;
-}
-
-function AiSettingsPage() {
+/** The organization's choice of provider, for the Settings page's AI tab. */
+export function AiProviderChoice() {
   const { result } = useLoad<Org>("/org");
-  usePageTitle("AI");
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
-  return (
-    <div>
-      <h1 ref={heading} tabIndex={-1}>AI</h1>
-      <p className="lede">
-        Incidents are always explained from playbooks. A provider adds optional summaries and plan recommendations, for the clients that turn AI on.
-      </p>
-      {result.state === "loading" && <p role="status">Loading</p>}
-      {result.state === "error" && <p role="alert" className="fail">The AI settings could not be loaded.</p>}
-      {result.state === "ready" && <ProviderForm org={result.data} />}
-    </div>
-  );
+  if (result.state === "loading") return <p role="status">Loading</p>;
+  if (result.state === "error") return <p role="alert" className="fail">The AI settings could not be loaded.</p>;
+  return <ProviderForm org={result.data} />;
 }
 
 function ProviderForm({ org }: { org: Org }) {

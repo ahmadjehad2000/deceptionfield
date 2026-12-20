@@ -1,4 +1,3 @@
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.db.models import BooleanField, Func, Value, Count, Max, Min, Q
 from django.shortcuts import get_object_or_404, redirect
@@ -8,6 +7,7 @@ from .health import HEALTHY_WINDOW, sensor_state
 from .targets import latest_targets
 from .models import Change, Commission, Delivery
 from .views import allowed, page, paged, roles
+from . import config
 
 
 def healthy(sensor, now):
@@ -62,7 +62,7 @@ def fleet(request, name=None):
         oldest=Min("evidence__ingested", filter=pending), rejected=Count("pk", filter=Q(state="rejected")),
         verified=Max("verified"), acknowledged=Max("acknowledged"))
     by_target = {(r["evidence__sensor_id"], r["destination"]): r for r in stats}
-    destinations = settings.CONFIG.get("destinations", {})
+    destinations = config.section("destinations")
     managed = {}
     for rev in latest_targets({s.site_id for s in selected}):
         managed.setdefault(rev.site_id, {})[rev.name] = rev.config

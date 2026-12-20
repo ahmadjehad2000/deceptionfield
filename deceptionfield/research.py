@@ -3,7 +3,7 @@ cleartext password, a session), how long they hold it, who may read it, and the 
 
 See docs/research.md. The cleartext is encrypted at ingest (credentials.store) and read back only by `reveal`,
 which an MSSP admin calls and the audit log records. `purge` drops the cleartext and the session of
-observations older than settings.RESEARCH_RETENTION_DAYS; the rest of the detail (the user name, the
+observations older than config.value("research.retention_days"); the rest of the detail (the user name, the
 password's keyed digest and shape) stays with the observation for as long as it does.
 """
 import csv
@@ -11,11 +11,11 @@ import io
 import json
 from datetime import timedelta
 
-from django.conf import settings
 from django.db.models import Q
 
 from . import audit, credentials, services
 from .models import Observation, Sensor
+from . import config
 
 PURGE_BATCH = 500
 EXPORT_FIELDS = ("observed", "client", "site", "sensor", "protocol", "source", "rule", "method", "username",
@@ -26,7 +26,7 @@ EXPORT_FIELDS = ("observed", "client", "site", "sensor", "protocol", "source", "
 def purge(now):
     """Drop the cleartext and the session of research observations past their retention; returns how many
     observations were changed. Runs once a minute in the delivery worker, at most PURGE_BATCH at a time."""
-    cutoff = now - timedelta(days=settings.RESEARCH_RETENTION_DAYS)
+    cutoff = now - timedelta(days=config.value("research.retention_days"))
     rows = Observation.objects.filter(observed__lt=cutoff).filter(
         Q(detail__credential__has_key="secret_enc") | Q(detail__has_key="session"))[:PURGE_BATCH]
     changed = []

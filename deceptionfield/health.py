@@ -7,7 +7,6 @@ with the number of clients.
 """
 from datetime import timedelta
 
-from django.conf import settings
 from django.db.models import Case, Count, DateTimeField, F, Min, Q, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast, Coalesce
@@ -16,6 +15,7 @@ from . import access, notify, onboarding, tripwires
 from .deliveries import PENDING
 from .models import CanaryToken, ClientRouting, CloudConnector, Delivery, DestinationProbe, DestinationRevision, Incident, Sensor, Site
 from .rules import highest, rank
+from . import config as install
 
 HEALTHY_WINDOW = timedelta(seconds=30)
 STALE_WINDOW = timedelta(minutes=15)
@@ -275,7 +275,7 @@ def _destinations(slugs):
     of_client = {}
     for site, slug in sites.items():
         of_client.setdefault(slug, set()).add(site)
-    for name in settings.CONFIG.get("destinations", {}):
+    for name in install.section("destinations"):
         for slug, own in of_client.items():
             if own - overridden[slug].get(name, set()):  # A site that still sends to the installation's own.
                 found[slug].setdefault(("site", name), [])
@@ -283,7 +283,7 @@ def _destinations(slugs):
 
 
 def _destination_type(scope, name, revisions) -> str:
-    config = revisions[0].config if revisions else settings.CONFIG.get("destinations", {}).get(name)
+    config = revisions[0].config if revisions else install.section("destinations").get(name)
     type = config.get("type") if isinstance(config, dict) else None
     return type if isinstance(type, str) else "unknown"
 

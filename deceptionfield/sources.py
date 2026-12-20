@@ -9,7 +9,6 @@ import ipaddress
 from collections import Counter
 from datetime import timedelta
 
-from django.conf import settings
 from django.db.models import CharField, Count, F, Func, IntegerField, Max, Min, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce, TruncDay, TruncHour
 from django.utils import timezone
@@ -20,6 +19,7 @@ from .enrich.data import ATTRIBUTION
 from .models import Fetch, Finding, Incident, Observation, Sensor, Site, SourceProfile
 from .health import owners
 from .rules import lookup, rank, title
+from . import config
 
 PTR_STATES = {"none": "off", "wanted": "pending", "done": "done", "failed": "failed"}
 
@@ -45,7 +45,7 @@ def out(row):
         "asn": built.get("asn"), "as_org": built.get("as_org", ""), "routed": built.get("routed"),
         "feeds": built.get("feeds", []),
         "ptr": row.ptr, "ptr_confirmed": row.ptr_confirmed,
-        "ptr_state": PTR_STATES.get(row.ptr_state, "off") if settings.ENRICH_PTR == "tor" else "off",
+        "ptr_state": PTR_STATES.get(row.ptr_state, "off") if config.value("enrich.ptr") == "tor" else "off",
         "enriched": row.enriched,
         "attribution": ATTRIBUTION if ("country" in built or "asn" in built) else "",
     }

@@ -2,7 +2,6 @@
 import secrets
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
@@ -15,6 +14,7 @@ from .targets import targets
 from .models import Commission, Delivery, SearchRequest
 from .services import digest, placement
 from .views import allowed, page, role_of
+from . import config
 
 
 @login_required
@@ -64,7 +64,7 @@ def trace(request, name, pk):
              state.get("ready") and state.get("actual") == check.revision_id)
     obs = check.evidence
     job = Delivery.objects.filter(kind="record", evidence=obs, destination=check.destination).first() if obs else None
-    kind = job.target.config["type"] if job and job.target_id else settings.CONFIG.get("destinations", {}).get(check.destination, {}).get("type")
+    kind = job.target.config["type"] if job and job.target_id else config.section("destinations").get(check.destination, {}).get("type")
     operator = role_of(request,sensor.site_id) == "operator"
     error = ""
     if request.method == "POST":

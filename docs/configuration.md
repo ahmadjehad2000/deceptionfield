@@ -2,6 +2,34 @@
 
 The manager reads one TOML file, `manager/manager.toml` in the install directory (owned by uid 10001, mode 0600: edit it with `sudo` or a root container, see [install](install.md#files-and-permissions)). `init` writes it; paths in it are relative to its directory. Set `DECEPTIONFIELD_CONFIG` to its path when you run the manager yourself, or pass `--config` to the CLI.
 
+## Settings in the console
+
+Everything below except `secret_file` and `[postgres]` can be set by an MSSP admin in the console, on **Settings**, without editing this file or restarting the manager. Each setting shows where its value comes from:
+
+| Source | Meaning |
+|---|---|
+| Set in manager.toml | The file sets it (or, for the canary keys, `.env`). It is shown locked: the file wins. Remove it from the file to manage it in the console. |
+| Set here | Saved in the console, in the database. **Reset** goes back to the default. |
+| Default | Neither sets it. |
+
+Secrets typed in the console (API keys, client secrets, webhook URLs, CA certificates) are stored encrypted under `secret_file` and never shown again; in a section, a `*_file` field takes the text itself. Every change is in the audit log (`setting.change`, `setting.reset`), never with a secret's value. A change reaches every manager and worker process within 10 seconds; the few that need a service restarted say so.
+
+| manager.toml | Console |
+|---|---|
+| `public_url`, `hosts`, `secure_cookies`, `[peer_lists]` | Settings, Organization |
+| `[organization]` (single sign-on) | Settings, Sign-in |
+| `[capture]`, `[research]` | Settings, Capture and research |
+| `[fetch]` (and its key files) | Settings, Payload fetching |
+| `[enrich]` | Settings, Enrichment |
+| `[ai.*]`, `ai_daily_calls` | Settings, AI |
+| `[cloud.*]` | Settings, Cloud connectors |
+| `[destination_profiles.*]` | Settings, Destinations |
+| `[intelligence.*]` | Settings, Threat intel |
+| `report_font` | Settings, Reports (upload the font) |
+| `agent_download_base`, `sensor_image` | Settings, Agents |
+
+Shown but set only by the deployment: the volume paths (`pcap_dir`, `samples_dir`, `data_dir`), `DF_CANARY_DNS_ZONE` and install-wide `[destinations]`.
+
 ## Manager
 
 ```toml

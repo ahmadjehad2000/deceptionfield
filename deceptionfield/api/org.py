@@ -1,5 +1,4 @@
 """Organization settings, and the public branding used by the login page."""
-from django.conf import settings
 from django.db import transaction
 from ninja import Router
 
@@ -8,6 +7,7 @@ from ..ai import config as ai_config
 from ..models import Organization
 from .common import forbid, service_errors
 from .schemas import BrandingOut, OrgOut, OrgPatch
+from .. import config
 
 router = Router()
 
@@ -27,7 +27,7 @@ def _out(organization):
     return {"name": organization.name, "mode": organization.mode, "branding": organization.branding,
             "alert_channel": channel and {"type": channel["type"], "target_hint": orgsettings.target_hint(channel)},
             "ai_provider": organization.ai_provider, "ai_providers": ai_config.listing(),
-            "sso_configured": bool(settings.CONFIG.get("organization")),
+            "sso_configured": bool(config.section("organization")),
             "setup_complete": organization.setup_completed is not None}
 
 

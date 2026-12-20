@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from . import audit, services
 from .models import Observation, PacketCapture, Sensor
+from . import config
 
 DEFAULTS = {"snaplen": 65535, "ring_mb": 64, "before_s": 30, "after_s": 60, "daily_mb": 200}
 LIMITS = {"snaplen": (64, 65535), "ring_mb": (8, 512), "before_s": (0, 300), "after_s": (0, 600),
@@ -266,7 +267,7 @@ def transcript(actor, capture, limit=None):
         return None
     audit.record(actor, "capture.transcript", client=capture.sensor.site.client, target_type="capture",
                  target_id=capture.pk)
-    return conversation(frames(data), capture.observation.peer, limit or settings.PCAP_PAYLOAD_KB * 1024)
+    return conversation(frames(data), capture.observation.peer, limit or config.value("capture.payload_kb") * 1024)
 
 
 def conversation(packets, peer, limit):
@@ -355,7 +356,7 @@ def of_observation(observation_id):
 def purge(now):
     """Remove slices past PCAP_RETENTION_DAYS, and files whose row went with its observation; returns how many
     rows were removed. Runs once a minute in the delivery worker."""
-    cutoff = now - timedelta(days=settings.PCAP_RETENTION_DAYS)
+    cutoff = now - timedelta(days=config.value("capture.pcap_retention_days"))
     rows = list(PacketCapture.objects.filter(received__lt=cutoff).order_by("pk")[:PURGE_BATCH])
     for capture in rows:
         try:

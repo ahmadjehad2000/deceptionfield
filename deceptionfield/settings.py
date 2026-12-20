@@ -32,14 +32,15 @@ db = CONFIG["postgres"]
 DATABASES = {"default": {"ENGINE": "django.db.backends.postgresql", "NAME": db["name"],
     "USER": db["user"], "PASSWORD": (CONFIG_PATH.parent / db["password_file"]).read_text().strip(),
     "HOST": db["host"], "PORT": db["port"], "CONN_MAX_AGE": 60, "CONN_HEALTH_CHECKS": True}}
-ALLOWED_HOSTS = CONFIG.get("hosts", ["127.0.0.1", "localhost"])
+from deceptionfield.config import AllowedHosts  # noqa: E402  The console adds host names (config.py).
+ALLOWED_HOSTS = AllowedHosts(CONFIG.get("hosts", ["127.0.0.1", "localhost"]))
 DEBUG = False
 INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",
                   "django.contrib.staticfiles", "deceptionfield.apps.DeceptionfieldConfig"]
 MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "whitenoise.middleware.WhiteNoiseMiddleware",
               "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware",
               "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware",
-              "django.middleware.clickjacking.XFrameOptionsMiddleware"]
+              "django.middleware.clickjacking.XFrameOptionsMiddleware", "deceptionfield.middleware.SettingsCookies"]
 ROOT_URLCONF = "deceptionfield.urls"
 TEMPLATES = [{"BACKEND":"django.template.backends.django.DjangoTemplates", "APP_DIRS":True,
               "OPTIONS":{"context_processors":["django.template.context_processors.request",

@@ -13,6 +13,7 @@ from .incidents import attach
 from .policy import detail_rule, finding_rule, matched_exception
 from .rules import RULES
 from .models import Change, Client, Commission, Delivery, Finding, Observation, Revision, Sensor, SensorUsage, Site
+from . import config
 
 
 
@@ -139,12 +140,15 @@ def placement(revision, key):
 
 def peer_list(site):
     """Optional site-specific reputation snapshot. Never transmit source addresses."""
-    filename = settings.CONFIG.get("peer_lists",{}).get(site)
+    filename = config.section("peer_lists").get(site)
     if not filename:
         return "disabled",set()
     try:
-        with (settings.CONFIG_PATH.parent/filename).open("rb") as source:
-            content = source.read(1048577)
+        if isinstance(filename, list):  # Set in the console: the addresses themselves.
+            content = "\n".join(str(x) for x in filename).encode("ascii")
+        else:
+            with (settings.CONFIG_PATH.parent/filename).open("rb") as source:
+                content = source.read(1048577)
         if len(content)>1048576:
             raise ValueError("oversized snapshot")
         from ipaddress import ip_address

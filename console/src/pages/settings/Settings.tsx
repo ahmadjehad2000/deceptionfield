@@ -1,0 +1,321 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Navigate, useSearchParams } from "react-router-dom";
+import { api, ApiError } from "../../api/client";
+import { useSession } from "../../session";
+import { usePageTitle } from "../../title";
+import { useLoad } from "../../useLoad";
+import { AiProviderChoice } from "../AiSettings";
+
+export type FieldSpec = { name: string; kind: string; required: boolean; default: unknown; choices: string[] };
+export type Form =
+  | { shape: "typed"; types: Record<string, FieldSpec[]>; extra: FieldSpec[] }
+  | { shape: "single" | "named"; fields: FieldSpec[] }
+  | { shape: "addresses" }
+  | { shape: "readonly" };
+export type KeyView = {
+  key: string; label: string; kind: string; help: string; choices: string[]; low: number | null; high: number | null;
+  value: unknown; source: "host" | "console" | "default"; editable: boolean; restart: string; tab: string;
+};
+export type SectionView = {
+  name: string; label: string; tab: string; source: "host" | "console" | "default"; editable: boolean; named: boolean;
+  value: Record<string, unknown>; form: Form;
+};
+type Loaded = { tabs: { id: string; label: string }[]; keys: KeyView[]; sections: SectionView[] };
+type Item = Record<string, unknown>;
+
+const SOURCE: Record<KeyView["source"], string> = { host: "Set in manager.toml", console: "Set here", default: "Default" };
+const problem = (e: unknown, fallback: string) => (e instanceof ApiError && typeof e.detail === "string" ? e.detail : fallback);
+const label = (name: string) => name.replace(/_file$/, "").replace(/[_.]/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+/** Install settings, for MSSP admins: every value the manager reads at run time, by tab. */
+export function Settings() {
+  const { me } = useSession();
+  if (me?.org_role !== "mssp_admin") return <Navigate to="/" replace />;
+  return <SettingsPage />;
+}
+
+function SettingsPage() {
+  usePageTitle("Settings");
+  const { result, reload } = useLoad<Loaded>("/settings");
+  const [params, setParams] = useSearchParams();
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  if (result.state === "loading") return <p role="status">Loading</p>;
+  if (result.state === "error") return <p role="alert" className="fail">The settings could not be loaded.</p>;
+  const { tabs, keys, sections } = result.data;
+  const tab = tabs.find((t) => t.id === params.get("tab"))?.id ?? tabs[0].id;
+  return (
+    <div>
+      <h1 ref={heading} tabIndex={-1}>Settings</h1>
+      <p className="lede">
+        Everything the manager reads while it runs. A value set in <code>manager.toml</code> wins and is shown here, locked; remove it there to manage it here.
+        Secrets are stored encrypted and never shown again. Every change is in the audit log.
+      </p>
+      <div role="tablist" aria-label="Settings" className="tabs settings-tabs">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={t.id === tab ? "active" : undefined}
+            onClick={() => setParams(t.id === tabs[0].id ? {} : { tab: t.id }, { replace: true })}>{t.label}</button>
+        ))}
+      </div>
+      <div role="tabpanel" aria-label={tabs.find((t) => t.id === tab)?.label}>
+        {tab === "ai" && (
+          <section aria-labelledby="ai-choice"><h2 id="ai-choice">Provider in use</h2><AiProviderChoice /></section>
+        )}
+        {keys.filter((k) => k.tab === tab).length > 0 && (
+          <dl className="setting-list">
+            {keys.filter((k) => k.tab === tab).map((k) => <KeyRow key={k.key} view={k} reload={reload} />)}
+          </dl>
+        )}
+        {sections.filter((s) => s.tab === tab).map((s) => <SectionEditor key={s.name} view={s} reload={reload} />)}
+      </div>
+    </div>
+  );
+}
+
+function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
+  const [draft, setDraft] = useState<unknown>(view.kind === "secret" ? "" : view.value);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => setDraft(view.kind === "secret" ? "" : view.value), [view.value, view.kind]);
+  const id = `setting-${view.key.replace(/\W/g, "-")}`;
+
+  async function send(method: "PUT" | "DELETE", value?: unknown) {
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      if (method === "PUT") await api("PUT", `/settings/keys/${encodeURIComponent(view.key)}`, { value });
+      else await api("DELETE", `/settings/keys/${encodeURIComponent(view.key)}`);
+      setSaved(true);
+      reload();
+    } catch (e) {
+      setError(problem(e, "The setting could not be saved."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function upload(file: File | undefined) {
+    if (!file) return;
+    const data = await new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",", 2)[1] ?? "");
+      reader.readAsDataURL(file);
+    });
+    await send("PUT", { name: file.name, data });
+  }
+
+  const locked = !view.editable;
+  let control;
+  if (view.kind === "bool") {
+    control = <input id={id} type="checkbox" checked={Boolean(draft)} disabled={locked || busy} onChange={(e) => send("PUT", e.target.checked)} />;
+  } else if (view.kind === "choice") {
+    control = (
+      <select id={id} value={String(draft ?? "")} disabled={locked || busy} onChange={(e) => send("PUT", e.target.value)}>
+        {view.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+      </select>
+    );
+  } else if (view.kind === "file") {
+    const name = (view.value as { name?: string } | null)?.name;
+    control = (
+      <span className="inline-field">
+        <span>{name ?? "None"}</span>
+        {!locked && <input id={id} type="file" accept=".ttf,font/ttf" disabled={busy} onChange={(e) => upload(e.target.files?.[0])} />}
+      </span>
+    );
+  } else if (view.kind === "path") {
+    control = <code id={id}>{String(view.value ?? "")}</code>;
+  } else {
+    const isList = view.kind === "list";
+    const isSecret = view.kind === "secret";
+    const text = isList ? ((draft as string[] | null) ?? []).join(", ") : String(draft ?? "");
+    control = (
+      <form className="inline-field" onSubmit={(e) => {
+        e.preventDefault();
+        const value = view.kind === "int" ? Number(text) : isList ? (text.trim() ? text.split(",").map((x) => x.trim()).filter(Boolean) : null) : text;
+        send("PUT", value);
+      }}>
+        <input id={id} type={isSecret ? "password" : view.kind === "int" ? "number" : "text"} value={text} disabled={locked || busy}
+          min={view.low ?? undefined} max={view.high ?? undefined} autoComplete="off"
+          placeholder={isSecret ? ((view.value as { set?: boolean })?.set ? "Stored; type to replace" : "Not set") : undefined}
+          onChange={(e) => setDraft(isList ? e.target.value.split(",").map((x) => x.trim()) : e.target.value)} />
+        {!locked && <button type="submit" disabled={busy}>Save</button>}
+      </form>
+    );
+  }
+  return (
+    <div className="setting">
+      <dt><label htmlFor={id}>{view.label}</label></dt>
+      <dd>
+        {control}
+        <span className={`badge small source-${view.source}`}>{SOURCE[view.source]}</span>
+        {view.source === "console" && !locked && <button type="button" className="link" disabled={busy} onClick={() => send("DELETE")}>Reset</button>}
+        {view.help && <p className="muted small">{view.help}{view.restart ? ` Applies after the ${view.restart} restarts.` : ""}</p>}
+        {saved && <span role="status" className="ok small">Saved</span>}
+        {error && <p role="alert" className="fail small">{error}</p>}
+      </dd>
+    </div>
+  );
+}
+
+/** One section of manager.toml as a form: named entries of a type (providers, connectors, profiles), a single block
+ * (single sign-on), or addresses per site. */
+export function SectionEditor({ view, reload }: { view: SectionView; reload: () => void }) {
+  const [draft, setDraft] = useState<Record<string, unknown>>(view.value);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => setDraft(view.value), [view.value]);
+  const locked = !view.editable;
+
+  async function save(next: Record<string, unknown>) {
+    setBusy(true);
+    setError("");
+    setSaved(false);
+    try {
+      await api("PUT", `/settings/sections/${view.name}`, { value: next });
+      setSaved(true);
+      reload();
+    } catch (e) {
+      setError(problem(e, "The section could not be saved."));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const form = view.form;
+  let body;
+  if (form.shape === "single") {
+    body = <Fields fields={form.fields} item={draft} locked={locked} onChange={setDraft} prefix={view.name} />;
+  } else if (form.shape === "addresses") {
+    body = <Entries value={draft} locked={locked} onChange={setDraft} prefix={view.name} entryLabel="Site"
+      render={(item, change, id) => (
+        <textarea id={id} rows={3} disabled={locked} value={(item as unknown as string[] ?? []).join("\n")}
+          onChange={(e) => change(e.target.value.split(/\s+/).filter(Boolean) as unknown as Item)} />
+      )} blank={() => [] as unknown as Item} />;
+  } else if (form.shape === "readonly") {
+    body = <pre className="block">{JSON.stringify(view.value, null, 2)}</pre>;
+  } else {
+    const fieldsOf = (item: Item): FieldSpec[] => (form.shape === "named" ? form.fields : form.shape === "typed" ? [...(form.types[String(item.type)] ?? []), ...form.extra] : []);
+    body = <Entries value={draft} locked={locked} onChange={setDraft} prefix={view.name} entryLabel="Name"
+      blank={() => (form.shape === "typed" ? { type: Object.keys(form.types)[0] } : {})}
+      render={(item, change, id) => (
+        <>
+          {form.shape === "typed" && (
+            <div className="field">
+              <label htmlFor={`${id}-type`}>Type</label>
+              <select id={`${id}-type`} value={String(item.type ?? "")} disabled={locked} onChange={(e) => change({ type: e.target.value })}>
+                {Object.keys(form.types).map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </div>
+          )}
+          <Fields fields={fieldsOf(item)} item={item} locked={locked} onChange={change} prefix={id} />
+        </>
+      )} />;
+  }
+  return (
+    <section className="settings-section" aria-labelledby={`section-${view.name}`}>
+      <h2 id={`section-${view.name}`}>{view.label} <span className={`badge small source-${view.source}`}>{SOURCE[view.source]}</span></h2>
+      {locked && view.source === "host" && <p className="muted small">Set in manager.toml: remove the table there to manage it here.</p>}
+      {body}
+      {!locked && (
+        <div className="actions">
+          <button type="button" className="primary" disabled={busy} onClick={() => save(draft)}>Save {view.label.toLowerCase()}</button>
+          {view.source === "console" && (
+            <button type="button" disabled={busy} onClick={async () => {
+              setBusy(true);
+              try { await api("DELETE", `/settings/sections/${view.name}`); reload(); } catch (e) { setError(problem(e, "Could not reset.")); } finally { setBusy(false); }
+            }}>Reset</button>
+          )}
+        </div>
+      )}
+      {saved && <p role="status" className="ok small">Saved</p>}
+      {error && <p role="alert" className="fail small">{error}</p>}
+    </section>
+  );
+}
+
+function Entries({ value, locked, onChange, prefix, entryLabel, render, blank }: {
+  value: Record<string, unknown>; locked: boolean; onChange: (v: Record<string, unknown>) => void; prefix: string; entryLabel: string;
+  render: (item: Item, change: (item: Item) => void, id: string) => ReactNode; blank: () => Item;
+}) {
+  const [name, setName] = useState("");
+  const names = Object.keys(value);
+  return (
+    <div className="entries">
+      {names.length === 0 && <p className="muted">None yet.</p>}
+      {names.map((n) => {
+        const id = `${prefix}-${n}`.replace(/\W/g, "-");
+        return (
+          <fieldset key={n} className="entry">
+            <legend>{n}</legend>
+            {render(value[n] as Item, (item) => onChange({ ...value, [n]: item }), id)}
+            {!locked && <button type="button" className="link danger" onClick={() => { const next = { ...value }; delete next[n]; onChange(next); }}>Remove {n}</button>}
+          </fieldset>
+        );
+      })}
+      {!locked && (
+        <form className="inline-field" onSubmit={(e) => {
+          e.preventDefault();
+          const clean = name.trim();
+          if (!clean || clean in value) return;
+          onChange({ ...value, [clean]: blank() });
+          setName("");
+        }}>
+          <label htmlFor={`${prefix}-new`}>{entryLabel}</label>
+          <input id={`${prefix}-new`} value={name} onChange={(e) => setName(e.target.value)} pattern="[A-Za-z0-9_.\-]{1,64}" />
+          <button type="submit">Add</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Fields({ fields, item, locked, onChange, prefix }: { fields: FieldSpec[]; item: Item; locked: boolean; onChange: (item: Item) => void; prefix: string }) {
+  return (
+    <div className="setting-fields">
+      {fields.filter((f) => f.kind !== "const").map((f) => {
+        const id = `${prefix}-${f.name}`.replace(/\W/g, "-");
+        const current = item[f.name];
+        const set = (v: unknown) => {
+          const next = { ...item };
+          if (v === "" || v === undefined || (Array.isArray(v) && v.length === 0)) delete next[f.name];
+          else next[f.name] = v;
+          onChange(next);
+        };
+        let input;
+        if (f.kind === "bool") {
+          input = <input id={id} type="checkbox" disabled={locked} checked={Boolean(current ?? f.default)} onChange={(e) => set(e.target.checked)} />;
+        } else if (f.kind === "secret") {
+          const stored = typeof current === "string" && current.startsWith("db:");
+          const typed = typeof current === "object" && current !== null ? String((current as { secret?: string }).secret ?? "") : "";
+          input = <input id={id} type="password" autoComplete="off" disabled={locked} value={typed}
+            placeholder={stored ? "Stored; type to replace" : typeof current === "string" ? `Host file ${current}` : "Not set"}
+            onChange={(e) => set(e.target.value ? { secret: e.target.value } : stored ? current : "")} />;
+        } else if (f.kind === "list") {
+          input = <input id={id} disabled={locked} value={((current as string[] | undefined) ?? []).join(", ")}
+            onChange={(e) => set(e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} />;
+        } else if (f.kind === "map") {
+          input = <textarea id={id} rows={3} disabled={locked} placeholder="key = value, one per line"
+            value={Object.entries((current as Record<string, string>) ?? {}).map(([k, v]) => `${k} = ${v}`).join("\n")}
+            onChange={(e) => set(Object.fromEntries(e.target.value.split("\n").map((l) => l.split("=").map((x) => x.trim())).filter((p) => p[0] && p[1])))} />;
+        } else if (f.kind === "choice") {
+          input = <select id={id} disabled={locked} value={String(current ?? f.default ?? "")} onChange={(e) => set(e.target.value)}>
+            {f.choices.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>;
+        } else {
+          input = <input id={id} type={f.kind === "int" ? "number" : "text"} disabled={locked} value={String(current ?? "")}
+            placeholder={f.default !== null && f.default !== undefined ? String(f.default) : undefined}
+            onChange={(e) => set(f.kind === "int" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value)} />;
+        }
+        return (
+          <div className="field" key={f.name}>
+            <label htmlFor={id}>{label(f.name)}{f.required ? "" : " (optional)"}</label>
+            {input}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

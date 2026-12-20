@@ -1,0 +1,240 @@
+"""Install settings in the console (config.py): MSSP admin only; anyone else gets 404. Every change is audited;
+secrets are write-only."""
+import ipaddress
+from typing import Annotated, Any
+
+from django.http import Http404
+from ninja import Router, Schema
+from ninja.errors import HttpError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+from .. import access, config, destconfig
+from ..ai import config as ai_config
+from ..cloud import ConnectorConfig
+
+router = Router(tags=["settings"])
+Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,49}$")]
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class SsoConfig(_Strict):
+    """[organization]: OpenID Connect single sign-on."""
+    issuer: Annotated[str, StringConstraints(pattern=r"^https://\S+$", max_length=500)]
+    client_id: destconfig.Text
+    secret_file: destconfig.FilePath
+    redirect_uri: Annotated[str, StringConstraints(pattern=r"^https://\S+/organization/callback/$", max_length=500)]
+    subjects: dict[Annotated[str, StringConstraints(min_length=1, max_length=255)],
+                   Annotated[str, StringConstraints(min_length=1, max_length=150)]] = Field(default_factory=dict)
+
+
+class TaxiiConfig(_Strict):
+    """[intelligence.<site>]: a TAXII 2.1 collection that receives approved findings."""
+    collection: destconfig.Url
+    username: destconfig.Text | None = None
+    password_file: destconfig.FilePath | None = None
+
+
+class _ProfileScope(_Strict):
+    clients: list[Slug] | None = None
+    sites: list[Slug] | None = None
+
+
+def _named(validate_one):
+    def check(value: dict):
+        for name, item in value.items():
+            if not isinstance(item, dict):
+                raise ValueError(f"{name}: use an object")
+            validate_one(name, item)
+    return check
+
+
+def _ai(name, item):
+    try:
+        ai_config.Profile.validate_python(item)
+    except Exception as error:
+        raise ValueError(f"{name}: {_message(error)}") from None
+
+
+def _cloud(name, item):
+    destconfig._validate(ConnectorConfig, item, f"cloud connector {name}")
+
+
+def _profile(name, item):
+    scope = {k: item[k] for k in ("clients", "sites") if k in item}
+    _ProfileScope.model_validate(scope)
+    destconfig._validate(destconfig.DestinationConfig, {k: v for k, v in item.items() if k not in scope},
+                         f"destination profile {name}")
+
+
+def _taxii(name, item):
+    try:
+        TaxiiConfig.model_validate(item)
+    except Exception as error:
+        raise ValueError(f"{name}: {_message(error)}") from None
+
+
+def _sso(value):
+    try:
+        SsoConfig.model_validate(value)
+    except Exception as error:
+        raise ValueError(_message(error)) from None
+
+
+def _peers(value):
+    for site, addresses in value.items():
+        if not isinstance(addresses, list) or len(addresses) > 10000:
+            raise ValueError(f"{site}: use a list of at most 10,000 addresses")
+        for address in addresses:
+            try:
+                ipaddress.ip_address(str(address))
+            except ValueError:
+                raise ValueError(f"{site}: not an address: {str(address)[:60]}") from None
+
+
+def _message(error) -> str:
+    errors = getattr(error, "errors", None)
+    if callable(errors):
+        return "; ".join(f"{'.'.join(str(p) for p in e['loc']) or 'value'}: {e['msg']}"
+                         for e in errors(include_url=False, include_input=False))
+    return str(error)
+
+
+VALIDATE = {"ai": _named(_ai), "cloud": _named(_cloud), "destination_profiles": _named(_profile),
+            "intelligence": _named(_taxii), "organization": _sso, "peer_lists": _peers}
+ADAPTERS = {"ai": ai_config.Profile, "cloud": ConnectorConfig, "destination_profiles": destconfig.DestinationConfig}
+SINGLE = {"organization": SsoConfig, "intelligence": TaxiiConfig}
+
+
+def _field(name: str, prop: dict, required: bool) -> dict:
+    kinds = {p.get("type") for p in prop.get("anyOf", [prop])}
+    if name.endswith("_file"):
+        kind = "secret"
+    elif "const" in prop:
+        kind = "const"
+    elif "enum" in prop:
+        kind = "choice"
+    elif "boolean" in kinds:
+        kind = "bool"
+    elif "integer" in kinds:
+        kind = "int"
+    elif "array" in kinds:
+        kind = "list"
+    elif "object" in kinds:
+        kind = "map"
+    else:
+        kind = "text"
+    return {"name": name, "kind": kind, "required": required, "default": prop.get("default"),
+            "choices": prop.get("enum", [])}
+
+
+def _fields_of(schema: dict, defs: dict) -> list[dict]:
+    if "$ref" in schema:
+        schema = defs[schema["$ref"].rsplit("/", 1)[1]]
+    required = set(schema.get("required", []))
+    return [_field(name, prop, name in required) for name, prop in schema.get("properties", {}).items()]
+
+
+def form(name: str) -> dict:
+    """How the console draws a section: per type (`types`) for a typed one, or one set of `fields`."""
+    if name in ADAPTERS:
+        schema = ADAPTERS[name].json_schema()
+        defs = schema.get("$defs", {})
+        types = {}
+        for option in schema.get("oneOf", schema.get("anyOf", [])):
+            target = defs[option["$ref"].rsplit("/", 1)[1]] if "$ref" in option else option
+            kind = target["properties"]["type"].get("const") or target["properties"]["type"].get("enum", [""])[0]
+            types[kind] = [f for f in _fields_of(target, defs) if f["name"] != "type"]
+        extra = [{"name": "clients", "kind": "list", "required": False, "default": None, "choices": []},
+                 {"name": "sites", "kind": "list", "required": False, "default": None, "choices": []}] \
+            if name == "destination_profiles" else []
+        return {"shape": "typed", "types": types, "extra": extra}
+    if name in SINGLE:
+        schema = SINGLE[name].model_json_schema()
+        return {"shape": "named" if name == "intelligence" else "single",
+                "fields": _fields_of(schema, schema.get("$defs", {}))}
+    if name == "peer_lists":
+        return {"shape": "addresses"}
+    return {"shape": "readonly"}
+
+
+class KeyIn(Schema):
+    value: Any = None
+
+
+class SectionIn(Schema):
+    value: dict
+
+
+def _admin(request):
+    if not access.is_org_admin(request.auth):
+        raise Http404
+
+
+def _sections():
+    return [{"name": name, "label": spec["label"], "tab": spec["tab"], "source": config.section_source(name),
+             "editable": spec.get("editable", True) and config.section_source(name) != "host",
+             "named": spec.get("named", False), "value": config.section(name), "form": form(name)}
+            for name, spec in config.SECTIONS.items()]
+
+
+@router.get("/settings")
+def get_settings(request):
+    """Every install setting: its value (a secret only as set or not), where it comes from (`host`: manager.toml or
+    the environment, read-only here; `console`; `default`), whether it can be changed here and what must restart
+    for a change to apply. Sections come with the form the console draws them with."""
+    _admin(request)
+    return {"tabs": [{"id": tab, "label": label} for tab, label in config.TABS],
+            "keys": [config.describe(key) for key in config.KEYS], "sections": _sections()}
+
+
+@router.put("/settings/keys/{key}")
+def put_key(request, key: str, body: KeyIn):
+    """Set one key. 422 with the rule for a value that is not valid, a key pinned in manager.toml or one only the
+    deployment sets. Audited (`setting.change`; never a secret's value)."""
+    _admin(request)
+    if key not in config.KEYS:
+        raise Http404
+    try:
+        config.save(request.auth.get_username(), key, body.value)
+    except ValueError as error:
+        raise HttpError(422, str(error)) from error
+    return config.describe(key)
+
+
+@router.delete("/settings/keys/{key}")
+def delete_key(request, key: str):
+    """Drop the console's value of a key: the host value or the default applies again. Audited."""
+    _admin(request)
+    if key not in config.KEYS:
+        raise Http404
+    config.reset(request.auth.get_username(), key)
+    return config.describe(key)
+
+
+@router.put("/settings/sections/{name}")
+def put_section(request, name: str, body: SectionIn):
+    """Replace a section. A `*_file` field takes `{"secret": "..."}` for a new secret (stored encrypted) or keeps
+    the `db:` reference it was given. Validated as manager.toml would be; 422 with the field and the rule."""
+    _admin(request)
+    if name not in config.SECTIONS:
+        raise Http404
+    try:
+        stored = config.save_section(request.auth.get_username(), name, body.value, VALIDATE.get(name))
+    except ValueError as error:
+        raise HttpError(422, str(error)) from error
+    return {"name": name, "value": stored, "source": "console"}
+
+
+@router.delete("/settings/sections/{name}")
+def delete_section(request, name: str):
+    """Drop the console's section: the host's table or nothing applies again. Audited."""
+    _admin(request)
+    if name not in config.SECTIONS:
+        raise Http404
+    config.reset(request.auth.get_username(), f"section:{name}")
+    from ..models import Setting
+    Setting.objects.filter(key__startswith=f"secret:{name}.").delete()
+    return {"name": name, "value": config.section(name), "source": config.section_source(name)}

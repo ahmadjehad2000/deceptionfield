@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 
 from . import ocsf
 from .rules import SEVERITIES, lookup, rank
+from . import config
 
 if TYPE_CHECKING:
     from .models import Delivery, Incident
@@ -183,13 +184,12 @@ def notice_body(delivery: Delivery) -> dict:
     Nothing of the destination's profile or config. Two queries (the incident's rules, and `_tried` for a network
     source) when the caller preloaded `delivery.incident` (`select_related("incident")`, as export.work does);
     otherwise one more for the incident."""
-    from django.conf import settings
 
     incident, seen, event = delivery.incident, delivery.snapshot, delivery.event
     view = copy.copy(incident)  # Never saved: the incident as the snapshot saw it.
     view.state, view.severity = seen["state"], seen["severity"]
     rules = sorted(set(incident.findings.values_list("rule", flat=True)), key=_rule_order)
-    base = (settings.CONFIG.get("public_url") or "").rstrip("/")
+    base = (config.value("public_url") or "").rstrip("/")
     return {
         "schema": "deceptionfield.notice/1",
         "id": f"{delivery.destination}-{delivery.pk}",

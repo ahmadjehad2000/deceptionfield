@@ -12,7 +12,6 @@ is sent here: a probe is a row the worker runs (targets.probe_once), a replay a 
 """
 from typing import Literal
 
-from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import Count, Q
 from django.http import Http404
@@ -26,6 +25,7 @@ from ..models import Client, ClientRouting, Delivery, DestinationProbe, Destinat
 from ..notify import NOTICE_TYPES
 from .common import decode_cursor, encode_cursor, forbid
 from .schemas import DeliveryOut, DeliveryPage, DestinationIn, DestinationOut, ProbeAnswer, ProfileOut, RoutingModes
+from .. import config
 
 router = Router(tags=["destinations"])
 SCOPES = ("org", "client")  # The scopes that carry notices; site scope (records) stays on the site page.
@@ -73,7 +73,7 @@ def _revisions(scope, client):
 def _profiles(scope, client):
     """The host profiles that scope may use: unrestricted ones at org scope, those naming the client at its scope."""
     chosen = {}
-    for name, profile in settings.CONFIG.get("destination_profiles", {}).items():
+    for name, profile in config.section("destination_profiles").items():
         if not isinstance(profile, dict) or profile.get("type") not in NOTICE_TYPES or "sites" in profile:
             continue
         clients = profile.get("clients")

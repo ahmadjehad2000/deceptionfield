@@ -62,6 +62,8 @@ BODIES = {
     ("POST", "/detections/validate"): {"yaml": DETECTION},
     ("POST", "/detections/test"): {"yaml": DETECTION, "days": 7},
     ("PUT", "/sensors/{name}/packet-capture"): {"enabled": True},
+    ("PUT", "/settings/keys/{key}"): {"value": True},
+    ("PUT", "/settings/sections/{name}"): {"value": {}},
     ("PUT", "/packs/{pack}/enablement"): {"client": "{slug}", "enabled": True},
     ("PUT", "/incidents/{incident_id}/packs/{pack}/steps/{step}"): {"checked": True},
 }
@@ -111,6 +113,7 @@ def world(tenants, monkeypatch):
         targets[client].update(pack="decoy-tampering", step=0, client=client)
         targets[client]["detection"] = "no-such-detection"  # Organization only: a viewer is refused first.
         targets[client].update(capture_id=999999, os="linux")  # A viewer gets 404 for both.
+        targets[client]["key"] = "fetch.enabled"  # Settings: MSSP admin only.
         targets[client]["sha256"] = "0" * 64  # A payload no one holds: a client viewer is refused before that.
         # A source only this client's sensor saw: another client's reader gets 404 for it.
         targets[client]["ip"] = make_finding(tenants.sensors[site], peer=f"10.9.9.{1 + (client == 'b')}").evidence.peer

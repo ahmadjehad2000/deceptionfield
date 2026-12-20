@@ -1,7 +1,6 @@
 """One-minute, manager-side delivery samples; missing worker intervals remain gaps."""
 from datetime import timedelta
 
-from django.conf import settings
 from django.db import connection, transaction
 from django.db.models import Count, F, Min, Q
 from django.utils import timezone
@@ -9,6 +8,7 @@ from django.utils import timezone
 from .models import Delivery, FleetSample, Sensor
 from .recovery import Percentile95
 from .targets import latest_targets
+from . import config
 
 
 @transaction.atomic
@@ -35,7 +35,7 @@ def sample():
     for rev in latest_targets({site for _,site in sensors}):
         if rev.enabled:
             site_targets.setdefault(rev.site_id,set()).add(rev.name)
-    legacy = set(settings.CONFIG.get("destinations",{}))
+    legacy = set(config.section("destinations"))
     for sensor,site in sensors:
         for name in legacy | site_targets.get(site,set()):
             data.setdefault((sensor,name),dict(pending=0,oldest=None,completed=0,fresh=0,fresh_p95=None))

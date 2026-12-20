@@ -2,7 +2,6 @@
 see (sources.py). Scoped like incidents by access.site_roles: an address none of the caller's sites saw is 404."""
 from typing import Literal
 
-from django.conf import settings
 from django.http import Http404
 from ninja import Query, Router
 
@@ -10,6 +9,7 @@ from .. import access, sources
 from ..enrich.data import ATTRIBUTION
 from ..models import EnrichSource, SourceProfile
 from .schemas import EnrichmentOut, SourceDetailOut, SourcePageOut
+from .. import config
 
 router = Router(tags=["sources"])
 Range = Literal["24h", "7d", "30d", "90d"]
@@ -39,5 +39,5 @@ def enrichment(request):
     For organization members (MSSP admins and analysts)."""
     if access.org_role(request.auth) is None:
         raise Http404
-    return {"enabled": settings.ENRICH_ENABLED, "ptr": settings.ENRICH_PTR, "attribution": ATTRIBUTION,
+    return {"enabled": config.value("enrich.enabled"), "ptr": config.value("enrich.ptr"), "attribution": ATTRIBUTION,
             "sources": list(EnrichSource.objects.order_by("name")), "profiles": SourceProfile.objects.count()}

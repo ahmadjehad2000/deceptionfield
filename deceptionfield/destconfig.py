@@ -235,12 +235,34 @@ def merge(profile: dict, options: dict) -> dict:
             "options": chosen.model_dump(mode="json", exclude_none=True, exclude={"type"})}
 
 
+def file_path(config: dict, field: str) -> str:
+    """A path to read the file `config[field]` names: the host file, or (for one entered in the console) a private
+    temporary copy of its text, written once per process."""
+    ref = config[field]
+    if isinstance(ref, str) and ref.startswith("db:"):
+        import hashlib
+        import os
+        import tempfile
+        text = secret(config, field)
+        path = os.path.join(tempfile.gettempdir(), "df-" + hashlib.sha256(text.encode()).hexdigest()[:16])
+        if not os.path.exists(path):
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
+                out.write(text)
+        return path
+    return str(settings.CONFIG_PATH.parent / ref)
+
+
 def secret(config: dict, field: str) -> str:
     """The secret in the file that `config[field]` names (relative to the manager config); read now, never kept.
     ValueError for a field that is not a `*_file` or a file that holds nothing."""
     if not field.endswith("_file"):
         raise ValueError("Secrets come only from *_file fields")
-    value = (settings.CONFIG_PATH.parent / config[field]).read_text().strip()
+    ref = config[field]
+    if isinstance(ref, str) and ref.startswith("db:"):  # Entered in the console: kept encrypted (config.py).
+        from . import config as install
+        value = (install.secret(ref) or "").strip()
+    else:
+        value = (settings.CONFIG_PATH.parent / ref).read_text().strip()
     if not value:
         raise ValueError("Empty secret file")
     return value

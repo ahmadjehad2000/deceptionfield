@@ -12,7 +12,6 @@ import time
 from datetime import datetime, timezone
 
 import httpx
-from django.conf import settings
 
 from .. import destconfig, ocsf
 FINISH = 10  # Seconds to wait for a syslog receiver to close after everything is sent.
@@ -118,7 +117,7 @@ def send_syslog(config: dict, bodies: list[dict]) -> list:
         else:
             with socket.create_connection((host, port), timeout=10) as raw:
                 if config["transport"] == "tls":
-                    cafile = str(settings.CONFIG_PATH.parent / config["ca_file"]) if config.get("ca_file") else None
+                    cafile = destconfig.file_path(config, "ca_file") if config.get("ca_file") else None
                     with ssl.create_default_context(cafile=cafile).wrap_socket(raw, server_hostname=host) as conn:
                         conn.sendall(b"".join(messages))
                         _after_sending(conn)

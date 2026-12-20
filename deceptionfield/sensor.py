@@ -192,7 +192,7 @@ class Engine:
         # Whether the manager takes an event's `detail` and a refused method (its sync answer says so). Events
         # are spooled with their detail either way; the loop strips what the manager does not take.
         self.detail = False
-        # What the manager told this sensor to capture (settings.CAPTURE_DEFAULT, Sensor.capture).
+        # What the manager told this sensor to capture (the install default, Sensor.capture).
         self.capture = "standard"
         self.decoys = None
         # Cowrie's JSON log, when the sensor can read it: what an SSH client did past the encryption.

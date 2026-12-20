@@ -4,13 +4,13 @@ import re
 import secrets
 from datetime import timedelta
 
-from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from . import access, audit, tenancy
 from .models import Client, ClientMembership, Invitation
+from . import config
 
 INVALID = "Invitation is not valid"  # One message for every dead invitation, so a caller learns nothing.
 TAKEN = "Username is not available"
@@ -62,7 +62,7 @@ def revoke(actor, client_slug, pk):
 def _reserved(username):
     """Names a new account must not take: configured SSO users (who would sign in to it) and audit actor labels."""
     name = username.casefold()
-    subjects = (settings.CONFIG.get("organization") or {}).get("subjects", {})
+    subjects = config.section("organization").get("subjects", {})
     return (name in SYSTEM_ACTORS or name.startswith("cli:")
             or name in {str(value).casefold() for value in subjects.values()})
 

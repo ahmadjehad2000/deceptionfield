@@ -2,7 +2,6 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from django.conf import settings
 from django.http import Http404
 from ninja import Router, Schema, Status
 from ninja.errors import HttpError
@@ -12,6 +11,7 @@ from .. import access, agentdownload, agentkit, deploykit, enrollment, onboardin
 from ..contracts import NAME_PATTERN
 from .clients import ADMIN, _admin_client, _client
 from .common import service_errors
+from .. import config
 
 router = Router(tags=["onboarding"])
 
@@ -218,7 +218,7 @@ def revoke_enrollment_token(request, slug: str, token_id: int):
 
 
 def _manager_url(request):
-    return settings.CONFIG.get("public_url") or request.build_absolute_uri("/")
+    return config.value("public_url") or request.build_absolute_uri("/")
 
 
 def _install(request, token):
@@ -228,7 +228,7 @@ def _install(request, token):
         return {"install": None, "install_unavailable": agentkit.UNAVAILABLE}
     try:
         commands = agentkit.install_commands(_manager_url(request), token, sums,
-                                             download_base=settings.CONFIG.get("agent_download_base"))
+                                             download_base=config.value("agent_download_base"))
     except ValueError as error:
         return {"install": None, "install_unavailable": str(error)}
     return {"install": commands, "install_unavailable": None}
@@ -242,7 +242,7 @@ def _rmm_script(request, body):
     if sums is None:
         raise HttpError(422, agentkit.UNAVAILABLE)
     args = (body.rmm.rmm, body.rmm.os, _manager_url(request))
-    base = settings.CONFIG.get("agent_download_base")
+    base = config.value("agent_download_base")
     try:
         agentkit.rmm_script(*args, "dfe_check", sums, download_base=base)
     except ValueError as error:

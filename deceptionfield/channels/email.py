@@ -8,7 +8,6 @@ from email.message import EmailMessage
 from datetime import datetime, timezone
 from email.utils import format_datetime, make_msgid
 
-from django.conf import settings
 
 from .. import destconfig
 from . import SPENT, TIMEOUT, check_host, facts, headline, link, now, spent, unreachable
@@ -40,7 +39,7 @@ def _smtp_outcome(code: int, reason: str) -> tuple[str, str]:
 def send(config: dict, bodies: list[dict]) -> list:
     check_host(config)
     password = destconfig.secret(config, "password_file")
-    cafile = str(settings.CONFIG_PATH.parent / config["ca_file"]) if config.get("ca_file") else None
+    cafile = destconfig.file_path(config, "ca_file") if config.get("ca_file") else None
     context = ssl.create_default_context(cafile=cafile)
     results = []
     start = now()

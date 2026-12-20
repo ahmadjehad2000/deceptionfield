@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from .. import netguard
+from .. import destconfig, netguard
 
 Outcome = tuple[str, str]
 TIMEOUT = 10
@@ -63,8 +63,7 @@ def trust(config: dict | None) -> ssl.SSLContext | bool:
     (relative to the manager config) and no other, or the public authorities when it names none."""
     if not (config or {}).get("ca_file"):
         return True
-    from django.conf import settings
-    return ssl.create_default_context(cafile=str(settings.CONFIG_PATH.parent / config["ca_file"]))
+    return ssl.create_default_context(cafile=destconfig.file_path(config, "ca_file"))
 
 
 def http_client(config: dict | None = None) -> httpx.Client:

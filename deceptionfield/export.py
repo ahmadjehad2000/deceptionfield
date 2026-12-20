@@ -11,11 +11,12 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import OperationalError, close_old_connections
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
-from . import channels, ocsf, sources
+from . import channels, destconfig, ocsf, sources
 from .deliveries import LEASE, PENDING, RESULT_EVENT, move_delivery
 from .models import Delivery, DestinationRevision
 from .targets import probe_once, search_once
 from .intelligence import assessment
+from . import config as install
 
 
 def detection(obs):
@@ -53,13 +54,13 @@ def record(job):
 def elastic_headers(config):
     headers = {"Content-Type":"application/x-ndjson"}
     if config.get("key_file"):
-        headers["Authorization"] = "ApiKey " + (settings.CONFIG_PATH.parent/config["key_file"]).read_text().strip()
+        headers["Authorization"] = "ApiKey " + destconfig.secret(config, "key_file")
     return headers
 
 
 def verify(destination, sensor, event_id):
     job=Delivery.objects.select_related("target").get(destination=destination,evidence__sensor_id=sensor,evidence__event_id=event_id)
-    config=job.target.config if job.target_id else settings.CONFIG["destinations"][destination]
+    config=job.target.config if job.target_id else install.section("destinations")[destination]
     if config["type"]!="elastic":
         raise ValueError("Search verification is unsupported for this destination")
     key=record(job)["id"]
@@ -180,7 +181,7 @@ def attach_profiles(jobs):
 
 def work():
     claimed = probe_once() + search_once()
-    routes = [(name, None, cfg) for name,cfg in settings.CONFIG.get("destinations",{}).items()]
+    routes = [(name, None, cfg) for name,cfg in install.section("destinations").items()]
     ready = Delivery.objects.filter(target__isnull=False,state__in=PENDING,due__lte=timezone.now())
     routes.extend((rev.name,rev.pk,rev.config) for rev in DestinationRevision.objects.filter(pk__in=ready.values("target_id")))
     for name, target_id, config in routes:

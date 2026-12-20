@@ -16,6 +16,7 @@ from .states import EVENTS, RESOLVE_REASONS, SOURCE_KINDS, STATES
 from .tripwires import (AI_DOC_FORMS, AI_KINDS, DIRECT_KINDS, FILE_KINDS, KINDS as TOKEN_KINDS, LOG_KINDS, MATCH,
                         URL_KINDS, WEB_KINDS)
 from .usage import USAGE_STATES
+from . import config
 
 
 class Organization(models.Model):
@@ -280,7 +281,7 @@ class Sensor(models.Model):
     # a revision with a file listener is applied, and never back: an operator's later rollback stands.
     endpoint_placement = models.CharField(max_length=8, choices=[("none", "None"), ("placed", "Placed")],
                                           default="none", db_default="none")
-    # What its protocol decoys capture; null follows the host's [capture] default (settings.CAPTURE_DEFAULT).
+    # What its protocol decoys capture; null follows the install default (config.value("capture.default")).
     capture = models.CharField(max_length=8, null=True, blank=True)
     # Opt-in packet capture settings sent to its agent (packets.SETTINGS); null is off, the default.
     packet_capture = models.JSONField(null=True, blank=True)
@@ -294,8 +295,7 @@ class Sensor(models.Model):
 
     @property
     def capture_level(self):
-        from django.conf import settings
-        return self.capture or settings.CAPTURE_DEFAULT
+        return self.capture or config.value("capture.default")
 
 
 class SensorUsage(models.Model):
@@ -814,6 +814,16 @@ class Payload(models.Model):
     lookups = models.JSONField(default=dict)  # {urlhaus, virustotal}: what each said of its sha256
     first_seen = models.DateTimeField(default=timezone.now)
     stored = models.BooleanField(default=True)  # False once retention removed the file
+
+
+class Setting(models.Model):
+    """One install setting saved in the console (config.py): a scalar's `value`, a section's table, or an encrypted
+    secret (`secret_enc`, under the manager's secret). The host config pins any of them."""
+    key = models.CharField(max_length=200, primary_key=True)
+    value = models.JSONField(null=True, blank=True)
+    secret_enc = models.TextField(blank=True, default="")
+    updated_by = models.CharField(max_length=150, blank=True)
+    updated = models.DateTimeField(default=timezone.now)
 
 
 class PacketCapture(models.Model):

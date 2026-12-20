@@ -3,6 +3,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from .models import DestinationProbe, DestinationRevision, SearchRequest
+from . import config
 
 
 def latest_targets(sites):
@@ -10,7 +11,7 @@ def latest_targets(sites):
 
 
 def targets(site, include_disabled=False):
-    result = {name: (config, None) for name,config in settings.CONFIG.get("destinations", {}).items()}
+    result = {name: (config, None) for name,config in config.section("destinations").items()}
     for rev in latest_targets([site]):
         if rev.enabled or include_disabled:
             result[rev.name] = (rev.config, rev)

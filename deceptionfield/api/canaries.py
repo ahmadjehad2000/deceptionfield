@@ -2,7 +2,6 @@
 404, otherwise 403."""
 from contextlib import contextmanager
 
-from django.conf import settings
 from django.http import Http404, HttpResponse
 from ninja import Router, Status
 from ninja.errors import HttpError
@@ -13,12 +12,13 @@ from .clients import _admin_client
 from .common import forbid
 from .onboarding import _manager_url
 from .schemas import AdKitOut, CanaryIn, CanaryList, CanaryOut, ConnectorOut
+from .. import config
 
 router = Router(tags=["canaries"])
 
 
 def _base_url(request):
-    return settings.CANARY_BASE_URL or _manager_url(request)
+    return config.value("canary.base_url") or _manager_url(request)
 
 
 @contextmanager

@@ -6,14 +6,14 @@ from urllib.parse import urlsplit
 from uuid import UUID, uuid4, uuid5
 
 import httpx
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from . import canaries, tripwires
+from . import canaries, destconfig, tripwires
 from .models import IntelApproval, Observation
 from .rules import lookup
 from .services import placement
+from . import config as install
 
 MEDIA = "application/taxii+json;version=2.1"
 SCO_NAMESPACE = UUID("00abedb4-aa42-466c-9c01-fed23315a9b7")
@@ -115,7 +115,7 @@ def chronology(obs):
 
 
 def receiver(site):
-    config = settings.CONFIG.get("intelligence", {}).get(site)
+    config = install.section("intelligence").get(site)
     if not config:
         return None
     url = urlsplit(config["collection"])
@@ -182,7 +182,7 @@ def send_approved(job):
     root = url.rsplit("/collections/",1)[0]
     auth = None
     if config.get("username"):
-        password = (settings.CONFIG_PATH.parent/config["password_file"]).read_text().strip()
+        password = destconfig.secret(config, "password_file")
         auth = (config["username"],password)
     objects = job.bundle["objects"]
     with httpx.Client(auth=auth,headers={"Accept":MEDIA},trust_env=False,timeout=5) as client:

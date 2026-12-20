@@ -42,6 +42,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .rules import SEVERITIES
+from . import config
 
 log = logging.getLogger(__name__)
 
@@ -649,7 +650,6 @@ def strike(row):
 def evaluate(now=None, budget=regex_budget):
     """Run the enabled detections over the observations ingested since the cursor; the number read. The worker's
     loop (export.worker) calls it after each delivery pass; a second worker finds the cursor locked and returns 0."""
-    from django.conf import settings
     from django.db import transaction
     from django.db.models import Q
     from django.utils import timezone
@@ -674,7 +674,7 @@ def evaluate(now=None, budget=regex_budget):
         if not batch:
             return 0
         found = contexts(batch)
-        if settings.ENRICH_ENABLED and any(f.startswith("source.") for _, c in detections for f in c.fields()):
+        if config.value("enrich.enabled") and any(f.startswith("source.") for _, c in detections for f in c.fields()):
             # Wait for the enrich worker, up to PROFILE_WAIT, at the first observation without a profile.
             waiting = next((i for i, ctx in enumerate(found)
                             if ctx.profile is None and ctx.obs.ingested > now - PROFILE_WAIT), None)

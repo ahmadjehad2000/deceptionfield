@@ -36,7 +36,7 @@ export function Layout() {
                 {me?.org_role && <NavLink to="/playbooks">Playbooks</NavLink>}
                 {me?.org_role && <NavLink to="/destinations">Destinations</NavLink>}
                 {me && seesUsage(me) && <NavLink to="/usage">Usage</NavLink>}
-                {me?.org_role === "mssp_admin" && <NavLink to="/settings/ai">AI</NavLink>}
+                {me?.org_role === "mssp_admin" && <NavLink to="/settings">Settings</NavLink>}
               </nav>
               <span className="account" title="Signed in as">{me?.username}</span>
               <form className="signout" action="/logout/" method="post">

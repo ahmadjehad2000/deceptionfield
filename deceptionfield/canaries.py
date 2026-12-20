@@ -24,6 +24,7 @@ from django.utils import timezone
 
 from . import aitraps, audit, decoys, deploykit, onboarding, services, tenancy, tripwires
 from .models import CanaryEvent, CanaryHit, CanaryToken, Client, Finding, Observation, Revision, Sensor, Site
+from . import config
 
 log = logging.getLogger(__name__)
 QUOTA_LOG_EVERY = 60  # Seconds between over-quota warnings for one site.
@@ -116,7 +117,7 @@ def reader_class(user_agent):
 def base_url():
     """The configured base of the URLs lures point at: DF_CANARY_BASE_URL, else `public_url`; None while neither
     is set. Text that is planted or served to a caller is built from this alone, never from a request's Host."""
-    return settings.CANARY_BASE_URL or settings.CONFIG.get("public_url") or None
+    return config.value("canary.base_url") or config.value("public_url") or None
 
 
 def new_ident():

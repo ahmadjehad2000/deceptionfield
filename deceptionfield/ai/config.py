@@ -14,9 +14,9 @@ import logging
 import re
 from typing import Annotated, Literal, Union
 
-from django.conf import settings
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
+from .. import config as install
 from ..contracts import NAME_PATTERN
 from ..destconfig import FilePath, Text, Url, _Strict
 
@@ -58,7 +58,7 @@ Profile = TypeAdapter(Annotated[Union[OpenAIProfile, OllamaProfile], Field(discr
 
 
 def _raw() -> dict:
-    value = settings.CONFIG.get("ai", {})
+    value = install.section("ai")
     return value if isinstance(value, dict) else {}
 
 
@@ -102,5 +102,5 @@ def available(name: str) -> bool:
 
 
 def daily_calls() -> int:
-    value = settings.CONFIG.get("ai_daily_calls", DAILY_CALLS)
+    value = install.value("ai_daily_calls")
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else DAILY_CALLS

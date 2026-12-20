@@ -7,10 +7,10 @@ import secrets
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
-from django.conf import settings
 from django.db import transaction
 
 from . import audit, breadcrumbs, onboarding, services, tenancy
+from . import config as install
 from .models import Finding, Observation, Organization, Sensor, Site
 
 PORT = 18721
@@ -191,7 +191,7 @@ def _kit(sensor, token, manager_url):
     config = "".join(f"{key} = {json.dumps(value)}\n" for key, value in (
         ("manager", manager_url), ("bind", "0.0.0.0"), ("credential_file", "sensor.key"),
         ("spool", "events.sqlite3")))
-    image = settings.CONFIG.get("sensor_image", IMAGE)
+    image = install.value("sensor_image") or IMAGE
     # A bridge container cannot reach a manager on the host's loopback address. Host networking is Linux only.
     network = "--network host" if _loopback(manager_url) else f"-p {PORT}:{PORT}"
     # The sensor runs as uid 10001, so hand it the directory through a one-off root container (no sudo needed).
