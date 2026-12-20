@@ -31,12 +31,23 @@ const SIGN_IN: Record<string, string> = {
   "ldap-simple": "An LDAP simple bind", sasl: "An LDAP SASL bind (NTLM)", mysql: "A MySQL sign-in", mssql: "A SQL Server login",
   ftp: "FTP USER and PASS", telnet: "A Telnet login", redis: "Redis AUTH", vnc: "VNC authentication",
   "snmp-community": "An SNMP community string", "rdp-cookie": "The user name in a Remote Desktop request",
-  bearer: "A bearer token", ssh: "An SSH login",
+  bearer: "A bearer token", ssh: "An SSH login", postgres: "A PostgreSQL password", mongodb: "A MongoDB SCRAM sign-in",
+  mqtt: "An MQTT CONNECT", smtp: "SMTP AUTH", pop3: "POP3 USER and PASS", sip: "A SIP digest sign-in",
+  adb: "An Android debug key",
 };
 const EXPLOIT: Record<string, string> = {
   "redis-file-write": "Writing a file through Redis (CONFIG SET dir / dbfilename)", "redis-rogue-master": "Pointing Redis at a rogue master",
   "redis-module-load": "Loading a Redis module", "redis-lua": "Running Lua on Redis", "mysql-file-access": "Reading or writing files through SQL",
   "ftp-site-command": "An FTP SITE command",
+  "elasticsearch-script-exec": "Running a script on Elasticsearch", "elasticsearch-wipe": "Deleting Elasticsearch indices",
+  "elasticsearch-data-dump": "Dumping Elasticsearch data", "docker-container-create": "Starting a container on the Docker API",
+  "docker-host-escape": "A container with the host's file system or privileges", "ai-model-tampering": "Pulling, creating or deleting a model",
+  "comfyui-node-install": "Installing a ComfyUI custom node", "router-command-injection": "A shell command in a router's management call",
+  "postgres-command-exec": "Running a program through PostgreSQL", "postgres-file-access": "Reading or writing files through PostgreSQL",
+  "mongodb-data-dump": "Dumping MongoDB data", "mongodb-ransom": "Dropping MongoDB data or leaving a ransom note",
+  "memcached-flush": "Flushing Memcached", "sip-toll-fraud": "A call to an outside number through the PBX",
+  "adb-shell-exec": "Downloading and running a program through Android debugging", "dicom-data-query": "Querying or retrieving studies from the archive",
+  "smtp-open-relay": "Relaying mail to an outside address",
 };
 const SCHEME: Record<string, string> = {
   ntlmv1: "NTLMv1", ntlmv2: "NTLMv2", "mysql-native": "MySQL native password", "mysql-sha2": "MySQL caching SHA-2", vnc: "VNC DES",
@@ -53,6 +64,9 @@ const PROTOCOL: Record<string, string> = {
   http: "HTTP", https: "HTTPS", tcp: "TCP", ssh: "SSH", file: "File", smb: "SMB", rdp: "Remote Desktop", ldap: "LDAP",
   mssql: "SQL Server", mysql: "MySQL", redis: "Redis", telnet: "Telnet", ftp: "FTP", snmp: "SNMP", vnc: "VNC", git: "Git",
   "kube-api": "Kubernetes API", "decoy-host": "Decoy host", "poison-watch": "Name poisoning watch",
+  elasticsearch: "Elasticsearch", postgres: "PostgreSQL", mongodb: "MongoDB", "docker-api": "Docker Engine API", mqtt: "MQTT",
+  memcached: "Memcached", sip: "SIP", ipp: "Printer (IPP)", dicom: "DICOM", hl7: "HL7", adb: "Android debugging", tr069: "TR-069",
+  smtp: "SMTP", pop3: "POP3", ollama: "Ollama", "openai-api": "OpenAI-compatible API", comfyui: "ComfyUI",
 };
 // The facts a decoy host or the poison watch reports, in words.
 const HOST_FACT: Record<string, string> = {

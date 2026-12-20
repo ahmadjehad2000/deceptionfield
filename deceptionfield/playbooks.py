@@ -142,6 +142,24 @@ PLAYBOOKS = {
         "Medium. The place the address was planted was read and its contents used: a phishing list, a spam run "
         "or a targeted message.",
         ("find-token-exposure", "review-source-activity", "check-other-decoys")),
+    "printer-probed": Playbook(
+        "Something spoke to a decoy printer: it asked what the printer is or sent it a job. The printer prints "
+        "nothing and holds no documents.",
+        "Medium. Something is mapping the network's devices. Printers are a quiet place to hide and a source of "
+        "stored documents and credentials, which is why intruders look for them.",
+        ("identify-source", "check-authorised", "review-source-activity", "check-other-decoys")),
+    "medical-device-probed": Playbook(
+        "Something spoke DICOM or HL7 to a decoy imaging archive or interface engine. It holds no patient data; "
+        "nothing was read.",
+        "High. Clinical systems talk only to configured peers. Anything else is looking for patient records to take "
+        "or for systems to disrupt, and a hospital's real archive answers the same questions.",
+        ("acknowledge", "identify-source", "check-authorised", "review-source-activity", "block-source",
+         "escalate")),
+    "ai-api-prompt-captured": Playbook(
+        "Something sent a prompt to a decoy AI model server. The decoy runs no model: it answered with fixed text.",
+        "Medium. Exposed model servers are used for free inference and to test jailbreaks, and an inside source "
+        "may be looking for a model it can reach with stolen data. The prompt, when kept, says which.",
+        ("identify-source", "check-authorised", "review-source-activity", "block-source")),
     "kube-api-probed": Playbook(
         "A client spoke to a decoy Kubernetes API server. It answered as a real one does to an unknown client: "
         "nothing was reached.",

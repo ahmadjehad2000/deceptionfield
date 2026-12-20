@@ -117,7 +117,7 @@ Each network event carries a `detail`: what the client sent, bounded, so an anal
 ## Wire additions
 
 - `POST /wire/enroll/`, unauthenticated. Body `{token, hostname, agent}`; response 201 `{credential, sensor, site}`. An unknown, used, exhausted, revoked, expired or archived-client token gets a uniform 403 `{"error": "Enrolment token rejected"}`; a malformed body, or a plan the manager cannot build within the contract, gets 422 `{"error": "Enrolment outside contract"}` and leaves the token unused. Issue and redemption are audited as `enrollment.issue` and `enrollment.redeem`.
-- The sync report gains an optional `agent` block: `{version, os, arch, mode, capabilities}` (at most 16 capabilities). Sensors that omit it are unaffected.
+- The sync report gains an optional `agent` block: `{version, os, arch, mode, capabilities}` (at most 48 capabilities). Sensors that omit it are unaffected.
 - An event gains an optional `detail` (see [What a decoy keeps](#what-a-decoy-keeps)) and the actions `POST`, `PUT`, `PATCH` and `DELETE` with the outcome `refused`; the sync answer gains `detail`, the newest detail version the manager takes. The manager refuses (422) an event whose detail has an unknown key or a value over its limit.
 - The agent declares `contract: 1`, so the manager never sends it SSH listeners, `repeat_asset` or `render`.
 

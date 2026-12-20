@@ -14,7 +14,12 @@ Short = Annotated[str, Field(min_length=1, max_length=120)]
 _HTTP = ["GET", "HEAD", *capture.REFUSED_METHODS]
 # Protocol decoys (0.2.4): each speaks enough of its protocol to read who is signing in, then refuses. One
 # connection is one `connect` event, sent when it ends, with what the client said in its detail.
-SERVICE_PROTOCOLS = ("smb", "rdp", "ldap", "mssql", "mysql", "redis", "telnet", "ftp", "snmp", "vnc", "git", "kube-api")
+SERVICE_PROTOCOLS = ("smb", "rdp", "ldap", "mssql", "mysql", "redis", "telnet", "ftp", "snmp", "vnc", "git", "kube-api",
+                     "elasticsearch", "postgres", "mongodb", "docker-api", "mqtt", "memcached", "sip", "ipp", "dicom",
+                     "hl7", "adb", "tr069", "smtp", "pop3", "ollama", "openai-api", "comfyui")
+# The decoys of printers, of medical systems and of AI model servers raise a rule of their own (policy.detail_rule).
+PRINTER_PROTOCOLS, MEDICAL_PROTOCOLS = ("ipp",), ("dicom", "hl7")
+AI_PROTOCOLS = ("ollama", "openai-api", "comfyui")
 # Listeners the host serves rather than a socket, so with no port (0.2.4): addresses an agent claims on its LAN that
 # nothing legitimate uses (`decoy-host`), and names it asks the LAN for that nothing should answer (`poison-watch`).
 HOST_PROTOCOLS = ("decoy-host", "poison-watch")

@@ -101,3 +101,28 @@ def test_agent_surfaces_reach_every_os():
     assert "crumbs.Capability" in (root / "agent" / "info.go").read_text("utf-8")
     assert '"uploads": True' in inspect.getsource(wire) and callable(uploads.receive)
     assert "takesUploads()" in (root / "listener" / "smb.go").read_text("utf-8")
+
+
+def test_every_protocol_decoy_is_complete():
+    """Each protocol of the contract has an agent listener, a fuzz target for its parser, a row in the docs, a name
+    in the console, and a rule that its traffic raises."""
+    import re
+    from pathlib import Path
+
+    from deceptionfield.contracts import SERVICE_PROTOCOLS
+    from deceptionfield.policy import detail_rule
+    root = Path(__file__).resolve().parents[1]
+    listener = root / "agent" / "internal" / "listener"
+    served = dict(re.findall(r'^\t"([a-z0-9-]+)":\s+\{(?:stream|packet): (serve\w+)\}', (listener / "proto.go").read_text("utf-8"),
+                             re.M))
+    fuzzed = "".join(p.read_text("utf-8") for p in listener.glob("*_test.go"))
+    docs = (root / "docs" / "protocol-decoys.md").read_text("utf-8")
+    console = (root / "console" / "src" / "pages" / "incident" / "Evidence.tsx").read_text("utf-8")
+    for protocol in SERVICE_PROTOCOLS:
+        assert protocol in served, f"{protocol}: no agent listener"
+        assert re.search(rf"func Fuzz\w+\(f \*testing\.F\) \{{\s*(fuzzStream\(f, {served[protocol]}\b|[^}}]*{served[protocol]}\()",
+                         fuzzed), f"{protocol}: no fuzz target"
+        assert f"| `{protocol}` |" in docs, f"{protocol}: not in docs/protocol-decoys.md"
+        assert re.search(rf'(^|[\s{{,])"?{re.escape(protocol)}"?: "', console, re.M), f"{protocol}: no console name"
+        assert detail_rule(protocol, {"stream": {"bytes_in": 10}}), f"{protocol}: its traffic raises nothing"
+    assert set(served) == set(SERVICE_PROTOCOLS)

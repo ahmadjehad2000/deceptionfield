@@ -40,11 +40,12 @@ def detail_rule(protocol, detail, decoys=()):
     """The rule a network observation raises on what the client sent (an observation's `detail`) when its outcome
     raises none, most telling first: a bait name answered by a poisoner; a known attack; a planted credential used
     (credentials.store matched it); a Kubernetes API spoken to; a domain account signing in to a decoy server; any
-    other sign-in; a decoy host asked for or reached; data sent to a decoy service. `decoys` are the decoy host
+    other sign-in; a prompt sent to a decoy AI server; a decoy medical system or printer spoken to; a decoy host asked
+    for or reached; data sent to a decoy service. `decoys` are the decoy host
     addresses of the observation's manifest: nothing legitimate reaches one, so a connection to it raises
     decoy-host-contacted even when it sends nothing. Otherwise a connection that sends nothing (a port scan)
     raises none, and neither does an SSH connection, which always sends its version."""
-    from .contracts import SERVICE_PROTOCOLS
+    from .contracts import AI_PROTOCOLS, MEDICAL_PROTOCOLS, PRINTER_PROTOCOLS, SERVICE_PROTOCOLS
     if protocol == "poison-watch":
         return "name-poisoning-detected"
     credential = detail.get("credential") if isinstance(detail.get("credential"), dict) else {}
@@ -59,6 +60,13 @@ def detail_rule(protocol, detail, decoys=()):
         return "decoy-lateral-movement"
     if detail.get("credential"):
         return "decoy-credential-tried"
+    stream = detail.get("stream") or {}
+    if protocol in AI_PROTOCOLS and (stream.get("facts") or {}).get("prompt") == "yes":
+        return "ai-api-prompt-captured"
+    if protocol in MEDICAL_PROTOCOLS and stream.get("bytes_in"):
+        return "medical-device-probed"
+    if protocol in PRINTER_PROTOCOLS and stream.get("bytes_in"):
+        return "printer-probed"
     local = (detail.get("stream") or detail.get("http") or {}).get("local")
     if protocol == "decoy-host" or (local and local in decoys):
         return "decoy-host-contacted"

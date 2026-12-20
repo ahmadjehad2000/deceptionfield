@@ -1,0 +1,586 @@
+package listener
+
+import (
+	"encoding/binary"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
+)
+
+// --- Elasticsearch (port 9200) ---------------------------------------------------------------------------------
+//
+// Without research capture it answers as a cluster with security on: every
+// request but the root needs a sign-in, and none succeeds. With it, it
+// answers as an open 7.17 cluster: indices are listed and searches return a
+// few documents, which is what data thieves and ransom bots look for.
+
+const esRoot = `{"name":"es-data-02","cluster_name":"prod-search","cluster_uuid":"q8Xl3m2wR1uZkC4bYt7sVA","version":{"number":"7.17.18","build_flavor":"default","build_type":"deb","build_hash":"8682172c2130b9a411b1bd5ff37c9792367de6b0","build_date":"2024-02-02T12:04:59.691750271Z","build_snapshot":false,"lucene_version":"8.11.1","minimum_wire_compatibility_version":"6.8.0","minimum_index_compatibility_version":"6.0.0-beta1"},"tagline":"You Know, for Search"}`
+
+func serveElasticsearch(cv *conv, h hit) *wire.Detail {
+	return serveWeb(cv, "elasticsearch", "", func(r *webRequest, w *webState) webReply {
+		reply := webReply{status: 200, ctype: "application/json; charset=UTF-8",
+			headers: []string{"X-elastic-product: Elasticsearch"}}
+		if !cv.research {
+			if r.path == "/" && w.cred == nil {
+				reply.status, reply.body = 401, `{"error":{"root_cause":[{"type":"security_exception","reason":"missing authentication credentials for REST request [/]","header":{"WWW-Authenticate":["Basic realm=\"security\" charset=\"UTF-8\"","ApiKey"]}}],"type":"security_exception","reason":"missing authentication credentials for REST request [/]"},"status":401}`
+			} else {
+				reply.status, reply.body = 401, `{"error":{"root_cause":[{"type":"security_exception","reason":"unable to authenticate user"}],"type":"security_exception","reason":"unable to authenticate user"},"status":401}`
+			}
+			reply.headers = append(reply.headers, `WWW-Authenticate: Basic realm="security" charset="UTF-8"`)
+			return reply
+		}
+		w.s.loggedIn = true
+		w.s.command(r.method + " " + r.path + query(r))
+		body := string(r.body)
+		for _, u := range urlsIn(body) {
+			w.s.url(u)
+		}
+		switch {
+		case strings.Contains(body, `"script"`) && (strings.Contains(body, "Runtime") || strings.Contains(body, "exec")):
+			w.s.exploit = "elasticsearch-script-exec"
+		case r.method == "DELETE" && r.path != "/":
+			w.s.exploit = "elasticsearch-wipe"
+		case strings.Contains(r.path, "_search") || strings.Contains(r.path, "_scroll") || strings.Contains(r.path, "_msearch"):
+			if w.s.exploit == "" {
+				w.s.exploit = "elasticsearch-data-dump"
+			}
+		}
+		switch {
+		case r.path == "/":
+			reply.body = esRoot
+		case strings.HasPrefix(r.path, "/_cat/indices"):
+			reply.ctype = "text/plain; charset=UTF-8"
+			reply.body = "green open customers  Xk3pQ9 1 1 48211 0 38.2mb 19.1mb\ngreen open orders     a8Lw2r 1 1 913284 12 402mb 201mb\ngreen open audit-2024 Pq4Zs1 1 1 2210931 0 1.1gb 571mb\n"
+		case strings.HasPrefix(r.path, "/_cluster/health"):
+			reply.body = `{"cluster_name":"prod-search","status":"green","timed_out":false,"number_of_nodes":3,"number_of_data_nodes":3,"active_primary_shards":3,"active_shards":6}`
+		case strings.Contains(r.path, "_search"):
+			reply.body = `{"took":3,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"hits":{"total":{"value":48211,"relation":"eq"},"max_score":1.0,"hits":[{"_index":"customers","_id":"1","_score":1.0,"_source":{"name":"J. Haddad","email":"j.haddad@example.com","tier":"gold"}}]}}`
+		case r.method == "PUT" || r.method == "POST" || r.method == "DELETE":
+			reply.body = `{"acknowledged":true}`
+		default:
+			reply.status, reply.body = 404, `{"error":{"root_cause":[{"type":"index_not_found_exception","reason":"no such index"}],"type":"index_not_found_exception","reason":"no such index"},"status":404}`
+		}
+		return reply
+	})
+}
+
+func query(r *webRequest) string {
+	if r.query == "" {
+		return ""
+	}
+	return "?" + r.query
+}
+
+// --- Docker Engine API (port 2375) ------------------------------------------------------------------------------
+//
+// Without research capture an authorization plugin refuses every request but
+// the version. With it, the daemon is open: containers are listed, and a
+// container create (the cryptominer's and the escape's first step) answers
+// with an id; its image, command and host mounts are recorded.
+
+const dockerVersion = `{"Platform":{"Name":"Docker Engine - Community"},"Version":"24.0.7","ApiVersion":"1.43","MinAPIVersion":"1.12","GitCommit":"311b9ff","GoVersion":"go1.20.10","Os":"linux","Arch":"amd64","KernelVersion":"5.15.0-91-generic","BuildTime":"2023-10-26T09:07:41.000000000+00:00"}`
+
+func serveDockerAPI(cv *conv, h hit) *wire.Detail {
+	return serveWeb(cv, "docker-api", "Docker/24.0.7 (linux)", func(r *webRequest, w *webState) webReply {
+		path := dockerPath(r.path)
+		headers := []string{"Api-Version: 1.43", "Docker-Experimental: false", "Ostype: linux"}
+		switch path {
+		case "/_ping":
+			return webReply{status: 200, ctype: "text/plain; charset=utf-8", body: "OK", headers: headers}
+		case "/version":
+			return webReply{status: 200, ctype: "application/json", body: dockerVersion, headers: headers}
+		}
+		if !cv.research {
+			return webReply{status: 403, ctype: "application/json", headers: headers,
+				body: `{"message":"authorization denied by plugin opa-docker-authz: request rejected by administrative policy"}`}
+		}
+		w.s.loggedIn = true
+		w.s.command(r.method + " " + path)
+		reply := webReply{status: 200, ctype: "application/json", headers: headers}
+		switch {
+		case path == "/info":
+			reply.body = `{"ID":"7TRN:IPZB:QYBB:VPBQ:UWYJ:KHYE:QTZW:QEJV:F3MT:OMIE:4ACD:2LYS","Containers":4,"ContainersRunning":3,"Images":11,"Driver":"overlay2","OperatingSystem":"Ubuntu 22.04.3 LTS","OSType":"linux","Architecture":"x86_64","NCPU":8,"MemTotal":33539756032,"Name":"build-03","ServerVersion":"24.0.7"}`
+		case path == "/containers/json":
+			reply.body = `[{"Id":"4f1c2a9be0d1","Names":["/ci-runner"],"Image":"gitlab/gitlab-runner:v16.6.1","State":"running","Status":"Up 12 days"},{"Id":"9a77d3e10c2f","Names":["/registry"],"Image":"registry:2","State":"running","Status":"Up 41 days"}]`
+		case path == "/images/json":
+			reply.body = `[{"Id":"sha256:4f1c2a9be0d1","RepoTags":["gitlab/gitlab-runner:v16.6.1"],"Size":712340211},{"Id":"sha256:9a77d3e10c2f","RepoTags":["registry:2"],"Size":25402135}]`
+		case path == "/containers/create":
+			var spec struct {
+				Image      string
+				Cmd        any
+				Entrypoint any
+				HostConfig struct {
+					Binds      []string
+					Privileged bool
+					PidMode    string
+				}
+			}
+			json.Unmarshal(r.body, &spec)
+			cmd := strings.TrimSpace(argText(spec.Entrypoint) + " " + argText(spec.Cmd))
+			w.s.command("create " + spec.Image + " " + cmd)
+			for _, u := range urlsIn(cmd) {
+				w.s.url(u)
+			}
+			w.fact("image", spec.Image)
+			w.s.exploit = "docker-container-create"
+			escape := spec.HostConfig.Privileged || spec.HostConfig.PidMode == "host"
+			for _, b := range spec.HostConfig.Binds {
+				if strings.HasPrefix(b, "/:") || strings.HasPrefix(b, "/etc") || strings.HasPrefix(b, "/root") ||
+					strings.HasPrefix(b, "/var/run/docker.sock") {
+					escape = true
+				}
+			}
+			if escape {
+				w.s.exploit = "docker-host-escape"
+			}
+			reply.status, reply.body = 201, `{"Id":"e90e34656806d0c2bb6c2b5b5f1e3f1e8c5b0d8c4a3e1f7b2a9d6c8e0f1a2b3c","Warnings":[]}`
+		case strings.HasPrefix(path, "/images/create"):
+			w.fact("image", r.query)
+			reply.body = `{"status":"Pulling from library/alpine","id":"latest"}` + "\n" + `{"status":"Status: Image is up to date for alpine:latest"}`
+		case strings.HasSuffix(path, "/exec"):
+			var spec struct{ Cmd any }
+			json.Unmarshal(r.body, &spec)
+			cmd := argText(spec.Cmd)
+			w.s.command("exec " + cmd)
+			for _, u := range urlsIn(cmd) {
+				w.s.url(u)
+			}
+			if w.s.exploit == "" {
+				w.s.exploit = "docker-container-create"
+			}
+			reply.status, reply.body = 201, `{"Id":"f1d2c3b4a5968778695a4b3c2d1e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091"}`
+		case strings.HasSuffix(path, "/start"), strings.HasSuffix(path, "/kill"), strings.HasSuffix(path, "/stop"):
+			reply.status, reply.ctype = 204, ""
+		default:
+			reply.status, reply.body = 404, `{"message":"page not found"}`
+		}
+		return reply
+	})
+}
+
+// dockerPath drops an API version prefix (/v1.43/containers/json).
+func dockerPath(p string) string {
+	if strings.HasPrefix(p, "/v1.") {
+		if i := strings.Index(p[1:], "/"); i > 0 {
+			return p[i+1:]
+		}
+	}
+	return p
+}
+
+// argText is a Docker command, given as a string or a list.
+func argText(v any) string {
+	switch c := v.(type) {
+	case string:
+		return c
+	case []any:
+		parts := make([]string, 0, len(c))
+		for _, p := range c {
+			if s, ok := p.(string); ok {
+				parts = append(parts, s)
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+// --- Ollama (port 11434), OpenAI-compatible servers (vLLM, port 8000) and ComfyUI (port 8188) -------------------
+//
+// Exposed model servers are found by scanners and used for free inference,
+// prompt-injection tests and model theft. The decoys list models and take
+// prompts. With research capture the prompt itself is kept (as the
+// session's commands, redacted as every command is); without it only the
+// model and the prompt's length. The answer is fixed text: the decoys never
+// run a model.
+
+const aiAnswer = "I'm sorry, but I can't help with that request."
+
+type promptBody struct {
+	Model    string `json:"model"`
+	Prompt   any    `json:"prompt"`
+	System   string `json:"system"`
+	Messages []struct {
+		Role    string `json:"role"`
+		Content any    `json:"content"`
+	} `json:"messages"`
+	Stream *bool `json:"stream"`
+}
+
+// prompt records a prompt request: its model, its length and, with research
+// capture, its text.
+func (w *webState) prompt(cv *conv, body []byte) promptBody {
+	var p promptBody
+	json.Unmarshal(body, &p)
+	var text []string
+	if s := argText(p.Prompt); s != "" {
+		text = append(text, s)
+	}
+	for _, m := range p.Messages {
+		if s := contentText(m.Content); s != "" {
+			text = append(text, m.Role+": "+s)
+		}
+	}
+	all := strings.Join(text, "\n")
+	w.fact("model", p.Model)
+	w.fact("prompt", "yes")
+	w.fact("prompt_chars", fmt.Sprint(len(all)))
+	if cv.research {
+		w.s.loggedIn = true
+		for _, t := range text {
+			w.s.command(t)
+		}
+		for _, u := range urlsIn(all) {
+			w.s.url(u)
+		}
+	}
+	return p
+}
+
+func contentText(v any) string {
+	switch c := v.(type) {
+	case string:
+		return c
+	case []any: // OpenAI content parts
+		var parts []string
+		for _, p := range c {
+			if m, ok := p.(map[string]any); ok {
+				if t, ok := m["text"].(string); ok {
+					parts = append(parts, t)
+				}
+			}
+		}
+		return strings.Join(parts, " ")
+	}
+	return ""
+}
+
+const ollamaTags = `{"models":[{"name":"llama3.1:8b","model":"llama3.1:8b","modified_at":"2024-11-02T10:12:44.2121Z","size":4920753328,"digest":"42182419e9508c30c4b1fe55015f06b65f4ca4b9e28a744be55008d21998a093","details":{"format":"gguf","family":"llama","parameter_size":"8.0B","quantization_level":"Q4_K_M"}},{"name":"qwen2.5-coder:7b","model":"qwen2.5-coder:7b","modified_at":"2024-11-20T08:01:09.8812Z","size":4683087332,"digest":"2b0496514337a3d5901f1d253d01726c890b721e891335a56d6e08cedf3e2cb0","details":{"format":"gguf","family":"qwen2","parameter_size":"7.6B","quantization_level":"Q4_K_M"}}]}`
+
+func serveOllama(cv *conv, h hit) *wire.Detail {
+	return serveWeb(cv, "ollama", "", func(r *webRequest, w *webState) webReply {
+		switch r.path {
+		case "/", "/api":
+			return webReply{status: 200, ctype: "text/plain; charset=utf-8", body: "Ollama is running"}
+		case "/api/version":
+			return jsonReply(200, `{"version":"0.4.7"}`)
+		case "/api/tags":
+			return jsonReply(200, ollamaTags)
+		case "/api/ps":
+			return jsonReply(200, `{"models":[]}`)
+		case "/api/generate", "/api/chat":
+			p := w.prompt(cv, r.body)
+			if !cv.research {
+				return jsonReply(404, fmt.Sprintf(`{"error":"model '%s' not found, try pulling it first"}`, jsonSafe(p.Model)))
+			}
+			if r.path == "/api/chat" {
+				return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"2024-12-01T10:00:00Z","message":{"role":"assistant","content":"%s"},"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), aiAnswer))
+			}
+			return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"2024-12-01T10:00:00Z","response":"%s","done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), aiAnswer))
+		case "/api/pull", "/api/push", "/api/create", "/api/delete", "/api/copy":
+			var b struct{ Name, Model, From string }
+			json.Unmarshal(r.body, &b)
+			name := firstOf(b.Name, b.Model, b.From)
+			w.fact("model", name)
+			w.s.command(r.path + " " + name)
+			if strings.Contains(name, "/") && strings.Contains(strings.SplitN(name, "/", 2)[0], ".") {
+				w.s.url("https://" + name) // A model from a registry other than Ollama's.
+			}
+			w.s.exploit = "ai-model-tampering"
+			if !cv.research {
+				return jsonReply(403, `{"error":"permission denied"}`)
+			}
+			return jsonReply(200, `{"status":"success"}`)
+		}
+		return webReply{status: 404, ctype: "text/plain; charset=utf-8", body: "404 page not found"}
+	})
+}
+
+func firstOf(values ...string) string {
+	for _, v := range values {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
+// jsonSafe is s fit to put inside a JSON string in a fixed answer.
+func jsonSafe(s string) string {
+	b, _ := json.Marshal(printable([]byte(s), 80))
+	return strings.Trim(string(b), `"`)
+}
+
+const openAIModels = `{"object":"list","data":[{"id":"meta-llama/Meta-Llama-3.1-8B-Instruct","object":"model","created":1733000000,"owned_by":"vllm","root":"meta-llama/Meta-Llama-3.1-8B-Instruct","parent":null,"max_model_len":32768}]}`
+
+func serveOpenAIAPI(cv *conv, h hit) *wire.Detail {
+	return serveWeb(cv, "openai-api", "uvicorn", func(r *webRequest, w *webState) webReply {
+		switch r.path {
+		case "/health", "/ping":
+			return webReply{status: 200}
+		case "/version":
+			return jsonReply(200, `{"version":"0.6.4.post1"}`)
+		}
+		if w.cred == nil || !cv.research {
+			if strings.HasPrefix(r.path, "/v1/chat/completions") || strings.HasPrefix(r.path, "/v1/completions") {
+				w.prompt(cv, r.body)
+			}
+			return jsonReply(401, `{"error":"Unauthorized"}`)
+		}
+		switch r.path {
+		case "/v1/models":
+			return jsonReply(200, openAIModels)
+		case "/v1/chat/completions":
+			p := w.prompt(cv, r.body)
+			return jsonReply(200, fmt.Sprintf(`{"id":"chatcmpl-%s","object":"chat.completion","created":1733000000,"model":"%s","choices":[{"index":0,"message":{"role":"assistant","content":"%s"},"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), aiAnswer))
+		case "/v1/completions":
+			p := w.prompt(cv, r.body)
+			return jsonReply(200, fmt.Sprintf(`{"id":"cmpl-%s","object":"text_completion","created":1733000000,"model":"%s","choices":[{"index":0,"text":"%s","finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), aiAnswer))
+		case "/v1/embeddings":
+			w.fact("embeddings", "yes")
+			return jsonReply(200, `{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.0123,-0.0456,0.0789]}],"model":"meta-llama/Meta-Llama-3.1-8B-Instruct"}`)
+		}
+		return jsonReply(404, `{"detail":"Not Found"}`)
+	})
+}
+
+func serveComfyUI(cv *conv, h hit) *wire.Detail {
+	return serveWeb(cv, "comfyui", "Python/3.11 aiohttp/3.9.5", func(r *webRequest, w *webState) webReply {
+		switch r.path {
+		case "/":
+			return webReply{status: 200, ctype: "text/html", body: "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>ComfyUI</title><link rel=\"stylesheet\" href=\"./style.css\"></head><body class=\"litegraph\"><div id=\"vue-app\"></div><script type=\"module\" src=\"./assets/index.js\"></script></body></html>"}
+		case "/system_stats":
+			return jsonReply(200, `{"system":{"os":"posix","python_version":"3.11.9","embedded_python":false,"comfyui_version":"0.3.10"},"devices":[{"name":"cuda:0 NVIDIA GeForce RTX 4090 : cudaMallocAsync","type":"cuda","index":0,"vram_total":25386352640,"vram_free":23154229248}]}`)
+		case "/queue":
+			return jsonReply(200, `{"queue_running":[],"queue_pending":[]}`)
+		case "/history", "/object_info", "/embeddings", "/extensions":
+			return jsonReply(200, `{}`)
+		case "/prompt":
+			if r.method != "POST" {
+				return jsonReply(200, `{"exec_info":{"queue_remaining":0}}`)
+			}
+			var b struct {
+				Prompt map[string]struct {
+					ClassType string         `json:"class_type"`
+					Inputs    map[string]any `json:"inputs"`
+				} `json:"prompt"`
+			}
+			json.Unmarshal(r.body, &b)
+			var texts []string
+			for _, node := range b.Prompt {
+				w.s.command("node " + node.ClassType)
+				for _, v := range node.Inputs {
+					if s, ok := v.(string); ok && len(s) > 12 {
+						texts = append(texts, s)
+					}
+				}
+			}
+			w.fact("prompt", "yes")
+			w.fact("nodes", fmt.Sprint(len(b.Prompt)))
+			if cv.research {
+				w.s.loggedIn = true
+				for _, t := range texts {
+					w.s.command(t)
+					for _, u := range urlsIn(t) {
+						w.s.url(u)
+					}
+				}
+			}
+			return jsonReply(200, fmt.Sprintf(`{"prompt_id":"%s","number":1,"node_errors":{}}`, newUUID()))
+		case "/upload/image":
+			w.s.command("upload image")
+			return jsonReply(200, `{"name":"image.png","subfolder":"","type":"input"}`)
+		}
+		if strings.HasPrefix(r.path, "/customnode/") || strings.HasPrefix(r.path, "/manager/") || strings.HasPrefix(r.path, "/api/manager") {
+			w.s.command(r.method + " " + r.path)
+			for _, u := range urlsIn(string(r.body) + " " + r.query) {
+				w.s.url(u)
+			}
+			w.s.exploit = "comfyui-node-install"
+			return jsonReply(403, `{"error":"security_level"}`)
+		}
+		return webReply{status: 404, ctype: "text/plain; charset=utf-8", body: "404: Not Found"}
+	})
+}
+
+// --- TR-069 / TR-064 on a home router (port 7547) ---------------------------------------------------------------
+//
+// Port 7547 is where an ISP's management server reaches a router, and where
+// the 2016 Mirai variant sent its SetNTPServers command injection. The decoy
+// asks for a digest sign-in; with research capture it answers SOAP calls.
+// A shell command in a SOAP value is the attack.
+
+func serveTR069(cv *conv, h hit) *wire.Detail {
+	return serveWeb(cv, "tr069", "RomPager/4.07 UPnP/1.0", func(r *webRequest, w *webState) webReply {
+		action := r.headers["soapaction"]
+		if action != "" {
+			w.fact("soap_action", strings.Trim(action, `"`))
+		}
+		body := string(r.body)
+		if shellish(body) {
+			w.s.exploit = "router-command-injection"
+			w.s.command(strings.Trim(action, `"`) + " " + strings.Join(strings.Fields(soapValues(body)), " "))
+			for _, u := range urlsIn(body) {
+				w.s.url(u)
+			}
+		}
+		if !cv.research || r.headers["authorization"] == "" && r.method != "POST" {
+			return webReply{status: 401, ctype: "text/html", body: "<html><body><h1>401 Unauthorized</h1></body></html>",
+				headers: []string{`WWW-Authenticate: Digest realm="IGD", nonce="` + newUUID()[:16] + `", qop="auth", algorithm=MD5`}}
+		}
+		w.s.loggedIn = true
+		if action != "" && w.s.exploit == "" {
+			w.s.command(strings.Trim(action, `"`))
+		}
+		return webReply{status: 200, ctype: `text/xml; charset="utf-8"`,
+			body: `<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/"><s:Body><u:Response xmlns:u="urn:dslforum-org:service:Time:1"></u:Response></s:Body></s:Envelope>`}
+	})
+}
+
+// soapValues is the text between a SOAP body's tags.
+func soapValues(body string) string {
+	var b strings.Builder
+	in := false
+	for _, c := range body {
+		switch {
+		case c == '<':
+			in = true
+			b.WriteByte(' ')
+		case c == '>':
+			in = false
+		case !in:
+			b.WriteRune(c)
+		}
+	}
+	return b.String()
+}
+
+// --- IPP printers (port 631) ------------------------------------------------------------------------------------
+//
+// A printer answering the Internet Printing Protocol: Get-Printer-Attributes
+// is answered as a networked office printer; a job is refused without
+// research capture and accepted (not printed) with it. Who asks a printer
+// what it is, from outside the print server, is mapping the network.
+
+var ippOperations = map[uint16]string{0x0002: "Print-Job", 0x0004: "Validate-Job", 0x0005: "Create-Job",
+	0x0006: "Send-Document", 0x0008: "Cancel-Job", 0x0009: "Get-Job-Attributes", 0x000A: "Get-Jobs",
+	0x000B: "Get-Printer-Attributes", 0x4001: "CUPS-Get-Default", 0x4002: "CUPS-Get-Printers"}
+
+func serveIPP(cv *conv, h hit) *wire.Detail {
+	return serveWeb(cv, "ipp", "CUPS/2.4 IPP/2.1", func(r *webRequest, w *webState) webReply {
+		if r.method != "POST" || len(r.body) < 8 {
+			return webReply{status: 200, ctype: "text/html; charset=utf-8",
+				body: "<!DOCTYPE HTML><html><head><title>Home - CUPS 2.4.7</title></head><body><h1>CUPS 2.4.7</h1></body></html>"}
+		}
+		op := binary.BigEndian.Uint16(r.body[2:4])
+		name := ippOperations[op]
+		if name == "" {
+			name = fmt.Sprintf("0x%04x", op)
+		}
+		attrs, rest := ippAttributes(r.body[8:])
+		w.fact("operation", name)
+		w.fact("ipp_version", fmt.Sprintf("%d.%d", r.body[0], r.body[1]))
+		if u := attrs["requesting-user-name"]; u != "" {
+			w.fact("user", u)
+		}
+		if f := attrs["document-format"]; f != "" {
+			w.fact("document_format", f)
+		}
+		if j := attrs["job-name"]; j != "" {
+			w.fact("job_name", j)
+		}
+		w.s.command(name)
+		if op == 0x0002 || op == 0x0006 {
+			w.fact("document_bytes", fmt.Sprint(rest))
+			if cv.research {
+				w.s.loggedIn = true
+			}
+		}
+		status := uint16(0x0000) // successful-ok
+		if (op == 0x0002 || op == 0x0005 || op == 0x0006) && !cv.research {
+			status = 0x0401 // client-error-forbidden
+		}
+		return webReply{status: 200, ctype: "application/ipp", body: string(ippResponse(r.body[0], r.body[1], status, r.body[4:8], op))}
+	})
+}
+
+// ippAttributes reads the attribute groups of an IPP request: the first
+// value of each attribute, and how many bytes follow the end tag (the
+// document).
+func ippAttributes(b []byte) (map[string]string, int) {
+	out := map[string]string{}
+	for i := 0; i < len(b); {
+		tag := b[i]
+		if tag == 0x03 { // end-of-attributes
+			return out, len(b) - i - 1
+		}
+		if tag < 0x10 { // a group delimiter
+			i++
+			continue
+		}
+		if i+3 > len(b) {
+			break
+		}
+		nl := int(binary.BigEndian.Uint16(b[i+1:]))
+		if i+3+nl+2 > len(b) {
+			break
+		}
+		name := string(b[i+3 : i+3+nl])
+		vl := int(binary.BigEndian.Uint16(b[i+3+nl:]))
+		at := i + 5 + nl
+		if at+vl > len(b) {
+			break
+		}
+		if name != "" && len(out) < 32 {
+			if _, seen := out[name]; !seen && tag >= 0x40 {
+				out[name] = printable(b[at:at+vl], 120)
+			}
+		}
+		i = at + vl
+	}
+	return out, 0
+}
+
+func ippResponse(major, minor byte, status uint16, requestID []byte, op uint16) []byte {
+	out := []byte{major, minor}
+	out = binary.BigEndian.AppendUint16(out, status)
+	out = append(out, requestID...)
+	attr := func(tag byte, name, value string) {
+		out = append(out, tag)
+		out = binary.BigEndian.AppendUint16(out, uint16(len(name)))
+		out = append(out, name...)
+		out = binary.BigEndian.AppendUint16(out, uint16(len(value)))
+		out = append(out, value...)
+	}
+	out = append(out, 0x01)
+	attr(0x47, "attributes-charset", "utf-8")
+	attr(0x48, "attributes-natural-language", "en-us")
+	if status == 0 && op == 0x000B {
+		out = append(out, 0x04)
+		attr(0x45, "printer-uri-supported", "ipp://localhost:631/ipp/print")
+		attr(0x42, "printer-name", "HP-LaserJet-M507-3F")
+		attr(0x41, "printer-make-and-model", "HP LaserJet Enterprise M507")
+		attr(0x41, "printer-location", "3rd floor, finance")
+		attr(0x41, "printer-info", "HP LaserJet Enterprise M507")
+		out = append(out, 0x23)
+		out = binary.BigEndian.AppendUint16(out, uint16(len("printer-state")))
+		out = append(out, "printer-state"...)
+		out = append(out, 0, 4, 0, 0, 0, 3) // idle
+		out = append(out, 0x22)
+		out = binary.BigEndian.AppendUint16(out, uint16(len("printer-is-accepting-jobs")))
+		out = append(out, "printer-is-accepting-jobs"...)
+		out = append(out, 0, 1, 1)
+		attr(0x44, "ipp-versions-supported", "2.0")
+		attr(0x49, "document-format-supported", "application/pdf")
+	}
+	if status == 0 && (op == 0x0002 || op == 0x0005) {
+		out = append(out, 0x02)
+		out = append(out, 0x21)
+		out = binary.BigEndian.AppendUint16(out, uint16(len("job-id")))
+		out = append(out, "job-id"...)
+		out = append(out, 0, 4, 0, 0, 0x01, 0x2c)
+	}
+	return append(out, 0x03)
+}

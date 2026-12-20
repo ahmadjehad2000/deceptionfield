@@ -8,16 +8,18 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 
 **Protocol decoys** ([docs](docs/protocol-decoys.md))
 
-- The agent, and the Docker sensor through the agent's engine, serve twelve protocol decoys: SMB, Remote Desktop, LDAP, SQL Server, MySQL, Redis, Telnet, FTP, SNMP, VNC, Git and the Kubernetes API. Each speaks enough of its protocol to read who signs in and how the client speaks, then refuses.
+- The agent, and the Docker sensor through the agent's engine, serve 29 protocol decoys: SMB, Remote Desktop, LDAP, SQL Server, MySQL, Redis, Telnet, FTP, SNMP, VNC, Git and the Kubernetes API; Elasticsearch, PostgreSQL, MongoDB, the Docker Engine API, MQTT, Memcached, SIP, printers (IPP), DICOM, HL7 over MLLP, Android debugging (ADB), TR-069, SMTP and POP3; and the AI model servers Ollama, OpenAI-compatible APIs (vLLM) and ComfyUI. Each speaks enough of its protocol to read who signs in and how the client speaks, then refuses.
 - Each connection is one event, with the user, domain, workstation, NTLM version, the client's Windows version and a client fingerprint. The fingerprint names known tools: impacket, NetExec, smbclient, nmap and the MySQL and Redis clients.
 - **Challenge-responses are never stored.** An NTLM, MySQL or VNC response is tested at ingest against the client's honey and breadcrumb passwords and kept only as an HMAC fingerprint without its challenge, so it cannot be cracked even with the key. A test asserts that neither the challenge nor the response reaches the database, the logs or an export.
-- A cleartext password (FTP, Telnet, Redis, LDAP simple bind, SQL Server, SNMP, HTTP) is kept as a keyed fingerprint and a shape: length, character classes and a mask. With research capture it is also kept as encrypted cleartext.
+- A cleartext password (FTP, Telnet, Redis, LDAP simple bind, SQL Server, SNMP, HTTP, PostgreSQL, MQTT, SMTP, POP3) is kept as a keyed fingerprint and a shape: length, character classes and a mask. With research capture it is also kept as encrypted cleartext.
 - Rules:
   - `decoy-lateral-movement` (critical): a domain account on SMB, RDP, LDAP or SQL Server;
   - `breadcrumb-followed` (critical): a planted password used;
-  - `decoy-exploit-attempt` (critical): Redis rogue master, `CONFIG SET dir`, `MODULE LOAD`, SQL file access, FTP `SITE`;
+  - `decoy-exploit-attempt` (critical): Redis rogue master, `CONFIG SET dir`, `MODULE LOAD`, SQL file access, FTP `SITE`, and with the new decoys a Docker container create or host escape, PostgreSQL `COPY ... FROM PROGRAM`, Elasticsearch and MongoDB dumps and wipes, a MongoDB ransom note, `flush_all`, SIP toll fraud, an ADB shell download, the TR-069 command injection, an SMTP open relay, a ComfyUI node install and an Ollama model pull;
+  - `medical-device-probed` (high): DICOM or HL7 spoken to a decoy. Only names of services are kept, never patient data;
   - `password-spray-detected` (high): one password against five user names, or on three clients' decoys;
-  - `kube-api-probed` (medium).
+  - `kube-api-probed`, `printer-probed` and `ai-api-prompt-captured` (medium). A prompt's text is kept only with research capture.
+- Every parser has a Go fuzz target, and a test fails if a protocol lacks its listener, fuzz target, documentation, console name or rule.
 - Ports from 1. A port below 1024 goes only to an agent that can bind it (`privileged-ports`: root on Linux; Windows and macOS). An older agent is sent only the decoys it says it serves.
 
 **Breadcrumbs** ([docs](docs/breadcrumbs.md))
@@ -159,7 +161,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 
 **Trying it**
 
-- `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 30 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
+- `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 33 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
 - `DF_PROFILE=research` adds the SSH honeypot and a sample plan for it; `DF_CAPTURE=standard` makes the whole install keep no cleartext or sessions.
 - The README has a path for homelabs and researchers, security teams and MSSPs.
 

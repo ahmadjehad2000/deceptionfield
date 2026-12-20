@@ -86,6 +86,19 @@ RULES = {rule.slug: rule for rule in (
     Rule("decoy-host-contacted", "Decoy host contacted", "medium", ("T1046", "T1018"),
          "Something asked the LAN for, or connected to, an address an agent claims as a decoy host. No real device "
          "has that address, so whatever reached it was sweeping the network.", "peer"),
+    Rule("printer-probed", "Decoy printer probed", "medium", ("T1120", "T1046"),
+         "A client spoke the Internet Printing Protocol to a decoy printer: it asked what the printer is, or sent it "
+         "a job. Computers print through their print server; something else asking a printer what it is is mapping "
+         "the network, and a job from elsewhere tests what the printer will accept.", "peer"),
+    Rule("medical-device-probed", "Decoy medical system probed", "high", ("T1046", "T1213"),
+         "A client spoke DICOM or HL7 to a decoy imaging archive or hospital interface engine. Only configured "
+         "modalities and interface engines talk to these. Anything else is looking for patient data or for "
+         "clinical systems to disrupt. The evidence names the services asked for, never patient data.", "peer"),
+    Rule("ai-api-prompt-captured", "Prompt sent to a decoy AI server", "medium", ("T1496",),
+         "A client sent a prompt or a workflow to a decoy model server (Ollama, an OpenAI-compatible server or "
+         "ComfyUI) that nothing is configured to use. Exposed model servers are found by scanners and used for free "
+         "inference, for jailbreak tests and as a way onto the host. With research capture the evidence holds the "
+         "prompt.", "peer", ("AML.T0040", "AML.T0034")),
     Rule("kube-api-probed", "Decoy Kubernetes API probed", "medium", ("T1613",),
          "A client spoke to a decoy Kubernetes API server, which nothing legitimate is configured to use. The "
          "evidence lists what it asked for and whether it presented a token.", "peer"),

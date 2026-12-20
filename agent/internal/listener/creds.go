@@ -26,7 +26,8 @@ const (
 // cleartextMethods are the methods whose password crosses the wire in clear
 // (or reversibly, as MSSQL's), so a research agent may send it.
 var cleartextMethods = map[string]bool{"basic": true, "form": true, "json": true, "ldap-simple": true,
-	"mssql": true, "ftp": true, "telnet": true, "redis": true, "snmp-community": true, "ssh": true}
+	"mssql": true, "ftp": true, "telnet": true, "redis": true, "snmp-community": true, "ssh": true,
+	"postgres": true, "mqtt": true, "smtp": true, "pop3": true}
 
 // shapeOf is a password's length, classes and mask: U upper, l lower, d
 // digit, s anything else.

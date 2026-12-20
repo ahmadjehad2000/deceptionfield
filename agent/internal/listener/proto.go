@@ -58,12 +58,37 @@ var protocols = map[string]protocol{
 	"vnc":      {stream: serveVNC},
 	"git":      {stream: serveGit},
 	"kube-api": {stream: serveKubeAPI},
+	// Data stores, containers and devices.
+	"elasticsearch": {stream: serveElasticsearch},
+	"postgres":      {stream: servePostgres},
+	"mongodb":       {stream: serveMongoDB},
+	"docker-api":    {stream: serveDockerAPI},
+	"mqtt":          {stream: serveMQTT},
+	"memcached":     {stream: serveMemcached},
+	"sip":           {packet: serveSIP},
+	"ipp":           {stream: serveIPP},
+	"dicom":         {stream: serveDICOM},
+	"hl7":           {stream: serveHL7},
+	"adb":           {stream: serveADB},
+	"tr069":         {stream: serveTR069},
+	"smtp":          {stream: serveSMTP},
+	"pop3":          {stream: servePOP3},
+	// AI model servers.
+	"ollama":     {stream: serveOllama},
+	"openai-api": {stream: serveOpenAIAPI},
+	"comfyui":    {stream: serveComfyUI},
 }
+
+// ProtocolOrder is the order protocols are listed in, as
+// contracts.SERVICE_PROTOCOLS has it.
+var ProtocolOrder = []string{"smb", "rdp", "ldap", "mssql", "mysql", "redis", "telnet", "ftp", "snmp", "vnc", "git", "kube-api",
+	"elasticsearch", "postgres", "mongodb", "docker-api", "mqtt", "memcached", "sip", "ipp", "dicom", "hl7", "adb", "tr069",
+	"smtp", "pop3", "ollama", "openai-api", "comfyui"}
 
 // Protocols lists the protocol decoys this agent serves.
 func Protocols() []string {
 	out := make([]string, 0, len(protocols))
-	for _, name := range []string{"smb", "rdp", "ldap", "mssql", "mysql", "redis", "telnet", "ftp", "snmp", "vnc", "git", "kube-api"} {
+	for _, name := range ProtocolOrder {
 		if _, ok := protocols[name]; ok {
 			out = append(out, name)
 		}
