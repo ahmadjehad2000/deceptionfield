@@ -27,7 +27,9 @@ Secrets typed in the console (API keys, client secrets, webhook URLs, CA certifi
 | `[destination_profiles.*]` | Settings, Destinations |
 | `[intelligence.*]` | Settings, Threat intel |
 | `report_font` | Settings, Reports (upload the font) |
-| `agent_download_base`, `sensor_image` | Settings, Agents |
+| `agent_download_base`, `sensor_image`, `[agents] auto_update` | Settings, Agents |
+
+Set only in the console (no TOML key): the health notice settings (`health.notify`, `health.hold_minutes`, `health.history_days`) and the destination reports are emailed through (`reports.email_destination`).
 
 Shown but set only by the deployment: the volume paths (`pcap_dir`, `samples_dir`, `data_dir`), `DF_CANARY_DNS_ZONE` and install-wide `[destinations]`.
 

@@ -55,6 +55,9 @@ var errUsage = errors.New("usage")
 
 func main() {
 	agent.Version = version
+	// Taken before anything can rename this binary (an automatic update), so a
+	// restart runs whatever is then at this path.
+	agent.StartPath()
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
@@ -157,7 +160,11 @@ func run(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return runAgent(ctx, *dir)
+	err := runAgent(ctx, *dir)
+	if errors.Is(err, agent.ErrRestart) {
+		return restart()
+	}
+	return err
 }
 
 // runAgent runs the enrolled agent in dir until ctx is done. The console run

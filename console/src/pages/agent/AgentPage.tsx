@@ -3,6 +3,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { CaptureLevel, SensorOut, SensorStatus } from "../../api/types";
 import { Badge } from "../../components/Badge";
+import { HealthHistory } from "../../components/HealthHistory";
 import { Table } from "../../components/Table";
 import { capability, siteName } from "../../labels";
 import { useSession } from "../../session";
@@ -93,6 +94,12 @@ function Status({ status }: { status: SensorStatus }) {
           <div><dt>Clock</dt><dd>{skew(status.clock_skew_s)}</dd></div>
           <div><dt>Events waiting</dt><dd>{status.backlog ?? "Unknown"}{status.oldest_pending && <> (oldest <Time at={status.oldest_pending} />)</>}</dd></div>
           {status.loss && <div><dt>Events lost</dt><dd className="tone-warn">{status.loss.count}</dd></div>}
+          {status.update && (
+            <div><dt>Last update</dt><dd className={status.update.state === "updated" ? undefined : "tone-warn"}>
+              {status.update.state === "updated" ? "Updated" : status.update.state === "rolled-back" ? "Put back" : "Failed"} from{" "}
+              <span className="mono">{status.update.from_version}</span> to <span className="mono">{status.update.to_version}</span>, <Time at={status.update.at} />
+            </dd></div>
+          )}
         </dl>
         {!h && status.state !== "never" && <p className="muted">This agent sends no health block: it is older than this manager, or the manager has not answered it since an upgrade.</p>}
         {h && h.addresses.length > 0 && <p className="small">Addresses: <span className="mono">{h.addresses.join(", ")}</span></p>}
@@ -140,6 +147,7 @@ function Status({ status }: { status: SensorStatus }) {
         )}
         {h?.capture?.last_error && <p className="fail small">{h.capture.last_error}</p>}
       </section>
+      <HealthHistory client={s.client} subject={s.name} />
     </>
   );
 }

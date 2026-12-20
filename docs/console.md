@@ -51,6 +51,9 @@ The Reports section of the client page lists the client's [monthly reports](repo
 - **Download** appears on a ready report, for everyone who can see the client.
 - **Request report**, with a choice of the last 12 finished months, **Retry** on a failed report and **Regenerate** on a ready one appear for an MSSP admin and for the client's admin. Regenerate removes the current PDF until the new one is ready. A refusal from the server (for example a month before the client was added) is shown as its message.
 - While a report is queued or rendering, the list refreshes every 5 seconds.
+- **Email** lists who gets each scheduled report as a PDF; admins edit it, one address per line ([Email](reports.md#email)). A row shows when its report was emailed.
+
+The client's **Agents** section has **Update agents automatically**: on by default, an admin can pause it for this client ([Automatic updates](agent.md#automatic-updates)). An agent's **Status** tab ends with its [health history](monitoring.md#health-history): a strip per decoy over 7 days and the changes, with the health notices that went out.
 
 ## Usage
 

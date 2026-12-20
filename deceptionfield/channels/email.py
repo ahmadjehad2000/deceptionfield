@@ -36,21 +36,63 @@ def _smtp_outcome(code: int, reason: str) -> tuple[str, str]:
     return ("delayed" if 400 <= code < 500 else "rejected", reason)
 
 
-def send(config: dict, bodies: list[dict]) -> list:
+class _NoStartTLS(Exception):
+    pass
+
+
+def _prepare(config: dict) -> tuple[str, ssl.SSLContext]:
+    """Check the address and read the password and CA: what fails here raises (export.work delays the batch)."""
     check_host(config)
     password = destconfig.secret(config, "password_file")
     cafile = destconfig.file_path(config, "ca_file") if config.get("ca_file") else None
-    context = ssl.create_default_context(cafile=cafile)
+    return password, ssl.create_default_context(cafile=cafile)
+
+
+def _open(config: dict, prepared: tuple[str, ssl.SSLContext]) -> smtplib.SMTP:
+    """A logged-in SMTP session over STARTTLS; _NoStartTLS when the server offers none (nothing was sent)."""
+    password, context = prepared
+    smtp = smtplib.SMTP(config["host"], config["port"], timeout=TIMEOUT)
+    try:
+        smtp.ehlo()
+        if not smtp.has_extn("starttls"):
+            raise _NoStartTLS
+        smtp.starttls(context=context)
+        smtp.ehlo()
+        smtp.login(config["user"], password)
+    except BaseException:
+        smtp.close()
+        raise
+    return smtp
+
+
+def send_mail(config: dict, mail: EmailMessage) -> tuple[str, str]:
+    """Send one prepared message through the destination's server (scheduled reports): an Outcome. A refused
+    address or a missing secret raises, as in send."""
+    prepared = _prepare(config)
+    try:
+        with _open(config, prepared) as smtp:
+            smtp.send_message(mail)
+        return ("acknowledged", "")
+    except _NoStartTLS:
+        return NO_STARTTLS
+    except smtplib.SMTPAuthenticationError:
+        return ("rejected", "SMTP authentication failed")
+    except smtplib.SMTPNotSupportedError:
+        return ("rejected", "SMTP authentication unavailable")
+    except smtplib.SMTPRecipientsRefused:
+        return ("rejected", "SMTP recipients refused")
+    except smtplib.SMTPResponseException as failed:
+        return _smtp_outcome(failed.smtp_code, f"SMTP {failed.smtp_code}")
+    except (smtplib.SMTPException, OSError) as error:
+        return unreachable(error)
+
+
+def send(config: dict, bodies: list[dict]) -> list:
+    prepared = _prepare(config)
     results = []
     start = now()
     try:
-        with smtplib.SMTP(config["host"], config["port"], timeout=TIMEOUT) as smtp:
-            smtp.ehlo()
-            if not smtp.has_extn("starttls"):
-                return [NO_STARTTLS] * len(bodies)
-            smtp.starttls(context=context)
-            smtp.ehlo()
-            smtp.login(config["user"], password)
+        with _open(config, prepared) as smtp:
             for item in bodies:
                 if spent(start):  # The batch's send time is used up: the rest wait, unsent.
                     results += [SPENT] * (len(bodies) - len(results))
@@ -65,6 +107,8 @@ def send(config: dict, bodies: list[dict]) -> list:
                     results.append(outcome)
                     if outcome[0] == "delayed":
                         break
+    except _NoStartTLS:
+        return [NO_STARTTLS] * len(bodies)
     except smtplib.SMTPAuthenticationError:
         return [("rejected", "SMTP authentication failed")] * len(bodies)
     except smtplib.SMTPNotSupportedError:

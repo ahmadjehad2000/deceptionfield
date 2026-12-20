@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -26,13 +28,15 @@ import (
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
 	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
 	"github.com/deceptionfield/deceptionfield/agent/internal/state"
+	"github.com/deceptionfield/deceptionfield/agent/internal/update"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
 
 const credential = "cred-0123456789-secret"
 
 func TestMain(m *testing.M) {
-	log.SetOutput(io.Discard) // the loop logs every failed sync
+	log.SetOutput(io.Discard)                                                       // the loop logs every failed sync
+	update.CheckBinary = func(context.Context, string, string) error { return nil } // test binaries are text
 	os.Exit(m.Run())
 }
 
@@ -56,6 +60,9 @@ type manager struct {
 	captures    []wire.CaptureUpload
 	poison      string // events refuses (422) any batch holding this id
 	poisonAlone int    // times the poison id was sent on its own
+	updates     bool   // whether the sync answer says it takes the update block
+	offer       *wire.AgentUpdate
+	binary      []byte // served at /agent/download/<offer name>
 }
 
 func newManager(t *testing.T, m *wire.Manifest) *manager {
@@ -66,6 +73,9 @@ func newManager(t *testing.T, m *wire.Manifest) *manager {
 }
 
 func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
+	if f.download(w, r) {
+		return
+	}
 	raw, _ := io.ReadAll(r.Body)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -97,7 +107,7 @@ func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		rev := 7
 		json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Detail: f.detail, Health: f.health,
-			PacketCapture: f.pcap})
+			PacketCapture: f.pcap, Updates: f.updates, AgentUpdate: f.offer})
 	case "/wire/captures/":
 		var up wire.CaptureUpload
 		json.Unmarshal(raw, &up)
@@ -128,6 +138,16 @@ func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		w.WriteHeader(404)
 	}
+}
+
+func (f *manager) download(w http.ResponseWriter, r *http.Request) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.offer == nil || r.URL.Path != "/agent/download/"+f.offer.Name {
+		return false
+	}
+	w.Write(f.binary)
+	return true
 }
 
 func (f *manager) set(fn func(f *manager)) {
@@ -998,5 +1018,86 @@ func TestFitBatchKeepsARequestWithinWhatTheManagerReads(t *testing.T) {
 	small := []wire.Event{{ID: "a"}, {ID: "b"}}
 	if got := fitBatch(small); len(got) != 2 {
 		t.Fatalf("a small batch is sent whole, got %d", len(got))
+	}
+}
+
+// An offered update is fetched, checked and swapped in, and Run returns
+// ErrRestart; after the restart the first sync confirms it and the next
+// report says so.
+func TestOfferedUpdateIsAppliedAndConfirmed(t *testing.T) {
+	old := Version
+	Version = "0.2.4"
+	t.Cleanup(func() { Version = old })
+	fresh := []byte("agent 0.2.5")
+	sum := sha256.Sum256(fresh)
+	f := newManager(t, nil)
+	dir := enrolled(t, f.srv.URL)
+	exe := filepath.Join(t.TempDir(), "deceptionfield-agent")
+	os.WriteFile(exe, []byte("agent 0.2.4"), 0o755)
+	l := fast()
+	l.executable = func() (string, error) { return exe, nil }
+	f.set(func(f *manager) {
+		f.updates = true
+		f.binary = fresh
+		f.offer = &wire.AgentUpdate{Version: "0.2.5", Name: "deceptionfield-agent-linux-amd64",
+			URL: "/agent/download/deceptionfield-agent-linux-amd64", SHA256: hex.EncodeToString(sum[:])}
+	})
+	r := start(t, dir, l)
+	select {
+	case err := <-r.done:
+		r.cancel = nil
+		r.engine.Close()
+		r.spool.Close()
+		if !errors.Is(err, ErrRestart) {
+			t.Fatalf("Run = %v; want ErrRestart", err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Run did not return after the update")
+	}
+	if b, _ := os.ReadFile(exe); string(b) != "agent 0.2.5" {
+		t.Fatalf("binary = %q", b)
+	}
+	Version = "0.2.5"
+	f.set(func(f *manager) { f.offer = nil; f.reports = nil })
+	start(t, dir, l)
+	eventually(t, "an update block", func() bool {
+		var got map[string]any
+		f.get(func(f *manager) {
+			if n := len(f.reports); n > 0 {
+				got, _ = f.reports[n-1]["update"].(map[string]any)
+			}
+		})
+		return got != nil && got["state"] == "updated" && got["to_version"] == "0.2.5"
+	})
+}
+
+// A manager that does not take the update block never sees it.
+func TestUpdateBlockGoesOnlyToAManagerThatTakesIt(t *testing.T) {
+	f := newManager(t, nil)
+	dir := enrolled(t, f.srv.URL)
+	os.WriteFile(filepath.Join(dir, "update.json"),
+		[]byte(`{"from":"0.2.4","to":"0.2.5","at":"2026-12-01T10:00:00Z","result":"rolled-back"}`), 0o600)
+	start(t, dir, fast())
+	eventually(t, "reports", func() bool {
+		var n int
+		f.get(func(f *manager) { n = len(f.reports) })
+		return n > 2
+	})
+	f.get(func(f *manager) {
+		for _, rep := range f.reports {
+			if _, ok := rep["update"]; ok {
+				t.Fatalf("update sent to an older manager: %v", rep)
+			}
+		}
+	})
+}
+
+func TestKeptCopiesNeverUpdateThemselves(t *testing.T) {
+	for exe, want := range map[string]bool{"/usr/local/bin/deceptionfield-agent": true,
+		"/usr/local/bin/deceptionfield-agent.previous": false, `C:\Agent\deceptionfield-agent.exe.new`: false,
+		"/opt/df/deceptionfield-agent.failed": false} {
+		if replaceable(exe) != want {
+			t.Errorf("replaceable(%q) = %v", exe, !want)
+		}
 	}
 }

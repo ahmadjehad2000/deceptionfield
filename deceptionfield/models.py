@@ -42,6 +42,10 @@ class Client(models.Model):
     archived = models.BooleanField(default=False)
     # The client's AI opt-in: ai.AI_TRANSITIONS, moved only by tenancy.set_client_ai.
     ai = models.CharField(max_length=3, default="off")
+    # Who gets the monthly report by email (reports.mail): at most REPORT_RECIPIENTS addresses; empty sends none.
+    report_recipients = models.JSONField(default=list)
+    # Whether this client's agents follow the manager's version (agentupdate.py); off pauses updates.
+    agent_updates = models.BooleanField(default=True)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(ai__in=AI_STATES), name="client_ai_state")]
@@ -327,6 +331,27 @@ class UsageDay(models.Model):
         ]
 
 
+class HealthEvent(models.Model):
+    """One change of a health subject's state (healthlog.tick): a sensor, a decoy's listener, a packet capture or a
+    destination. `notified` is when a notice about it went out; `notice` what happened to it."""
+    client = models.ForeignKey(Client, on_delete=models.CASCADE)
+    site = models.SlugField(blank=True, default="")  # Empty for a destination.
+    kind = models.CharField(max_length=10)
+    subject = models.CharField(max_length=160)  # Sensor; sensor/listener; scope:destination.
+    state = models.CharField(max_length=12)
+    previous = models.CharField(max_length=12, blank=True, default="")
+    text = models.CharField(max_length=200)
+    at = models.DateTimeField(default=timezone.now)
+    notified = models.DateTimeField(null=True)
+    notice = models.CharField(max_length=120, blank=True, default="")
+
+    class Meta:
+        indexes = [models.Index(fields=["client", "kind", "subject", "-at"], name="healthevent_latest"),
+                   models.Index(fields=["client", "-at"], name="healthevent_client_at")]
+        constraints = [models.CheckConstraint(condition=models.Q(kind__in=("sensor", "listener", "capture",
+                                                                            "delivery")), name="healthevent_kind")]
+
+
 class ClientReport(models.Model):
     """One client's report for one month (reports.tick renders it). Its states and moves are
     reports.REPORT_TRANSITIONS, moved only by reports.move_report; the constraints below tie the rendered document
@@ -339,6 +364,8 @@ class ClientReport(models.Model):
     pdf = models.BinaryField(null=True)
     sha256 = models.CharField(max_length=64, blank=True, default="")  # Of `pdf`.
     requested_by = models.CharField(max_length=150, blank=True, default="")  # The actor label; "" when scheduled.
+    emailed = models.DateTimeField(null=True)  # When reports.mail sent it to the client's recipients.
+    email_result = models.CharField(max_length=60, blank=True, default="")
     created = models.DateTimeField(default=timezone.now)
     updated = models.DateTimeField(default=timezone.now)  # The last move: how long a row has been `rendering`.
     rendered = models.DateTimeField(null=True)

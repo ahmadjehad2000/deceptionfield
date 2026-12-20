@@ -10,7 +10,7 @@ BINARIES = frozenset({
     "deceptionfield-agent-darwin-arm64",
     "deceptionfield-agent-darwin-amd64",
 })
-NAMES = BINARIES | {"SHA256SUMS"}
+NAMES = BINARIES | {"SHA256SUMS", "SHA256SUMS.sig", "VERSION"}  # The signature only once a release key is published.
 
 
 def checksums():
@@ -36,7 +36,7 @@ def download(request, name):
         handle = (settings.AGENT_DIR / name).open("rb")
     except OSError:
         raise Http404
-    kind = "text/plain; charset=utf-8" if name == "SHA256SUMS" else "application/octet-stream"
+    kind = "text/plain; charset=utf-8" if name in ("SHA256SUMS", "VERSION") else "application/octet-stream"
     response = FileResponse(handle, content_type=kind)
     response["Cache-Control"] = "no-store"
     return response

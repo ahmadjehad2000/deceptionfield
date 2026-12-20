@@ -58,3 +58,25 @@ def test_every_operations_route_has_a_console_page():
                  "/operations/deployments", "/checks", "/runtime", "/operations/enrollment", "/operations/fleet",
                  "/replay", "/operations/destinations", "/intelligence"):
         assert path in console, path
+
+
+def test_agents_update_themselves_and_health_has_a_memory():
+    """Automatic agent updates, health history and notices, and report email stay wired end to end."""
+    import inspect
+    from pathlib import Path
+
+    from deceptionfield import export, wire
+    root = Path(__file__).resolve().parents[1]
+    assert "update" in wire.Report.model_fields
+    assert "agentupdate.offer(" in inspect.getsource(wire)
+    minute = inspect.getsource(export.minute)
+    assert "healthlog.tick(" in minute and "reports.mail(" in minute
+    go_wire = (root / "agent" / "internal" / "wire" / "wire.go").read_text("utf-8")
+    assert 'json:"agent_update,omitempty"' in go_wire and 'json:"update,omitempty"' in go_wire
+    loop = (root / "agent" / "internal" / "agent" / "agent.go").read_text("utf-8")
+    assert "updates.offered(" in loop and "updates.overdue()" in loop and "updates.synced()" in loop
+    assert "VERSION" in (root / "Dockerfile").read_text("utf-8")
+    console = root / "console" / "src"
+    assert "HealthHistory" in (console / "pages" / "agent" / "AgentPage.tsx").read_text("utf-8")
+    assert "AgentUpdates" in (console / "pages" / "client" / "AgentsSection.tsx").read_text("utf-8")
+    assert "ReportEmail" in (console / "pages" / "client" / "Reports.tsx").read_text("utf-8")

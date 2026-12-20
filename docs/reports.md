@@ -75,6 +75,10 @@ The worker never calls an AI provider, so that a slow provider cannot delay a de
 
 A report is claimed by one worker at a time and is never rendered twice.
 
+## Email
+
+A client admin or an MSSP admin lists up to ten addresses under **Reports, Email** on the client page (`PUT /api/v1/clients/{slug}/reports/email` with `{recipients}`, audited as `client.report_recipients.set`). Once **Settings, Reports, Email reports through** names an enabled organization email destination, each scheduled report is emailed to the client's addresses, through that destination's server, within a minute of being rendered: a short note with the PDF's SHA-256, and the PDF attached as `CLIENT-YYYY-MM.pdf`. Each report is sent once; the list shows when, and why a send failed (for example `SMTP recipients refused`). A failed send is not retried: the report stays downloadable. Reports someone requested or regenerated are not emailed, and a scheduled report not sent within 7 days of rendering is not sent at all.
+
 ## Request, retry, regenerate
 
 An MSSP admin or the client's admin can ask for the report of any finished month, in the [console](console.md#reports) or with `POST /api/v1/clients/{slug}/reports` ([API](api.md#reports)).

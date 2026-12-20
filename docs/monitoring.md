@@ -123,9 +123,21 @@ A user is a portal user (`portal: true` in `GET /api/v1/me`) when every grant th
 
 The guarantee covers the whole REST API under `/api/v1`, Operations included: a portal user's client viewer grant reads as a site viewer there, so they can read their own sites' operations data through the API but change nothing, and the console does not show them Operations. The manager has no other pages a signed-in user can open.
 
+## Health history
+
+Once a minute the worker compares every subject's state with the last one it recorded and writes a row for each change: a sensor (`healthy`, `stale`, `silent`), each decoy listener of a reporting sensor (`ok`, `failed`), its packet capture while on (`ok`, `failed`) and each destination that carries the client's records or notices (`ok`, `backlog`, `failing`, `idle`). A sensor that never reported and a listener still starting have no state yet. Rows are kept 90 days (**Settings, Health and backups, Health history kept**).
+
+An agent's **Status** tab shows a strip per subject over the last 7 days, oldest on the left, and the list of changes, newest first: `GET /api/v1/clients/{slug}/health-history?days=7&subject=SENSOR` (any role on the client; `days` 1 to 90, at most 500 rows; `subject` narrows it to one sensor with its decoys, or one destination as `scope:name`).
+
+### Health notices
+
+A change to a bad state (`stale`, `silent`, `failed`, `failing`, `backlog`) that is still the latest after **Hold before a health notice** (5 minutes by default) sends one notice; the return to a good state after such a notice sends a second. A restart or a short network blip sends nothing. Notices go to chat, email and webhook destinations: by default the organization's only (**Health notices go to**: `org`), or the client's own as well (`all`), or nowhere (`off`). An organization destination limited to some clients gets notices about those clients only.
+
+A health notice has the shape of an incident notice (`deceptionfield.notice/1`) with `incident.ref` `HEALTH`, the subject as its source, the change as its title, severity `high` for `silent`, `failed` and `failing` and `medium` otherwise (`low` for the recovery), and a `health` block: `{kind, subject, state, previous, at}`. It is sent once, outside the delivery queue: a destination that is down misses it (its own delivery state shows that). PagerDuty, Opsgenie, syslog, Splunk and the PSAs get no health notices.
+
 ## Known limits
 
-- **No history.** Health is the state at the moment you ask. There are no trends, no record of when a sensor went silent and no alert when a state changes; only incidents send [notices](notifications.md).
+- **History is per minute.** A state that came and went between two of the worker's passes is not recorded, and the states themselves are the thresholds below. Only health notices and incident notices are sent; there are no trends beyond the 7-day strip.
 - **Delivery health reads the delivery table.** Each request counts all of the client's deliveries, with no time limit. This is fine at expected volumes and will slow down on installations with a very large delivery history.
 - **A waiting notice's age is the incident event's time.** The age of a waiting notice is counted from when the incident was opened, raised, acknowledged or resolved, not from when the notice was queued. A notice queued late, such as a replay of an old one, shows as `backlog` at once. A waiting record's age is counted from when its observation arrived.
 - **The 24-hour window for rejections is fixed**, as are the 30-second, 15-minute and 5-minute thresholds.

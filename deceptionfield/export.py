@@ -227,6 +227,9 @@ def minute(now):
     packets.purge(now)  # Packet captures past [capture] pcap_retention_days.
     usage.roll(now)  # Before the reports, so last month's last day is closed on the 1st.
     reports.tick(now, narrate=False)
+    reports.mail(now)  # Scheduled reports to the clients' recipients.
+    from . import healthlog
+    healthlog.tick(now)  # Health history and health notices.
 
 
 def worker(once=False, process=work, service="worker"):

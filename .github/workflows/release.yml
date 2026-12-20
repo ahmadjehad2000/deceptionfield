@@ -252,7 +252,8 @@ jobs:
           set -- deceptionfield-agent-*
           test "$#" -eq 5
           sha256sum -c SHA256SUMS
-          rm SHA256SUMS
+          test "$(cat VERSION)" = "$VERSION"
+          rm SHA256SUMS VERSION
           chmod +x deceptionfield-agent-linux-amd64
           ./deceptionfield-agent-linux-amd64 version | grep -F "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

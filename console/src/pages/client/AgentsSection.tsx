@@ -8,6 +8,7 @@ import { exactTime, Time } from "../../time";
 import { useLoad, type Loaded } from "../../useLoad";
 import { Link } from "react-router-dom";
 import { agentPath } from "../agent/AgentPage";
+import { AgentUpdates } from "./AgentUpdates";
 
 const KIND = { single: "Single", fleet: "Fleet" } as const;
 
@@ -98,6 +99,7 @@ export function AgentsSection({
       <h2>{canAct ? "Agents and tokens" : "Agents"}</h2>
 
       <h3 ref={agentsHeading} tabIndex={-1}>Agents</h3>
+      <AgentUpdates slug={slug} canAct={canAct} />
       {sensors.state === "loading" && <p role="status">Loading</p>}
       {sensors.state === "error" && <p role="alert" className="fail">Agents could not be loaded.</p>}
       {sensors.state === "ready" &&

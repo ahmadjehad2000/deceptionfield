@@ -469,6 +469,12 @@ def agent_problems(sensor, now) -> list[dict]:
         if isinstance(packets, int) and isinstance(dropped, int) and packets + dropped > 0 \
                 and dropped / (packets + dropped) > DROP_SHARE:
             add("warn", "capture-drops", f"Packet capture dropped {dropped:,} of {packets + dropped:,} packets")
+    update = _part(report, "update")
+    agent = _part(report, "agent")
+    if update.get("state") in ("rolled-back", "failed") and agent.get("version") != update.get("to_version"):
+        add("warn", "update-rolled-back", f"The automatic update to {str(update.get('to_version'))[:40]} was "
+            + ("put back" if update.get("state") == "rolled-back" else "not applied") + ": "
+            + str(update.get("reason") or "")[:120])
     found.sort(key=lambda row: PROBLEM_LEVELS.index(row["level"]), reverse=True)
     return found
 
@@ -492,7 +498,7 @@ def status(sensor, now) -> dict:
             "watch": {"state": watch.get("state"), "reason": watch.get("reason", "")} if watch else None,
             "backlog": report.get("backlog") if isinstance(report.get("backlog"), int) else None,
             "oldest_pending": _when(report.get("oldest_pending")), "loss": _part(report, "loss") or None,
-            "problems": agent_problems(sensor, now)}
+            "update": _part(report, "update") or None, "problems": agent_problems(sensor, now)}
 
 
 def owners(ip, sites):

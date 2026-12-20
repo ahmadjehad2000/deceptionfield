@@ -1,15 +1,17 @@
 """Clients, their sites and their members. Visibility comes from access.client_roles; invisible is 404."""
+from datetime import timedelta
+
 from django.db.models import Count, IntegerField, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.utils import timezone
 from ninja import Router
 
-from .. import access, health, tenancy
+from .. import access, agentupdate, config, health, tenancy
 from ..ai import config as ai_config
 from ..models import Client, ClientMembership, Finding, Incident, Organization, Site
 from .common import forbid, service_errors
-from .schemas import ClientAi, ClientIn, ClientOut, MemberOut, SiteIn, SiteOut
+from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteOut
 
 router = Router(tags=["clients"])
 ADMIN = ("client_admin", "mssp_admin")
@@ -59,7 +61,7 @@ def _outs(clients):
     available = {pk: ai_config.available(name) for pk, name in providers.items()}
     return [{"slug": client.slug, "name": client.name, "archived": client.archived,
              "sites": client.site_count, "open_findings": client.open_count, "open_incidents": client.incident_count,
-             "coverage": coverage[client.slug], "ai": client.ai,
+             "coverage": coverage[client.slug], "ai": client.ai, "agent_updates": client.agent_updates,
              "ai_available": available.get(client.organization_id, False)} for client in clients]
 
 
@@ -145,6 +147,35 @@ def set_client_ai(request, slug: str, body: ClientAi):
     _admin_client(request.auth, slug)
     with service_errors():
         return {"state": tenancy.set_client_ai(request.auth, slug, body.state).ai}
+
+
+def _agent_updates(client):
+    return {"on": client.agent_updates, "everywhere": bool(config.value("agents.auto_update")),
+            "bundled": agentupdate.bundled()}
+
+
+@router.get("/{slug}/agent-updates", response=AgentUpdatesOut)
+def get_agent_updates(request, slug: str):
+    return _agent_updates(_client(request.auth, slug))
+
+
+@router.put("/{slug}/agent-updates", response=AgentUpdatesOut)
+def set_agent_updates(request, slug: str, body: AgentUpdatesIn):
+    """Pause or resume automatic agent updates for this client: the MSSP admin or the client's admin."""
+    _admin_client(request.auth, slug)
+    with service_errors():
+        return _agent_updates(tenancy.set_agent_updates(request.auth, slug, body.on))
+
+
+@router.get("/{slug}/health-history", response=list[HealthEventOut])
+def health_history(request, slug: str, days: int = 7, subject: str | None = None):
+    """The client's health changes, newest first: at most 500 from the last `days` (1 to 90). `subject` narrows it
+    to one sensor (with its decoys) or one destination."""
+    from .. import healthlog
+
+    _client(request.auth, slug)
+    since = timezone.now() - timedelta(days=min(max(days, 1), 90))
+    return healthlog.history(slug, since, subject)
 
 
 @router.get("/{slug}/sites", response=list[SiteOut])

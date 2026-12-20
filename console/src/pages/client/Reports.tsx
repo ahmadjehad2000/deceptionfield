@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../../api/client";
-import type { ClientReport, ReportRequest, ReportState } from "../../api/types";
+import type { ClientReport, ReportMail, ReportRequest, ReportState } from "../../api/types";
 import { finishedMonths, monthLabel } from "../../months";
-import type { Loaded } from "../../useLoad";
+import { useLoad, type Loaded } from "../../useLoad";
 import { StateBadge } from "../../components/Badge";
 import { Table } from "../../components/Table";
 import { REPORT_LABEL, REPORT_TONE } from "../../labels";
@@ -125,7 +125,10 @@ export function ReportsSection({ slug, canEdit, now }: { slug: string; canEdit: 
                     {r.state === "failed" && r.reason ? ` ${r.reason}` : ""}
                   </td>
                   <td>{r.requested_by || "Scheduled"}</td>
-                  <td className="fit">{r.rendered ? <Time at={r.rendered} /> : <span className="muted">—</span>}</td>
+                  <td className="fit">
+                    {r.rendered ? <Time at={r.rendered} /> : <span className="muted">—</span>}
+                    {r.emailed && <div className="small muted">Emailed <Time at={r.emailed} />{r.email_result && r.email_result !== "Sent" ? `: ${r.email_result}` : ""}</div>}
+                  </td>
                   <td className="row-actions">{controlsFor(r.state, canEdit).map((c) => control(r, c))}</td>
                 </tr>
               ))}
@@ -149,6 +152,51 @@ export function ReportsSection({ slug, canEdit, now }: { slug: string; canEdit: 
           <button className="primary" disabled={busy} onClick={() => send({ month }, "The report could not be requested.")}>Request report</button>
         </div>
       )}
+      <ReportEmail slug={slug} canEdit={canEdit} />
     </section>
+  );
+}
+
+/** Who gets each scheduled report by email: one address per line, at most ten; admins edit, others read. */
+export function ReportEmail({ slug, canEdit }: { slug: string; canEdit: boolean }) {
+  const path = `/clients/${encodeURIComponent(slug)}/reports/email`;
+  const { result, reload } = useLoad<ReportMail>(path);
+  const [text, setText] = useState<string | null>(null);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const { busy, run } = useSaving();
+  if (result.state !== "ready" || !Array.isArray(result.data?.recipients)) return null;
+  const mail = result.data;
+  const value = text ?? mail.recipients.join("\n");
+  async function save() {
+    setMessage(null);
+    await run(async () => {
+      try {
+        const recipients = value.split(/[\n,;]+/).map((v) => v.trim()).filter(Boolean);
+        await api<ReportMail>("PUT", path, { recipients });
+        setText(null);
+        setMessage({ ok: true, text: "Saved." });
+        reload();
+      } catch (e) {
+        setMessage({ ok: false, text: e instanceof ApiError && typeof e.detail === "string" ? e.detail : "The recipients were not saved." });
+      }
+    });
+  }
+  return (
+    <div className="report-email">
+      <h3>Email</h3>
+      {!mail.destination && <p className="small muted">No report is emailed until an administrator names an email destination in Settings, Reports.</p>}
+      {canEdit ? (
+        <>
+          <div className="field">
+            <label htmlFor="report-recipients">Send each monthly report to</label>
+            <textarea id="report-recipients" rows={3} value={value} placeholder="one address per line" onChange={(e) => setText(e.target.value)} />
+          </div>
+          <button disabled={busy} onClick={() => void save()}>Save recipients</button>
+          {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "tone-ok" : "fail"}>{message.text}</p>}
+        </>
+      ) : (
+        <p>{mail.recipients.length ? `Each monthly report is emailed to ${mail.recipients.join(", ")}.` : "Reports are not emailed."}</p>
+      )}
+    </div>
   );
 }

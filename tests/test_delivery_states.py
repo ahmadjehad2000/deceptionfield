@@ -152,6 +152,7 @@ OTHER_STATE_WRITERS = {
     "reports.py:move_report",  # The one writer of a ClientReport's state.
     "ai/summaries.py:move",  # The one writer of an IncidentSummary's state.
     "cloud/__init__.py:move_connector",  # The one writer of a CloudConnector's state.
+    "healthlog.py:tick",  # HealthEvent.state: a recorded health state, written once per change and never moved.
 }
 
 

@@ -207,7 +207,22 @@ Open detection on Windows reads event 4663 from the Security log, so the agent c
 
 ## Upgrade
 
-Stop the agent, replace the binary, start it. State in the directory is kept. On Windows, running the current install command or RMM script on an enrolled host does not replace the binary: it says `already enrolled` (and moves a host still on the scheduled task to the service, replacing the binary then). There is no auto-update.
+Agents of this release update themselves (below). To upgrade one by hand, or an agent older than 0.2.4: stop the agent, replace the binary, start it. State in the directory is kept. On Windows, running the current install command or RMM script on an enrolled host does not replace the binary: it says `already enrolled` (and moves a host still on the scheduled task to the service, replacing the binary then).
+
+### Automatic updates
+
+The manager bundles an agent for each OS and architecture, built with it. When an agent reports an older version than the bundled one, the sync answer offers it `agent_update`: `{version, name, url, sha256}`, the SHA-256 taken from the manager's own `SHA256SUMS`. The agent then:
+
+1. downloads the binary from `url` (the manager's `/agent/download/`, or the download mirror in **Settings, Agents**), at most 64 MB, and checks its SHA-256. A build that embeds a release key (`-X .../internal/update.ReleaseKey=`, base64 of the raw Ed25519 key) also fetches `SHA256SUMS` and `SHA256SUMS.sig` next to it and refuses the binary unless the signature verifies and the signed list carries the same hash. Release builds do not embed a key yet ([keys/README.md](../keys/README.md)), so today the check is the hash from the authenticated manager, over the manager's TLS;
+2. runs the downloaded binary with `version` and refuses it unless it prints the offered version: a binary that cannot run here (the wrong architecture, a corrupt file, a crash at start) would never reach the code that rolls back;
+3. keeps its running binary as `<binary>.previous`, moves the new one into its place and writes `update.json` in its state directory;
+4. restarts into the new binary: on Linux and macOS it re-executes itself in place (same PID, so systemd and launchd see one service); on Windows the service exits with an error and the service manager starts it again after a minute (its failure actions).
+
+The new binary must sync within 5 minutes and in at most 3 starts. Otherwise it puts `<binary>.previous` back (keeping the bad one as `<binary>.failed`), restarts into it and reports `rolled-back`; the manager does not offer that version to that agent again, and its Status tab shows the problem `update-rolled-back`. A failed download or hash is retried after an hour. Each report after the update carries `update: {state, from_version, to_version, reason, at}` (`updated`, `rolled-back` or `failed`), shown on the Status tab as **Last update**.
+
+Updates are on by default. **Settings, Agents, Update agents automatically** turns them off for every client (`[agents] auto_update = false` pins it), and the switch in a client's **Agents** section pauses them for that client (`PUT /api/v1/clients/{slug}/agent-updates`, audited). A development build (`version dev`) neither offers nor takes an update. The Docker sensor is updated with its image, not this way.
+
+The binaries a manager hands out are the ones in its image. The release's Windows and macOS assets may be signed and notarized after the image is built ([Code signing](#code-signing-disabled)); an agent updated by its manager runs the image's build of the same version.
 
 ## Code signing (disabled)
 

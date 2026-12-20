@@ -11,7 +11,7 @@ from pydantic import AwareDatetime, Field, model_validator
 from typing import ClassVar, Literal
 from uuid import UUID
 from .contracts import HOST_PROTOCOLS, PRIVILEGED_PORT, SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short
-from . import capture, deploykit, enrollment
+from . import agentupdate, capture, deploykit, enrollment
 from . import packets as pcap
 from .models import Sensor, RuntimeRevision
 from .services import digest, ingest
@@ -91,6 +91,15 @@ class Health(Contract):
     capture: CaptureHealth | None = None
 
 
+class UpdateStatus(Contract):
+    """How an agent's last automatic update ended (agentupdate.py): sent only once the sync answer said `updates`."""
+    state: Literal["updated", "rolled-back", "failed"]
+    from_version: Short
+    to_version: Short
+    reason: str = Field(default="", max_length=200)
+    at: AwareDatetime
+
+
 class CaptureUpload(Contract):
     """One packet slice an agent captured around an event (packets.receive)."""
     event: UUID
@@ -122,6 +131,7 @@ class Report(Contract):
     files: dict[Name, FileState] = Field(default_factory=dict, max_length=64)
     watch: WatchState | None = None
     health: Health | None = None
+    update: UpdateStatus | None = None
 
     @property
     def file_decoy(self):
@@ -232,6 +242,9 @@ def wire(request, operation):
             return JsonResponse({"runtime_supported": True, "runtime": runtime, "manifest":manifest, "commissioning": True, "session_lineage": True,
                                  "detail": capture.VERSION,  # The newest contracts.Detail an event may carry.
                                  "health": True,  # The report may carry Health.
+                                 "updates": True,  # The report may carry UpdateStatus.
+                                 # A newer bundled agent for this OS and architecture (agentupdate.py).
+                                 **({"agent_update": up} if (up := agentupdate.offer(sensor, report)) else {}),
                                  "capture": sensor.capture_level,  # What its protocol decoys keep (settings).
                                  # Opt-in packet capture (packets.py): sent only while on.
                                  **({"packet_capture": own} if (own := pcap.settings_of(sensor)) else {}),

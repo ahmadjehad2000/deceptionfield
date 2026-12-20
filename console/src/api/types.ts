@@ -62,7 +62,25 @@ export interface Client {
   ai: AiState;
   /** Whether the organization has an AI provider, for people who cannot read the organization. */
   ai_available?: boolean;
+  /** Whether its agents update automatically; false while paused for this client. */
+  agent_updates?: boolean;
 }
+
+/** GET and PUT /clients/{slug}/agent-updates. */
+export type AgentUpdates = { on: boolean; everywhere: boolean; bundled: string | null };
+
+/** GET and PUT /clients/{slug}/reports/email: who gets the monthly report, and the destination it goes through. */
+export type ReportMail = { recipients: string[]; destination: string | null };
+
+/** One change of a health subject's state: GET /clients/{slug}/health-history. */
+export type HealthEvent = {
+  kind: "sensor" | "listener" | "capture" | "delivery";
+  subject: string; site: string; state: string; previous: string; text: string; at: string;
+  notified: string | null; bad: boolean;
+};
+
+/** How an agent's last automatic update ended. */
+export type UpdateStatus = { state: "updated" | "rolled-back" | "failed"; from_version: string; to_version: string; reason?: string; at: string };
 
 export type Industry = "healthcare" | "finance" | "legal" | "manufacturing" | "education" | "technology" | "other";
 export type Size = "1-10" | "11-50" | "51-250" | "251+";
@@ -813,6 +831,9 @@ export interface ClientReport {
   created: string;
   rendered: string | null;
   sha256: string;
+  /** When it was emailed to the client's recipients (a scheduled report only), and what happened. */
+  emailed?: string | null;
+  email_result?: string;
 }
 
 /** POST /clients/{slug}/reports. `regenerate` renders a ready report again. */
@@ -890,4 +911,5 @@ export type SensorStatus = {
   files: { id: string; state: string; reason: string }[]; watch: { state: string | null; reason: string } | null;
   backlog: number | null; oldest_pending: string | null; loss: { count: number; first: string; last: string } | null;
   problems: AgentProblem[];
+  update?: UpdateStatus | null;
 };

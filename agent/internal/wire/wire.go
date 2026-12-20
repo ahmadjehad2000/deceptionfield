@@ -221,6 +221,28 @@ type Report struct {
 	// Health is sent only to a manager whose last sync answer took it
 	// (Desired.Health), so an older manager never sees a field it refuses.
 	Health *Health `json:"health,omitempty"`
+	// Update is how the agent's last self-update ended. Sent only to a manager
+	// whose last sync answer took it (Desired.Updates).
+	Update *UpdateStatus `json:"update,omitempty"`
+}
+
+// UpdateStatus is the outcome of the agent's last self-update
+// (docs/agents.md, "Automatic updates").
+type UpdateStatus struct {
+	State  string    `json:"state"` // updated, rolled-back or failed
+	From   string    `json:"from_version"`
+	To     string    `json:"to_version"`
+	Reason string    `json:"reason,omitempty"`
+	At     time.Time `json:"at"`
+}
+
+// AgentUpdate is the manager's offer of a newer agent binary for this OS and
+// architecture: where to fetch it (relative to the manager) and its SHA-256.
+type AgentUpdate struct {
+	Version string `json:"version"`
+	Name    string `json:"name"`
+	URL     string `json:"url"`
+	SHA256  string `json:"sha256"`
 }
 
 // Health is how the agent itself is doing: shown on its Status tab and turned
@@ -275,6 +297,12 @@ type Desired struct {
 	// PacketCapture is set while an MSSP admin has packet capture on for
 	// this agent (docs/packet-capture.md); nil means off.
 	PacketCapture *PacketCapture `json:"packet_capture,omitempty"`
+	// Updates is whether the manager takes the report's update block; false
+	// from a manager older than automatic agent updates.
+	Updates bool `json:"updates,omitempty"`
+	// AgentUpdate is set when the manager bundles a newer agent and updates
+	// are not paused for this client; nil otherwise.
+	AgentUpdate *AgentUpdate `json:"agent_update,omitempty"`
 }
 
 // PacketCapture is the manager's packet capture settings for one agent.

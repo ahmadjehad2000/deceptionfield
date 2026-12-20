@@ -141,6 +141,7 @@ type loop struct {
 	jitter     func() float64 // in [0, 1)
 	sleep      func(ctx context.Context, d time.Duration) bool
 	check      time.Duration // between drift checks
+	executable func() (string, error)
 }
 
 func defaults() *loop {
@@ -152,6 +153,7 @@ func defaults() *loop {
 		jitter:     rand.Float64,
 		sleep:      sleep,
 		check:      filedecoy.CheckInterval,
+		executable: executable,
 	}
 }
 
@@ -178,7 +180,8 @@ func (l *loop) backoff(n int) time.Duration {
 }
 
 // Run serves the cached plan, then syncs every 5 s until ctx is done. It
-// returns an error only when the agent is not enrolled. The caller owns, and
+// returns an error when the agent is not enrolled, and ErrRestart after it
+// replaced its own binary or put the previous one back. The caller owns, and
 // closes, engine and sp. Decoy files go in the location folders (`shared`
 // in cfg.SharedDir when set), are recorded in cfg.LedgerPath() and are
 // checked for drift every 30 s.
@@ -191,6 +194,10 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	if err != nil {
 		return fmt.Errorf("agent: not enrolled: %w", err)
 	}
+	updates, err := newUpdater(cfg.Dir, l.executable)
+	if err != nil {
+		return err
+	}
 	files := filedecoy.New(cfg.SharedDir, cfg.LedgerPath(), Sink(sp), time.Now)
 	slices := newSlicer(pcap.New())
 	defer slices.apply(nil, nil)
@@ -198,7 +205,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	observer.Store(&see)
 	defer observer.Store(nil)
 	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, started: time.Now(),
-		capture: slices.health}
+		capture: slices.health, updates: updates}
 	defer s.watcher.Close()
 	// The drift check runs on its own clock, so a failing manager does not
 	// delay it; it has stopped before run returns and the caller closes sp.
@@ -250,11 +257,19 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			log.Print("agent: manager refused the report as outside its contract; check agent and manager versions")
 			failures++
 			wait = l.backoff(failures)
+			if err := updates.overdue(); err != nil {
+				return err
+			}
 		case err != nil:
 			log.Printf("agent: sync failed, serving the cached plan: %v", err)
 			failures++
 			wait = l.backoff(failures)
+			if err := updates.overdue(); err != nil {
+				return err
+			}
 		default:
+			updates.synced()
+			s.reportUpdate = d.Updates
 			engine.SetDetail(d.Detail >= 1)
 			engine.SetCapture(d.Detail, d.Capture)
 			sh.detail = d.Detail >= 1
@@ -275,6 +290,10 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 				wait = l.backoff(failures)
 			} else {
 				failures = 0
+			}
+			// Shipped first, so the spool is as empty as it gets before a restart.
+			if err := updates.offered(ctx, client, cfg.Manager, d.AgentUpdate); err != nil {
+				return err
 			}
 		}
 		if !l.sleep(ctx, wait) {
@@ -307,6 +326,11 @@ type surfaces struct {
 	started time.Time
 	health  bool
 	capture func() *wire.CaptureHealth
+
+	// updates and reportUpdate feed the update block, sent once the manager
+	// takes it.
+	updates      *updater
+	reportUpdate bool
 }
 
 // serve applies m at revision; a nil m stops everything and removes the
@@ -361,6 +385,9 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	}
 	if s.health {
 		r.Health = health(s.dir, s.started, s.capture)
+	}
+	if s.reportUpdate && s.updates != nil {
+		r.Update = s.updates.status()
 	}
 	return r
 }

@@ -550,6 +550,95 @@ def produce(report, now: datetime, narrate: bool = False) -> None:
         log.warning("Report %s moved while it was rendering; its result was dropped", report.pk)
 
 
+REPORT_RECIPIENTS = 10
+MAIL_WITHIN = timedelta(days=7)  # A scheduled report not sent this long after rendering is not sent at all.
+MAIL_BATCH = 5
+
+
+def recipients_valid(values) -> list[str]:
+    """The client's report recipients, checked: ValueError naming the first bad one."""
+    from django.core.validators import validate_email
+    from django.core.exceptions import ValidationError
+
+    if not isinstance(values, list) or len(values) > REPORT_RECIPIENTS:
+        raise ValueError(f"At most {REPORT_RECIPIENTS} recipients")
+    clean = []
+    for value in values:
+        text = str(value).strip()
+        try:
+            validate_email(text)
+        except ValidationError:
+            raise ValueError(f"Not an email address: {text[:80]}") from None
+        if text.lower() not in (c.lower() for c in clean):
+            clean.append(text)
+    return clean
+
+
+def mail_destination():
+    """The org email destination config that reports go through, or None."""
+    from .config import value
+    from .models import DestinationRevision
+
+    name = value("reports.email_destination")
+    if not name:
+        return None
+    revision = DestinationRevision.objects.filter(scope="org", name=name).order_by("-pk").first()
+    if revision is None or not revision.enabled or revision.config.get("type") != "email":
+        return None
+    return revision.config
+
+
+def message(report, config: dict):
+    """The report as an email: a short note and the PDF attached."""
+    from email.message import EmailMessage
+    from email.utils import format_datetime, make_msgid
+
+    from . import usage
+
+    month = usage.month_text(report.month)
+    brand = branding(report.client)
+    mail = EmailMessage()
+    mail["Subject"] = f"{report.client.name}: deception report for {month}"
+    mail["From"] = config["sender"]
+    mail["To"] = ", ".join(report.client.report_recipients)
+    mail["Date"] = format_datetime(report.rendered or datetime.now(tz.utc))
+    mail["Message-ID"] = make_msgid(domain=config["sender"].rsplit("@", 1)[1])
+    by = brand.get("name") or PRODUCT
+    mail.set_content(f"The deception report for {report.client.name}, {month}, is attached.\n\n"
+                     f"SHA-256 of the PDF: {report.sha256}\n\n-- {by}\n")
+    mail.add_attachment(bytes(report.pdf), maintype="application", subtype="pdf",
+                        filename=f"{report.client_id}-{month}.pdf")
+    return mail
+
+
+def mail(now: datetime) -> int:
+    """Email the scheduled reports rendered in the last MAIL_WITHIN to their clients' recipients, once each, through
+    the `reports.email_destination`. A failed send is recorded and not retried: the report stays downloadable."""
+    from django.db import transaction
+
+    from .channels import email
+    from .models import ClientReport
+
+    config = mail_destination()
+    if config is None:
+        return 0
+    sent = 0
+    with transaction.atomic():
+        rows = list(ClientReport.objects.select_for_update(skip_locked=True, of=("self",)).select_related("client")
+                    .filter(state="ready", emailed__isnull=True, requested_by="", rendered__gte=now - MAIL_WITHIN)
+                    .exclude(client__report_recipients=[]).order_by("rendered", "pk")[:MAIL_BATCH])
+        for report in rows:
+            try:
+                outcome = email.send_mail(config, message(report, config))
+                result = "Sent" if outcome[0] == "acknowledged" else outcome[1]
+            except Exception as error:  # A refused address or a missing secret: recorded, never raised.
+                result = "Not sent: " + type(error).__name__
+            report.emailed, report.email_result = now, result[:60]
+            report.save(update_fields=["emailed", "email_result"])
+            sent += result == "Sent"
+    return sent
+
+
 def tick(now: datetime, *, narrate: bool = False) -> int:
     """A worker's pass. The delivery worker's (`narrate=False`, once a minute): enqueue last month's report for
     every live client that existed in it, and render, without a narrative and without a call to any provider, the

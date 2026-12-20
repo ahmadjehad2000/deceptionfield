@@ -29,11 +29,11 @@ def test_clients_list_and_detail(tenants):
     rows = {row["slug"]: row for row in http.get(f"{API}/clients").json()}
     assert set(rows) == {"default", "a", "b"}
     assert rows["a"] == {"slug": "a", "name": "A", "archived": False, "sites": 2, "open_findings": 2,
-                         "open_incidents": 2, "coverage": None, "ai": "off", "ai_available": False}
+                         "open_incidents": 2, "coverage": None, "ai": "off", "ai_available": False, "agent_updates": True}
     assert rows["b"]["sites"] == 1 and rows["b"]["open_findings"] == 1
     Finding.objects.filter(pk=tenants.findings["a2"].pk).update(disposition="acknowledged")
     assert http.get(f"{API}/clients/a").json() == {"slug": "a", "name": "A", "archived": False, "sites": 2,
-                                                   "open_findings": 1, "open_incidents": 2, "coverage": None, "ai": "off", "ai_available": False}
+                                                   "open_findings": 1, "open_incidents": 2, "coverage": None, "ai": "off", "ai_available": False, "agent_updates": True}
     assert [row["slug"] for row in login(tenants.users["viewer_a"]).get(f"{API}/clients").json()] == ["a"]
 
 
@@ -43,7 +43,7 @@ def test_create_client(tenants):
     r = post(http, f"{API}/clients", {"slug": "c", "name": "C", "profile": profile})
     assert r.status_code == 201
     assert r.json() == {"slug": "c", "name": "C", "archived": False, "sites": 0, "open_findings": 0,
-                        "open_incidents": 0, "coverage": 0, "ai": "off", "ai_available": False}
+                        "open_incidents": 0, "coverage": 0, "ai": "off", "ai_available": False, "agent_updates": True}
     assert Client.objects.get(pk="c").profile == profile
     assert AuditEvent.objects.filter(action="client.create", target_id="c", actor="boss").count() == 1
     r = post(http, f"{API}/clients", {"slug": "c", "name": "again"})

@@ -97,6 +97,15 @@ func (c *Client) Capture(ctx context.Context, credential string, up CaptureUploa
 	return slow.post(ctx, "captures", credential, up, &out)
 }
 
+// Download returns an HTTP client for fetching an agent binary from the
+// manager: the sync client's transport with DownloadTimeout.
+func (c *Client) Download() *http.Client {
+	return &http.Client{Timeout: DownloadTimeout, Transport: c.hc.Transport}
+}
+
+// DownloadTimeout bounds fetching one agent binary.
+const DownloadTimeout = 5 * time.Minute
+
 // CaptureTimeout bounds one capture upload (at most 360 KB of gzip).
 const CaptureTimeout = 60 * time.Second
 

@@ -145,6 +145,13 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **Daily backups** of the database and the manager's configuration and secrets by a new `backup` service, kept 14 days by default, with **Back up now** and a restore command.
 - **Settings, Health and backups**: every service's heartbeat and version, pending migrations, disk space, the delivery queue, the certificate and the backups, with what to fix first. **Download diagnostics** gives a support bundle without secrets.
 
+**Agents that keep up, and health with a memory** ([docs](docs/agent.md#automatic-updates))
+
+- **Automatic agent updates.** An agent older than the one its manager bundles fetches the new binary, checks its SHA-256 against the manager's list, swaps it in and restarts. It puts its previous binary back if the new one does not sync within 5 minutes or 3 starts, and says so; that version is not offered to it again. On by default; off for everyone in **Settings, Agents**, or paused per client from its Agents section.
+- **Health history.** Every minute the worker records each change of a sensor, decoy listener, packet capture or destination. An agent's Status tab shows a 7-day strip and the changes.
+- **Health notices.** A sensor silent, a decoy not serving or a destination failing for 5 minutes sends a notice to the organization's chat, email and webhook destinations (or the client's too, or none), and another when it recovers.
+- **Reports by email.** Name an organization email destination in **Settings, Reports**, list recipients on a client's Reports section, and each monthly report arrives as a PDF.
+
 **Trying it**
 
 - `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 30 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
@@ -189,7 +196,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
-2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests) and 0048 (heartbeats, backup requests).
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests) and 0049 (agent update switch, health history, report recipients).
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);
@@ -213,7 +220,8 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 9. **Behind your own reverse proxy**, token hits were credited to the proxy's address. List the proxy under **Settings, Reachability, Trusted proxies** to credit the caller; or switch to the bundled Caddy ([Reachability](docs/reachability.md)).
 10. Bookmarks of the older pages keep working: they redirect into the console. Scripts that scraped those HTML pages must use `/api/v1/operations/` instead.
 11. Packet capture stays off for every agent until you turn it on. Agents need this release's binary to capture; run the setup script from the agent's **Setup** tab first.
-12. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
+12. **Agents update themselves from this release on**, but only agents of this release do: replace 0.2.3 agents by hand once (step 5). To hold them at their version, turn off **Settings, Agents, Update agents automatically** before upgrading the manager, or pause it per client.
+13. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
 
 ## 0.2.3
 

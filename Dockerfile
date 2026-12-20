@@ -10,6 +10,7 @@ FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d4287285014a0f2664e06
 ARG AGENT_VERSION=dev
 WORKDIR /build/agent
 COPY agent/ ./
+# VERSION is what agentupdate.py offers agents (a dev build offers nothing).
 # Same targets and flags as the agent job in .github/workflows/release.yml.
 RUN set -eu; mkdir -p /build/agent-dist; \
     for t in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do \
@@ -17,7 +18,7 @@ RUN set -eu; mkdir -p /build/agent-dist; \
       CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.version=$AGENT_VERSION" \
         -o "/build/agent-dist/deceptionfield-agent-$os-$arch$ext" ./cmd/deceptionfield-agent; \
     done; \
-    cd /build/agent-dist && sha256sum deceptionfield-agent-* > SHA256SUMS
+    cd /build/agent-dist && sha256sum deceptionfield-agent-* > SHA256SUMS && printf '%s\n' "$AGENT_VERSION" > VERSION
 FROM ghcr.io/astral-sh/uv:0.9.13@sha256:f07d1bf7b1fb4b983eed2b31320e25a2a76625bdf83d5ff0208fe105d4d8d2f5 AS tooling
 FROM python:3.12-slim@sha256:191083cdf6c7bda8c76158983163ead5d5cf7b77cf3033e805bb0f5296f51b4b
 LABEL org.opencontainers.image.source="https://github.com/ahmadjehad2000/deceptionfield" \

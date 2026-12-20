@@ -61,7 +61,7 @@ def test_boss_lists_and_unarchives_archived_client(tenants):
     http = login(tenants.users["boss"])
     tenancy.archive_client(SYSTEM, "a")
     expected = {"slug": "a", "name": "A", "archived": True, "sites": 2, "open_findings": 2, "open_incidents": 2,
-                "coverage": None, "ai": "off", "ai_available": False}
+                "coverage": None, "ai": "off", "ai_available": False, "agent_updates": True}
     assert http.get(f"{API}/clients?archived=true").json() == [expected]
     assert "a" not in [row["slug"] for row in http.get(f"{API}/clients").json()]
     r = http.post(f"{API}/clients/a/unarchive")

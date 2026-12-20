@@ -206,6 +206,22 @@ def set_client_ai(actor, slug, state):
     return client
 
 
+def set_agent_updates(actor, slug, on: bool):
+    """Pause (`on` False) or resume automatic agent updates for one client (agentupdate.py). The MSSP admin or the
+    client's admin; audited. Setting the value it already has changes and audits nothing."""
+    with transaction.atomic():
+        _organization()
+        _authorized_client(actor, slug)
+        client = _locked_client(slug)
+        if client.agent_updates == on:
+            return client
+        client.agent_updates = on
+        client.save(update_fields=["agent_updates"])
+        audit.record(_label(actor), f"client.agent_updates.{'resume' if on else 'pause'}", client=client,
+                     target_type="client", target_id=slug)
+    return client
+
+
 def create_site(actor, client_slug, slug):
     _check_slug(slug)
     with transaction.atomic():

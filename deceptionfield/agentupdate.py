@@ -1,0 +1,68 @@
+"""Automatic agent updates (docs/agents.md, "Automatic updates").
+
+The sync answer offers an agent the binary this manager bundles for its OS and architecture whenever that binary is
+newer than the one reporting. The agent fetches it from /agent/download/ (or the download mirror), checks it against
+the SHA-256 from this manager's SHA256SUMS, swaps it in, and puts its previous binary back when the new one does not
+sync. Updates are on by default; the `agents.auto_update` setting turns them off for every client, and a client's
+own switch pauses them for that client only.
+"""
+import re
+
+from django.conf import settings
+
+from . import agentdownload, config
+
+_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-?(a|alpha|b|beta|rc)\.?(\d+))?")
+_PRE = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2}
+FINAL = 3
+
+
+def parse(text):
+    """A comparable key for an agent version such as 0.2.5, 0.2.4-rc.1 or 0.2.4rc1; None for dev and other builds."""
+    match = _VERSION.fullmatch((text or "").strip())
+    if not match:
+        return None
+    major, minor, patch, pre, number = match.groups()
+    return int(major), int(minor), int(patch), _PRE[pre] if pre else FINAL, int(number or 0)
+
+
+def bundled() -> str | None:
+    """The version of the agents built into this manager (AGENT_DIR/VERSION, written by the image build)."""
+    try:
+        text = (settings.AGENT_DIR / "VERSION").read_text("utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return text if parse(text) else None
+
+
+def binary_name(os_name: str, arch: str) -> str:
+    return f"deceptionfield-agent-{os_name}-{arch}" + (".exe" if os_name == "windows" else "")
+
+
+def paused(sensor) -> str | None:
+    """Why updates are off for this sensor, or None."""
+    if not config.value("agents.auto_update"):
+        return "off in Settings"
+    if not sensor.site.client.agent_updates:
+        return "paused for this client"
+    return None
+
+
+def offer(sensor, report) -> dict | None:
+    """The agent_update block for this sync answer, or None: {version, name, url, sha256}."""
+    agent = report.agent
+    if agent is None:
+        return None
+    current, target = parse(agent.version), bundled()
+    if current is None or target is None or parse(target) <= current or paused(sensor):
+        return None
+    last = report.update
+    if last is not None and last.state != "updated" and last.to_version == target:
+        return None  # It was tried here and put back; the agent refuses it too.
+    name = binary_name(agent.os, agent.arch)
+    sums = agentdownload.checksums()
+    if not sums or name not in sums:
+        return None
+    base = config.value("agent_download_base")
+    url = f"{base.rstrip('/')}/{name}" if base else f"/agent/download/{name}"
+    return {"version": target, "name": name, "url": url, "sha256": sums[name]}

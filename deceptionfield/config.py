@@ -118,6 +118,12 @@ KEYS: dict[str, Key] = {k.key: k for k in (
         help="When the daily backup runs"),
     Key("backups.dir", "maintenance", "Backups folder", "path", "/backups", attr="BACKUPS_DIR", editable=False,
         help="DF_HOME/backups on the host: database dumps and the manager's configuration and secrets"),
+    Key("health.notify", "maintenance", "Health notices go to", "choice", "org", choices=("org", "all", "off"),
+        help="When a sensor goes silent, a decoy stops serving or a destination fails for longer than the hold: the "
+             "organization's chat, email and webhook destinations, the client's own as well, or nowhere"),
+    Key("health.hold_minutes", "maintenance", "Hold before a health notice (minutes)", "int", 5, low=1, high=240,
+        help="A bad state must last this long before a notice goes out, so a restart sends nothing"),
+    Key("health.history_days", "maintenance", "Health history kept (days)", "int", 90, low=7, high=730),
     # Capture and research
     Key("capture.default", "capture", "What decoys keep", "choice", "research", ("capture", "default"),
         attr="CAPTURE_DEFAULT", choices=("research", "standard"),
@@ -158,11 +164,17 @@ KEYS: dict[str, Key] = {k.key: k for k in (
     # Reports
     Key("report_font", "reports", "Report font (TrueType)", "file", None, ("report_font",),
         help="Without one, reports use Helvetica, which draws Latin-1 text only"),
+    Key("reports.email_destination", "reports", "Email reports through", "text", None,
+        help="The name of an organization email destination: each client's monthly report goes, as a PDF, to the "
+             "recipients on its Reports tab through that destination's server. Empty sends none"),
     # Agents and sensors
     Key("agent_download_base", "agents", "Agent download mirror", "url", None, ("agent_download_base",),
         check=_url, help="Install commands download agents from here; checksums still come from this manager"),
     Key("sensor_image", "agents", "Sensor image", "text", None, ("sensor_image",),
         help="The container image deployment kits name"),
+    Key("agents.auto_update", "agents", "Update agents automatically", "bool", True, ("agents", "auto_update"),
+        help="Agents move to the version this manager bundles, and put their previous binary back when the new one "
+             "does not sync. A client's page can pause updates for that client only"),
 )}
 
 # Sections: whole tables of manager.toml, edited as one value. A field named `*_file` holds a secret's (or a

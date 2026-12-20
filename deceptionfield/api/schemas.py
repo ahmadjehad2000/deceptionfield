@@ -62,10 +62,21 @@ class ClientOut(Schema):
     coverage: int | None = None
     ai: Literal["off", "on"]  # The client's AI opt-in.
     ai_available: bool  # The organization has a usable AI provider; without one the opt-in does nothing.
+    agent_updates: bool = True  # Whether its agents update automatically (agentupdate.py).
 
 
 class ClientAi(Schema):
     state: Literal["off", "on"]
+
+
+class AgentUpdatesIn(Schema):
+    on: bool
+
+
+class AgentUpdatesOut(Schema):
+    on: bool  # This client's switch.
+    everywhere: bool  # The `agents.auto_update` setting; off stops updates for every client.
+    bundled: str | None  # The agent version this manager offers; None in a build without one.
 
 
 class SiteIn(Schema):
@@ -1148,6 +1159,29 @@ class ReportOut(Schema):
     created: datetime
     rendered: datetime | None  # Set while ready.
     sha256: str  # Of the PDF, while ready; "" otherwise.
+    emailed: datetime | None = None  # When reports.mail sent it to the client's recipients.
+    email_result: str = ""
+
+
+class ReportMailIn(Schema):
+    recipients: list[str]
+
+
+class ReportMailOut(Schema):
+    recipients: list[str]
+    destination: str | None  # The `reports.email_destination` setting while it names a usable email destination.
+
+
+class HealthEventOut(Schema):
+    kind: Literal["sensor", "listener", "capture", "delivery"]
+    subject: str  # A sensor; sensor/listener; scope:destination.
+    site: str
+    state: str
+    previous: str  # "" for the first state seen.
+    text: str
+    at: datetime
+    notified: datetime | None  # When a health notice about it went out.
+    bad: bool
 
 
 class ReportDetail(ReportOut):
