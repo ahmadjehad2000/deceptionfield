@@ -1,6 +1,6 @@
 """Wire types shared by authoring, the listener process and ingestion."""
 from datetime import timedelta
-from ipaddress import IPv4Address, IPv6Address
+from ipaddress import IPv4Address, IPv6Address, IPv6Network
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -34,7 +34,12 @@ Port = Annotated[int, Field(ge=1, le=65535)]
 PRIVILEGED_PORT = 1024
 # A plain name, never a separator or `..`, so a decoy file cannot leave its location.
 FILE_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$"
-FileLocation = Literal["documents", "shared"]
+FileLocation = Literal["documents", "shared", "profile"]
+# A `profile` placement is an edit in each user's profile, made by an agent that says `profile-edit` (registry ones
+# also `profile-registry`): breadcrumbs.EDITS.
+EDITS = ("ssh-config", "history", "putty", "winscp")
+REGISTRY_EDITS = ("putty", "winscp")
+PROFILE_EDIT, PROFILE_REGISTRY = "profile-edit", "profile-registry"
 # A bait name: a NetBIOS name (at most 15 characters), asked for as is over LLMNR and NBT-NS and as <name>.local
 # over mDNS.
 BaitName = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9-]{0,14}$")]
@@ -42,9 +47,18 @@ DECOY_HOSTS_MAX = 16
 BAIT_NAMES_MAX = 8
 
 
+V6_UNIQUE_LOCAL, V6_GLOBAL = IPv6Network("fc00::/7"), IPv6Network("2000::/3")
+
+
 def _decoy_address(value):
-    """A private IPv4 address an agent may claim: never loopback, link-local, multicast, a network's first
-    address or a broadcast one."""
+    """An address an agent may claim: a private IPv4 address that is not loopback, link-local, multicast, a
+    network's first address or a broadcast one; or an IPv6 unique local or global unicast address (never
+    link-local, multicast, loopback or an IPv4-mapped one). The kernel's duplicate address detection (RFC 4862)
+    keeps an IPv6 claim from taking an address in use."""
+    if value.version == 6:
+        if value.ipv4_mapped or not (value in V6_UNIQUE_LOCAL or value in V6_GLOBAL):
+            raise ValueError("an IPv6 decoy host address is a unique local (fc00::/7) or global unicast address")
+        return value
     if not value.is_private or value.is_loopback or value.is_link_local or value.is_multicast \
             or value.is_unspecified or value.packed[-1] in (0, 255):
         raise ValueError("a decoy host address is a private IPv4 address that is not loopback, link-local, "
@@ -52,7 +66,7 @@ def _decoy_address(value):
     return value
 
 
-DecoyAddress = Annotated[IPv4Address, AfterValidator(_decoy_address)]
+DecoyAddress = Annotated[IPv4Address | IPv6Address, AfterValidator(_decoy_address)]
 
 
 # Names Windows reserves for devices, whatever the extension: such a file cannot be created or opened normally.
@@ -115,9 +129,12 @@ class Placement(Contract):
     distribution: Literal["network-share"] | None = None
     file_name: FileName | None = None
     file_location: FileLocation | None = None
+    edit: Literal[EDITS] | None = None
 
     @model_validator(mode="after")
     def interval(self):
+        if (self.edit is not None) != (self.file_location == "profile"):
+            raise ValueError("a profile placement names its edit, and only it does")
         if self.valid_from and self.expires and self.expires <= self.valid_from:
             raise ValueError("expiry must follow start")
         if (self.file_name is None) != (self.file_location is None):

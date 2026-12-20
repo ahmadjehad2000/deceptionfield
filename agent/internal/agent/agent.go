@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
@@ -205,7 +206,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	observer.Store(&see)
 	defer observer.Store(nil)
 	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, started: time.Now(),
-		capture: slices.health, updates: updates}
+		capture: slices.health, updates: updates, crumbs: crumbs.New(cfg.Dir, nil, crumbs.SystemRegistry())}
 	defer s.watcher.Close()
 	// The drift check runs on its own clock, so a failing manager does not
 	// delay it; it has stopped before run returns and the caller closes sp.
@@ -234,6 +235,8 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		saved, _ = json.Marshal(d)
 	}
 	sh := &shipper{client: client, credential: credential, sp: sp}
+	uploads := &uploader{}
+	defer engine.SetUploads(nil)
 	failures := 0
 	for {
 		wait := l.interval
@@ -272,6 +275,11 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			s.reportUpdate = d.Updates
 			engine.SetDetail(d.Detail >= 1)
 			engine.SetCapture(d.Detail, d.Capture)
+			if d.Uploads {
+				engine.SetUploads(uploads.add)
+			} else {
+				engine.SetUploads(nil)
+			}
 			sh.detail = d.Detail >= 1
 			s.health = d.Health
 			s.serve(plan(d))
@@ -291,6 +299,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			} else {
 				failures = 0
 			}
+			uploads.ship(ctx, client, credential) // After the events they belong to.
 			// Shipped first, so the spool is as empty as it gets before a restart.
 			if err := updates.offered(ctx, client, cfg.Manager, d.AgentUpdate); err != nil {
 				return err
@@ -327,6 +336,10 @@ type surfaces struct {
 	health  bool
 	capture func() *wire.CaptureHealth
 
+	// crumbs makes the profile edits; edits is what its last Reconcile said.
+	crumbs *crumbs.Manager
+	edits  map[string]wire.FileState
+
 	// updates and reportUpdate feed the update block, sent once the manager
 	// takes it.
 	updates      *updater
@@ -338,6 +351,7 @@ type surfaces struct {
 // must treat an unchanged set as a no-op.
 func (s *surfaces) serve(m *wire.Manifest, revision int) {
 	var placements []wire.Placement
+	var edits []crumbs.Edit
 	var assets map[string]string
 	if m != nil {
 		fileListeners := map[string]bool{}
@@ -347,13 +361,19 @@ func (s *surfaces) serve(m *wire.Manifest, revision int) {
 			}
 		}
 		for _, p := range m.Placements {
-			if fileListeners[p.Listener] {
+			switch {
+			case fileListeners[p.Listener] && p.FileLocation == crumbs.Location:
+				edits = append(edits, crumbs.Edit{ID: p.ID, Kind: p.Edit, Content: m.Assets[p.Asset]})
+			case fileListeners[p.Listener]:
 				placements = append(placements, p)
 			}
 		}
 		assets = m.Assets
 	}
 	s.files.Reconcile(placements, assets, revision)
+	if s.crumbs != nil {
+		s.edits = s.crumbs.Reconcile(edits)
+	}
 	s.watch = s.watcher.Watch(s.files.Paths())
 	s.states = s.engine.Reconcile(m, revision)
 }
@@ -379,9 +399,15 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 		Listeners: s.states,
 		Reached:   s.engine.Reached(),
 	}
-	if s.files.Planned() {
+	if s.files.Planned() || len(s.edits) > 0 {
 		watch := filedecoy.Wire(s.watch)
 		r.Files, r.Watch = s.files.States(), &watch
+		if r.Files == nil {
+			r.Files = map[string]wire.FileState{}
+		}
+		for id, st := range s.edits {
+			r.Files[id] = st
+		}
 	}
 	if s.health {
 		r.Health = health(s.dir, s.started, s.capture)

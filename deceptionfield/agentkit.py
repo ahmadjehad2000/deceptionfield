@@ -114,6 +114,12 @@ _LAUNCHD = r"""  plist=/Library/LaunchDaemons/com.deceptionfield.agent.plist
   launchctl bootout system/com.deceptionfield.agent 2>/dev/null || true
   launchctl enable system/com.deceptionfield.agent
   launchctl bootstrap system "$plist"
+  if [ -x /usr/bin/eslogger ]; then
+    echo "note: to watch decoy-file opens, give $bindir/deceptionfield-agent Full Disk Access (System Settings," \
+      "Privacy & Security) or push a PPPC profile from your MDM; the agent's Status shows whether it is watching" >&2
+  else
+    echo "note: decoy-file opens are watched on macOS 13 and later (eslogger); this Mac reports drift only" >&2
+  fi
 """
 
 # Windows: a script block, so pasting the readable form into PowerShell keeps its settings out of the session, and

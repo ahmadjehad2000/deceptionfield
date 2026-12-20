@@ -914,6 +914,21 @@ class Payload(models.Model):
     stored = models.BooleanField(default=True)  # False once retention removed the file
 
 
+class UploadPart(models.Model):
+    """A part of a file written to an agent's SMB decoy, held until the file is whole (uploads.py)."""
+    sensor = models.ForeignKey(Sensor, on_delete=models.CASCADE)
+    observation = models.ForeignKey(Observation, on_delete=models.CASCADE)
+    sha256 = models.CharField(max_length=64)
+    index = models.PositiveIntegerField()
+    parts = models.PositiveIntegerField()
+    data = models.BinaryField()
+    received = models.DateTimeField(default=timezone.now, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["sensor", "observation", "sha256", "index"],
+                                               name="uploadpart_unique")]
+
+
 class Setting(models.Model):
     """One install setting saved in the console (config.py): a scalar's `value`, a section's table, or an encrypted
     secret (`secret_enc`, under the manager's secret). The host config pins any of them."""

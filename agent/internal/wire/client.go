@@ -97,6 +97,18 @@ func (c *Client) Capture(ctx context.Context, credential string, up CaptureUploa
 	return slow.post(ctx, "captures", credential, up, &out)
 }
 
+// Upload sends one file written to the SMB decoy (POST /wire/uploads/).
+func (c *Client) Upload(ctx context.Context, credential string, up FileUpload) error {
+	slow := &Client{base: c.base, hc: &http.Client{Timeout: UploadTimeout, Transport: c.hc.Transport}}
+	var out struct {
+		Stored bool `json:"stored"`
+	}
+	return slow.post(ctx, "uploads", credential, up, &out)
+}
+
+// UploadTimeout bounds sending one file (at most 10 MB before gzip).
+const UploadTimeout = 2 * time.Minute
+
 // Download returns an HTTP client for fetching an agent binary from the
 // manager: the sync client's transport with DownloadTimeout.
 func (c *Client) Download() *http.Client {

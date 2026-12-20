@@ -10,7 +10,7 @@ from django.db import transaction
 from pydantic import AfterValidator, Field, model_validator
 
 from . import audit, decoys, tenancy
-from .contracts import Contract, FileLocation, FileName, Name, RoutePath
+from .contracts import EDITS, Contract, FileLocation, FileName, Name, RoutePath
 
 Industry = Literal["healthcare", "finance", "legal", "manufacturing", "education", "technology", "other"]
 Size = Literal["1-10", "11-50", "51-250", "251+"]
@@ -38,8 +38,8 @@ class Profile(Contract):
 
 class Breadcrumb(Contract):
     """What a breadcrumb file (breadcrumbs.py) leads to: a decoy's host and port, and the account it names."""
-    kind: Literal["filezilla", "mysql", "smb", "git", "redis"]
-    protocol: Literal["ftp", "mysql", "smb", "http", "redis"]
+    kind: Literal["filezilla", "mysql", "smb", "git", "redis", "rdp", "ssh-config", "history", "putty", "winscp"]
+    protocol: Literal["ftp", "mysql", "smb", "http", "redis", "ssh", "rdp"]
     target: str = Field(min_length=1, max_length=253, pattern=r"^[A-Za-z0-9.-]+$")
     port: int = Field(ge=1, le=65535)
     user: str = Field(max_length=64, pattern=r"^[A-Za-z0-9._@\\-]*$")
@@ -58,9 +58,12 @@ class PlanItem(Contract):
     text: str = Field(min_length=1, max_length=8192, pattern=NO_NUL)
     audience: Literal["restricted", "public"]
     breadcrumb: Breadcrumb | None = None
+    edit: Literal[EDITS] | None = None  # A profile edit (location `profile`): breadcrumbs.EDITS.
 
     @model_validator(mode="after")
     def fields_for_surface(self):
+        if (self.edit is not None) != (self.location == "profile"):
+            raise ValueError("a profile item names its edit, and only it does")
         if self.breadcrumb is not None and self.surface != "endpoint":
             raise ValueError("a breadcrumb is an endpoint file")
         if self.surface == "network" and (self.path is None or self.filename or self.location):

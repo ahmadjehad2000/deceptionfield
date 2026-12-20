@@ -10,8 +10,9 @@ from ipaddress import IPv4Address, IPv6Address
 from pydantic import AwareDatetime, Field, model_validator
 from typing import ClassVar, Literal
 from uuid import UUID
-from .contracts import HOST_PROTOCOLS, PRIVILEGED_PORT, SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short
-from . import agentupdate, capture, deploykit, enrollment
+from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
+                        SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short)
+from . import agentupdate, capture, deploykit, enrollment, uploads
 from . import packets as pcap
 from .models import Sensor, RuntimeRevision
 from .services import digest, ingest
@@ -108,6 +109,18 @@ class CaptureUpload(Contract):
     data: str = Field(max_length=4 * pcap.GZIP_MAX // 3 + 4)  # The gzip, base64.
 
 
+class FileUpload(Contract):
+    """One part of a file written to the SMB decoy (uploads.receive)."""
+    event: UUID
+    share: str = Field(max_length=80)
+    name: str = Field(min_length=1, max_length=200)
+    sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    size: int = Field(ge=0, le=uploads.UPLOAD_MAX)
+    index: int = Field(ge=0, lt=uploads.PARTS_MAX)
+    parts: int = Field(ge=1, le=uploads.PARTS_MAX)
+    data: str = Field(max_length=4 * (uploads.PART_MAX + 4096) // 3 + 4)  # The part's gzip, base64.
+
+
 class Enrol(Contract):
     token: str = Field(max_length=200)
     hostname: str = Field(max_length=255)
@@ -156,6 +169,7 @@ def without_files(manifest):
 
 # A protocol decoy is served by an agent that says so; this one says it can bind a port below 1024.
 PRIVILEGED_PORTS = "privileged-ports"
+DECOY_HOST_V6 = "decoy-host-v6"
 
 
 def for_capabilities(manifest, capabilities):
@@ -168,11 +182,24 @@ def for_capabilities(manifest, capabilities):
             return False
         port = row.get("port")
         return port is None or port >= PRIVILEGED_PORT or PRIVILEGED_PORTS in capabilities
-    kept = [row for row in manifest["listeners"] if served(row)]
-    if len(kept) == len(manifest["listeners"]):
+    def v4_only(row):
+        """An agent that does not claim IPv6 decoy hosts is sent only the IPv4 ones."""
+        if row["protocol"] != "decoy-host" or DECOY_HOST_V6 in capabilities:
+            return row
+        addresses = [a for a in row["addresses"] if ":" not in a]
+        return {**row, "addresses": addresses} if addresses else None
+    def placed(row):
+        """A profile edit goes only to an agent that makes it."""
+        if row.get("file_location") != "profile":
+            return True
+        return PROFILE_EDIT in capabilities and (row.get("edit") not in REGISTRY_EDITS
+                                                  or PROFILE_REGISTRY in capabilities)
+    kept = [v4_only(row) for row in manifest["listeners"] if served(row)]
+    kept = [row for row in kept if row is not None]
+    if kept == manifest["listeners"] and all(placed(row) for row in manifest["placements"]):
         return manifest
     ids = {row["id"] for row in kept}
-    placements = [row for row in manifest["placements"] if row["listener"] in ids]
+    placements = [row for row in manifest["placements"] if row["listener"] in ids and placed(row)]
     names = {row["id"] for row in placements}
     return {**manifest, "listeners": kept, "placements": placements,
             "exceptions": [row for row in manifest.get("exceptions", []) if row["placement"] in names]}
@@ -204,6 +231,8 @@ def wire(request, operation):
     try:
         if operation == "captures":
             return _capture(sensor, CaptureUpload.model_validate_json(request.body))
+        if operation == "uploads":
+            return _upload(sensor, FileUpload.model_validate_json(request.body))
         if operation == "events":
             return JsonResponse({"accepted":ingest(sensor,Batch.model_validate_json(request.body).events)})
         if operation == "sync":
@@ -243,6 +272,7 @@ def wire(request, operation):
                                  "detail": capture.VERSION,  # The newest contracts.Detail an event may carry.
                                  "health": True,  # The report may carry Health.
                                  "updates": True,  # The report may carry UpdateStatus.
+                                 "uploads": True,  # Files written to the SMB decoy go to /wire/uploads/.
                                  # A newer bundled agent for this OS and architecture (agentupdate.py).
                                  **({"agent_update": up} if (up := agentupdate.offer(sensor, report)) else {}),
                                  "capture": sensor.capture_level,  # What its protocol decoys keep (settings).
@@ -254,6 +284,28 @@ def wire(request, operation):
         return JsonResponse({"error":"Batch or status outside contract or quota"},status=422)
     return JsonResponse({"error":"Unknown operation"},status=404)
 
+
+
+def _upload(sensor, part):
+    """Keep one part of a file written to the SMB decoy: 201 once the file is whole (200 while partial or when it
+    was kept already), 404 while its event is not ingested (the agent tries again), 409 without research capture,
+    429 past the sensor's files for today, 422 for anything else wrong."""
+    try:
+        state = uploads.receive(sensor, part.event, printable(part.share), printable(part.name), part.sha256,
+                                part.size, part.index, part.parts, base64.b64decode(part.data, validate=True))
+    except uploads.Off:
+        return JsonResponse({"error": "Research capture is off for this sensor"}, status=409)
+    except uploads.Missing:
+        return JsonResponse({"error": "No event with this id yet"}, status=404)
+    except uploads.OverQuota:
+        return JsonResponse({"error": "Over today's files for this sensor"}, status=429)
+    except (ValueError, binascii.Error) as error:
+        return JsonResponse({"error": str(error)[:200] or "File outside contract"}, status=422)
+    return JsonResponse({"stored": state != "partial", "state": state}, status=201 if state == "stored" else 200)
+
+
+def printable(text):
+    return "".join(c if c.isprintable() else "." for c in text)
 
 
 def _capture(sensor, upload):

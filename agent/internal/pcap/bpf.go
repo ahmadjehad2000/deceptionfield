@@ -7,6 +7,10 @@
 // port, so nothing else on the host is copied out of the kernel, and the
 // slice that leaves the host (Slice) holds only one peer's packets to one
 // decoy port. Nothing is written to the host's disk.
+//
+// WatchNeighbours is separate: on macOS and Windows it gives a decoy host's
+// listener the LAN's ARP and IPv6 neighbour discovery frames (NeighbourFilter
+// passes nothing else) and sends its ARP probes. It keeps no packets.
 package pcap
 
 import "fmt"

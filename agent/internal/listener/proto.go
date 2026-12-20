@@ -83,6 +83,7 @@ type conv struct {
 	research bool
 	raw      bool // bytes are counted under a TLS layer (swapRaw)
 	local    net.Addr
+	uploads  []Upload // files a client wrote (SMB research), sent after the event
 }
 
 func newConv(c net.Conn, research bool) *conv {
@@ -168,7 +169,10 @@ func ipString(ip net.IP) string {
 func serveProtocol(c net.Conn, h hit, p protocol) {
 	cv := newConv(c, h.e.research.Load())
 	d := p.stream(cv, h)
-	h.emitAt(cv.start, nil, "connect", "accepted", d)
+	id := h.emitAt(cv.start, nil, "connect", "accepted", d)
+	if sink := h.e.uploads.Load(); sink != nil && len(cv.uploads) > 0 {
+		(*sink)(id, cv.uploads)
+	}
 }
 
 var (

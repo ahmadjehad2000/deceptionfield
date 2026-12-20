@@ -63,6 +63,8 @@ type Engine struct {
 	// whether it told this agent to capture for research.
 	detailVersion atomic.Int32
 	research      atomic.Bool
+	// uploads is where files written to the SMB decoy go (SetUploads).
+	uploads atomic.Pointer[func(event string, files []Upload)]
 
 	// hosted are the host listeners (decoy hosts, the poison watch) by id;
 	// decoys the decoy host addresses they hold now.
@@ -87,6 +89,20 @@ func (e *Engine) SetCapture(version int, level string) {
 
 // Research reports whether protocol decoys capture for research.
 func (e *Engine) Research() bool { return e.research.Load() }
+
+// SetUploads sets where files written to the SMB decoy go, with the id of the
+// connection's event; nil (the manager does not take them) turns uploads off.
+func (e *Engine) SetUploads(sink func(event string, files []Upload)) {
+	if sink == nil {
+		e.uploads.Store(nil)
+		return
+	}
+	e.uploads.Store(&sink)
+}
+
+// takesUploads says whether the SMB decoy may accept files: research capture
+// and a manager that takes them.
+func (e *Engine) takesUploads() bool { return e.research.Load() && e.uploads.Load() != nil }
 
 // plan is what a connection is served with; it is swapped atomically when a
 // reconcile keeps the socket but changes the manifest or revision.
@@ -443,7 +459,8 @@ func (h hit) emit(placement *string, action, outcome string, detail *wire.Detail
 	h.emitAt(time.Now(), placement, action, outcome, detail)
 }
 
-func (h hit) emitAt(at time.Time, placement *string, action, outcome string, detail *wire.Detail) {
+// emitAt sends the event and returns its id.
+func (h hit) emitAt(at time.Time, placement *string, action, outcome string, detail *wire.Detail) string {
 	if h.local != "" && detail != nil {
 		if detail.Stream != nil {
 			detail.Stream.Local = h.local
@@ -453,9 +470,10 @@ func (h hit) emitAt(at time.Time, placement *string, action, outcome string, det
 		}
 	}
 	detail = finish(detail, int(h.e.detailVersion.Load()), h.e.research.Load())
+	id := newUUID()
 	h.e.sink(wire.Event{
 		Version:   1,
-		ID:        newUUID(),
+		ID:        id,
 		Revision:  h.p.revision,
 		Observed:  at.UTC(),
 		Detail:    detail,
@@ -465,6 +483,7 @@ func (h hit) emitAt(at time.Time, placement *string, action, outcome string, det
 		Action:    action,
 		Outcome:   outcome,
 	})
+	return id
 }
 
 // peerIP returns the remote IP, with IPv4-mapped IPv6 written as IPv4.

@@ -35,6 +35,12 @@ def manifest(*listeners):
     {**HOSTS, "addresses": ["10.0.0.0"]},
     {**HOSTS, "addresses": ["10.0.0.9", "10.0.0.9"]},
     {**HOSTS, "addresses": [f"10.0.0.{n}" for n in range(1, 18)]},  # more than 16
+    {**HOSTS, "addresses": ["fe80::5"]},  # IPv6 link-local
+    {**HOSTS, "addresses": ["ff02::1"]},
+    {**HOSTS, "addresses": ["::1"]},
+    {**HOSTS, "addresses": ["::"]},
+    {**HOSTS, "addresses": ["::ffff:10.0.0.9"]},  # IPv4-mapped
+    {**HOSTS, "addresses": ["fd00:1::9", "FD00:1:0::9"]},  # the same address twice
     {**HOSTS, "banner": "x"},
     {**WATCH, "names": []},
     {**WATCH, "names": ["a" * 16]},  # longer than a NetBIOS name
@@ -64,6 +70,17 @@ def test_they_go_only_to_an_agent_that_names_them():
     assert [row["id"] for row in wire.for_capabilities(stored, caps | {"poison-watch"})["listeners"]] == \
         ["smb", "ssh", "watch"]
     assert wire.for_capabilities(stored, caps | {"poison-watch", "decoy-host"}) is stored
+
+
+def test_ipv6_addresses_are_written_one_way_and_go_only_to_an_agent_that_claims_them():
+    hosts = {**HOSTS, "addresses": ["10.20.4.200", "FD00:20:0::00C8", "2001:db8:4::200"]}
+    stored = services.validate_manifest(manifest(hosts))
+    assert stored["listeners"][2]["addresses"] == ["10.20.4.200", "fd00:20::c8", "2001:db8:4::200"]
+    caps = {"smb", "tcp-banner", "privileged-ports", "decoy-host"}
+    assert wire.for_capabilities(stored, caps)["listeners"][2]["addresses"] == ["10.20.4.200"]
+    assert wire.for_capabilities(stored, caps | {"decoy-host-v6"}) is stored
+    only6 = services.validate_manifest(manifest({**HOSTS, "addresses": ["fd00:20::c8"]}))
+    assert [row["id"] for row in wire.for_capabilities(only6, caps)["listeners"]] == ["smb", "ssh"]
 
 
 def test_the_rules():

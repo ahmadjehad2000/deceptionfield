@@ -1,15 +1,25 @@
 import { useState } from "react";
 import { api, ApiError } from "../../api/client";
-import type { BreadcrumbKind, FileItem, Plan } from "../../api/types";
+import type { BreadcrumbKind, BreadcrumbVia, FileItem, Plan } from "../../api/types";
 import { Table } from "../../components/Table";
 import { useLoad } from "../../useLoad";
 
-const KINDS: Record<BreadcrumbKind, { label: string; decoy: string; port: number }> = {
+const KINDS: Record<BreadcrumbKind, { label: string; decoy: string; port: number; profile?: boolean }> = {
   filezilla: { label: "FileZilla site list (sitemanager.xml)", decoy: "FTP", port: 21 },
   mysql: { label: "MySQL options (my.cnf)", decoy: "MySQL", port: 3306 },
   smb: { label: "File share credentials (CIFS)", decoy: "SMB", port: 445 },
   git: { label: "Git stored credentials", decoy: "HTTP", port: 80 },
   redis: { label: "Application environment (Redis URL)", decoy: "Redis", port: 6379 },
+  rdp: { label: "Remote desktop connection (.rdp)", decoy: "RDP", port: 3389 },
+  history: { label: "Shell history lines (each user)", decoy: "SSH", port: 22, profile: true },
+  "ssh-config": { label: "SSH host entry in ~/.ssh/config (each user)", decoy: "SSH", port: 22, profile: true },
+  putty: { label: "PuTTY saved session (each Windows user)", decoy: "SSH", port: 22, profile: true },
+  winscp: { label: "WinSCP saved session with password (each Windows user)", decoy: "SSH", port: 22, profile: true },
+};
+
+const VIA: Record<BreadcrumbVia, { decoy: string; port: number }> = {
+  ssh: { decoy: "SSH", port: 22 }, mysql: { decoy: "MySQL", port: 3306 }, smb: { decoy: "SMB", port: 445 },
+  ftp: { decoy: "FTP", port: 21 }, redis: { decoy: "Redis", port: 6379 },
 };
 
 /**
@@ -21,6 +31,8 @@ export function BreadcrumbsSection({ slug, canAct }: { slug: string; canAct: boo
   const [kind, setKind] = useState<BreadcrumbKind>("mysql");
   const [target, setTarget] = useState("");
   const [port, setPort] = useState("");
+  const [via, setVia] = useState<BreadcrumbVia>("ssh");
+  const leads = kind === "history" ? VIA[via] : KINDS[kind];
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const crumbs = plan.result.state === "ready" ? ((plan.result.data.items ?? []).filter((i) => i.surface === "endpoint" && (i as FileItem).breadcrumb) as FileItem[]) : [];
@@ -31,7 +43,7 @@ export function BreadcrumbsSection({ slug, canAct }: { slug: string; canAct: boo
     setBusy(true);
     setMessage(null);
     try {
-      const made = await api<{ placed: string[] }>("POST", `/clients/${encodeURIComponent(slug)}/breadcrumbs`, { kind, target: target.trim(), ...(port.trim() ? { port: Number(port) } : {}) });
+      const made = await api<{ placed: string[] }>("POST", `/clients/${encodeURIComponent(slug)}/breadcrumbs`, { kind, target: target.trim(), ...(kind === "history" ? { via } : {}), ...(port.trim() ? { port: Number(port) } : {}) });
       setMessage({ ok: true, text: made.placed.length ? `Placed on ${made.placed.length} agent${made.placed.length === 1 ? "" : "s"}. The rest get it with the plan.` : "Added to the plan. Agents place it with the plan's files." });
       setTarget("");
       setPort("");
@@ -69,8 +81,8 @@ export function BreadcrumbsSection({ slug, canAct }: { slug: string; canAct: boo
           <tbody>
             {crumbs.map((c) => (
               <tr key={c.id}>
-                <td><code>{c.filename}</code> <span className="muted">in {c.location}</span></td>
-                <td>{KINDS[c.breadcrumb!.kind]?.decoy ?? c.breadcrumb!.protocol} at <code>{c.breadcrumb!.target}:{c.breadcrumb!.port}</code></td>
+                <td>{c.location === "profile" ? <>{KINDS[c.breadcrumb!.kind]?.label ?? c.breadcrumb!.kind}</> : <><code>{c.filename}</code> <span className="muted">in {c.location}</span></>}</td>
+                <td>{c.breadcrumb!.protocol.toUpperCase()} at <code>{c.breadcrumb!.target}:{c.breadcrumb!.port}</code></td>
                 <td>{c.breadcrumb!.user ? <code>{c.breadcrumb!.user}</code> : <span className="muted">password only</span>}</td>
                 {canAct && <td className="row-actions"><button type="button" className="danger" aria-disabled={busy} aria-label={`Remove breadcrumb ${c.filename}`} onClick={() => remove(c)}>Remove</button></td>}
               </tr>
@@ -88,16 +100,27 @@ export function BreadcrumbsSection({ slug, canAct }: { slug: string; canAct: boo
               {(Object.keys(KINDS) as BreadcrumbKind[]).map((k) => <option key={k} value={k}>{KINDS[k].label}</option>)}
             </select>
           </div>
+          {kind === "history" && (
+            <div className="field">
+              <label htmlFor="crumb-via">Signs in over</label>
+              <select id="crumb-via" value={via} onChange={(e) => setVia(e.target.value as BreadcrumbVia)}>
+                {(Object.keys(VIA) as BreadcrumbVia[]).map((v) => <option key={v} value={v}>{VIA[v].decoy}</option>)}
+              </select>
+            </div>
+          )}
           <div className="field">
-            <label htmlFor="crumb-target">{KINDS[kind].decoy} decoy host</label>
+            <label htmlFor="crumb-target">{leads.decoy} decoy host</label>
             <input id="crumb-target" value={target} placeholder="10.20.0.5" spellCheck={false} onChange={(e) => setTarget(e.target.value)} />
           </div>
           <div className="field">
             <label htmlFor="crumb-port">Port</label>
-            <input id="crumb-port" inputMode="numeric" value={port} placeholder={String(KINDS[kind].port)} onChange={(e) => setPort(e.target.value.replace(/\D/g, "").slice(0, 5))} />
+            <input id="crumb-port" inputMode="numeric" value={port} placeholder={String(leads.port)} onChange={(e) => setPort(e.target.value.replace(/\D/g, "").slice(0, 5))} />
           </div>
           <button type="submit" aria-disabled={busy || !target.trim()}>Add breadcrumb</button>
         </form>
+      )}
+      {canAct && KINDS[kind].profile && (
+        <p className="small muted">Added to each user's own files or registry on agents of this release. The agent records what it adds and removes exactly that when you remove the breadcrumb; nothing in the file says where it came from. Saved sessions reach users who are signed in.</p>
       )}
       {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "muted" : "fail"}>{message.text}</p>}
     </section>

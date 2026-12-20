@@ -4,6 +4,7 @@ import (
 	"os"
 	"runtime"
 
+	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
@@ -33,7 +34,7 @@ func canBindPrivileged() bool {
 
 // readCapability is added to the report while the open watcher of this OS is
 // watching.
-var readCapability = map[string]string{"linux": "file-read-linux", "windows": "file-read-windows"}
+var readCapability = map[string]string{"linux": "file-read-linux", "windows": "file-read-windows", "darwin": "file-read-macos"}
 
 // Info describes this agent in the shape the manager's AgentInfo expects.
 func Info() wire.AgentInfo {
@@ -55,6 +56,10 @@ func Info() wire.AgentInfo {
 
 func capabilities() []string {
 	out := append([]string(nil), Capabilities...)
+	out = append(out, crumbs.Capability)
+	if crumbs.SystemRegistry() != nil {
+		out = append(out, crumbs.RegistryCapability)
+	}
 	if canBindPrivileged() {
 		out = append(out, privilegedPorts)
 	}

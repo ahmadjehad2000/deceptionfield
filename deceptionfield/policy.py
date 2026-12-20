@@ -85,7 +85,9 @@ def finding_rule(outcome, audience, exception):
         return WEB_RULES[outcome]
     if exception:
         return ""
-    if outcome == "retrieved":  # The fetch worker retrieved a payload a session asked for (fetcher.py).
+    # The fetch worker retrieved a payload a session asked for (fetcher.py), or a client wrote one to the SMB decoy
+    # (uploads.py).
+    if outcome == "retrieved":
         return "payload-retrieved"
     if outcome == "opened" and audience == "restricted":
         return "restricted-file-opened"

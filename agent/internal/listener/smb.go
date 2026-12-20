@@ -65,6 +65,12 @@ func smb2Header(command uint16, status uint32, request []byte, session uint64) [
 var smbDialects = []uint16{0x0302, 0x0300, 0x0210, 0x0202}
 
 func smb2NegotiateResponse(request []byte, dialect uint16, guid []byte) []byte {
+	return smb2Negotiated(request, dialect, guid, 8<<20)
+}
+
+// smb2Negotiated is the NEGOTIATE response with the transaction, read and
+// write sizes the decoy offers.
+func smb2Negotiated(request []byte, dialect uint16, guid []byte, size uint32) []byte {
 	security := spnegoInit()
 	body := make([]byte, 64)
 	binary.LittleEndian.PutUint16(body[0:], 65)
@@ -72,9 +78,9 @@ func smb2NegotiateResponse(request []byte, dialect uint16, guid []byte) []byte {
 	binary.LittleEndian.PutUint16(body[4:], dialect)
 	copy(body[8:24], guid)
 	binary.LittleEndian.PutUint32(body[24:], 0x7f&^0x40) // DFS, leasing, large MTU, multi channel, persistent handles, directory leasing
-	binary.LittleEndian.PutUint32(body[28:], 8<<20)
-	binary.LittleEndian.PutUint32(body[32:], 8<<20)
-	binary.LittleEndian.PutUint32(body[36:], 8<<20)
+	binary.LittleEndian.PutUint32(body[28:], size)
+	binary.LittleEndian.PutUint32(body[32:], size)
+	binary.LittleEndian.PutUint32(body[36:], size)
 	binary.LittleEndian.PutUint64(body[40:], filetime(time.Now()))
 	binary.LittleEndian.PutUint16(body[56:], 64+64)
 	binary.LittleEndian.PutUint16(body[58:], uint16(len(security)))
@@ -82,8 +88,13 @@ func smb2NegotiateResponse(request []byte, dialect uint16, guid []byte) []byte {
 }
 
 func smb2SessionResponse(request []byte, status uint32, session uint64, blob []byte) []byte {
+	return smb2Session(request, status, session, blob, 0)
+}
+
+func smb2Session(request []byte, status uint32, session uint64, blob []byte, flags uint16) []byte {
 	body := make([]byte, 8)
 	binary.LittleEndian.PutUint16(body[0:], 9)
+	binary.LittleEndian.PutUint16(body[2:], flags)
 	if len(blob) > 0 {
 		binary.LittleEndian.PutUint16(body[4:], 64+8)
 		binary.LittleEndian.PutUint16(body[6:], uint16(len(blob)))
@@ -112,6 +123,38 @@ func serveSMB(cv *conv, h hit) *wire.Detail {
 	var session uint64
 	var cred *wire.Credential
 	var dialects, offered, ntlmFP string
+	uploads := h.e.takesUploads()
+	var shares *smbShares // set once a research session is accepted as a guest
+	size := uint32(8 << 20)
+	if uploads {
+		cv.maxRound, size = smbUploadRounds, smbWriteMax
+	}
+	done := func() *wire.Detail {
+		d := smbDetail(cv, cred, offered, dialects, ntlmFP)
+		if shares != nil && d.Stream.Facts == nil {
+			d.Stream.Facts = map[string]string{}
+		}
+		if shares != nil {
+			shares.release()
+			cv.uploads = shares.done
+			var names []string
+			for _, u := range shares.done {
+				names = append(names, u.Share+`\`+u.Name)
+			}
+			if len(names) > 0 {
+				d.Stream.Facts["uploads"] = printable([]byte(strings.Join(names, ", ")), textMax)
+			}
+			var trees []string
+			for _, t := range shares.trees {
+				trees = append(trees, t)
+			}
+			sort.Strings(trees)
+			if len(trees) > 0 {
+				d.Stream.Facts["shares"] = printable([]byte(strings.Join(trees, ",")), textMax)
+			}
+		}
+		return d
+	}
 	for {
 		msg, err := readNetBIOS(cv)
 		if err != nil || len(msg) < 4 {
@@ -129,7 +172,7 @@ func serveSMB(cv *conv, h hit) *wire.Detail {
 			if !wants2 {
 				break
 			}
-			if writeNetBIOS(cv, smb2NegotiateResponse(nil, 0x02ff, guid)) != nil {
+			if writeNetBIOS(cv, smb2Negotiated(nil, 0x02ff, guid, size)) != nil {
 				break
 			}
 			continue
@@ -142,7 +185,7 @@ func serveSMB(cv *conv, h hit) *wire.Detail {
 		switch command {
 		case smb2Negotiate:
 			if len(body) < 36 {
-				return smbDetail(cv, cred, offered, dialects, ntlmFP)
+				return done()
 			}
 			count := int(binary.LittleEndian.Uint16(body[2:]))
 			var list []string
@@ -151,7 +194,7 @@ func serveSMB(cv *conv, h hit) *wire.Detail {
 				d := binary.LittleEndian.Uint16(body[36+2*i:])
 				list = append(list, fmt.Sprintf("%04x", d))
 				for _, ours := range smbDialects {
-					if d == ours && d > chosen {
+					if d == ours && d > chosen && (!uploads || d <= 0x0210) {
 						chosen = d
 					}
 				}
@@ -160,39 +203,52 @@ func serveSMB(cv *conv, h hit) *wire.Detail {
 			dialects = strings.Join(list, ",")
 			if chosen == 0 {
 				writeNetBIOS(cv, append(smb2Header(smb2Negotiate, statusNotSupported, msg, 0), 9, 0, 0, 0, 0, 0, 0, 0, 0))
-				return smbDetail(cv, cred, offered, dialects, ntlmFP)
+				return done()
 			}
-			if writeNetBIOS(cv, smb2NegotiateResponse(msg, chosen, guid)) != nil {
-				return smbDetail(cv, cred, offered, dialects, ntlmFP)
+			if writeNetBIOS(cv, smb2Negotiated(msg, chosen, guid, size)) != nil {
+				return done()
 			}
 		case smb2SessionSetup:
 			if len(body) < 24 {
-				return smbDetail(cv, cred, offered, dialects, ntlmFP)
+				return done()
 			}
 			off, n := int(binary.LittleEndian.Uint16(body[12:])), int(binary.LittleEndian.Uint16(body[14:]))
 			if off < 64 || off-64+n > len(body) {
-				return smbDetail(cv, cred, offered, dialects, ntlmFP)
+				return done()
 			}
 			reply, got, fp := ntlm.exchange(body[off-64 : off-64+n])
 			if got != nil {
 				cred, ntlmFP = got, fp
+				if uploads {
+					// Research: in as a guest, so the client's tools go on to a share.
+					shares = newShares()
+					if writeNetBIOS(cv, smb2Session(msg, 0, session, nil, sessionIsGuest)) != nil {
+						return done()
+					}
+					continue
+				}
 				writeNetBIOS(cv, smb2SessionResponse(msg, statusLogonFailure, session, nil))
-				return smbDetail(cv, cred, offered, dialects, ntlmFP)
+				return done()
 			}
 			if reply == nil {
-				return smbDetail(cv, cred, offered, dialects, ntlmFP)
+				return done()
 			}
 			var id [8]byte
 			rand.Read(id[:])
 			session = binary.LittleEndian.Uint64(id[:]) | 1
 			if writeNetBIOS(cv, smb2SessionResponse(msg, statusMoreProcessing, session, reply)) != nil {
-				return smbDetail(cv, cred, offered, dialects, ntlmFP)
+				return done()
 			}
 		default:
-			return smbDetail(cv, cred, offered, dialects, ntlmFP)
+			if shares == nil {
+				return done()
+			}
+			if writeNetBIOS(cv, shares.handle(command, msg, session)) != nil {
+				return done()
+			}
 		}
 	}
-	return smbDetail(cv, cred, offered, dialects, ntlmFP)
+	return done()
 }
 
 func smbDetail(cv *conv, cred *wire.Credential, smb1, dialects, ntlmFP string) *wire.Detail {

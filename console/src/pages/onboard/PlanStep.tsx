@@ -174,7 +174,7 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
   );
 
   const included = rows.filter((r) => r.on).length;
-  const files = rows.filter(isFile);
+  const files = rows.filter(isFile).filter((r) => r.item.location !== "profile"); // Profile edits are managed under Breadcrumbs.
   const full = rows.length >= MAX_ITEMS;
   return (
     <div ref={root}>

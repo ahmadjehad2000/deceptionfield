@@ -187,7 +187,7 @@ def _payload(obs):
     if row is None:
         return None
     found = row.indicators if isinstance(row.indicators, dict) else {}
-    return {"url": _text(kept.get("url")), "sha256": row.sha256, "sha1": row.sha1, "md5": row.md5, "size": row.size,
+    return {"url": _text(kept.get("url")), "uploaded": _text(kept.get("uploaded")) or None, "sha256": row.sha256, "sha1": row.sha1, "md5": row.md5, "size": row.size,
             "kind": row.kind, "arch": row.arch or None, "urls": _names(found.get("urls")),
             "ips": _names(found.get("ips")), "domains": _names(found.get("domains")),
             "lookups": row.lookups if isinstance(row.lookups, dict) else {}, "stored": row.stored}

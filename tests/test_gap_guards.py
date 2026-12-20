@@ -80,3 +80,24 @@ def test_agents_update_themselves_and_health_has_a_memory():
     assert "HealthHistory" in (console / "pages" / "agent" / "AgentPage.tsx").read_text("utf-8")
     assert "AgentUpdates" in (console / "pages" / "client" / "AgentsSection.tsx").read_text("utf-8")
     assert "ReportEmail" in (console / "pages" / "client" / "Reports.tsx").read_text("utf-8")
+
+
+def test_agent_surfaces_reach_every_os():
+    """Decoy hosts on every OS and over IPv6, macOS open detection, profile breadcrumbs and SMB uploads."""
+    import inspect
+    from pathlib import Path
+
+    from deceptionfield import breadcrumbs, contracts, uploads, wire
+    root = Path(__file__).resolve().parents[1] / "agent" / "internal"
+    for name in ("decoyhost_linux.go", "decoyhost6_linux.go", "decoyhost_windows.go", "decoyhost_darwin.go"):
+        assert "hostedKinds[DecoyHostProtocol]" in (root / "listener" / name).read_text("utf-8") \
+            or name == "decoyhost6_linux.go", name
+    assert "decoyHostsV6 = " in (root / "listener" / "decoyhost_linux.go").read_text("utf-8")
+    contracts.Listener.model_validate({"id": "h", "protocol": "decoy-host", "addresses": ["fd00:1::9"]})
+    assert "DECOY_HOST_V6 in capabilities" in inspect.getsource(wire.for_capabilities)
+    assert "NewWatcher" in (root / "filedecoy" / "watch_darwin.go").read_text("utf-8")
+    assert '"darwin": "file-read-macos"' in (root / "agent" / "info.go").read_text("utf-8")
+    assert {"rdp", "ssh-config", "history", "putty", "winscp"} <= set(breadcrumbs.KINDS)
+    assert "crumbs.Capability" in (root / "agent" / "info.go").read_text("utf-8")
+    assert '"uploads": True' in inspect.getsource(wire) and callable(uploads.receive)
+    assert "takesUploads()" in (root / "listener" / "smb.go").read_text("utf-8")

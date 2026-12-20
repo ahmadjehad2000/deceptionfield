@@ -228,6 +228,8 @@ def minute(now):
     usage.roll(now)  # Before the reports, so last month's last day is closed on the 1st.
     reports.tick(now, narrate=False)
     reports.mail(now)  # Scheduled reports to the clients' recipients.
+    from . import uploads
+    uploads.purge(now)  # Parts of SMB uploads that never completed.
     from . import healthlog
     healthlog.tick(now)  # Health history and health notices.
 

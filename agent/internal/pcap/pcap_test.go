@@ -221,3 +221,32 @@ func TestUnavailableBackendIsReported(t *testing.T) {
 }
 
 func bytesReader(b []byte) *bytes.Reader { return bytes.NewReader(b) }
+
+func TestNeighbourFilter(t *testing.T) {
+	prog := NeighbourFilter()
+	eth := func(kind uint16, body ...byte) []byte {
+		f := make([]byte, 14, 14+len(body))
+		f[12], f[13] = byte(kind>>8), byte(kind)
+		return append(f, body...)
+	}
+	v6 := func(next, icmpType byte) []byte {
+		ip := make([]byte, 40)
+		ip[0], ip[6] = 0x60, next
+		return eth(0x86dd, append(ip, icmpType, 0, 0, 0)...)
+	}
+	for _, c := range []struct {
+		frame []byte
+		pass  bool
+	}{
+		{eth(0x0806, make([]byte, 28)...), true},
+		{v6(58, 135), true},
+		{v6(58, 136), true},
+		{v6(58, 128), false}, // echo request
+		{v6(6, 135), false},
+		{eth(0x0800, make([]byte, 40)...), false},
+	} {
+		if got := Run(prog, c.frame) != 0; got != c.pass {
+			t.Errorf("%x: passed %v", c.frame[12:], got)
+		}
+	}
+}

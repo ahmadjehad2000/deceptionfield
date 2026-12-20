@@ -43,7 +43,7 @@ def _endpoint_part(client, items, sensor_name):
 def _file_placement(client, item, listener):
     return {"id": item["id"], "listener": listener, "asset": item["id"], "title": item["title"],
             "audience": item["audience"], "owner": _owner(client), "file_name": item["filename"],
-            "file_location": item["location"]}
+            "file_location": item["location"], **({"edit": item["edit"]} if item.get("edit") else {})}
 
 
 def _manifest(client, site_name, sensor_name, port: int = PORT, endpoint: bool = False):

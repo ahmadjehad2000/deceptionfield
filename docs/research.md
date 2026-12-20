@@ -61,9 +61,19 @@ A row has the time, client, site, sensor, protocol, source address, rule, sign-i
 
 Session commands are redacted the way excerpts are (an `AUTH` or `PASS` line keeps its verb only), so a password reaches the manager only in the credential, where it is encrypted.
 
+## Files written to the SMB decoy
+
+Under research capture, an agent's SMB decoy lets a client that signs in as a guest connect to a share and write files to it (any share but `IPC$`), as ransomware and worms do when they find an open share. It keeps each file in memory until the client closes it and sends it to the manager, which keeps it as a payload exactly as [payload fetching](payload-fetching.md) keeps what it retrieves: gzipped on the manager's disk, never run, unpacked or rendered. The file raises `payload-retrieved` on the source's incident, and the evidence shows its SHA-256, size and the share and name it was written to ("Written to the decoy share").
+
+- **Research capture only.** At `standard` the decoy refuses every share, as before. It needs no setting of its own.
+- **Bounded.** A file larger than 10 MB fails as a full disk. The agent holds at most 64 MB of written files at once and queues at most 32 MB for the manager; past that, files are dropped. The manager keeps at most 50 files per sensor per day.
+- **Sent in parts.** The agent sends a file to `POST /wire/uploads/` in gzipped parts of 256 KB with the whole file's SHA-256, and the manager puts it together and checks it. Parts of a file that never completes are dropped after a day.
+- **Nothing leaves the decoy.** The share lists no files, a read returns nothing, and nothing written is ever run or opened on the agent's host.
+- **SMB 2.1 at most** while this is on, and guest sign-in only: Windows 10 and later refuse insecure guest sign-ins by default, so this catches tools (Samba's `smbclient`, impacket, worms) more than people at Windows Explorer.
+
 ## Decoys never reach out
 
-A decoy that lets a client in never connects anywhere on its behalf: a fake shell's `wget` and `curl` print a time-out and record the URL, Redis `SLAVEOF` records the master it was pointed at, and nothing is written or loaded. With `[fetch] enabled`, the fetch worker fetches those URLs through Tor, so the intruder's server never sees this network's address: see [Payload fetching](payload-fetching.md).
+A decoy that lets a client in never connects anywhere on its behalf: a fake shell's `wget` and `curl` print a time-out and record the URL, Redis `SLAVEOF` records the master it was pointed at, and nothing written to a decoy is run or loaded. With `[fetch] enabled`, the fetch worker fetches those URLs through Tor, so the intruder's server never sees this network's address: see [Payload fetching](payload-fetching.md).
 
 ## Privacy
 

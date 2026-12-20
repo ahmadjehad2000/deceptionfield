@@ -35,6 +35,13 @@ func isHosted(protocol string) bool {
 	return protocol == DecoyHostProtocol || protocol == PoisonWatchProtocol
 }
 
+// DecoyHostV6 is the capability to claim IPv6 decoy host addresses; a
+// manager sends an agent without it only the IPv4 ones.
+const DecoyHostV6 = "decoy-host-v6"
+
+// decoyHostsV6 says whether this OS's decoy hosts claim IPv6 addresses.
+var decoyHostsV6 bool
+
 // HostedProtocols are the host listeners this agent serves, as capabilities.
 func HostedProtocols() []string {
 	var out []string
@@ -42,6 +49,9 @@ func HostedProtocols() []string {
 		if _, ok := hostedKinds[name]; ok {
 			out = append(out, name)
 		}
+	}
+	if _, ok := hostedKinds[DecoyHostProtocol]; ok && decoyHostsV6 {
+		out = append(out, DecoyHostV6)
 	}
 	return out
 }

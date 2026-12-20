@@ -92,7 +92,7 @@ export interface Profile {
   environment: Surface[];
 }
 
-export type FileLocation = "documents" | "shared";
+export type FileLocation = "documents" | "shared" | "profile";
 
 interface PlanItemBase {
   id: string;
@@ -114,7 +114,9 @@ export interface FileItem extends PlanItemBase {
   breadcrumb?: Breadcrumb;
 }
 
-export type BreadcrumbKind = "filezilla" | "mysql" | "smb" | "git" | "redis";
+export type BreadcrumbKind = "filezilla" | "mysql" | "smb" | "git" | "redis" | "rdp" | "ssh-config" | "history" | "putty" | "winscp";
+/** What history lines sign in over. */
+export type BreadcrumbVia = "ssh" | "mysql" | "smb" | "ftp" | "redis";
 export interface Breadcrumb {
   kind: BreadcrumbKind;
   protocol: string;
@@ -571,9 +573,10 @@ export interface FindingEvidence {
     commands: string[]; urls: string[]; files: { name: string; size: number; sha256: string | null }[];
     exploit: string | null; logged_in: boolean;
   } | null;
-  /** A file a session asked a decoy to download, retrieved by the fetch worker and kept unrun. */
+  /** A file a session asked a decoy to download, retrieved by the fetch worker, or wrote to the SMB decoy
+   * (`uploaded`: share\path); kept unrun. */
   payload: {
-    url: string; sha256: string; sha1: string; md5: string; size: number; kind: string; arch: string | null;
+    url: string; uploaded?: string | null; sha256: string; sha1: string; md5: string; size: number; kind: string; arch: string | null;
     urls: string[]; ips: string[]; domains: string[]; stored: boolean;
     lookups: { urlhaus?: { status: string; signature: string; first_seen: string }; virustotal?: { known: boolean; malicious?: number; engines?: number; name?: string } };
   } | null;

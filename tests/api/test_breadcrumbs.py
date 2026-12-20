@@ -45,6 +45,8 @@ def sign_in(credential, site="a1", name="decoy-ftp"):
 
 def test_each_kind_names_its_decoy_and_leaves_room_for_a_per_host_password():
     for kind, (_, filename, protocol, port, user) in breadcrumbs.KINDS.items():
+        if kind in ("rdp", *breadcrumbs.EDITS):
+            continue  # Below: no password in the file, or an edit in each profile.
         row = breadcrumbs.item(kind, "fs01.corp.internal")
         assert row["filename"] == filename and row["breadcrumb"] == {
             "kind": kind, "protocol": protocol, "target": "fs01.corp.internal", "port": port, "user": user}
@@ -122,3 +124,72 @@ def test_a_challenge_response_is_matched_without_the_password_ever_reaching_the_
     stored = Observation.objects.get(pk=obs.pk).detail["credential"]
     assert stored["match"] == f"breadcrumb:{item['id']}:ws-17" and "challenge" not in stored
     assert Finding.objects.get(evidence=obs).rule == "breadcrumb-followed"
+
+
+# --- Edits in each user's profile, and .rdp files ----------------------------------------------------------------
+
+def test_profile_edits_are_plan_items_and_placements_of_their_own(tenants):
+    for kind in breadcrumbs.EDITS:
+        row = breadcrumbs.item(kind, "10.20.0.5", location="shared")
+        assert row["location"] == "profile" and row["edit"] == kind and row["filename"].startswith(kind.split("-")[0])
+        onboarding.PlanItem.model_validate(row)
+        placement = deploykit._file_placement(Client.objects.get(pk="a"), row, "endpoint")
+        assert placement["edit"] == kind and placement["file_location"] == "profile"
+    with pytest.raises(ValueError):
+        onboarding.PlanItem.model_validate({**breadcrumbs.item("history", "10.20.0.5"), "edit": None})
+    rdp = breadcrumbs.item("rdp", "10.20.0.7")
+    assert rdp["location"] == "documents" and "edit" not in rdp and "full address:s:10.20.0.7\r\n" in rdp["text"]
+    assert "username:s:CORP\\svc-jump" in rdp["text"]
+
+
+@pytest.mark.parametrize("via,line", [
+    ("ssh", "sshpass -p '{pw}' ssh deploy@10.20.0.5 'df -h /srv/backups'"),
+    ("mysql", "mysql -h 10.20.0.5 -P 3306 -u app_reporting -p'{pw}' reporting"),
+    ("smb", "smbclient //10.20.0.5/backups -U 'svc-backup%{pw}' -c ls"),
+    ("ftp", "curl -u 'svc-ftp-backup:{pw}' ftp://10.20.0.5:21/backups/"),  # gitleaks:allow (a template)
+    ("redis", "redis-cli -h 10.20.0.5 -p 6379 -a '{pw}' info keyspace")])
+def test_history_lines_sign_in_with_the_hosts_own_password(via, line):
+    row = breadcrumbs.item("history", "10.20.0.5", via=via)
+    assert row["breadcrumb"]["protocol"] == via
+    lines = json.loads(breadcrumbs.text_for("a", row, "ws-17"))
+    pw = breadcrumbs.password("a", row["id"], "ws-17")
+    assert line.format(pw=pw) in lines["unix"] and all(pw in text for text in lines["powershell"])
+    with pytest.raises(ValueError):
+        breadcrumbs.item("history", "10.20.0.5", via="telnet")
+    with pytest.raises(ValueError):
+        breadcrumbs.item("mysql", "10.20.0.5", via="ssh")
+
+
+def test_a_winscp_session_holds_the_password_as_winscp_keeps_it():
+    stored = breadcrumbs.winscp_password("10.20.0.5", "deploy", "Pa55word!7", b"seed")
+    assert stored.startswith("A35C") and len(stored) >= 100  # The flag every stored WinSCP password starts with.
+    assert breadcrumbs.winscp_reveal("10.20.0.5", "deploy", stored) == "Pa55word!7"
+    assert stored == breadcrumbs.winscp_password("10.20.0.5", "deploy", "Pa55word!7", b"seed")
+    row = breadcrumbs.item("winscp", "10.20.0.5")
+    session = json.loads(breadcrumbs.text_for("a", row, "ws-17"))
+    values = {v["name"]: v.get("string", v.get("dword")) for v in session["values"]}
+    assert session["root"] == "Software\\Martin Prikryl\\WinSCP 2\\Sessions"
+    assert breadcrumbs.winscp_reveal("10.20.0.5", "deploy", values["Password"]) == \
+        breadcrumbs.password("a", row["id"], "ws-17")
+    assert values["Password"] == json.loads(breadcrumbs.text_for("a", row, "ws-17"))["values"][3]["string"]
+
+
+def test_profile_edits_go_only_to_agents_that_make_them():
+    from deceptionfield import wire
+    manifest = {"listeners": [{"id": "endpoint", "protocol": "file", "port": None}], "assets": {}, "exceptions": [],
+                "placements": [{"id": "f1", "listener": "endpoint", "file_location": "documents"},
+                               {"id": "e1", "listener": "endpoint", "file_location": "profile", "edit": "history"},
+                               {"id": "e2", "listener": "endpoint", "file_location": "profile", "edit": "winscp"}]}
+    ids = lambda caps: [p["id"] for p in wire.for_capabilities(manifest, set(caps))["placements"]]  # noqa: E731
+    assert ids(["file-decoy"]) == ["f1"]
+    assert ids(["file-decoy", "profile-edit"]) == ["f1", "e1"]
+    assert ids(["file-decoy", "profile-edit", "profile-registry"]) == ["f1", "e1", "e2"]
+
+
+def test_the_api_takes_what_history_lines_sign_in_over(tenants):
+    boss = http_as(tenants.users["boss"])
+    made = boss.post(f"{API}/clients/a/breadcrumbs", {"kind": "history", "target": "10.20.0.5", "via": "mysql"},
+                     content_type="application/json")
+    assert made.status_code == 201 and made.json()["item"]["breadcrumb"]["protocol"] == "mysql"
+    assert boss.post(f"{API}/clients/a/breadcrumbs", {"kind": "winscp", "target": "10.20.0.5", "via": "mysql"},
+                     content_type="application/json").status_code == 422

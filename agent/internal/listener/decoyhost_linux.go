@@ -27,6 +27,7 @@ func init() {
 	// Adding an address and reading raw ARP need root (CAP_NET_ADMIN, CAP_NET_RAW).
 	if os.Geteuid() == 0 {
 		hostedKinds[DecoyHostProtocol] = newDecoyHosts
+		decoyHostsV6 = kernelHasIPv6()
 	}
 }
 
@@ -59,6 +60,8 @@ type decoyHosts struct {
 	err    string               // why the agent cannot serve decoy hosts at all
 
 	fd      int
+	fd6     int               // the neighbour discovery socket; -1 without IPv6
+	dad     map[string]*claim // IPv6 addresses added, waiting for duplicate address detection
 	wake    chan struct{}
 	quit    chan struct{}
 	workers sync.WaitGroup
@@ -66,7 +69,7 @@ type decoyHosts struct {
 
 func newDecoyHosts(e *Engine, id string) hostedListener {
 	d := &decoyHosts{e: e, id: id, held: map[string]*claim{}, problem: map[string]string{},
-		probing: map[string]string{}, folded: map[string]time.Time{}, fd: -1,
+		probing: map[string]string{}, folded: map[string]time.Time{}, fd: -1, fd6: -1, dad: map[string]*claim{},
 		wake: make(chan struct{}, 1), quit: make(chan struct{})}
 	fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_DGRAM|syscall.SOCK_CLOEXEC, int(htons(ethPArp)))
 	if err == nil {
@@ -84,9 +87,14 @@ func newDecoyHosts(e *Engine, id string) hostedListener {
 		return d
 	}
 	d.fd = fd
+	d.fd6 = openND()
 	d.workers.Add(2)
 	go d.read()
 	go d.work()
+	if d.fd6 >= 0 {
+		d.workers.Add(1)
+		go d.read6()
+	}
 	return d
 }
 
@@ -134,6 +142,9 @@ func (d *decoyHosts) close() {
 	close(d.quit)
 	d.workers.Wait()
 	syscall.Close(d.fd)
+	if d.fd6 >= 0 {
+		syscall.Close(d.fd6)
+	}
 }
 
 // work claims and releases addresses as the plan says, until close.
@@ -146,10 +157,14 @@ func (d *decoyHosts) work() {
 			for a := range d.held {
 				d.release(a)
 			}
+			for a, c := range d.dad {
+				change6(syscall.RTM_DELADDR, c.ifi, c.ip)
+				delete(d.dad, a)
+			}
 			d.mu.Unlock()
 			return
 		case <-d.wake:
-		case <-time.After(5 * time.Second):
+		case <-time.After(d.pace()):
 		}
 		d.sync()
 	}
@@ -171,10 +186,25 @@ func (d *decoyHosts) sync() {
 			delete(d.problem, a)
 		}
 	}
+	for a, c := range d.dad {
+		if !wanted[a] {
+			change6(syscall.RTM_DELADDR, c.ifi, c.ip)
+			delete(d.dad, a)
+		}
+	}
+	d.settle6()
 	var candidates []*claim
 	present := hostAddresses()
+	var present6 map[string]addr6
 	for _, a := range d.want {
-		if d.held[a] != nil || d.problem[a] != "" {
+		if d.held[a] != nil || d.problem[a] != "" || d.dad[a] != nil {
+			continue
+		}
+		if ip6 := net.ParseIP(a); ip6 != nil && ip6.To4() == nil {
+			if present6 == nil {
+				present6 = addresses6()
+			}
+			d.claim6(a, ip6, present6)
 			continue
 		}
 		ip := net.ParseIP(a).To4()
@@ -232,10 +262,25 @@ func (d *decoyHosts) sync() {
 	d.publish()
 }
 
+// pace is how long the worker waits between passes: shorter while the kernel
+// runs duplicate address detection on an IPv6 claim.
+func (d *decoyHosts) pace() time.Duration {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.dad) > 0 {
+		return 300 * time.Millisecond
+	}
+	return 5 * time.Second
+}
+
 // release removes an address this agent holds. Called with d.mu held.
 func (d *decoyHosts) release(a string) {
 	if c := d.held[a]; c != nil {
-		changeAddress(syscall.RTM_DELADDR, c.ifi, c.ip)
+		if c.ip.To4() == nil {
+			change6(syscall.RTM_DELADDR, c.ifi, c.ip)
+		} else {
+			changeAddress(syscall.RTM_DELADDR, c.ifi, c.ip)
+		}
 		delete(d.held, a)
 	}
 	d.publish()
@@ -349,16 +394,6 @@ func interfaceFor(ip net.IP) (net.Interface, bool) {
 	return net.Interface{}, false
 }
 
-func ownMAC(mac net.HardwareAddr) bool {
-	ifaces, _ := net.Interfaces()
-	for _, ifi := range ifaces {
-		if len(ifi.HardwareAddr) == len(mac) && ifi.HardwareAddr.String() == mac.String() {
-			return true
-		}
-	}
-	return false
-}
-
 // hostAddresses are the host's IPv4 addresses with their labels.
 func hostAddresses() map[string]string {
 	out := map[string]string{}
@@ -399,16 +434,6 @@ func hostAddresses() map[string]string {
 // changeAddress adds (RTM_NEWADDR) or removes (RTM_DELADDR) ip/32 on ifi
 // through rtnetlink.
 func changeAddress(op uint16, ifi net.Interface, ip net.IP) error {
-	fd, err := syscall.Socket(syscall.AF_NETLINK, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC, syscall.NETLINK_ROUTE)
-	if err != nil {
-		return err
-	}
-	defer syscall.Close(fd)
-	if err := syscall.Bind(fd, &syscall.SockaddrNetlink{Family: syscall.AF_NETLINK}); err != nil {
-		return err
-	}
-	tv := syscall.NsecToTimeval(int64(2 * time.Second))
-	syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv)
 	ne := binary.NativeEndian
 	body := []byte{syscall.AF_INET, 32, 0, 0} // family, prefix length, flags, scope universe
 	body = ne.AppendUint32(body, uint32(ifi.Index))
@@ -426,6 +451,22 @@ func changeAddress(op uint16, ifi net.Interface, ip net.IP) error {
 	if label := ifi.Name + labelSuffix; op == syscall.RTM_NEWADDR && len(label) < syscall.IFNAMSIZ {
 		attr(syscall.IFA_LABEL, append([]byte(label), 0))
 	}
+	return rtnetlink(op, body)
+}
+
+// rtnetlink sends one address change and reads the kernel's answer.
+func rtnetlink(op uint16, body []byte) error {
+	fd, err := syscall.Socket(syscall.AF_NETLINK, syscall.SOCK_RAW|syscall.SOCK_CLOEXEC, syscall.NETLINK_ROUTE)
+	if err != nil {
+		return err
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrNetlink{Family: syscall.AF_NETLINK}); err != nil {
+		return err
+	}
+	tv := syscall.NsecToTimeval(int64(2 * time.Second))
+	syscall.SetsockoptTimeval(fd, syscall.SOL_SOCKET, syscall.SO_RCVTIMEO, &tv)
+	ne := binary.NativeEndian
 	flags := uint16(syscall.NLM_F_REQUEST | syscall.NLM_F_ACK)
 	if op == syscall.RTM_NEWADDR {
 		flags |= syscall.NLM_F_CREATE | syscall.NLM_F_EXCL

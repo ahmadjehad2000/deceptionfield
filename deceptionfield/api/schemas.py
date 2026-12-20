@@ -270,8 +270,10 @@ class EvidenceSession(Schema):
 
 
 class EvidencePayload(Schema):
-    """A file a session asked a decoy to download, retrieved by the fetch worker and kept unrun."""
-    url: str
+    """A file a session asked a decoy to download, retrieved by the fetch worker, or wrote to the SMB decoy; kept
+    unrun."""
+    url: str  # "" for a file written to the SMB decoy.
+    uploaded: str | None = None  # share\\path of a file written to the SMB decoy (uploads.py).
     sha256: str
     sha1: str
     md5: str

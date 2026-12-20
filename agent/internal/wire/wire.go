@@ -28,11 +28,14 @@ type Placement struct {
 	Owner    string `json:"owner"`
 	Path     string `json:"path,omitempty"` // absent for a file placement
 	// FileName and FileLocation are set on a file listener's placements.
-	FileName     string     `json:"file_name,omitempty"`
-	FileLocation string     `json:"file_location,omitempty"`
-	ValidFrom    *time.Time `json:"valid_from,omitempty"`
-	Expires      *time.Time `json:"expires,omitempty"`
-	TokenDigest  string     `json:"token_digest,omitempty"`
+	FileName     string `json:"file_name,omitempty"`
+	FileLocation string `json:"file_location,omitempty"`
+	// Edit is set on a profile placement (FileLocation "profile"): the edit
+	// the crumbs package makes in each user's profile.
+	Edit        string     `json:"edit,omitempty"`
+	ValidFrom   *time.Time `json:"valid_from,omitempty"`
+	Expires     *time.Time `json:"expires,omitempty"`
+	TokenDigest string     `json:"token_digest,omitempty"`
 }
 
 type Manifest struct {
@@ -300,6 +303,9 @@ type Desired struct {
 	// Updates is whether the manager takes the report's update block; false
 	// from a manager older than automatic agent updates.
 	Updates bool `json:"updates,omitempty"`
+	// Uploads is whether the manager takes files written to the SMB decoy
+	// (POST /wire/uploads/); false from an older manager.
+	Uploads bool `json:"uploads,omitempty"`
 	// AgentUpdate is set when the manager bundles a newer agent and updates
 	// are not paused for this client; nil otherwise.
 	AgentUpdate *AgentUpdate `json:"agent_update,omitempty"`
@@ -321,6 +327,23 @@ type CaptureUpload struct {
 	Packets int    `json:"packets"`
 	Data    []byte `json:"data"` // gzip of a pcapng; base64 in JSON.
 }
+
+// FileUpload is one part of a file a client wrote to the SMB decoy (research
+// capture), bound to the event of its connection. The manager reads 512 KB a
+// request, so a file goes in parts of UploadPart bytes.
+type FileUpload struct {
+	Event  string `json:"event"`
+	Share  string `json:"share"`
+	Name   string `json:"name"`
+	SHA256 string `json:"sha256"` // of the whole file
+	Size   int    `json:"size"`   // of the whole file
+	Index  int    `json:"index"`
+	Parts  int    `json:"parts"`
+	Data   []byte `json:"data"` // gzip of this part; base64 in JSON.
+}
+
+// UploadPart is the most bytes of a file in one FileUpload.
+const UploadPart = 256 << 10
 
 type EnrollResult struct {
 	Credential string `json:"credential"`

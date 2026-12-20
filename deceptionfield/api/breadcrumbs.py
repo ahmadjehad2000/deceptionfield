@@ -21,7 +21,8 @@ class BreadcrumbIn(Schema):
     target: str = Field(min_length=1, max_length=253)  # The decoy's host name or IPv4 address.
     port: int | None = Field(default=None, ge=1, le=65535)  # Default: the protocol's usual port.
     user: str | None = Field(default=None, max_length=64)  # Default: the kind's own service account name.
-    location: Literal["documents", "shared"] = "documents"
+    location: Literal["documents", "shared"] = "documents"  # Profile edits go in each user's profile instead.
+    via: Literal[tuple(breadcrumbs.VIA)] | None = None  # What history lines sign in over; ssh by default.
 
 
 class BreadcrumbOut(Schema):
@@ -36,7 +37,7 @@ def create_breadcrumb(request, slug: str, body: BreadcrumbIn):
     _admin_client(request.auth, slug)
     try:
         with transaction.atomic():
-            item = breadcrumbs.item(body.kind, body.target, body.port, body.user, body.location)
+            item = breadcrumbs.item(body.kind, body.target, body.port, body.user, body.location, body.via)
             client = onboarding.add_item(request.auth, slug, item)
             placed = deploykit.place_item(client, item, tenancy._label(request.auth))
     except PermissionError as exc:

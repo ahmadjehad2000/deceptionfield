@@ -31,6 +31,7 @@ var (
 	pcapNextEx      = wpcap.NewProc("pcap_next_ex")
 	pcapStats       = wpcap.NewProc("pcap_stats")
 	pcapClose       = wpcap.NewProc("pcap_close")
+	pcapSendPacket  = wpcap.NewProc("pcap_sendpacket")
 )
 
 // pcapIf is struct pcap_if.

@@ -170,6 +170,7 @@ export function factsOf(e: FindingEvidence): Fact[] {
     }
     if (payload) {
       add("Downloaded from", payload.url, true);
+      add("Written to the decoy share", payload.uploaded ?? null, true);
       add("File", `${FILE_KIND[payload.kind] ?? payload.kind}${payload.arch ? ` for ${payload.arch}` : ""}, ${count(payload.size, "byte")}. Kept unrun${payload.stored ? "" : "; retention has since removed the file"}`);
       add("SHA-256", payload.sha256, true);
       add("MD5", payload.md5, true);

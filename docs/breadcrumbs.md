@@ -13,6 +13,16 @@ When that password reaches a decoy, the finding is **`breadcrumb-followed`** (cr
 | `smb` | `backup-share.cred` (a `mount.cifs` credentials file) | an SMB decoy | 445 | `svc-backup` |
 | `git` | `git-credentials` | an HTTP decoy (Basic authentication) | 80 (443: `https://`) | `deploy-bot` |
 | `redis` | `app.env` with a `REDIS_URL` | a Redis decoy | 6379 | none |
+| `rdp` | `jump-host.rdp` (a Remote Desktop connection file) | an RDP decoy | 3389 | `svc-jump` |
+
+These kinds change what users already have, in each user's profile, rather than adding a file to a decoy folder:
+
+| Kind | What the agent adds | Leads to | Default port | Default user |
+|---|---|---|---|---|
+| `ssh-config` | a `Host` entry appended to `~/.ssh/config` | an SSH decoy | 22 | `deploy` |
+| `history` | two or three command lines appended to bash, zsh and PowerShell (PSReadLine) history | the decoy named by `via`: `ssh` (default), `mysql`, `smb`, `ftp` or `redis` | the protocol's | the protocol's |
+| `putty` | a PuTTY saved session (`HKCU\Software\SimonTatham\PuTTY\Sessions`) | an SSH decoy | 22 | `deploy` |
+| `winscp` | a WinSCP saved session with its stored password (`HKCU\Software\Martin Prikryl\WinSCP 2\Sessions`) | an SSH (SFTP) decoy | 22 | `deploy` |
 
 The target is the host name or IPv4 address of a sensor or agent that serves that protocol decoy, as the endpoints reach it. Add the decoy first: see [Protocol decoys](protocol-decoys.md).
 
@@ -28,6 +38,22 @@ curl -X POST https://df.example.com/api/v1/clients/acme/breadcrumbs \
 
 It becomes an endpoint item of the client's decoy plan and is placed at once on every agent that already places the plan's files; the others get it with the plan. Removing it takes it off every agent.
 
+For `history`, `via` picks what the lines sign in to (`"via": "mysql"`); the target is then a decoy of that protocol.
+
+## Profile edits
+
+The `ssh-config`, `history`, `putty` and `winscp` kinds go to an agent that says it makes them (capability `profile-edit`; `profile-registry` as well for PuTTY and WinSCP, Windows only). Any other agent is not sent them. The agent makes them in every user profile on the host:
+
+- **Linux:** `root` and every account with a UID from 1000 to 65533, a login shell and a home folder that exists. **macOS:** the folders under `/Users` other than `Shared`, `Guest` and hidden ones. **Windows:** every domain or local account profile (`S-1-5-21-...`).
+- `~/.ssh/config` is written only where `~/.ssh` exists, and history only to history files that exist: a profile without them is left alone. zsh lines carry zsh's timestamps when the file uses them; PSReadLine lines end in CRLF.
+- PuTTY and WinSCP sessions go in the hives of users who are signed in (Windows loads a user's hive only then). The agent creates only the keys that are missing, so an existing PuTTY or WinSCP setup keeps its own sessions.
+
+**Exactly reversible.** Before each change the agent records in its state folder what it is about to add: the bytes appended, whether it created the file, the registry keys it created. Withdrawing the breadcrumb, or uninstalling the agent, cuts exactly those bytes out again and deletes exactly those keys, so every file returns to what the user had, byte for byte, even if they wrote to it since. A file the agent created is deleted once it is empty again. A removal from a hive that is not loaded waits until that user signs in.
+
+**No marker.** Nothing in a file or a key says where the entry came from: a comment would tell an intruder that the entry is bait. The agent's ledger is the record, and the console lists every breadcrumb of the plan.
+
+The `ssh-config`, `putty` and `.rdp` breadcrumbs carry no password (those files do not keep one), so a sign-in through them is the decoy's own finding (`decoy-credential-tried`) rather than `breadcrumb-followed`. The `history` and `winscp` ones carry the host's own password, as the other kinds do.
+
 ## How the password works
 
 The plan item's text has `@@BREADCRUMB_PASSWORD@@` where the password goes. When the manager builds an agent's manifest, it puts in that agent's own password: 16 characters derived from the manager's secret, the client, the breadcrumb and the agent. No password is stored anywhere; the manager derives them again when it needs to check one.
@@ -41,5 +67,7 @@ The evidence names the breadcrumb, its file, and the host whose copy was used.
 
 ## Limits
 
-- The files go in the agent's decoy file folders (`documents`: `C:\Users\Public\Documents`, `/srv/share`, `/Users/Shared`; or the configured shared folder). Placement in each user's profile, appending to existing files (`~/.ssh/config`, shell history) and registry entries (PuTTY, WinSCP, RDP) are not in this release: they change files and keys users own.
+- The file kinds go in the agent's decoy file folders (`documents`: `C:\Users\Public\Documents`, `/srv/share`, `/Users/Shared`; or the configured shared folder). Only the profile edits above go in users' profiles.
+- A profile edit is made once, in the profiles there are when it reaches the agent (and, for PuTTY and WinSCP, the users signed in then). A profile created later, or a user who signs in later, gets it when the breadcrumb is next changed or added again.
+- If a user or a tool removes or rewrites the added lines (a shell that trims its history to its size limit), the agent does not add them again, and on withdrawal it leaves that file as it finds it.
 - An agent that retired keeps its breadcrumb passwords valid, so a file copied before it retired still matches.

@@ -23,13 +23,15 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 **Breadcrumbs** ([docs](docs/breadcrumbs.md))
 
 - Credential files the agent plants in the Documents or shared folder: FileZilla sites, a MySQL option file, an SMB credentials file, a Git credential store, a Redis URL. Each points at a protocol decoy, and each copy on each host has its own password. Using one is `breadcrumb-followed`, and the evidence names the host whose copy was read.
+- `.rdp` connection files, and **edits in each user's profile**: a host entry appended to `~/.ssh/config`, command lines appended to bash, zsh and PowerShell history (signing in over SSH, MySQL, SMB, FTP or Redis), and PuTTY and WinSCP saved sessions (WinSCP's with its stored password) in signed-in users' registry hives. The agent records each change before making it and takes exactly that out on withdrawal, so a file returns byte for byte to what the user had. Nothing in a file marks the entry as bait.
 
 **Decoy hosts and name poisoning detection** ([decoy hosts](docs/decoy-hosts.md), [name poisoning](docs/name-poisoning.md))
 
-- A Linux agent running as root claims up to 16 private addresses no device has (listener `decoy-host`):
-  - it probes for each with ARP first, adds it as a labelled `/32` through rtnetlink and announces it;
+- An agent running as root (Linux, macOS) or as an administrator (Windows) claims up to 16 private IPv4 or unique local and global IPv6 addresses no device has (listener `decoy-host`):
+  - it makes sure no device has each (ARP probes, or the system's own duplicate address detection for IPv6 and on Windows), adds it as a marked `/32` or `/128` and announces it;
   - it gives it up the moment another device claims or probes for it, and removes it on withdrawal or stop.
-  - An ARP request for a decoy address, or any connection to a decoy on one (even an empty port scan), raises `decoy-host-contacted` (medium).
+  - It reads ARP and IPv6 neighbour discovery from its own sockets on Linux, `/dev/bpf` on macOS and Npcap on Windows (without Npcap only connections are seen).
+  - An ARP request or neighbour solicitation for a decoy address, or any connection to a decoy on one (even an empty port scan), raises `decoy-host-contacted` (medium).
 - Every agent asks the LAN for bait names over LLMNR, NetBIOS and mDNS, every 10 to 20 minutes at random (listener `poison-watch`):
   - never for a name DNS resolves, or the host's own;
   - an answer raises `name-poisoning-detected` (high) with the poisoner's address. The agent only asks: it never connects to whoever answers.
@@ -55,6 +57,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - An MSSP admin can reveal a password; every reveal is audited.
 - `research export` writes it as JSON lines or CSV.
 - The capture level is per deployment (**What decoys capture** on the client page) or organization-wide (`[capture] default`).
+- **Files written to the SMB decoy.** Under research capture an agent's SMB decoy lets a guest connect to a share and write files (10 MB each at most). Each file goes to the manager in parts and is kept as a payload, raising `payload-retrieved`; nothing written is ever run.
 - The fetch worker (compose profile `fetch`) fetches what an intruder tried to download, through a bundled Tor client by default, so the intruder's server never sees your address.
   - Refused for private and reserved addresses, including after a redirect; 10 MB and 30 s at most.
   - The file is kept gzipped, mode 0400 and unrun, hashed, typed and checked against URLhaus (and VirusTotal by hash, with a key).
@@ -147,6 +150,8 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 
 **Agents that keep up, and health with a memory** ([docs](docs/agent.md#automatic-updates))
 
+- **Decoy-file opens on macOS.** The agent runs Apple's `eslogger` (macOS 13 and later, root and Full Disk Access) and reports opens of its decoys with the process, its pid and user (`file-read-macos`). The install command says how to grant Full Disk Access.
+
 - **Automatic agent updates.** An agent older than the one its manager bundles fetches the new binary, checks its SHA-256 against the manager's list, swaps it in and restarts. It puts its previous binary back if the new one does not sync within 5 minutes or 3 starts, and says so; that version is not offered to it again. On by default; off for everyone in **Settings, Agents**, or paused per client from its Agents section.
 - **Health history.** Every minute the worker records each change of a sensor, decoy listener, packet capture or destination. An agent's Status tab shows a 7-day strip and the changes.
 - **Health notices.** A sensor silent, a decoy not serving or a destination failing for 5 minutes sends a notice to the organization's chat, email and webhook destinations (or the client's too, or none), and another when it recovers.
@@ -175,9 +180,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **A credit-card token.** Use of a card number cannot be observed without a card issuer's cooperation; a token that never fires would be pretend.
 - **A Kubernetes service-account token kind.** The kubeconfig token covers it: its bait token is the credential.
 - **An `ntlmv1-observed` rule.** NTLMv1 in use is shown in the evidence of the finding it came with, and flagged as a weakness, instead of being a finding of its own.
-- **Breadcrumbs in home directories, shell history, `.ssh/config`, `.rdp` files or the registry.** The agent plants them only in the Documents and shared folders. It never edits a user's own files.
 - **A key file for the capture cipher.** Cleartexts are encrypted under a key derived from the manager's secret (`manager.key`), so it is backed up and rotated with it.
-- **Decoy hosts on Windows and macOS, and over IPv6.**
 - **LLM-written shell replies and HPFeeds.** STIX/TAXII and the JSON lines export cover sharing.
 - **Coverage-score changes.** The new surfaces are shown but not scored yet, so no client's coverage moves.
 - **SDKs on PyPI and npm.** The packages are release attachments.
@@ -196,7 +199,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
-2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests) and 0049 (agent update switch, health history, report recipients).
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests), 0049 (agent update switch, health history, report recipients) and 0050 (SMB upload parts).
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);
