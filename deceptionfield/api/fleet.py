@@ -2,9 +2,10 @@
 from django.db import transaction
 from django.http import Http404
 from django.utils import timezone
-from ninja import Router, Status
+from ninja import Router, Schema, Status
+from ninja.errors import HttpError
 
-from .. import access, audit, monitoring, services
+from .. import access, audit, monitoring, research, services
 from ..models import Sensor
 from .clients import ADMIN
 from .common import forbid
@@ -20,7 +21,12 @@ def _sensors(user):
 def _out(sensor, now):
     return {"name": sensor.name, "client": sensor.site.client_id, "site": sensor.site_id, "group": sensor.group,
             "seen": sensor.seen, "retired": sensor.retired, "healthy": monitoring.healthy(sensor, now),
-            "agent": (sensor.report or {}).get("agent")}
+            "agent": (sensor.report or {}).get("agent"), "capture": sensor.capture_level,
+            "capture_own": sensor.capture}
+
+
+class CaptureIn(Schema):
+    capture: str | None = None  # standard, research, or null to follow the host default.
 
 
 @router.get("", response=list[SensorOut])
@@ -47,6 +53,21 @@ def revoke_sensor(request, name: str):
         audit.record(request.auth.get_username(), "sensor.revoke", client=sensor.site.client,
                      target_type="sensor", target_id=name)
     return Status(204, None)
+
+
+@router.put("/{name}/capture", response=SensorOut)
+def set_capture(request, name: str, body: CaptureIn):
+    """Set what a sensor's protocol decoys capture; MSSP admin only, audited."""
+    sensor = _sensors(request.auth).filter(pk=name).first()
+    if sensor is None:
+        raise Http404
+    if not access.is_org_admin(request.auth):
+        forbid()
+    try:
+        research.set_capture(request.auth.get_username(), name, body.capture)
+    except ValueError as error:
+        raise HttpError(422, str(error)) from error
+    return _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now())
 
 
 @router.get("/{name}", response=SensorOut)

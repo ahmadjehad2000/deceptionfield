@@ -53,6 +53,7 @@ BODIES = {
                                 "options": {}, "enabled": True, "previous": 0},
     ("PUT", "/clients/{slug}/routing"): {"modes": {"slack": "off"}},
     ("POST", "/clients/{slug}/reports"): {"month": "2026-01", "regenerate": True},
+    ("PUT", "/sensors/{name}/capture"): {"capture": "standard"},
 }
 QUERY = {"since": "2026-01-01T00:00:00Z", "from": "2026-11", "to": "2026-12"}  # Required query parameters.
 
@@ -61,7 +62,7 @@ COUNTED = (Client, Site, Sensor, Revision, Change, ClientMembership, OrgMembersh
            EnrollmentToken, CanaryToken, Incident, IncidentMove, Finding, Review, Delivery, DestinationRevision,
            ClientRouting, ClientReport, AuditEvent, ApiToken, AiCall, IncidentSummary, CloudConnector, get_user_model())
 FIELDS = ((Organization, ("name", "mode", "branding", "alert_channel", "setup_completed", "ai_provider")),
-          (Client, ("name", "archived", "profile", "plan", "quota", "ai")), (Sensor, ("retired", "credential", "desired_id")),
+          (Client, ("name", "archived", "profile", "plan", "quota", "ai")), (Sensor, ("retired", "credential", "desired_id", "capture")),
           (Incident, ("state", "resolution")), (Finding, ("disposition",)), (CanaryToken, ("state",)),
           (EnrollmentToken, ("state", "uses")), (Invitation, ("accepted",)), (ClientMembership, ("user_id", "role")),
           (ApiToken, ("revoked",)), (Delivery, ("state",)), (ClientReport, ("state", "requested_by")),

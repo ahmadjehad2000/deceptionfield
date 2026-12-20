@@ -193,7 +193,12 @@ export interface SensorOut {
   retired: boolean;
   healthy: boolean;
   agent: AgentInfo | null;
+  /** What its protocol decoys capture, and its own setting (null follows the host default). */
+  capture: CaptureLevel;
+  capture_own: CaptureLevel | null;
 }
+
+export type CaptureLevel = "research" | "standard";
 
 export type TokenState = "unused" | "used" | "active" | "exhausted" | "expired" | "revoked";
 

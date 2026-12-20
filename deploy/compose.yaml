@@ -39,7 +39,8 @@ services:
     restart: unless-stopped
     image: *image
     command: ["--config","/sensor/sensor.toml","sensor"]
-    volumes: ["${DF_HOME:?set DF_HOME}/sensor:/sensor"]
+    # cowrie-log: what Cowrie logged of the SSH sessions this sensor relayed (cowrie_log in sensor.toml).
+    volumes: ["${DF_HOME:?set DF_HOME}/sensor:/sensor","cowrie-log:/cowrie-log:ro"]
     networks: [wire,emulation]
     depends_on: [manager]
   intel-worker:
@@ -104,12 +105,14 @@ services:
     volumes:
       - ${DF_HOME}/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
       - ${DF_HOME}/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro
+      - cowrie-log:/cowrie/cowrie-git/var/log/cowrie
     networks: [emulation]
 secrets:
   db:
     file: ${DF_HOME:?set DF_HOME}/manager/pg.pass
 volumes:
   database:
+  cowrie-log:
 networks:
   database: {internal: true}
   wire: {internal: true}

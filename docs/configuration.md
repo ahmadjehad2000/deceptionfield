@@ -139,7 +139,7 @@ max_events = 20000
 
 This is the `sensor/sensor.toml` that `init` writes, plus the optional `max_events`. Outside the Compose stack, point `manager` at your manager's address. The files in the install directory belong to uid 10001 with mode 0600; see [editing files under the install directory](install.md#files-and-permissions).
 
-The sensor keeps events in a local SQLite spool and retries until the manager accepts them. For an SSH decoy add `cowrie_host = "cowrie"` and `cowrie_port = 2222`. An optional `[renderer]` section (loopback HTTP `url`, `deadline_ms`, `cost_ceiling = 0`) lets a placement with `render: true` ask a local service for response text. The application holds no model credentials.
+The sensor keeps events in a local SQLite spool and retries until the manager accepts them. For an SSH decoy add `cowrie_host = "cowrie"` and `cowrie_port = 2222`, and `cowrie_log = "/cowrie-log/cowrie.json"` to read the sign-ins and sessions Cowrie logged (see [Research capture](research.md#ssh-cowrie)). An optional `[renderer]` section (loopback HTTP `url`, `deadline_ms`, `cost_ceiling = 0`) lets a placement with `render: true` ask a local service for response text. The application holds no model credentials.
 
 ## Workspace file
 

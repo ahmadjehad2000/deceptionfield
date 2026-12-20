@@ -6,10 +6,20 @@ A decoy can stop at the sign-in, or it can let the intruder in and watch. Resear
 
 | Level | What protocol decoys keep |
 |---|---|
-| `research` (the default) | Everything `standard` keeps, and: the cleartext of a password whose protocol sends it in clear, encrypted at once; the session of a decoy that lets the client in (Telnet's fake shell, FTP, Redis, MySQL): its commands, the URLs it asked to fetch, the files it named, and the attack those commands are |
+| `research` (the default) | Everything `standard` keeps, and: the cleartext of a password whose protocol sends it in clear, encrypted at once; the session of a decoy that lets the client in (Telnet's fake shell, FTP, Redis, MySQL, SSH through Cowrie): its commands, the URLs it asked to fetch, the files it named, and the attack those commands are |
 | `standard` | Who signed in (user, domain, workstation), the password's length, keyed fingerprint and shape, what the protocol says of the client and a client fingerprint |
 
 Both levels test a challenge-response (NTLM, MySQL, VNC) against the client's planted passwords and keep only a keyed fingerprint of it. Neither ever stores the response or the challenge: see [Protocol decoys](protocol-decoys.md#what-is-kept-of-a-password).
+
+## SSH (Cowrie)
+
+The Docker sensor relays an SSH decoy to Cowrie byte for byte, so it sees only the client's version line: the sign-in and the session are inside the encryption. Cowrie writes them to its JSON log on the `cowrie-log` volume, which the sensor reads (`cowrie_log = "/cowrie-log/cowrie.json"` in `sensor.toml`). Cowrie names each connection by the port the sensor connected from, so the sensor matches a session to its relay exactly. An SSH observation then carries:
+
+- the sign-in as the credential (`ssh`): the accepted one, or the last one tried;
+- as facts: how many sign-ins were tried, whether one was let in, how many commands were typed, and the client's HASSH, which is also its client fingerprint;
+- with research capture, the password (encrypted by the manager) and the session: the commands (redacted), the URLs in them, and whether the client was let in.
+
+`deploy/userdb.txt` lets a client in as `root` with any password but `root` and `123456`, so a bot shows what it came to do. Cowrie's shell is emulated and its network has no route out: a `wget` in it fails, and the URL is what is kept.
 
 The manager tells each sensor its level in every sync answer. A sensor at `standard` sends no cleartext and no session; if one does, the manager drops it.
 
@@ -22,11 +32,32 @@ The host configuration sets the default for every sensor:
 default = "standard"   # or "research", the default when this is absent
 ```
 
-A sensor's own setting (`Sensor.capture`, null by default) wins over the host default. An upgrade from 0.2.3 leaves every sensor's own setting null, so every sensor follows the host default, which is `research` unless the host configuration says otherwise.
+A sensor's own setting (`Sensor.capture`, null by default) wins over the host default. An MSSP admin sets it on the client page under **What decoys capture**, or with `PUT /api/v1/sensors/{name}/capture` (`{"capture": "standard"}`, or null to follow the host default); each change is in the audit log as `sensor.capture`, and the sensor applies it at its next sync. An upgrade from 0.2.3 leaves every sensor's own setting null, so every sensor follows the host default, which is `research` unless the host configuration says otherwise.
 
 ## Where the cleartext goes
 
-A cleartext password is encrypted by the manager before it is stored, with a key derived from the manager's secret (`SECRET_KEY`), which is in a file on the host and in no database row, backup, record, notice or export. The evidence says that one is held (`cleartext_held`); nothing returns it but the audited reveal. A manager whose secret changes can no longer read the ciphertexts it holds.
+A cleartext password is encrypted by the manager before it is stored, with a key derived from the manager's secret (`SECRET_KEY`), which is in a file on the host and in no database row, backup, record, notice or export. The evidence says that one is held (`cleartext_held`); nothing returns it but the audited reveal: **Reveal password** in a finding's evidence, or `POST /api/v1/findings/{id}/reveal-password`, for an MSSP admin only, each recorded as `finding.reveal-password`. A client's own users never see it. A manager whose secret changes can no longer read the ciphertexts it holds.
+
+## Retention
+
+The delivery worker drops the cleartext and the session of every observation older than `[research] retention_days` (30 by default), once a minute, 500 at a time:
+
+```toml
+[research]
+retention_days = 30
+```
+
+The rest of the observation (the user name, the password's fingerprint and shape, the client fingerprint) stays for as long as the observation does.
+
+## Export
+
+`deceptionfield research export` writes what decoys learned, one row per sign-in or session, as JSON lines (the default) or CSV:
+
+```sh
+deceptionfield research export --client acme --since 2026-12-01 --format csv --out research.csv
+```
+
+A row has the time, client, site, sensor, protocol, source address, rule, sign-in method, user name, domain, workstation, the password's length, fingerprint and mask, whether it is a common password, a planted password it matched, the client tool, and the session's commands, URLs, files and attack. `--passwords` adds the decrypted cleartext; the command runs with the manager's own secret, so only someone with the host can run it. `--out FILE` writes a file readable by its owner only.
 
 Session commands are redacted the way excerpts are (an `AUTH` or `PASS` line keeps its verb only), so a password reaches the manager only in the credential, where it is encrypted.
 

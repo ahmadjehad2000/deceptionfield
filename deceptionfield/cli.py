@@ -118,6 +118,24 @@ def run_canary_dns(args):
             logging.getLogger(__name__).warning("canary-dns stopped with %d canary hits unrecorded", left)
 
 
+def run_research_export(args):
+    """`research export`: what decoys learned (sign-ins, sessions), every client's or one client's. The
+    cleartext passwords only with --passwords; the command runs with the manager's own secret."""
+    from datetime import datetime, timezone
+
+    from . import research
+    from .models import Client
+
+    clients = [args.client] if args.client else list(Client.objects.values_list("pk", flat=True))
+    since = datetime.fromisoformat(args.since).replace(tzinfo=timezone.utc) if args.since else None
+    text = research.export(clients, since, args.passwords, args.format)
+    if args.out:
+        args.out.write_text(text, encoding="utf-8")
+        args.out.chmod(0o600)
+    else:
+        sys.stdout.write(text)
+
+
 def run_usage_export(args):
     """`usage export`: every client's months (archived clients too), or one client's, as CSV."""
     from . import usage
@@ -264,6 +282,15 @@ def main():
     usage_export.add_argument("--to", dest="last", required=True, metavar="YYYY-MM")
     usage_export.add_argument("--client", type=_slug)
     usage_export.add_argument("--out", type=Path)
+    research_cmd = commands.add_parser("research", help="Research capture").add_subparsers(dest="research",
+                                                                                          required=True)
+    research_export = research_cmd.add_parser("export", help="Sign-ins and sessions decoys captured, as JSON lines or CSV")
+    research_export.add_argument("--client", type=_slug)
+    research_export.add_argument("--since", metavar="YYYY-MM-DD")
+    research_export.add_argument("--format", choices=("jsonl", "csv"), default="jsonl")
+    research_export.add_argument("--passwords", action="store_true",
+                                 help="Include the decrypted cleartext passwords of research captures")
+    research_export.add_argument("--out", type=Path)
     report = commands.add_parser("report", help="Render one client's monthly report now, as a PDF file")
     report.add_argument("--client", required=True, type=_slug)
     report.add_argument("--month", required=True, metavar="YYYY-MM")
@@ -337,6 +364,8 @@ def main():
         cloud.worker(args.once)
     elif args.action == "usage":
         run_usage_export(args)
+    elif args.action == "research":
+        run_research_export(args)
     elif args.action == "report":
         run_report(args)
     elif args.action == "verify":

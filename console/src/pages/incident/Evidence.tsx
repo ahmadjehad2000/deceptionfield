@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { api, ApiError } from "../../api/client";
 import type { CanaryForm, EvidenceToken, FindingEvidence, LogProvider } from "../../api/types";
 import { zonedTime } from "../../time";
 import { useLoad } from "../../useLoad";
@@ -251,8 +252,38 @@ export const hexLines = (hex: string) => (hex.match(/.{1,32}/g) ?? []).map((row)
 /** The arguments of a tool call, one per line, as the hit kept them. */
 export const argumentLines = (rows: { name: string; value: string }[]) => rows.map((a) => `${a.name}: ${a.value}`).join("\n");
 
+/**
+ * The cleartext a research sensor captured for a sign-in, for an MSSP admin: fetched only on request, and every
+ * reveal is in the audit log. Hidden again on Hide; never kept in the page beyond that.
+ */
+function RevealPassword({ finding }: { finding: number }) {
+  const [state, setState] = useState<{ step: "hidden" } | { step: "loading" } | { step: "shown"; password: string } | { step: "failed"; message: string }>({ step: "hidden" });
+  async function reveal() {
+    setState({ step: "loading" });
+    try {
+      const { password } = await api<{ password: string }>("POST", `/findings/${finding}/reveal-password`);
+      setState({ step: "shown", password });
+    } catch (e) {
+      setState({ step: "failed", message: e instanceof ApiError && e.status === 404 ? "The password is no longer held: research retention removed it." : "The password could not be revealed." });
+    }
+  }
+  return (
+    <p className="handoff">
+      {state.step === "shown" ? (
+        <>
+          <span className="mono" aria-label={`Password for finding ${finding}`}>{state.password}</span>
+          <button type="button" onClick={() => setState({ step: "hidden" })}>Hide</button>
+        </>
+      ) : (
+        <button type="button" aria-disabled={state.step === "loading"} onClick={() => state.step !== "loading" && reveal()}>Reveal password</button>
+      )}
+      {state.step === "failed" ? <span role="alert" className="fail">{state.message}</span> : <span className="muted">Each reveal is recorded in the audit log.</span>}
+    </p>
+  );
+}
+
 /** One finding's evidence, loaded when its row is opened. */
-export function EvidencePanel({ finding, incident, packet }: { finding: number; incident: number; packet: string }) {
+export function EvidencePanel({ finding, incident, packet, canReveal = false }: { finding: number; incident: number; packet: string; canReveal?: boolean }) {
   const { result } = useLoad<FindingEvidence>(`/findings/${finding}/evidence`);
   let body: ReactNode;
   if (result.state === "loading") body = <p role="status">Loading the evidence</p>;
@@ -273,6 +304,7 @@ export function EvidencePanel({ finding, incident, packet }: { finding: number; 
             </div>
           ))}
         </dl>
+        {canReveal && e.credential?.cleartext_held && <RevealPassword finding={finding} />}
         {shown.length > 0 && (
           <>
             <h4 className="minor" id={`arguments-${finding}`}>Tool arguments</h4>

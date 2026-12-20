@@ -70,7 +70,7 @@ REDACTED = b"[redacted]"
 # (everything after it), or everything up to the next `&` or white space. Too much is redacted before too little.
 _VALUE = rb"""("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\[redacted\]|["'][\s\S]*|[^&\s]*)"""
 _FIELD = re.compile(
-    rb"""(?i)((?:pass(?:word|wd|phrase|code)?|pwd?|pin|secret|token|api[_-]?key|credentials?)["']?\s*[=:]\s*)"""
+    rb"""(?i)((?:pass(?:word|wd|phrase|code)?|pwd?|pin|secret|token|api[_-]?key|access[_-]?key|credentials?)[\w-]*["']?\s*[=:]\s*)"""
     + _VALUE)
 # A line that hands over a secret: FTP and POP3 `PASS`, SMTP and Redis `AUTH`, IMAP `tag LOGIN user password`.
 _LINE = re.compile(rb"(?im)^(\s*(?:\S+\s+)?(?:pass|auth(?:enticate)?|login)\s+)[^\r\n]+")

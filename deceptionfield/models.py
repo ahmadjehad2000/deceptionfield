@@ -394,7 +394,8 @@ class Observation(models.Model):
     # Who touched a decoy file, as the agent's OS reported it ({user?, process?, pid?}); null for network events.
     actor = models.JSONField(null=True, blank=True)
     # What a network decoy kept of the request or connection (contracts.Detail, as Detail.stored); null when the
-    # sensor sent none. Bounded and sanitised at ingest; never a password.
+    # sensor sent none. Bounded and sanitised at ingest; a password only as a keyed digest, or encrypted under
+    # research capture (credentials.store, research.purge).
     detail = models.JSONField(null=True, blank=True)
 
     class Meta:

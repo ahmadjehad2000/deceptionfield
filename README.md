@@ -37,7 +37,7 @@ Deceptionfield gives you that signal without a vendor, a cloud account or a per-
 
 | | |
 |---|---|
-| **Decoys on the network** | A sensor or the agent serves decoy documents over HTTP and HTTPS and TCP service banners, and records who asked and what they sent: the request, the user name of a sign-in tried (never the password) and the first bytes of a connection. A sign-in tried on a decoy raises the rule `decoy-credential-tried`, and data sent to a decoy TCP service raises `decoy-service-data`. An optional isolated SSH decoy (Cowrie) is included. |
+| **Decoys on the network** | A sensor or the agent serves decoy documents over HTTP and HTTPS and TCP service banners, and records who asked and what they sent: the request, the user name of a sign-in tried (the password as a keyed fingerprint and a shape; with research capture, the default, its cleartext encrypted for a limited time) and the first bytes of a connection. A sign-in tried on a decoy raises the rule `decoy-credential-tried`, and data sent to a decoy TCP service raises `decoy-service-data`. An optional isolated SSH decoy (Cowrie) is included. |
 | **Decoys on endpoints** | One Go agent for Windows, Linux and macOS places decoy files and reports the moment one is tampered with: changed, renamed or deleted on every platform, and opened on Windows and Linux, with the user and process behind it. Deploy it with a one-time token or through your RMM. |
 | **Canary tokens** | Links and DNS names you plant where no agent can go: a wiki page, a password vault entry, a config file. |
 | **Cloud and identity tripwires** | Honey AWS keys, Azure applications, GCP service accounts, Entra users and Active Directory accounts. Use is read from the provider's own logs, or sent by a signed forwarder on a domain controller. Kerberoasting a honey account raises its own rule. |
@@ -83,7 +83,7 @@ Deceptionfield gives you that signal without a vendor, a cloud account or a per-
   </tr>
 </table>
 
-**Evidence of what the intruder did.** A sign-in tried on a decoy shows the request, the user name tried and what was sent. The password is never kept.
+**Evidence of what the intruder did.** A sign-in tried on a decoy shows the request, the user name tried and what was sent. The password is kept as a keyed fingerprint and a shape; research capture (the default, see [Research capture](docs/research.md)) also keeps its cleartext, encrypted, for 30 days, shown to an MSSP admin only through an audited reveal.
 
 <a href="docs/screenshots/06-evidence.png"><img src="docs/screenshots/06-evidence.png" alt="An incident with a finding's evidence open: the request, the user name tried and the redacted body" width="720"></a>
 

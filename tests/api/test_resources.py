@@ -173,7 +173,8 @@ def test_sensors(tenants):
     http = login(tenants.users["boss"])
     rows = {row["name"]: row for row in http.get(f"{API}/sensors").json()}
     assert set(rows) == {"sa1", "sa2", "sb1"}
-    assert set(rows["sa1"]) == {"name", "client", "site", "group", "seen", "retired", "healthy", "agent"}
+    assert set(rows["sa1"]) == {"name", "client", "site", "group", "seen", "retired", "healthy", "agent", "capture",
+                                "capture_own"}
     assert (rows["sa1"]["client"], rows["sa1"]["site"], rows["sa1"]["healthy"]) == ("a", "a1", True)
     assert rows["sb1"]["healthy"] is False and rows["sa2"]["healthy"] is False and rows["sa2"]["seen"] is None
     assert [r["name"] for r in http.get(f"{API}/sensors?client=b").json()] == ["sb1"]

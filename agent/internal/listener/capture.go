@@ -49,7 +49,7 @@ var (
 	// A value: a quoted string (an escaped quote does not end it), one already
 	// redacted, a quote that never closes (everything after it), or
 	// everything up to the next "&" or white space.
-	fieldSecret = regexp.MustCompile(`(?i)((?:pass(?:word|wd|phrase|code)?|pwd?|pin|secret|token|api[_-]?key|credentials?)["']?\s*[=:]\s*)` +
+	fieldSecret = regexp.MustCompile(`(?i)((?:pass(?:word|wd|phrase|code)?|pwd?|pin|secret|token|api[_-]?key|access[_-]?key|credentials?)[\w-]*["']?\s*[=:]\s*)` +
 		`("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\[redacted\]|["'][\s\S]*|[^&\s]*)`)
 	// A line that hands over a secret: FTP and POP3 PASS, SMTP and Redis
 	// AUTH, IMAP "tag LOGIN user password".

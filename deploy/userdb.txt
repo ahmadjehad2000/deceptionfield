@@ -1,3 +1,6 @@
-# Reject credentials. This profile exercises the SSH transport and authentication boundary.
-*:*:!*
-
+# Let a client in as root with any password but the two every scanner tries first, so that it shows what it
+# came to do: Cowrie's shell is emulated, and its network has no route out. Every other account is refused.
+root:x:!root
+root:x:!123456
+root:x:*
+*:x:!*

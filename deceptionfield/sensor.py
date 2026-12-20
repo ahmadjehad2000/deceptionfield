@@ -14,7 +14,7 @@ from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import httpx
-from . import capture
+from . import capture, cowrie
 from .contracts import SERVICE_PROTOCOLS, Manifest, RuntimeProfile
 from .renderer import render
 
@@ -195,6 +195,8 @@ class Engine:
         # What the manager told this sensor to capture (settings.CAPTURE_DEFAULT, Sensor.capture).
         self.capture = "standard"
         self.decoys = None
+        # Cowrie's JSON log, when the sensor can read it: what an SSH client did past the encryption.
+        self.cowrie = cowrie.Log(base/config["cowrie_log"]) if config.get("cowrie_log") else None
 
     def emit(self, rev, listener, peer, placement, action, outcome, check=None, transport_revision=None, session=None,
              detail=None, observed=None):
@@ -222,13 +224,17 @@ class Engine:
             started, clock = now(), asyncio.get_running_loop().time
             begun = clock()
             if listener.protocol == "ssh":
-                seen = {"in": 0, "out": 0, "first": b""}
+                seen = {"in": 0, "out": 0, "first": b"", "port": None}
                 await self.ssh(reader,writer,seen)
                 # SSH sends its version line in clear before anything else; the rest is encrypted and not kept.
+                # What the client did past it is Cowrie's to tell, from its log (cowrie.py).
                 line = seen["first"].split(b"\n")[0].rstrip(b"\r")
-                self.emit(rev,name,peer,None,"connect","accepted",detail=capture.stream(
-                    b"",seen["out"],clock()-begun,received=seen["in"],
-                    client_version=line if line.startswith(b"SSH-") else None))
+                detail = capture.stream(b"",seen["out"],clock()-begun,received=seen["in"],
+                                        client_version=line if line.startswith(b"SSH-") else None)
+                events = await self.cowrie.session(seen["port"]) if self.cowrie and seen["port"] else None
+                if events:
+                    detail = cowrie.detail(events, detail, self.capture == "research")
+                self.emit(rev,name,peer,None,"connect","accepted",detail=detail)
                 return
             if listener.protocol == "tcp":
                 sent, written = 0, None
@@ -349,6 +355,7 @@ class Engine:
         # The only upstream is the operator-configured, isolated Cowrie component.
         upstream, transport = await asyncio.wait_for(asyncio.open_connection(self.config["cowrie_host"],
                                                     self.config["cowrie_port"]),3)
+        seen["port"] = (transport.get_extra_info("sockname") or (None, None))[1]
         async def copy(source, dest, key):
             while chunk := await source.read(8192):
                 if key == "in" and len(seen["first"]) < 256:

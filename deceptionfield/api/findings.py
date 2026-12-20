@@ -5,7 +5,8 @@ from django.db.models import Q
 from django.http import Http404
 from ninja import Query, Router
 
-from .. import access, evidence, intelligence
+from .. import access, evidence, intelligence, research
+from .common import forbid
 from ..incidents import STATES
 from ..models import Finding
 from ..rules import SEVERITIES
@@ -63,6 +64,19 @@ def get_evidence(request, finding_id: int):
     """What the finding was raised on, as typed facts: any reader of the finding. A token's label and identifier
     are null for a reader whose strongest role on the finding's site is viewer."""
     return evidence_of(request.auth, finding_id)
+
+
+@router.post("/{finding_id}/reveal-password", response=dict[str, str])
+def reveal_password(request, finding_id: int):
+    """The cleartext a research sensor captured for a finding's sign-in; MSSP admin only, recorded in the audit
+    log. 404 when none is held (standard capture, a challenge-response, or past its retention)."""
+    if not access.is_org_admin(request.auth):
+        forbid()
+    finding = _findings(request.auth).select_related("evidence__sensor__site__client").filter(pk=finding_id).first()
+    password = research.reveal(request.auth.get_username(), finding) if finding else None
+    if password is None:
+        raise Http404
+    return {"password": password}
 
 
 def evidence_of(user, finding_id):

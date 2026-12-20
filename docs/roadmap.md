@@ -14,7 +14,7 @@ Deceptionfield is a complete deception platform today, and every part of it is i
 **Decoys everywhere an intruder looks**
 
 - A single-binary Go agent for Windows, Linux and macOS with network decoys and endpoint decoy files, and a Docker sensor. See [Agent](agent.md).
-- Evidence of what the source did: a network decoy keeps the request, the user name of a sign-in tried (never the password) and the first bytes of a connection, bounded and made harmless on the host. See [What a decoy keeps](agent.md#what-a-decoy-keeps).
+- Evidence of what the source did: a network decoy keeps the request, the user name of a sign-in tried (the password as a keyed fingerprint, or with research capture its cleartext, encrypted) and the first bytes of a connection, bounded and made harmless on the host. See [What a decoy keeps](agent.md#what-a-decoy-keeps).
 - Deployment scripts for the common RMM products, and a Windows service. See [Deploy with an RMM](rmm.md).
 - URL and DNS canary tokens. See [Canary tokens](canaries.md).
 - Honey AWS keys, Azure applications and GCP keys, read from the providers' own logs. See [Cloud tripwires](cloud-tripwires.md).

@@ -196,6 +196,7 @@ Scoped to your sites. Filters: `client`, `site`, `disposition`, `severity`, `rul
 | `GET /api/v1/findings` | Paginated: id, client, site, sensor, rule, title, severity, disposition, observed |
 | `GET /api/v1/findings/{finding_id}` | Adds version, explanation, observation (an endpoint finding's observation carries `actor`: `{user, process, pid}` of the process that touched the file, or null), placement, attribution (a sentence on who acted: for a file event the local account and process the agent saw, not a network identity; otherwise "Actor unknown"), assessment, session_lineage and reviews (each move: at, actor, event, disposition, reason) |
 | `GET /api/v1/findings/{finding_id}/evidence` | Any reader of the finding. What the finding was raised on, as typed facts: see [Finding evidence](#finding-evidence) |
+| `POST /api/v1/findings/{finding_id}/reveal-password` | MSSP admin. `{password}`: the cleartext a research sensor captured for the finding's sign-in, decrypted, and recorded in the audit log (`finding.reveal-password`, without the password). 404 when none is held: standard capture, a challenge-response protocol, or past `[research] retention_days`. See [Research capture](research.md) |
 
 `disposition` is the finding's state: `open`, `acknowledged` or `resolved`. `severity` is `low`, `medium`, `high` or `critical`, from the finding's rule. Any other value of either filter is a 422. A review's `event` is `acknowledge`, `resolve` or `reopen`; a resolve's `reason` is one of `benign`, `expected`, `contained`, `false-positive`, `duplicate`. Reviews written before incidents existed keep their original reason text.
 
@@ -314,8 +315,9 @@ curl -s -X POST https://df.example.com/api/v1/destinations \
 
 | Route | Notes |
 |---|---|
-| `GET /api/v1/sensors` | Filters `client`, `site`. Name, client, site, group, seen, retired, healthy, agent (the agent block of its last report, or null for a sensor that is not an agent) |
+| `GET /api/v1/sensors` | Filters `client`, `site`. Name, client, site, group, seen, retired, healthy, agent (the agent block of its last report, or null for a sensor that is not an agent), capture (what its protocol decoys capture: `research` or `standard`) and capture_own (its own setting; null follows the host default) |
 | `POST /api/v1/sensors/{name}/revoke` | Client admin or MSSP admin. 204. Replaces the sensor credential, so its next request is refused 403, and retires the sensor in the same transaction (audited once). The CLI `revoke` stays credential-only |
+| `PUT /api/v1/sensors/{name}/capture` | MSSP admin. Body `{capture}`: `research`, `standard`, or null to follow the host default (`[capture] default`). Answers the sensor; audited (`sensor.capture`). 422 for another value. Takes effect at the sensor's next sync |
 | `GET /api/v1/sensors/{name}` | One sensor |
 
 ### Monitoring

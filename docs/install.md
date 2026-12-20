@@ -135,7 +135,7 @@ See [configuration](configuration.md#backup) for the database dump that goes wit
 
 ## Optional components
 
-- SSH decoy: `docker compose --profile ssh up -d cowrie`, then set `cowrie_host` and `cowrie_port` in the sensor config.
+- SSH decoy: `docker compose --profile ssh up -d cowrie`, then set `cowrie_host`, `cowrie_port` and `cowrie_log` in the sensor config ([Configuration](configuration.md)).
 - TAXII export: `docker compose --profile intelligence up -d intel-worker`.
 - AI summaries: `docker compose --profile ai up -d ai-worker`, after adding a provider to the [manager config](configuration.md#ai-providers). See [AI](ai.md).
 - Cloud connectors: `docker compose --profile cloud up -d cloud-worker`, once the manager config has a `[cloud.NAME]` block; see [Cloud tripwires](cloud-tripwires.md).

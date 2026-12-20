@@ -371,3 +371,26 @@ test("a domain sign-in on a protocol decoy shows the account, the tool and no pa
   expect(facts["NTLM"]).toContain("NTLMv1 should be disabled");
   expect([facts["Protocol: dialects"], facts["Attack"], facts["Commands"]]).toEqual(["0210,0311", "Pointing Redis at a rogue master", "id"]);
 });
+
+test("an MSSP admin reveals a password held for research, and a client reader is not offered it", async () => {
+  const HELD: FindingEvidence = { ...SIGN_IN, finding: 41, credential: { ...SIGN_IN.credential!, cleartext_held: true } };
+  const reveal = (c: Call) => (c.method === "POST" && c.path === "/findings/41/reveal-password" ? json(200, { password: "Hunter2!" }) : c.path === "/findings/41/evidence" ? json(200, HELD) : undefined);
+  const calls = stub(serve(() => DETAIL, reveal));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Evidence for finding 41" }));
+  const panel = await screen.findByRole("region", { name: "Evidence for finding 41" });
+  expect(within(panel).getByText(/Held encrypted for research/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain("Hunter2!");
+  fireEvent.click(await within(panel).findByRole("button", { name: "Reveal password" }));
+  expect((await within(panel).findByLabelText("Password for finding 41")).textContent).toBe("Hunter2!");
+  expect(calls.filter((c) => c.method === "POST").map((c) => c.path)).toEqual(["/findings/41/reveal-password"]);
+  fireEvent.click(within(panel).getByRole("button", { name: "Hide" }));
+  expect(document.body.textContent).not.toContain("Hunter2!");
+  cleanup();
+  vi.unstubAllGlobals();
+  stub(serve(() => DETAIL, reveal), { username: "v", org_role: null, clients: { acme: "client_admin" }, sites: {}, portal: false });
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Evidence for finding 41" }));
+  await within(await screen.findByRole("region", { name: "Evidence for finding 41" })).findByText(/Held encrypted for research/);
+  expect(screen.queryByRole("button", { name: "Reveal password" })).toBeNull();
+});

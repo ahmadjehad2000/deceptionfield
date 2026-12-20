@@ -348,6 +348,8 @@ class SensorOut(Schema):
     retired: bool
     healthy: bool
     agent: dict | None = None
+    capture: str  # What its protocol decoys capture: research or standard.
+    capture_own: str | None = None  # Its own setting; null follows the host default.
 
 
 class AuditOut(Schema):

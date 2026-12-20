@@ -207,9 +207,10 @@ def work():
 def minute(now):
     """What the delivery worker does once a minute beside delivering. None of it calls a provider: reports that
     may have an AI narrative are left to the AI worker (reports.tick)."""
-    from . import reports, usage
+    from . import reports, research, usage
     from .sampling import sample
     sample()
+    research.purge(now)  # Research cleartext and sessions past their retention.
     usage.roll(now)  # Before the reports, so last month's last day is closed on the 1st.
     reports.tick(now, narrate=False)
 

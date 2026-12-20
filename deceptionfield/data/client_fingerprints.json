@@ -12,5 +12,6 @@
   "043c0f5bbdfe1c1e": "nmap (LDAP probe)",
   "73f41767234d9935": "MariaDB mysql client",
   "344396f91895397a": "git",
-  "e9f94921d5372cc9": "curl"
+  "e9f94921d5372cc9": "curl",
+  "5a4ba0d83a20b710": "paramiko 5.1 (SSH)"
 }
