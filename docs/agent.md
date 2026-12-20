@@ -121,6 +121,38 @@ Each network event carries a `detail`: what the client sent, bounded, so an anal
 - An event gains an optional `detail` (see [What a decoy keeps](#what-a-decoy-keeps)) and the actions `POST`, `PUT`, `PATCH` and `DELETE` with the outcome `refused`; the sync answer gains `detail`, the newest detail version the manager takes. The manager refuses (422) an event whose detail has an unknown key or a value over its limit.
 - The agent declares `contract: 1`, so the manager never sends it SSH listeners, `repeat_asset` or `render`.
 
+## Health and status
+
+Once the manager says it takes them (its sync answer carries `health: true`), the agent adds a `health` block to
+every sync report: its uptime, memory, goroutines, the free space where it keeps its state, its clock, its own
+unicast addresses (at most 16) and, when packet capture is built in, the packet capture backend and
+its counters. An older manager is never sent the block.
+
+The console opens each agent at **Clients → client → Agents → the agent's name** (`/app/clients/SLUG/agents/NAME`)
+on its **Status** tab, the default: whether it reports, its problems, its listeners and decoy files, its queue,
+and the health figures. **Settings** holds its research capture level and packet capture; **Setup** has the
+packet capture setup script for its OS. The agents list shows each agent's problems as a badge.
+
+The manager finds these problems in a report (`health.agent_problems`):
+
+| Problem | Level |
+|---|---|
+| No report for 30 seconds / 15 minutes | Warning / failure |
+| A decoy listener is not serving (with the OS's reason, such as a port in use) | Failure |
+| A decoy file could not be placed, or was changed and is being restored | Failure / warning |
+| File access watching is unavailable | Warning |
+| 1,000 events waiting to be sent, or one waiting over an hour | Warning / failure |
+| Events lost because the queue was full | Warning |
+| Under 1 GB free for its state (under 100 MB: failure) | Warning / failure |
+| Its clock more than 2 minutes from the manager's | Warning |
+| Packet capture on but not capturing, or dropping over 5% of packets | Failure / warning |
+
+Problems are shown on the agent's page and the agents list. They do not change the client ranking on the
+dashboard, which is still decided by sensor, decoy and delivery states (see [Monitoring](monitoring.md)).
+
+The addresses let the manager say which of your agents' hosts an internal source address is: the source page
+of such an address names the agent's host.
+
 ## Endpoint mode (decoy files)
 
 Besides the network listeners, the agent places decoy files on the host and reports when one is opened, changed, renamed or deleted. It runs in the same process and uses the same sync; the sensor appears in the console as before.

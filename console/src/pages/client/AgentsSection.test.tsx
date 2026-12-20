@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { json, noContent, stub, type Call } from "../../test/stub";
 import { AgentsSection } from "./AgentsSection";
@@ -15,7 +16,7 @@ const TOKENS = [
 
 function Host({ canAct }: { canAct: boolean }) {
   const sensors = useLoad<SensorOut[]>("/sensors?client=acme");
-  return <AgentsSection slug="acme" canAct={canAct} sensors={sensors.result} reloadSensors={sensors.reload} />;
+  return <MemoryRouter><AgentsSection slug="acme" canAct={canAct} sensors={sensors.result} reloadSensors={sensors.reload} /></MemoryRouter>;
 }
 
 function data(over: (c: Call) => Response | undefined = () => undefined, agents: object[] = [AGENT]) {
@@ -132,4 +133,12 @@ test("revoking an active fleet token sends DELETE for that token", async () => {
   fireEvent.click(rows[1]);
   fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke token" }));
   await waitFor(() => expect(calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/clients/acme/enrollment-tokens/3"]));
+});
+
+test("each agent links to its page and shows its problems", async () => {
+  stub(data(undefined, [{ ...AGENT, problems: [{ level: "fail", code: "listener-failed", text: "x" }, { level: "warn", code: "disk-low", text: "y" }] }]));
+  render(<Host canAct={false} />);
+  const table = await screen.findByRole("table", { name: "Agents" });
+  expect(within(table).getByRole("link", { name: "ws-1" }).getAttribute("href")).toBe("/clients/acme/agents/ws-1");
+  expect(within(table).getByText("2 problems")).toBeTruthy();
 });

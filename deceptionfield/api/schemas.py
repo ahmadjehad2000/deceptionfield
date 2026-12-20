@@ -359,6 +359,12 @@ class FindingEvidence(Schema):
     agent: EvidenceAgent | None
 
 
+class ProblemOut(Schema):
+    level: Literal["warn", "fail"]
+    code: str
+    text: str
+
+
 class SensorOut(Schema):
     name: str
     client: str
@@ -370,6 +376,42 @@ class SensorOut(Schema):
     agent: dict | None = None
     capture: str  # What its protocol decoys capture: research or standard.
     capture_own: str | None = None  # Its own setting; null follows the host default.
+    problems: list[ProblemOut] = []  # health.agent_problems, worst first.
+
+
+class StatusListenerOut(Schema):
+    id: str
+    state: str
+    reason: str
+    port: int | None
+    reached: datetime | None
+
+
+class StatusFileOut(Schema):
+    id: str
+    state: str
+    reason: str
+
+
+class StatusWatchOut(Schema):
+    state: str | None
+    reason: str
+
+
+class SensorStatusOut(Schema):
+    sensor: SensorOut
+    state: str
+    seen: datetime | None
+    agent: dict | None
+    health: dict | None  # wire.Health as the agent sent it; null from an agent older than agent health.
+    clock_skew_s: int | None
+    listeners: list[StatusListenerOut]
+    files: list[StatusFileOut]
+    watch: StatusWatchOut | None
+    backlog: int | None
+    oldest_pending: datetime | None
+    loss: dict | None
+    problems: list[ProblemOut]
 
 
 class AuditOut(Schema):
@@ -627,6 +669,12 @@ class SourceRelatedOut(Schema):
     profile: SourceProfileOut | None
 
 
+class SourceHostOut(Schema):
+    sensor: str
+    site: str
+    client: str
+
+
 class SourceDetailOut(Schema):
     ip: str
     profile: SourceProfileOut | None
@@ -647,6 +695,7 @@ class SourceDetailOut(Schema):
     tools: list[SourceToolOut]
     payloads: list[SourcePayloadOut]
     related: list[SourceRelatedOut]
+    hosts: list[SourceHostOut] = []
 
 
 class DeltaOut(Schema):

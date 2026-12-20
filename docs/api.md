@@ -339,10 +339,11 @@ curl -s -X POST https://df.example.com/api/v1/destinations \
 
 | Route | Notes |
 |---|---|
-| `GET /api/v1/sensors` | Filters `client`, `site`. Name, client, site, group, seen, retired, healthy, agent (the agent block of its last report, or null for a sensor that is not an agent), capture (what its protocol decoys capture: `research` or `standard`) and capture_own (its own setting; null follows the host default) |
+| `GET /api/v1/sensors` | Filters `client`, `site`. Name, client, site, group, seen, retired, healthy, agent (the agent block of its last report, or null for a sensor that is not an agent), problems (the same `problems` as its status, worst first), capture (what its protocol decoys capture: `research` or `standard`) and capture_own (its own setting; null follows the host default) |
 | `POST /api/v1/sensors/{name}/revoke` | Client admin or MSSP admin. 204. Replaces the sensor credential, so its next request is refused 403, and retires the sensor in the same transaction (audited once). The CLI `revoke` stays credential-only |
 | `PUT /api/v1/sensors/{name}/capture` | MSSP admin. Body `{capture}`: `research`, `standard`, or null to follow the host default (`[capture] default`). Answers the sensor; audited (`sensor.capture`). 422 for another value. Takes effect at the sensor's next sync |
 | `GET /api/v1/sensors/{name}` | One sensor |
+| `GET /api/v1/sensors/{name}/status` | Anyone who sees the sensor. Its status from its last report: `state` (as in monitoring), `seen`, `agent`, `health` (what the agent sent of itself: `uptime_s`, `memory_bytes`, `goroutines`, `disk_free_bytes` of its state directory, `clock`, its own `addresses` and the packet `capture` block; null from a sensor that sends none), `clock_skew_s` (its clock against the manager's), `listeners` (`id`, `state`, `reason`, `port`, `reached`), `files`, `watch`, `backlog`, `oldest_pending`, `loss`, and `problems`: `[{level, code, text}]`, `fail` first. See [Agent health](agent.md#health-and-status) |
 
 ### Monitoring
 

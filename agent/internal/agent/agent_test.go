@@ -49,6 +49,7 @@ type manager struct {
 	batches  int
 
 	detail      int    // the detail version the sync answer names; 0 is a manager from before it
+	health      bool   // whether the sync answer says it takes the health block
 	poison      string // events refuses (422) any batch holding this id
 	poisonAlone int    // times the poison id was sent on its own
 }
@@ -91,7 +92,7 @@ func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rev := 7
-		json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Detail: f.detail})
+		json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Detail: f.detail, Health: f.health})
 	case "/wire/events/":
 		var body struct{ Events []wire.Event }
 		json.Unmarshal(raw, &body)
@@ -848,6 +849,46 @@ func TestNetworkOnlyReportOmitsFileBlocks(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestHealthGoesOnlyToAManagerThatTakesIt(t *testing.T) {
+	port := freePort(t)
+	f := newManager(t, webManifest(port))
+	start(t, enrolled(t, f.srv.URL), fast())
+	eventually(t, "reports", func() bool {
+		var n int
+		f.get(func(f *manager) { n = len(f.reports) })
+		return n > 1
+	})
+	f.get(func(f *manager) {
+		for _, rep := range f.reports {
+			if _, ok := rep["health"]; ok {
+				t.Fatalf("health sent to an older manager: %v", rep)
+			}
+		}
+	})
+	f.set(func(f *manager) { f.health = true })
+	var h map[string]any
+	eventually(t, "a health block", func() bool {
+		f.get(func(f *manager) {
+			if last, ok := f.reports[len(f.reports)-1]["health"].(map[string]any); ok {
+				h = last
+			}
+		})
+		return h != nil
+	})
+	if _, err := time.Parse(time.RFC3339, h["clock"].(string)); err != nil {
+		t.Fatalf("clock %v: %v", h["clock"], err)
+	}
+	if h["goroutines"].(float64) < 1 || h["memory_bytes"].(float64) <= 0 || h["disk_free_bytes"] == nil {
+		t.Fatalf("health %v", h)
+	}
+	if addrs, ok := h["addresses"].([]any); !ok || len(addrs) > maxAddresses {
+		t.Fatalf("addresses %v", h["addresses"])
+	}
+	if _, ok := h["capture"]; ok {
+		t.Fatalf("capture sent without a capture: %v", h)
+	}
 }
 
 func TestForcedEnrolKeepsSharedDir(t *testing.T) {

@@ -218,6 +218,43 @@ type Report struct {
 	Reached   map[string]time.Time `json:"reached"`
 	Files     map[string]FileState `json:"files,omitempty"`
 	Watch     *WatchState          `json:"watch,omitempty"`
+	// Health is sent only to a manager whose last sync answer took it
+	// (Desired.Health), so an older manager never sees a field it refuses.
+	Health *Health `json:"health,omitempty"`
+}
+
+// Health is how the agent itself is doing: shown on its Status tab and turned
+// into problems by the manager (health.py).
+type Health struct {
+	UptimeS       int64    `json:"uptime_s"`
+	MemoryBytes   uint64   `json:"memory_bytes"`
+	Goroutines    int      `json:"goroutines"`
+	DiskFreeBytes *uint64  `json:"disk_free_bytes"` // Of the state directory; nil when unknown.
+	Clock         string   `json:"clock"`           // The agent's UTC time when it sent the report (RFC 3339).
+	Addresses     []string `json:"addresses"`       // Its own unicast addresses, at most 16.
+	// Capture is the packet capture's state; nil when this build has none.
+	Capture *CaptureHealth `json:"capture,omitempty"`
+}
+
+// CaptureHealth is the packet capture's backend and counters.
+type CaptureHealth struct {
+	Backend   string `json:"backend"` // af_packet, bpf, npcap, pktmon or none
+	Available bool   `json:"available"`
+	Enabled   bool   `json:"enabled"`
+	State     string `json:"state"` // off, capturing, failed, unavailable
+	Packets   uint64 `json:"packets"`
+	Dropped   uint64 `json:"dropped"`
+	RingBytes uint64 `json:"ring_bytes"`
+	LastError string `json:"last_error"`
+}
+
+// MarshalJSON keeps addresses a list, never null.
+func (h Health) MarshalJSON() ([]byte, error) {
+	type plain Health
+	if h.Addresses == nil {
+		h.Addresses = []string{}
+	}
+	return json.Marshal(plain(h))
 }
 
 // Desired is the sync response.
@@ -232,6 +269,9 @@ type Desired struct {
 	// Capture is what protocol decoys keep: "research" or "standard"; empty
 	// from a manager older than the protocol decoys, which is standard.
 	Capture string `json:"capture,omitempty"`
+	// Health is whether the manager takes the report's health block; false
+	// from a manager older than agent health.
+	Health bool `json:"health,omitempty"`
 }
 
 type EnrollResult struct {

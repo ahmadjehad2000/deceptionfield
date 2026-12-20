@@ -322,3 +322,11 @@ main > section:first-child, .wizard > section:first-child { margin-top: 0; }
 .pack-runs { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.875rem; }
 .pack-runs li { padding: 0.2rem 0; }
 .tag { display: inline-block; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--df-raised); font-size: 0.8125rem; }
+/* The agent page: tabs and its problem list. */
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--df-line); margin: 0.5rem 0 1rem; }
+.tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; padding: 0.5rem 0.9rem; color: var(--df-muted); }
+.tabs button:hover { background: none; color: var(--df-text); }
+.tabs button.active { color: var(--df-text); border-bottom-color: var(--df-accent); }
+.problems { list-style: none; padding: 0; margin: 0; }
+.problems li { padding: 0.4rem 0; border-bottom: 1px solid var(--df-line); }
+.note-ok { color: var(--df-verified); max-width: 60rem; margin: 0 0 1rem; }

@@ -73,6 +73,15 @@ export function Source() {
           </select>
         </div>
       </div>
+      {(s.hosts ?? []).length > 0 && (
+        <p className="note-ok">
+          This address is one of your own hosts: the agent{" "}
+          {(s.hosts ?? []).map((h, n) => (
+            <span key={h.sensor}>{n > 0 && ", "}<Link to={`/clients/${encodeURIComponent(h.client)}/agents/${encodeURIComponent(h.sensor)}`}>{h.sensor}</Link> ({h.client})</span>
+          ))}{" "}
+          reports it.
+        </p>
+      )}
 
       <dl className="stats">
         {p?.scope === "public" ? (

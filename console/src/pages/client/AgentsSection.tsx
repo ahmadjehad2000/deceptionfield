@@ -6,6 +6,8 @@ import { Table } from "../../components/Table";
 import { capability, siteName, TOKEN_STATE, TOKEN_STATE_TONE } from "../../labels";
 import { exactTime, Time } from "../../time";
 import { useLoad, type Loaded } from "../../useLoad";
+import { Link } from "react-router-dom";
+import { agentPath } from "../agent/AgentPage";
 
 const KIND = { single: "Single", fleet: "Fleet" } as const;
 
@@ -17,6 +19,14 @@ type Target = { kind: "agent"; name: string } | { kind: "token"; id: number; sit
 type Flow = { step: "idle"; focus?: "trigger" | "agents" | "tokens" } | { step: "confirming"; target: Target } | { step: "revoking"; target: Target } | { step: "failed"; message: string };
 
 export const isAgent = (s: SensorOut) => s.group === "agent" || !!s.agent;
+
+/** How many problems its last report shows, failing ones first; nothing when there are none. */
+function ProblemCount({ sensor }: { sensor: SensorOut }) {
+  const problems = sensor.problems ?? [];
+  if (!problems.length) return null;
+  const failing = problems.some((p) => p.level === "fail");
+  return <> <Badge tone={failing ? "fail" : "warn"}>{problems.length} problem{problems.length === 1 ? "" : "s"}</Badge></>;
+}
 
 const describe = (t: Target) => (t.kind === "agent" ? `agent ${t.name}` : `the token for ${t.site} created ${exactTime(t.created)}`);
 
@@ -102,12 +112,12 @@ export function AgentsSection({
             <tbody>
               {agents.map((s) => (
                 <tr key={s.name}>
-                  <td>{s.name}</td>
+                  <td><Link to={agentPath(s.client, s.name)}>{s.name}</Link></td>
                   <td>{siteName(s.site, slug)}</td>
                   <td className="nowrap">{s.agent ? `${s.agent.os}/${s.agent.arch}` : ""}</td>
                   <td className="nowrap">{s.agent?.version ?? ""}</td>
                   <td>{s.agent?.capabilities.map(capability).filter((c, n, all) => all.indexOf(c) === n).join(", ") ?? ""}</td>
-                  <td>{!s.seen ? <Badge tone="muted">Never seen</Badge> : s.healthy ? <Badge tone="ok">Healthy</Badge> : <Badge tone="warn">Not healthy</Badge>}</td>
+                  <td>{!s.seen ? <Badge tone="muted">Never seen</Badge> : s.healthy ? <Badge tone="ok">Healthy</Badge> : <Badge tone="warn">Not healthy</Badge>}<ProblemCount sensor={s} /></td>
                   <td className="fit">{s.seen ? <Time at={s.seen} /> : <span className="muted">Not seen yet</span>}</td>
                   {canAct && (
                     <td className="row-actions">

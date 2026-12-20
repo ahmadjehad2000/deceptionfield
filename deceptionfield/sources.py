@@ -18,6 +18,7 @@ from . import access
 from . import credentials as credentials_module
 from .enrich.data import ATTRIBUTION
 from .models import Fetch, Finding, Incident, Observation, Sensor, Site, SourceProfile
+from .health import owners
 from .rules import lookup, rank, title
 
 PTR_STATES = {"none": "off", "wanted": "pending", "done": "done", "failed": "failed"}
@@ -239,6 +240,7 @@ def detail(user, address, range_="30d", now=None):
         "tools": [{"fingerprint": fp, "tool": known.get(fp), "hits": n} for fp, n in tool_fps.most_common(RELATED_MAX)],
         "payloads": payloads,
         "related": related(sites, ip, digests, set(tool_fps), (profile(ip) or {}).get("asn")),
+        "hosts": owners(ip, sites),  # An internal address one of the caller's agents reports as its own.
     }
 
 

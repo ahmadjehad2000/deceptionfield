@@ -381,3 +381,121 @@ def overview(user, now) -> list[dict]:
                      "worst_severity": highest(by_severity) if by_severity else None, "coverage": mine["coverage"],
                      **tallies, "attention": attention})
     return ranked(rows)
+
+
+
+# --- One agent's status (the agent page's Status tab) --------------------------------------------------------------
+
+DISK_LOW, DISK_CRITICAL = 1 << 30, 100 << 20  # Free bytes in the agent's state directory.
+SKEW_MAX = timedelta(minutes=2)  # Between the agent's clock and the manager's when the report arrived.
+BACKLOG_EVENTS = 1000
+PENDING_FAIL = timedelta(hours=1)
+DROP_SHARE = 0.05  # Of captured packets.
+PROBLEM_LEVELS = ("warn", "fail")
+
+
+def _when(value):
+    from django.utils.dateparse import parse_datetime
+    return parse_datetime(value) if isinstance(value, str) else None
+
+
+def _size(n):
+    for unit in ("bytes", "KB", "MB", "GB", "TB"):
+        if n < 1024 or unit == "TB":
+            return f"{n:.0f} {unit}" if unit == "bytes" else f"{n:.1f} {unit}"
+        n /= 1024
+    return str(n)
+
+
+def clock_skew(sensor):
+    """Seconds the agent's clock was ahead (positive) or behind the manager's at its last report; None unknown."""
+    clock = _when(_part(sensor.report, "health").get("clock"))
+    if clock is None or sensor.seen is None:
+        return None
+    return round((clock - sensor.seen).total_seconds())
+
+
+def agent_problems(sensor, now) -> list[dict]:
+    """What is wrong with a sensor by its last report, worst first: [{level, code, text}], `level` warn or fail.
+    Silence is not here: sensor_state says that. A report too old to trust adds only the silence."""
+    report = sensor.report if isinstance(sensor.report, dict) else {}
+    state = sensor_state(sensor, now)
+    found = []
+
+    def add(level, code, text):
+        found.append({"level": level, "code": code, "text": text})
+
+    if state in ("silent", "stale"):
+        add("fail" if state == "silent" else "warn", "silent", "No report for over 15 minutes" if state == "silent"
+            else "No report for over 30 seconds")
+    if state in ("retired", "never", "silent"):
+        return found
+    for name, row in sorted(_part(report, "listeners").items()):
+        listener_state, reason = _reported("listener", row)
+        if listener_state == "failed":
+            add("fail", "listener-failed", f"Decoy {name} is not serving: {reason}")
+    for name, row in sorted(_part(report, "files").items()):
+        file_state, reason = _reported("file", row)
+        if file_state == "failed":
+            add("fail", "file-failed", f"Decoy file {name} could not be placed: {reason}")
+        elif file_state == "drifted":
+            add("warn", "file-drifted", f"Decoy file {name} was changed; the agent is restoring it")
+    watch = _part(report, "watch")
+    if watch.get("state") == "unavailable":
+        add("warn", "watch-unavailable", f"File access is not watched: {str(watch.get('reason', ''))[:120]}")
+    backlog = report.get("backlog")
+    pending = _when(report.get("oldest_pending"))
+    if pending and pending < now - PENDING_FAIL:
+        add("fail", "backlog-old", "Events have waited over an hour to be sent")
+    elif isinstance(backlog, int) and backlog >= BACKLOG_EVENTS:
+        add("warn", "backlog", f"{backlog:,} events are waiting to be sent")
+    loss = _part(report, "loss")
+    if isinstance(loss.get("count"), int):
+        add("warn", "events-lost", f"{loss['count']:,} events were lost (the queue was full)")
+    health = _part(report, "health")
+    free = health.get("disk_free_bytes")
+    if isinstance(free, int) and free < DISK_LOW:
+        add("fail" if free < DISK_CRITICAL else "warn", "disk-low", f"Only {_size(free)} free for the agent's state")
+    skew = clock_skew(sensor)
+    if skew is not None and abs(skew) > SKEW_MAX.total_seconds():
+        add("warn", "clock-skew", f"Its clock is {abs(skew) // 60} min {'ahead' if skew > 0 else 'behind'}: event "
+            "times are the agent's")
+    capture = _part(health, "capture")
+    if capture.get("enabled"):
+        if capture.get("state") in ("failed", "unavailable"):
+            add("fail", "capture-failed", "Packet capture is on but not capturing: "
+                + (str(capture.get("last_error") or "") or capture.get("state", ""))[:160])
+        packets, dropped = capture.get("packets") or 0, capture.get("dropped") or 0
+        if isinstance(packets, int) and isinstance(dropped, int) and packets + dropped > 0 \
+                and dropped / (packets + dropped) > DROP_SHARE:
+            add("warn", "capture-drops", f"Packet capture dropped {dropped:,} of {packets + dropped:,} packets")
+    found.sort(key=lambda row: PROBLEM_LEVELS.index(row["level"]), reverse=True)
+    return found
+
+
+def status(sensor, now) -> dict:
+    """Everything the Status tab shows of one sensor, from its last report."""
+    report = sensor.report if isinstance(sensor.report, dict) else {}
+    reached = _part(report, "reached")
+    listeners = []
+    for name, row in sorted(_part(report, "listeners").items()):
+        state, reason = _reported("listener", row)
+        listeners.append({"id": name, "state": state, "reason": reason,
+                          "port": row.get("port") if isinstance(row, dict) else None,
+                          "reached": _when(reached.get(name))})
+    files = [{"id": name, "state": _reported("file", row)[0], "reason": _reported("file", row)[1]}
+             for name, row in sorted(_part(report, "files").items())]
+    health = _part(report, "health")
+    watch = _part(report, "watch")
+    return {"state": sensor_state(sensor, now), "seen": sensor.seen, "agent": _part(report, "agent") or None,
+            "health": health or None, "clock_skew_s": clock_skew(sensor), "listeners": listeners, "files": files,
+            "watch": {"state": watch.get("state"), "reason": watch.get("reason", "")} if watch else None,
+            "backlog": report.get("backlog") if isinstance(report.get("backlog"), int) else None,
+            "oldest_pending": _when(report.get("oldest_pending")), "loss": _part(report, "loss") or None,
+            "problems": agent_problems(sensor, now)}
+
+
+def owners(ip, sites):
+    """The live sensors of `sites` whose agent reports `ip` as one of its own addresses: [{sensor, site, client}]."""
+    rows = Sensor.objects.filter(site_id__in=sites, retired=False, report__health__addresses__contains=[ip])
+    return [{"sensor": s.name, "site": s.site_id, "client": s.site.client_id} for s in rows.select_related("site")[:5]]

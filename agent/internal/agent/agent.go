@@ -183,7 +183,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		return fmt.Errorf("agent: not enrolled: %w", err)
 	}
 	files := filedecoy.New(cfg.SharedDir, cfg.LedgerPath(), Sink(sp), time.Now)
-	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files)}
+	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, started: time.Now()}
 	defer s.watcher.Close()
 	// The drift check runs on its own clock, so a failing manager does not
 	// delay it; it has stopped before run returns and the caller closes sp.
@@ -242,6 +242,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			engine.SetDetail(d.Detail >= 1)
 			engine.SetCapture(d.Detail, d.Capture)
 			sh.detail = d.Detail >= 1
+			s.health = d.Health
 			s.serve(plan(d))
 			if raw, err := json.Marshal(d); err == nil && !bytes.Equal(raw, saved) {
 				if err := state.SaveDesired(cfg.Dir, d); err != nil {
@@ -282,6 +283,12 @@ type surfaces struct {
 
 	states map[string]wire.State
 	watch  wire.WatchState
+
+	// dir and started feed the health block, sent once the manager takes it.
+	dir     string
+	started time.Time
+	health  bool
+	capture func() *wire.CaptureHealth
 }
 
 // serve applies m at revision; a nil m stops everything and removes the
@@ -333,6 +340,9 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	if s.files.Planned() {
 		watch := filedecoy.Wire(s.watch)
 		r.Files, r.Watch = s.files.States(), &watch
+	}
+	if s.health {
+		r.Health = health(s.dir, s.started, s.capture)
 	}
 	return r
 }

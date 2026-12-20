@@ -207,6 +207,8 @@ export interface SensorOut {
   /** What its protocol decoys capture, and its own setting (null follows the host default). */
   capture: CaptureLevel;
   capture_own: CaptureLevel | null;
+  /** What is wrong with it by its last report, worst first (health.agent_problems). */
+  problems?: AgentProblem[];
 }
 
 export type CaptureLevel = "research" | "standard";
@@ -385,6 +387,8 @@ export interface SourcePage {
 }
 
 export interface SourceDetail {
+  /** The agent hosts that report this address as their own (an internal address only). */
+  hosts?: { sensor: string; site: string; client: string }[];
   ip: string;
   profile: SourceProfile | null;
   hits: number;
@@ -827,3 +831,22 @@ export type IncidentPack = {
   runs: { kind: string; outcome: PackOutcome; detail: string; at: string; dry_run: boolean }[];
 };
 export type IncidentPacks = { packs: IncidentPack[]; tags: string[]; can_act: boolean };
+
+// Agent health (docs/agent.md#health-and-status).
+export type AgentProblem = { level: "warn" | "fail"; code: string; text: string };
+export type CaptureHealth = {
+  backend: "af_packet" | "bpf" | "npcap" | "pktmon" | "none"; available: boolean; enabled: boolean;
+  state: "off" | "capturing" | "failed" | "unavailable"; packets: number; dropped: number; ring_bytes: number; last_error: string;
+};
+export type AgentHealth = {
+  uptime_s: number; memory_bytes: number; goroutines: number; disk_free_bytes: number | null; clock: string;
+  addresses: string[]; capture?: CaptureHealth | null;
+};
+export type SensorStatus = {
+  sensor: SensorOut; state: "healthy" | "stale" | "silent" | "never" | "retired"; seen: string | null; agent: AgentInfo | null;
+  health: AgentHealth | null; clock_skew_s: number | null;
+  listeners: { id: string; state: string; reason: string; port: number | null; reached: string | null }[];
+  files: { id: string; state: string; reason: string }[]; watch: { state: string | null; reason: string } | null;
+  backlog: number | null; oldest_pending: string | null; loss: { count: number; first: string; last: string } | null;
+  problems: AgentProblem[];
+};

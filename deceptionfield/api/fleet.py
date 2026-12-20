@@ -5,11 +5,11 @@ from django.utils import timezone
 from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 
-from .. import access, audit, monitoring, research, services
+from .. import access, audit, health, monitoring, research, services
 from ..models import Sensor
 from .clients import ADMIN
 from .common import forbid
-from .schemas import SensorOut
+from .schemas import SensorOut, SensorStatusOut
 
 router = Router(tags=["fleet"])
 
@@ -22,7 +22,7 @@ def _out(sensor, now):
     return {"name": sensor.name, "client": sensor.site.client_id, "site": sensor.site_id, "group": sensor.group,
             "seen": sensor.seen, "retired": sensor.retired, "healthy": monitoring.healthy(sensor, now),
             "agent": (sensor.report or {}).get("agent"), "capture": sensor.capture_level,
-            "capture_own": sensor.capture}
+            "capture_own": sensor.capture, "problems": health.agent_problems(sensor, now)}
 
 
 class CaptureIn(Schema):
@@ -68,6 +68,17 @@ def set_capture(request, name: str, body: CaptureIn):
     except ValueError as error:
         raise HttpError(422, str(error)) from error
     return _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now())
+
+
+@router.get("/{name}/status", response=SensorStatusOut)
+def sensor_status(request, name: str):
+    """One sensor's status from its last report: its listeners, decoy files, queue, the agent's own health and
+    the problems found in them (health.status). Anyone who sees the sensor."""
+    sensor = _sensors(request.auth).filter(pk=name).first()
+    if sensor is None:
+        raise Http404
+    now = timezone.now()
+    return {"sensor": _out(sensor, now), **health.status(sensor, now)}
 
 
 @router.get("/{name}", response=SensorOut)

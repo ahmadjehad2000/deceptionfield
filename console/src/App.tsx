@@ -10,6 +10,7 @@ import { Source } from "./pages/Source";
 import { Detections } from "./pages/detections/Detections";
 import { DetectionEditor } from "./pages/detections/Editor";
 import { Playbooks } from "./pages/playbooks/Playbooks";
+import { AgentPage } from "./pages/agent/AgentPage";
 import { Sources } from "./pages/Sources";
 import { Incident } from "./pages/Incident";
 import { Incidents } from "./pages/Incidents";
@@ -56,6 +57,7 @@ export function ConsoleRoutes() {
             </Route>
             <Route path="/clients/:slug/monitoring" element={<ClientMonitoring />} />
             <Route path="/clients/:slug/incidents" element={<Incidents />} />
+            <Route path="/clients/:slug/agents/:name" element={<AgentPage />} />
             <Route path="/incidents" element={<Incidents />} />
             <Route path="/incidents/:id" element={<Incident />} />
             <Route path="/sources" element={<Sources />} />

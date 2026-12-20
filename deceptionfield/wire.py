@@ -2,6 +2,8 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
+from ipaddress import IPv4Address, IPv6Address
+
 from pydantic import AwareDatetime, Field, model_validator
 from typing import ClassVar, Literal
 from .contracts import HOST_PROTOCOLS, PRIVILEGED_PORT, SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short
@@ -61,6 +63,29 @@ class WatchState(_Stated):
     state: Literal["off", "starting", "watching", "unavailable"]
 
 
+class CaptureHealth(Contract):
+    """The packet capture's state on an agent (docs/packet-capture.md)."""
+    backend: Literal["af_packet", "bpf", "npcap", "pktmon", "none"]
+    available: bool
+    enabled: bool
+    state: Literal["off", "capturing", "failed", "unavailable"]
+    packets: int = Field(ge=0)
+    dropped: int = Field(ge=0)
+    ring_bytes: int = Field(ge=0)
+    last_error: str = Field(default="", max_length=200)
+
+
+class Health(Contract):
+    """How an agent itself is doing (health.agent_problems): sent only once the sync answer said `health`."""
+    uptime_s: int = Field(ge=0)
+    memory_bytes: int = Field(ge=0)
+    goroutines: int = Field(ge=0)
+    disk_free_bytes: int | None = Field(ge=0)
+    clock: AwareDatetime
+    addresses: list[IPv4Address | IPv6Address] = Field(max_length=16)
+    capture: CaptureHealth | None = None
+
+
 class Enrol(Contract):
     token: str = Field(max_length=200)
     hostname: str = Field(max_length=255)
@@ -83,6 +108,7 @@ class Report(Contract):
     renderer: Literal["disabled","rendered","fallback"] = "disabled"
     files: dict[Name, FileState] = Field(default_factory=dict, max_length=64)
     watch: WatchState | None = None
+    health: Health | None = None
 
     @property
     def file_decoy(self):
@@ -190,6 +216,7 @@ def wire(request, operation):
             runtime = {"id": profile.pk, "profile": profile.profile} if profile else None
             return JsonResponse({"runtime_supported": True, "runtime": runtime, "manifest":manifest, "commissioning": True, "session_lineage": True,
                                  "detail": capture.VERSION,  # The newest contracts.Detail an event may carry.
+                                 "health": True,  # The report may carry Health.
                                  "capture": sensor.capture_level,  # What its protocol decoys keep (settings).
                                  "revision":revision.pk if revision else None,"generation":sensor.generation,
                                  "reset_epoch":sensor.change_set.filter(operation="reset").count()})
