@@ -1,0 +1,24 @@
+# The public entry point (compose profile "public"): automatic HTTPS from Let's Encrypt for DF_PUBLIC_HOST, and
+# only what the internet needs: token paths, agent sync and agent downloads. The console stays on the loopback
+# port unless DF_PUBLIC_CONSOLE=1 swaps in Caddyfile.console. Ports 80 and 443 must reach this host.
+{
+	admin off
+}
+
+{$DF_PUBLIC_HOST} {
+	encode gzip
+	@public path /c/* /d/* /k/* /l/* /m/* /a/* /t/* /w/* /wire/* /agent/download/*
+	handle @public {
+		reverse_proxy manager:18720 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle {
+		respond 404
+	}
+	log {
+		output stderr
+		format console
+		level ERROR
+	}
+}

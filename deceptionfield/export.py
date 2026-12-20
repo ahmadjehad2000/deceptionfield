@@ -234,10 +234,11 @@ def worker(once=False, process=work):
     while True:
         try:
             claimed = process()
-            if process is work:  # The default worker also runs custom detections, then playbook packs.
-                from . import detections, packs
+            if process is work:  # The default worker also runs custom detections, playbook packs and self-tests.
+                from . import detections, packs, reachability
                 claimed += detections.evaluate()
                 claimed += packs.tick()
+                claimed += reachability.work()
             this_minute = timezone.now().replace(second=0,microsecond=0)
             if not once and process is work and this_minute != last_minute:
                 minute(timezone.now())

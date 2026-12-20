@@ -34,9 +34,26 @@ DF_CAPTURE=${DF_CAPTURE:-research}
 case $DF_CAPTURE in research|standard) ;; *) echo "deceptionfield: DF_CAPTURE must be research or standard" >&2; exit 1 ;; esac
 DF_DEMO=${DF_DEMO:-0}
 case $DF_DEMO in 0|1) ;; *) echo "deceptionfield: DF_DEMO must be 0 or 1" >&2; exit 1 ;; esac
+# Reachability (docs/reachability.md). DF_PUBLIC_HOST=df.example.com runs Caddy on ports 80 and 443 with automatic
+# HTTPS for that name, serving token paths and agent sync (DF_PUBLIC_CONSOLE=1 adds the console). DF_TUNNEL=1 with
+# DF_TUNNEL_TOKEN uses a Cloudflare named tunnel instead of open ports; DF_PUBLIC_HOST is then the tunnel's hostname.
+DF_PUBLIC_HOST=${DF_PUBLIC_HOST:-}
+DF_PUBLIC_CONSOLE=${DF_PUBLIC_CONSOLE:-0}
+DF_TUNNEL=${DF_TUNNEL:-0}
+DF_TUNNEL_TOKEN=${DF_TUNNEL_TOKEN:-}
+case $DF_PUBLIC_CONSOLE in 0|1) ;; *) echo "deceptionfield: DF_PUBLIC_CONSOLE must be 0 or 1" >&2; exit 1 ;; esac
+case $DF_TUNNEL in 0|1) ;; *) echo "deceptionfield: DF_TUNNEL must be 0 or 1" >&2; exit 1 ;; esac
+if [ -n "$DF_PUBLIC_HOST" ] && ! printf '%s' "$DF_PUBLIC_HOST" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$'; then
+  echo "deceptionfield: DF_PUBLIC_HOST must be a DNS name such as df.example.com" >&2; exit 1
+fi
+if [ "$DF_TUNNEL" -eq 1 ] && { [ -z "$DF_TUNNEL_TOKEN" ] || [ -z "$DF_PUBLIC_HOST" ]; }; then
+  echo "deceptionfield: DF_TUNNEL=1 needs DF_TUNNEL_TOKEN (the tunnel's token) and DF_PUBLIC_HOST (its public hostname)" >&2; exit 1
+fi
+entry=
+if [ "$DF_TUNNEL" -eq 1 ]; then entry=tunnel; elif [ -n "$DF_PUBLIC_HOST" ]; then entry=caddy; fi
 SIGNER="^https://github\\.com/$REPO/\\.github/workflows/release\\.yml@refs/tags/v"
 ISSUER=https://token.actions.githubusercontent.com
-FILES="compose.yaml ingress.conf cowrie.cfg userdb.txt"
+FILES="compose.yaml ingress.conf cowrie.cfg userdb.txt caddy/Caddyfile caddy/Caddyfile.console"
 
 die() { echo "deceptionfield: $*" >&2; exit 1; }
 
@@ -140,6 +157,11 @@ if [ "$resume" -eq 0 ]; then
       die "Port $port is already in use: free it or set $name to another port."
     fi
   done
+  if [ "$entry" = caddy ]; then
+    for port in 80 443; do
+      if port_busy "$port"; then die "Port $port is already in use: Caddy needs ports 80 and 443 for automatic HTTPS (or use DF_TUNNEL=1)."; fi
+    done
+  fi
 else
   echo "Resuming an unfinished install in $DF_HOME"
 fi
@@ -163,7 +185,8 @@ for f in $FILES; do
   [ "$resume" -eq 1 ] && [ -f "$DF_HOME/$f" ] && continue
   # Write to a temporary file and move it into place only on success, so a truncated
   # download is never kept (a resume would skip an existing file).
-  tmp=$(mktemp "$DF_HOME/.$f.XXXXXX")
+  mkdir -p "$DF_HOME/$(dirname "$f")"
+  tmp=$(mktemp "$DF_HOME/$(dirname "$f")/.$(basename "$f").XXXXXX")
   if [ -n "$here" ]; then
     cp "$here/deploy/$f" "$tmp" || { rm -f "$tmp"; die "Could not copy $here/deploy/$f"; }
   else
@@ -181,9 +204,24 @@ DF_MANAGER_PORT=$DF_MANAGER_PORT
 DF_SENSOR_PORT=$DF_SENSOR_PORT
 COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME
 ENV
+if [ -n "$entry" ]; then
+  # The tunnel token is a secret: .env is then readable by its owner only.
+  chmod 600 "$DF_HOME/.env"
+  {
+    echo "DF_ENTRY=$entry"
+    echo "DF_PUBLIC_HOST=$DF_PUBLIC_HOST"
+    if [ "$entry" = caddy ]; then
+      if [ "$DF_PUBLIC_CONSOLE" -eq 1 ]; then echo "DF_CADDYFILE=Caddyfile.console"; fi
+    else
+      echo "DF_TUNNEL_TOKEN=$DF_TUNNEL_TOKEN"
+    fi
+  } >> "$DF_HOME/.env"
+fi
 profiles=
 if [ "$DF_FETCH" -eq 1 ]; then profiles=fetch; fi
 if [ "$DF_PROFILE" = research ]; then profiles=${profiles:+$profiles,}ssh; fi
+if [ "$entry" = caddy ]; then profiles=${profiles:+$profiles,}public; fi
+if [ "$entry" = tunnel ]; then profiles=${profiles:+$profiles,}tunnel; fi
 if [ -n "$profiles" ]; then echo "COMPOSE_PROFILES=$profiles" >> "$DF_HOME/.env"; fi
 fi
 
@@ -193,6 +231,8 @@ if [ "$init_done" -eq 0 ]; then
   flags="--capture $DF_CAPTURE"
   if [ "$DF_FETCH" -eq 1 ]; then flags="$flags --fetch"; fi
   if [ "$DF_PROFILE" = research ]; then flags="$flags --ssh"; fi
+  if [ -n "$entry" ]; then flags="$flags --host $DF_PUBLIC_HOST --public-url https://$DF_PUBLIC_HOST"; fi
+  if [ "$entry" = caddy ] && [ "$DF_PUBLIC_CONSOLE" -eq 1 ]; then flags="$flags --secure-cookies"; fi
   # shellcheck disable=SC2086 # the flags are words of our own, split on purpose
   docker run --rm --user "$(id -u):$(id -g)" -v "$DF_HOME:/data" "$IMAGE" init /data --first-run $flags
 fi
@@ -234,6 +274,9 @@ code=$(compose run --rm -T manager --config /config/manager.toml setup-code </de
 # 11. Done
 echo
 echo "deceptionfield $DF_VERSION is ready."
+if [ -n "$entry" ]; then
+  echo "  Public address: https://$DF_PUBLIC_HOST (tokens and agents). Check it in the console: Settings, Reachability, Run the self-test."
+fi
 if [ -n "$code" ]; then
   echo "  Open http://127.0.0.1:$DF_MANAGER_PORT/app/setup and enter this setup code: $code"
   echo "  The code is valid for 24 hours. Get a new one with:"

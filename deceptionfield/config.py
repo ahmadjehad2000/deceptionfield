@@ -74,6 +74,14 @@ def _hosts(value, _other):
             raise ValueError(f"Not a host name: {host}")
 
 
+def _ip(value):
+    import ipaddress
+    try:
+        ipaddress.ip_address(str(value))
+    except ValueError:
+        raise ValueError("Use an IP address, for example 1.1.1.1") from None
+
+
 def _feeds(value, _other):
     if value is None:
         return
@@ -85,18 +93,24 @@ def _feeds(value, _other):
 
 KEYS: dict[str, Key] = {k.key: k for k in (
     # Organization
-    Key("public_url", "organization", "Public address", "url", None, ("public_url",),
+    Key("public_url", "reachability", "Public address", "url", None, ("public_url",),
         help="The manager's address as the internet reaches it: in agent install commands, canary links and notices",
         check=_url),
-    Key("hosts", "organization", "Allowed host names", "list", ["127.0.0.1", "localhost"], ("hosts",),
+    Key("hosts", "reachability", "Allowed host names", "list", ["127.0.0.1", "localhost"], ("hosts",),
         help="Every name the manager is reached by, including the public address's host", check=_hosts),
-    Key("secure_cookies", "organization", "Secure cookies", "bool", False, ("secure_cookies",),
+    Key("secure_cookies", "reachability", "Secure cookies", "bool", False, ("secure_cookies",),
         help="Send sign-in cookies over HTTPS only. Turn on behind an HTTPS entry point"),
-    Key("canary.base_url", "organization", "Canary link base", "url", None, attr="CANARY_BASE_URL",
+    Key("canary.base_url", "reachability", "Canary link base", "url", None, attr="CANARY_BASE_URL",
         env="DF_CANARY_BASE_URL", help="Where URL tokens point, if not the public address", check=_url),
-    Key("canary.dns_zone", "organization", "Canary DNS zone", "text", None, attr="CANARY_DNS_ZONE",
+    Key("canary.dns_zone", "reachability", "Canary DNS zone", "text", None, attr="CANARY_DNS_ZONE",
         env="DF_CANARY_DNS_ZONE", editable=False,
         help="Set with DF_CANARY_DNS_ZONE in .env: the DNS responder service reads it too"),
+    Key("trusted_proxies", "reachability", "Trusted proxies", "list", [], ("trusted_proxies",), attr="TRUSTED_PROXIES",
+        env="DF_TRUSTED_PROXIES", check=lambda v, _o: [_ip(x) for x in v],
+        help="Addresses of the proxies in front of the manager; a token hit through one is credited to the address it "
+             "forwards. The bundled entry points set this themselves"),
+    Key("reachability.resolver", "reachability", "Resolver for the DNS token test", "text", "1.1.1.1",
+        help="A public resolver the self-test asks for a name in the canary DNS zone", check=lambda v, _o: _ip(v)),
     # Capture and research
     Key("capture.default", "capture", "What decoys keep", "choice", "research", ("capture", "default"),
         attr="CAPTURE_DEFAULT", choices=("research", "standard"),
@@ -156,7 +170,7 @@ SECTIONS: dict[str, dict] = {
     "destinations": {"tab": "destinations", "label": "Install-wide destinations (host only)", "named": True,
                      "editable": False},
 }
-TABS = (("organization", "Organization"), ("signin", "Sign-in"), ("capture", "Capture and research"),
+TABS = (("organization", "Organization"), ("reachability", "Reachability"), ("signin", "Sign-in"), ("capture", "Capture and research"),
         ("fetch", "Payload fetching"), ("enrich", "Enrichment"), ("ai", "AI"), ("cloud", "Cloud connectors"),
         ("destinations", "Destinations"), ("intel", "Threat intel"), ("reports", "Reports"), ("agents", "Agents"))
 

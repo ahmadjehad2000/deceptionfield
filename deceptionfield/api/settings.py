@@ -4,7 +4,7 @@ import ipaddress
 from typing import Annotated, Any
 
 from django.http import Http404
-from ninja import Router, Schema
+from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -238,3 +238,24 @@ def delete_section(request, name: str):
     from ..models import Setting
     Setting.objects.filter(key__startswith=f"secret:{name}.").delete()
     return {"name": name, "value": config.section(name), "source": config.section_source(name)}
+
+
+@router.get("/settings/reachability")
+def get_reachability(request):
+    """How the deployment is reached (`entry`: caddy, tunnel or none, and the public host it names), the public
+    address in effect, and the latest self-test with each check's state and what to fix."""
+    _admin(request)
+    from .. import reachability
+    return {"entry": reachability.entry(), "public_url": config.value("canary.base_url") or config.value("public_url"),
+            "dns_zone": config.value("canary.dns_zone"), "latest": reachability.latest()}
+
+
+@router.post("/settings/reachability/test", response={202: dict})
+def test_reachability(request):
+    """Queue a self-test for the worker, which has the only route out; at most one waits at a time. 202 with the
+    queued test; poll GET /settings/reachability for its result. Audited (`reachability.test`)."""
+    _admin(request)
+    from .. import audit, reachability
+    test = reachability.request(request.auth.get_username())
+    audit.record(request.auth.get_username(), "reachability.test", client=None, target_type="selftest", target_id=str(test.pk))
+    return Status(202, {"id": test.pk})

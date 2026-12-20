@@ -95,11 +95,14 @@ Set these environment variables before running the installer.
 | `DF_PROFILE` | `default` | `research` also runs the SSH decoy (Cowrie, compose profile `ssh`), points the sensor at it and its log, and starts from a sample plan with an SSH listener on port 18722 (host port 19722, loopback). See [Research capture](research.md). |
 | `DF_CAPTURE` | `research` | `standard` writes `[capture] default = "standard"`: no decoy keeps cleartext passwords, commands or sessions. Each deployment can still be switched in the console. |
 | `DF_DEMO` | `0` | `1` adds two demo clients whose hits raise every rule (`deceptionfield demo`), to look around before deploying. Archive them to put them away. |
+| `DF_PUBLIC_HOST` | empty | A DNS name such as `df.example.com`: runs Caddy on ports 80 and 443 with automatic HTTPS for it (compose profile `public`) and sets the public address. See [Reachability](reachability.md). |
+| `DF_PUBLIC_CONSOLE` | `0` | With `DF_PUBLIC_HOST`, `1` also serves the console and sign-in pages there and turns on secure cookies. |
+| `DF_TUNNEL`, `DF_TUNNEL_TOKEN` | `0` | `1` with a Cloudflare named tunnel's token runs `cloudflared` (compose profile `tunnel`) instead of opening ports; `DF_PUBLIC_HOST` is then the tunnel's public hostname. |
 | `COMPOSE_PROJECT_NAME` | `deceptionfield` | Compose project name, saved in `.env` and used for the containers and the database volume. |
 
 The result is saved in `$DF_HOME/.env`. Edit it and run `docker compose up -d` in that directory to apply a change.
 
-To expose the manager beyond the host, put your own TLS reverse proxy in front of it and set `secure_cookies = true` and `hosts` in `manager/manager.toml` ([configuration](configuration.md)).
+To make tokens and agents reach the manager from the internet, install with `DF_PUBLIC_HOST` (Caddy) or `DF_TUNNEL=1` (Cloudflare Tunnel), or put your own TLS proxy in front of it; then run the self-test in **Settings, Reachability**. See [Reachability](reachability.md).
 
 ## Demo data
 

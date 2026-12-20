@@ -1,0 +1,17 @@
+# As Caddyfile, and the console and sign-in pages as well (DF_PUBLIC_CONSOLE=1). Every account has a second
+# factor, but a console on the internet is still something to decide on purpose.
+{
+	admin off
+}
+
+{$DF_PUBLIC_HOST} {
+	encode gzip
+	reverse_proxy manager:18720 {
+		header_up X-Forwarded-Proto https
+	}
+	log {
+		output stderr
+		format console
+		level ERROR
+	}
+}

@@ -22,6 +22,16 @@ def test_init_creates_layout(tmp_path):
     assert "example.test" in config["hosts"]
 
 
+def test_init_writes_the_public_entry_point(tmp_path):
+    bootstrap.init_layout(tmp_path, ["df.example.com"], public_url="https://df.example.com", secure_cookies=True)
+    config = tomllib.loads((tmp_path / "manager" / "manager.toml").read_text())
+    assert (config["public_url"], config["secure_cookies"]) == ("https://df.example.com", True)
+    assert "df.example.com" in config["hosts"] and config["postgres"]["host"] == "postgres"
+    plain = tmp_path / "plain"
+    bootstrap.init_layout(plain, [])
+    assert "public_url" not in tomllib.loads((plain / "manager" / "manager.toml").read_text())
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX modes")
 def test_init_creates_layout_with_private_modes(tmp_path):
     result = bootstrap.init_layout(tmp_path, [])

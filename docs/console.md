@@ -98,7 +98,7 @@ Findings are grouped into incidents: one client, one site, one source (a network
 
 ## Settings
 
-`/app/settings` (MSSP admins) edits every value the manager reads while it runs, by tab: Organization, Sign-in, Capture and research, Payload fetching, Enrichment, AI, Cloud connectors, Destinations, Threat intel, Reports and Agents. Each value says whether it comes from `manager.toml` (locked), was set here, or is the default; **Reset** returns it to the default. Secrets are write-only. A provider, connector, profile or feed is added from a form built from its type. See [Settings in the console](configuration.md#settings-in-the-console).
+`/app/settings` (MSSP admins) edits every value the manager reads while it runs, by tab: Organization, Reachability (with the [self-test](reachability.md#the-self-test)), Sign-in, Capture and research, Payload fetching, Enrichment, AI, Cloud connectors, Destinations, Threat intel, Reports and Agents. Each value says whether it comes from `manager.toml` (locked), was set here, or is the default; **Reset** returns it to the default. Secrets are write-only. A provider, connector, profile or feed is added from a form built from its type. See [Settings in the console](configuration.md#settings-in-the-console).
 
 ## Destinations and routing
 

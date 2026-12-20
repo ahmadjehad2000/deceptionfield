@@ -42,7 +42,7 @@ from django.http.request import UnreadablePostError
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 
-from . import aitraps, canaries, cloud, tripwires
+from . import aitraps, canaries, cloud, config, reachability, tripwires
 from .channels import webhook
 from .models import CanaryToken
 
@@ -238,15 +238,28 @@ def url_detail(request, rest):
 
 
 def _source(request):
-    """The socket peer; forwarded addresses are evidence only (there is no trusted-proxy layer to apply)."""
+    """The socket peer, or, when the peer is a trusted proxy (the bundled Caddy or tunnel), the right-most address of
+    X-Forwarded-For: the one that proxy appended. Anything left of it was sent by the client and stays evidence only."""
     try:
-        return str(ip_address(request.META.get("REMOTE_ADDR", "")))
+        peer = str(ip_address(request.META.get("REMOTE_ADDR", "")))
     except ValueError:
         return None
+    if peer in (config.value("trusted_proxies") or []):
+        forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
+        try:
+            return str(ip_address(forwarded))
+        except ValueError:
+            return peer
+    return peer
 
 
 @csrf_exempt
 def hit(request, ident, rest=""):
+    selftest = reachability.answer(ident) if request.method == "GET" else None
+    if selftest:  # The reachability self-test's signed nonce: answered, never recorded.
+        response = HttpResponse(selftest, content_type="text/plain; charset=utf-8")
+        response["Cache-Control"] = "no-store"
+        return response
     key = ident[:64]
     if "\x00" in key:  # PostgreSQL refuses NUL in text; no ident has one.
         key = ""

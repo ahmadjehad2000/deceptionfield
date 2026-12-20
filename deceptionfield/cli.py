@@ -276,6 +276,8 @@ def main():
     init.add_argument("--first-run", action="store_true", help="Do not create operator.pass; make the first administrator with a setup code")
     init.add_argument("--fetch", action="store_true", help="Turn on payload fetching through Tor ([fetch] enabled)")
     init.add_argument("--ssh", action="store_true", help="Point the sensor at the Cowrie SSH decoy and its log")
+    init.add_argument("--public-url", help="The public entry point's address (https://DF_PUBLIC_HOST); add its host with --host")
+    init.add_argument("--secure-cookies", action="store_true", help="Sign-in cookies over HTTPS only (a public console)")
     init.add_argument("--capture", choices=["research", "standard"],
                       help="The organization's capture level; research (the default) writes nothing")
     setup = commands.add_parser("setup")
@@ -409,7 +411,8 @@ def main():
     if args.action == "init":
         from .bootstrap import init_layout
         result = init_layout(args.base, args.host, operator_password=not args.first_run, fetch=args.fetch,
-                             ssh=args.ssh, capture=args.capture)
+                             ssh=args.ssh, capture=args.capture, public_url=args.public_url,
+                             secure_cookies=args.secure_cookies)
         print(("Created" if result.created else "Already initialised")
               + ("" if args.first_run else f" · operator password in {result.operator_password_file}"))
         return

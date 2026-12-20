@@ -24,12 +24,17 @@ services:
     environment:
       DF_CANARY_DNS_ZONE: ${DF_CANARY_DNS_ZONE:-}
       DF_CANARY_BASE_URL: ${DF_CANARY_BASE_URL:-}
+      # The public entry point (install.sh writes these): caddy, tunnel or empty, and the host Caddy serves.
+      DF_ENTRY: ${DF_ENTRY:-}
+      DF_PUBLIC_HOST: ${DF_PUBLIC_HOST:-}
+      # Caddy and cloudflared have fixed addresses on the public network: only they may say who a token's caller was.
+      DF_TRUSTED_PROXIES: ${DF_PUBLIC_PREFIX:-172.31.250}.2,${DF_PUBLIC_PREFIX:-172.31.250}.3
     # samples: payloads the fetch worker kept, for the audited download (read-only here).
     # captures: opt-in packet captures agents upload, kept encrypted (docs/packet-capture.md).
     volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/samples:/samples:ro","${DF_HOME}/captures:/captures"]
     depends_on:
       postgres: {condition: service_healthy}
-    networks: [database,wire]
+    networks: [database,wire,public]
   worker:
     restart: unless-stopped
     image: *image
@@ -91,6 +96,33 @@ services:
     volumes: ["${DF_HOME}/ingress.conf:/etc/nginx/nginx.conf:ro"]
     depends_on: [manager,sensor]
     networks: [entry,wire]
+  # The public entry point (profile "public"): automatic HTTPS for DF_PUBLIC_HOST from Let's Encrypt, serving the
+  # token paths, agent sync and agent downloads (and the console with DF_PUBLIC_CONSOLE=1). docs/reachability.md.
+  caddy:
+    profiles: [public]
+    restart: unless-stopped
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    environment:
+      DF_PUBLIC_HOST: ${DF_PUBLIC_HOST:-}
+    ports: ["${DF_HTTP_PUBLISH:-80}:80","${DF_HTTPS_PUBLISH:-443}:443","${DF_HTTPS_PUBLISH:-443}:443/udp"]
+    volumes: ["${DF_HOME}/caddy/${DF_CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro","caddy-data:/data","caddy-config:/config"]
+    depends_on: [manager]
+    networks:
+      entry: {}
+      public: {ipv4_address: "${DF_PUBLIC_PREFIX:-172.31.250}.2"}
+  # Instead of opening ports: a Cloudflare named tunnel (profile "tunnel"). Its public hostname is set in the
+  # Cloudflare dashboard with the service http://manager:18720. Hits then pass through Cloudflare.
+  tunnel:
+    profiles: [tunnel]
+    restart: unless-stopped
+    image: cloudflare/cloudflared:2025.11.1@sha256:89ee50efb1e9cb2ae30281a8a404fed95eb8f02f0a972617526f8c5b417acae2
+    command: ["tunnel","--no-autoupdate","run"]
+    environment:
+      TUNNEL_TOKEN: ${DF_TUNNEL_TOKEN:-}
+    depends_on: [manager]
+    networks:
+      egress: {}
+      public: {ipv4_address: "${DF_PUBLIC_PREFIX:-172.31.250}.3"}
   canary-dns:
     profiles: [dns]
     # Not unless-stopped: without DF_CANARY_DNS_ZONE it exits 1 at once, and it should stop, not loop.
@@ -177,6 +209,8 @@ secrets:
     file: ${DF_HOME:?set DF_HOME}/manager/pg.pass
 volumes:
   database:
+  caddy-data:
+  caddy-config:
   cowrie-log:
   tor-data:
 networks:
@@ -184,6 +218,10 @@ networks:
   wire: {internal: true}
   emulation: {internal: true}
   entry: {}
+  # The manager and its public entry points only, at fixed addresses (DF_PUBLIC_PREFIX if 172.31.250.0/29 is taken).
+  public:
+    internal: true
+    ipam: {config: [{subnet: "${DF_PUBLIC_PREFIX:-172.31.250}.0/29"}]}
   egress: {}  # The workers send outbound (notices, tickets, SIEM, AI and cloud providers); nothing listens on it.
   dns: {}
   fetch: {internal: true}

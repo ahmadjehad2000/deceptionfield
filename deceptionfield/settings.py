@@ -64,6 +64,10 @@ CSRF_COOKIE_SAMESITE = "Strict"
 # address of the request that shows it.
 CANARY_DNS_ZONE = canary_dns_zone(os.environ.get("DF_CANARY_DNS_ZONE"))
 CANARY_BASE_URL = os.environ.get("DF_CANARY_BASE_URL", "").strip() or None
+# The public entry point (Caddy or the Cloudflare tunnel) at a fixed address on its own network: a token hit's source is
+# the right-most X-Forwarded-For address only when the request came from one of these (canaryhttp._source).
+TRUSTED_PROXIES = [p.strip() for p in os.environ.get("DF_TRUSTED_PROXIES", "").split(",") if p.strip()] or list(
+    CONFIG.get("trusted_proxies", []))
 # What protocol decoys capture: `research` (the default) keeps cleartext passwords (encrypted), commands and file
 # hashes for RESEARCH_RETENTION_DAYS; `standard` keeps who signed in and the shape of what they tried. A sensor's
 # own setting (Sensor.capture) wins over this one.

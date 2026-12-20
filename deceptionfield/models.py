@@ -897,6 +897,17 @@ class Setting(models.Model):
     updated = models.DateTimeField(default=timezone.now)
 
 
+class SelfTest(models.Model):
+    """A reachability self-test (reachability.py): asked for in the console, run by the worker over its egress,
+    which is the only service that can reach the internet. `result` is the list of checks; `ok` is None until done."""
+    actor = models.CharField(max_length=150)
+    requested = models.DateTimeField(default=timezone.now)
+    completed = models.DateTimeField(null=True, blank=True)
+    ok = models.BooleanField(null=True)
+    target = models.CharField(max_length=500, blank=True)
+    result = models.JSONField(default=list)
+
+
 class PacketCapture(models.Model):
     """The packets of one observation's conversation that its agent captured and uploaded (packets.receive): kept
     as PCAP_DIR/<file>, the gzipped pcapng encrypted under the manager's secret, until PCAP_RETENTION_DAYS."""

@@ -35,11 +35,12 @@ def _ensure_private(path: Path, text: str):
 
 
 def init_layout(base: Path, hosts: list[str], operator_password: bool = True, fetch: bool = False, ssh: bool = False,
-                capture: str | None = None) -> InitResult:
+                capture: str | None = None, public_url: str | None = None, secure_cookies: bool = False) -> InitResult:
     """The host layout and its private files; `fetch` turns payload fetching on ([fetch] enabled, the samples
     directory), for the compose profile `fetch` that install.sh starts. `ssh` points the sensor at the Cowrie
     service of the compose profile `ssh` and its log; `capture` writes the organization's default capture level
-    (`standard` keeps no cleartext passwords or sessions; research, the default, needs no line)."""
+    (`standard` keeps no cleartext passwords or sessions; research, the default, needs no line). `public_url` is
+    the address of the public entry point install.sh sets up (DF_PUBLIC_HOST), pinned here as Caddy serves it."""
     if capture not in (None, "research", "standard"):
         raise ValueError("capture must be research or standard")
     base = Path(base)
@@ -59,7 +60,8 @@ def init_layout(base: Path, hosts: list[str], operator_password: bool = True, fe
     if operator_password:
         _ensure_private(password_file, secrets.token_urlsafe(24))
     allowed = list(dict.fromkeys(["localhost", "127.0.0.1", "manager", *hosts]))
-    _write_private(manager / "manager.toml", f'''hosts = {json.dumps(allowed)}
+    entry = (f'public_url = {json.dumps(public_url)}\n' if public_url else "") + ("secure_cookies = true\n" if secure_cookies else "")
+    _write_private(manager / "manager.toml", entry + f'''hosts = {json.dumps(allowed)}
 secret_file = "manager.key"
 [postgres]
 host = "postgres"

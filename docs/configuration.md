@@ -16,7 +16,8 @@ Secrets typed in the console (API keys, client secrets, webhook URLs, CA certifi
 
 | manager.toml | Console |
 |---|---|
-| `public_url`, `hosts`, `secure_cookies`, `[peer_lists]` | Settings, Organization |
+| `public_url`, `hosts`, `secure_cookies`, `trusted_proxies` (and the canary link base and DNS zone) | Settings, Reachability |
+| `[peer_lists]` | Settings, Organization |
 | `[organization]` (single sign-on) | Settings, Sign-in |
 | `[capture]`, `[research]` | Settings, Capture and research |
 | `[fetch]` (and its key files) | Settings, Payload fetching |
