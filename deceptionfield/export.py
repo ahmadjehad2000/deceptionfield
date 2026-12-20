@@ -11,7 +11,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import OperationalError, close_old_connections
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
-from . import channels, ocsf
+from . import channels, ocsf, sources
 from .deliveries import LEASE, PENDING, RESULT_EVENT, move_delivery
 from .models import Delivery, DestinationRevision
 from .targets import probe_once, search_once
@@ -28,8 +28,11 @@ def detection(obs):
         return None
     incident = found.incident
     activity = "create" if obs.observed <= incident.opened else "update"
+    profile = None
+    if incident.source_kind == "peer":
+        profile = obs._source_profile if hasattr(obs, "_source_profile") else sources.profile(obs.peer)
     return ocsf.finding(incident, activity=activity, at=obs.observed, rules=[found.rule], observation=obs,
-                        untitled=found.title)
+                        untitled=found.title, source_profile=profile)
 
 
 def record(job):
@@ -167,6 +170,14 @@ def _in_incident_order(name, target_id, now, jobs):
     return [queues[job.incident_id].pop(0) if job.kind == "notice" else job for job in jobs]
 
 
+def attach_profiles(jobs):
+    """The source profiles of a batch's observations, read in one query for detection()."""
+    evidence = [job.evidence for job in jobs if job.kind != "notice" and job.evidence_id]
+    found = sources.profiles([obs.peer for obs in evidence])
+    for obs in evidence:
+        obs._source_profile = found.get(sources.normal(obs.peer))
+
+
 def work():
     claimed = probe_once() + search_once()
     routes = [(name, None, cfg) for name,cfg in settings.CONFIG.get("destinations",{}).items()]
@@ -186,6 +197,7 @@ def work():
             move_delivery(Delivery.objects.filter(pk__in=[j.pk for j in jobs]), "lease", due=lease)
         if not jobs:
             continue
+        attach_profiles(jobs)
         claimed += len(jobs)
         try:
             results = send_batch(config,jobs)

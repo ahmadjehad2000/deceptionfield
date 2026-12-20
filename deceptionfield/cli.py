@@ -314,6 +314,8 @@ def main():
     commands.add_parser("intel-worker").add_argument("--once",action="store_true")
     commands.add_parser("fetch-worker", help="Fetch the payloads research sessions asked for, through [fetch] egress"
                         ).add_argument("--once", action="store_true")
+    commands.add_parser("enrich-worker", help="Keep open GeoIP/ASN data and feeds current and profile every source"
+                        ).add_argument("--once", action="store_true")
     commands.add_parser("ai-worker").add_argument("--once",action="store_true")
     commands.add_parser("cloud-worker", help="Poll the [cloud.*] connectors for uses of honey credentials"
                         ).add_argument("--once", action="store_true")
@@ -422,6 +424,9 @@ def main():
         worker(args.once)
     elif args.action == "fetch-worker":
         from .fetcher import worker
+        worker(args.once)
+    elif args.action == "enrich-worker":
+        from .enrich.worker import worker
         worker(args.once)
     elif args.action == "intel-worker":
         from .export import worker

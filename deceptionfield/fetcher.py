@@ -44,7 +44,7 @@ from django.db import OperationalError, close_old_connections, transaction
 from django.utils import timezone
 
 from . import netguard
-from .models import Fetch, Observation, Payload
+from .models import Fetch, Observation, Payload, SourceProfile
 
 log = logging.getLogger(__name__)
 
@@ -482,13 +482,94 @@ def purge(now):
     return Payload.objects.filter(pk__in=gone).update(stored=False)
 
 
+# --- Reverse DNS through Tor ----------------------------------------------------------------------------------
+# The name server that answers a PTR query for an attacker's address is often the attacker's own, so the query
+# goes the way every fetch goes: through Tor (RESOLVE_PTR, a Tor SOCKS extension), never from this host.
+
+RESOLVE, RESOLVE_PTR = 0xF0, 0xF1
+HOSTNAME = re.compile(r"^(?=.{1,253}$)[a-z0-9_](?:[a-z0-9_-]{0,62}[a-z0-9_])?(?:\.[a-z0-9_](?:[a-z0-9_-]{0,62}[a-z0-9_])?)*$")
+
+
+def socks_resolve(proxy, command, address, timeout=CONNECT_SECONDS):
+    """Tor's SOCKS RESOLVE (a name to an address) or RESOLVE_PTR (an address to a name); None when it fails."""
+    sock = socket.create_connection(proxy, timeout=timeout)
+    try:
+        sock.sendall(b"\x05\x01\x00")
+        if _recv(sock, 2) != b"\x05\x00":
+            raise Failed("The proxy refused the connection")
+        if command == RESOLVE_PTR:
+            ip = ipaddress.ip_address(address)
+            target = (b"\x01" if ip.version == 4 else b"\x04") + ip.packed
+        else:
+            name = address.encode("idna")
+            target = b"\x03" + bytes([len(name)]) + name
+        sock.sendall(bytes([5, command, 0]) + target + b"\x00\x00")
+        head = _recv(sock, 4)
+        if head[1] != 0:
+            return None
+        if head[3] == 3:
+            answer = _recv(sock, _recv(sock, 1)[0]).decode("ascii", "replace")
+        elif head[3] in (1, 4):
+            answer = str(ipaddress.ip_address(_recv(sock, 4 if head[3] == 1 else 16)))
+        else:
+            raise Failed("The proxy answered with an unknown address type")
+        _recv(sock, 2)
+        return answer
+    finally:
+        sock.close()
+
+
+def ptr_proxy():
+    """The SOCKS proxy reverse DNS goes through, or None: never with egress direct, never with [enrich] ptr off."""
+    if settings.ENRICH_PTR != "tor" or settings.FETCH_EGRESS == "direct":
+        return None
+    address = settings.FETCH_TOR if settings.FETCH_EGRESS == "tor" else settings.FETCH_EGRESS.removeprefix("socks5://")
+    host, _, port = address.rpartition(":")
+    return host.strip("[]"), int(port)
+
+
+def reverse(ip, proxy, resolve=socks_resolve):
+    """(name, confirmed) of `ip` through `proxy`: the PTR name when it is a valid host name, and whether that name
+    resolves back to `ip` (forward-confirmed). ("", False) when there is none."""
+    name = (resolve(proxy, RESOLVE_PTR, ip) or "").strip().rstrip(".").lower()
+    if not HOSTNAME.match(name):
+        return "", False
+    try:
+        back = resolve(proxy, RESOLVE, name)
+    except (OSError, Failed):
+        back = None
+    return name, back is not None and ipaddress.ip_address(back) == ipaddress.ip_address(ip)
+
+
+def ptr_work(now=None, resolve=socks_resolve):
+    """Reverse DNS for one profiled address that wants it; 1 when there was one, else 0."""
+    proxy = ptr_proxy()
+    if proxy is None:
+        return 0
+    now = now or timezone.now()
+    with transaction.atomic():
+        row = (SourceProfile.objects.select_for_update(skip_locked=True).filter(ptr_state="wanted")
+               .order_by("-enriched").first())
+        if row is None:
+            return 0
+        try:
+            row.ptr, row.ptr_confirmed = reverse(row.ip, proxy, resolve)
+            row.ptr_state = "done"
+        except (OSError, Failed, ValueError):
+            row.ptr, row.ptr_confirmed, row.ptr_state = "", False, "failed"
+        row.ptr_checked = now
+        row.save(update_fields=["ptr", "ptr_confirmed", "ptr_state", "ptr_checked"])
+    return 1
+
+
 def worker(once=False):
     """The fetch worker's loop: one URL at a time, a second apart when the queue is empty, and once a minute the
-    payload files past retention removed (only this worker can write the samples volume)."""
+    payload files past retention removed (only this worker can write the samples volume). Between fetches it
+    looks up reverse DNS for profiled sources through the same egress (ptr_work)."""
     last = None
     while True:
         try:
-            done = work()
+            done = work() or ptr_work()
             minute = timezone.now().replace(second=0, microsecond=0)
             if minute != last:
                 purge(timezone.now())

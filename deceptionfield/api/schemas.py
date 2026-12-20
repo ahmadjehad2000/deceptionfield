@@ -500,6 +500,34 @@ class CanaryList(Schema):
     items: list[CanaryOut]
 
 
+class SourceFeedOut(Schema):
+    id: str  # enrich.feeds.FEEDS
+    title: str
+    category: str  # botnet-c2, attacker, hijacked-network, tor-exit
+
+
+class SourceProfileOut(Schema):
+    """What open data says of a source address (sources.out). Empty strings and nulls where the data has nothing."""
+    scope: Literal["public", "private", "reserved"]
+    category: Literal["tor-exit", "hosting", "other", "internal"]
+    country: str  # ISO 3166-1 alpha-2
+    country_name: str
+    continent: str
+    region: str
+    city: str
+    lat: float | None
+    lon: float | None
+    asn: int | None
+    as_org: str
+    routed: bool | None  # False: no one announces the range (IPtoASN)
+    feeds: list[SourceFeedOut]
+    ptr: str  # Reverse DNS, looked up through Tor; a name the address's owner chose: text to show, never to follow.
+    ptr_confirmed: bool  # The name resolves back to the address.
+    ptr_state: Literal["off", "pending", "done", "failed"]
+    enriched: datetime
+    attribution: str  # The credit the location data requires, shown with it.
+
+
 class IncidentOut(Schema):
     id: int
     client: str
@@ -518,6 +546,7 @@ class IncidentOut(Schema):
     reopened: int
     findings: int
     open_findings: int
+    source_profile: SourceProfileOut | None = None  # A network source's profile, once the enrich worker made one.
 
 
 class IncidentPage(Schema):

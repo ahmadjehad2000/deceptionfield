@@ -11,7 +11,7 @@ from factories import BASE, make_finding
 
 pytestmark = pytest.mark.django_db
 API = "/api/v1"
-OUT = {"id", "client", "client_name", "site", "source_kind", "source", "source_user", "state", "resolution", "severity", "opened",
+OUT = {"id", "client", "client_name", "site", "source_kind", "source", "source_user", "source_profile", "state", "resolution", "severity", "opened",
        "last_seen", "acknowledged_at", "resolved_at", "reopened", "findings", "open_findings"}
 
 

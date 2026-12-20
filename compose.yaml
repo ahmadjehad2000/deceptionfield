@@ -14,6 +14,8 @@ services:
     image: deceptionfield:dev
   sensor:
     image: deceptionfield:dev
+  enrich-worker:
+    image: deceptionfield:dev
   intel-worker:
     image: deceptionfield:dev
   ai-worker:

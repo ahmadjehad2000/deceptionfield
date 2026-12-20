@@ -9,7 +9,7 @@ from django.utils import timezone
 from ninja import Query, Router, Status
 from ninja.errors import HttpError
 
-from .. import access, ai, canaries, evidence, incidents, playbooks
+from .. import access, ai, canaries, evidence, incidents, playbooks, sources
 from ..ai import Unavailable, summaries
 from ..models import CanaryHit, Finding, Incident, IncidentSummary, Site
 from ..rules import RULES, SEVERITIES, rank
@@ -38,8 +38,11 @@ def _visible(user, grants=None):
     return _counted(Incident.objects.filter(site_id__in=list(grants)))
 
 
-def _out(incident):
-    return {"id": incident.pk, "client": incident.client_id, "client_name": incident.client.name, "site": incident.site_id,
+def _out(incident, profiles=None):
+    if profiles is None:
+        profiles = sources.profiles([incident.source]) if incident.source_kind == "peer" else {}
+    return {"source_profile": profiles.get(sources.normal(incident.source)) if incident.source_kind == "peer" else None,
+            "id": incident.pk, "client": incident.client_id, "client_name": incident.client.name, "site": incident.site_id,
             "source_kind": incident.source_kind, "source": incident.source, "source_user": incident.source_user,
             "state": incident.state, "resolution": incident.resolution, "severity": incident.severity,
             "opened": incident.opened, "last_seen": incident.last_seen, "acknowledged_at": incident.acknowledged_at,
@@ -60,7 +63,8 @@ def _page(rows, state, severity, cursor, limit):
     page = list(rows.order_by("-rank", "-last_seen", "-id")[:limit + 1])
     more, page = len(page) > limit, page[:limit]
     last = page[-1] if more else None
-    return {"items": [_out(incident) for incident in page],
+    profiles = sources.profiles([incident.source for incident in page if incident.source_kind == "peer"])
+    return {"items": [_out(incident, profiles) for incident in page],
             "next_cursor": encode_ranked_cursor(rank(last.severity), last.last_seen, last.pk) if last else None}
 
 

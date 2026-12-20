@@ -136,6 +136,20 @@ egress = "tor"           # "tor", "socks5://host:port", or "direct" with allow_d
 
 See [Research capture](research.md) and [Payload fetching](payload-fetching.md). The fetch worker is `deceptionfield --config manager.toml fetch-worker` (the Compose `fetch` profile, with its `tor` service). `egress = "direct"` without `allow_direct = true` stops the manager at start.
 
+### Source enrichment
+
+```toml
+[enrich]
+enabled = true           # profile every source address from open data
+geo = "city"             # DB-IP Lite City (about 60 MB a month), or "country" (about 5 MB)
+# feeds = ["feodo", "tor-exit", "blocklist-de", "cins", "et-compromised"]   # the default; add "spamhaus-drop"
+#                                                                          # and "spamhaus-drop-v6" after reading their terms
+ptr = "tor"              # reverse DNS through the fetch profile's Tor; "off" for none
+# data_dir = "/enrich"
+```
+
+See [Source enrichment](enrichment.md). The enrich worker is `deceptionfield --config manager.toml enrich-worker` (the Compose `enrich-worker` service, on by default). An unknown feed id stops the worker at start.
+
 ## Canary tokens
 
 Two environment variables of the manager (passed through by the Compose file from `$DF_HOME/.env`) set up [canary tokens](canaries.md):

@@ -1,0 +1,79 @@
+# Source enrichment
+
+An incident's source is no longer a bare address. Each address a decoy saw gets a **profile** from open data, looked up on your own host:
+
+- **Where:** country and city, from DB-IP Lite.
+- **Whose network:** the autonomous system number and organisation, from DB-IP Lite and IPtoASN.
+- **What kind of network:**
+  - *Tor exit*: on the Tor Project's exit list.
+  - *Hosting or cloud*: the AS organisation is a hosting, cloud or data-centre provider.
+  - *ISP or other*: anything else.
+  - *Internal address*: RFC 1918, CGNAT, link-local or ULA.
+- **Who else has seen it:** which open blocklists list it.
+- **Whether it is routed at all:** IPtoASN says when no one announces the range.
+- **Reverse DNS:** looked up through Tor and forward-confirmed (see below).
+
+The profile shows on the incident page, and in the incident list. It is also in the API (`source_profile` on every incident) and in OCSF records as `src_endpoint.location` and `src_endpoint.autonomous_system`.
+
+## Nothing leaves your host
+
+Every lookup is local. The enrich worker downloads the databases and lists, and checks addresses against its own copy. **No source address is ever sent to a third party**, so an attacker watching a reputation service never learns that one of their addresses tripped a decoy.
+
+That is also why there is no AbuseIPDB, GreyNoise or VirusTotal lookup for addresses. Each of those sends the address to someone else, and none of them is open data.
+
+The one exception is reverse DNS. A PTR query is answered by the name server of whoever owns the address, which for an attacker's address is often the attacker. So it goes through Tor, the same way [payload fetching](payload-fetching.md) does. The attacker's name server sees a Tor exit, never you.
+- Reverse DNS needs the Compose `fetch` profile; without it the name stays *pending*.
+- It is never looked up for an internal address.
+- With `[fetch] egress = "direct"` it is never looked up at all.
+- `[enrich] ptr = "off"` turns it off.
+
+A reverse name is chosen by the address's owner. It is shown as text, never as a link, and kept only if it is a valid host name. *Forward-confirmed* means the name resolves back to the same address.
+
+## Internal addresses
+
+Open data has nothing to say about `10.20.4.37`. An internal source is profiled as *Internal address* with no location or network.
+
+## The data
+
+| Source | What it adds | Refreshed | Terms |
+|---|---|---|---|
+| [DB-IP IP to City Lite](https://db-ip.com/db/lite.php) | country, region, city, coordinates | monthly | CC BY 4.0: the console shows "IP geolocation by DB-IP" with the data |
+| [DB-IP IP to ASN Lite](https://db-ip.com/db/lite.php) | AS number and organisation | monthly | CC BY 4.0 |
+| [IPtoASN](https://iptoasn.com/) | whether the range is routed; a second AS source | daily | Public domain (PDDL 1.0) |
+
+Location accuracy is DB-IP's. A country is usually right; a city is a guess, and VPNs, Tor and cloud addresses locate the provider, not the person.
+
+### Blocklist feeds
+
+| Id | Feed | Category | Refreshed | Terms as published | Default |
+|---|---|---|---|---|---|
+| `feodo` | [abuse.ch Feodo Tracker](https://feodotracker.abuse.ch/blocklist/) | botnet C2 | hourly | CC0 (abuse.ch terms of use, 3.4) | on |
+| `tor-exit` | [Tor exit list](https://check.torproject.org/torbulkexitlist) | Tor exit | hourly | Published by the Tor Project for anyone | on |
+| `blocklist-de` | [blocklist.de all](https://www.blocklist.de/en/export.html) | attacker | 6 h | "To be used at your own risk"; no licence stated | on |
+| `cins` | [CINS Army](https://cinsscore.com/) | attacker | 6 h | "Parse and use in any way you see fit"; no licence stated | on |
+| `et-compromised` | [ET Open compromised IPs](https://rules.emergingthreats.net/blockrules/) | attacker | daily, as ET asks | Proofpoint ET Open; no licence stated | on |
+| `spamhaus-drop`, `spamhaus-drop-v6` | [Spamhaus DROP](https://www.spamhaus.org/drop/terms/) | hijacked network | 12 h | Free of charge, but no licence granted and use revocable | **off** |
+
+The terms above are as read when each feed was added; they are the publishers' to change. Read them before relying on a feed in a commercial service. Name the feeds you want with `[enrich] feeds` (see [Configuration](configuration.md#source-enrichment)).
+- Spamhaus is off because its terms grant no licence and forbid using its name in commercial materials. Turn it on only if your use fits them.
+- A feed's own entries for private or reserved space are ignored, so a list that names `10.0.0.0/8` can't mark your own hosts.
+
+A source that no feed lists is the normal case for a deception product: decoys catch the intruder already inside and the targeted attacker, who aren't on anyone's list yet. 
+
+## How it runs
+
+The `enrich-worker` Compose service runs by default:
+- read-only, with no capabilities;
+- on the database and egress networks;
+- keeping its data in `enrich/` under your install directory.
+
+Its loop:
+- every 5 minutes, it downloads whatever is due;
+- a download replaces the old file only once it parses, so a bad download never removes good data;
+- every 10 seconds, it profiles up to 500 new addresses;
+- when the data changes, it rebuilds older profiles and keeps their reverse DNS;
+- once a day, it drops the profiles of addresses that retention has removed from every observation.
+
+The manager itself has no internet access and needs none. It reads the profiles from the database, and the download state from the same place (`EnrichSource`).
+
+It needs about 110 MB of memory while it loads the data. Without network access it keeps working from whatever it last downloaded, and profiles say nothing until the first download succeeds.

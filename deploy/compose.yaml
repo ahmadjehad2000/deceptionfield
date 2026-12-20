@@ -44,6 +44,18 @@ services:
     volumes: ["${DF_HOME:?set DF_HOME}/sensor:/sensor","cowrie-log:/cowrie-log:ro"]
     networks: [wire,emulation]
     depends_on: [manager]
+  enrich-worker:
+    # Keeps open GeoIP/ASN data and blocklist feeds in enrich/ and profiles every source address locally
+    # (docs/enrichment.md). No source address leaves this host; reverse DNS goes through the fetch profile's Tor.
+    restart: unless-stopped
+    image: *image
+    command: ["--config","/config/manager.toml","enrich-worker"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/enrich:/enrich"]
+    networks: [database,egress]
+    depends_on: [manager]
   intel-worker:
     profiles: [intelligence]
     image: *image

@@ -328,6 +328,37 @@ export interface Incident {
   reopened: number;
   findings: number;
   open_findings: number;
+  /** What open data says of a network source; null until the enrich worker profiled it, and for a host source. */
+  source_profile?: SourceProfile | null;
+}
+
+export interface SourceFeed {
+  id: string;
+  title: string;
+  category: "botnet-c2" | "attacker" | "hijacked-network" | "tor-exit";
+}
+
+/** sources.out: open GeoIP/ASN data and blocklist feeds, looked up locally. Empty strings where the data has nothing. */
+export interface SourceProfile {
+  scope: "public" | "private" | "reserved";
+  category: "tor-exit" | "hosting" | "other" | "internal";
+  country: string;
+  country_name: string;
+  continent: string;
+  region: string;
+  city: string;
+  lat: number | null;
+  lon: number | null;
+  asn: number | null;
+  as_org: string;
+  routed: boolean | null;
+  feeds: SourceFeed[];
+  /** Reverse DNS through Tor: a name the address's owner chose. Text to show, never a link. */
+  ptr: string;
+  ptr_confirmed: boolean;
+  ptr_state: "off" | "pending" | "done" | "failed";
+  enriched: string;
+  attribution: string;
 }
 
 export interface IncidentPage {

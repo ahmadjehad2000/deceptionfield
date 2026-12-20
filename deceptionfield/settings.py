@@ -86,4 +86,19 @@ SAMPLES_DIR = Path(_fetch.get("samples_dir", "/samples"))
 FETCH_URLHAUS_KEY_FILE = CONFIG_PATH.parent / _fetch["urlhaus_key_file"] if _fetch.get("urlhaus_key_file") else None
 FETCH_VIRUSTOTAL_KEY_FILE = (CONFIG_PATH.parent / _fetch["virustotal_key_file"]
                              if _fetch.get("virustotal_key_file") else None)
+# Source enrichment (deceptionfield/enrich, docs/enrichment.md): the enrich worker downloads open GeoIP/ASN data
+# and blocklist feeds into ENRICH_DIR and profiles every source address locally; no address is sent anywhere.
+_enrich = CONFIG.get("enrich", {})
+ENRICH_ENABLED = bool(_enrich.get("enabled", True))
+ENRICH_DIR = Path(_enrich.get("data_dir", "/enrich"))
+ENRICH_GEO = str(_enrich.get("geo", "city"))
+if ENRICH_GEO not in ("city", "country"):
+    raise ValueError('[enrich] geo must be "city" or "country"')
+ENRICH_FEEDS = _enrich.get("feeds")  # None: the default feeds (enrich.feeds.DEFAULT); else a list of feed ids.
+if ENRICH_FEEDS is not None and not (isinstance(ENRICH_FEEDS, list) and all(isinstance(f, str) for f in ENRICH_FEEDS)):
+    raise ValueError("[enrich] feeds must be a list of feed ids")
+# Reverse DNS goes only through the fetch worker's Tor egress (fetcher.ptr): "tor" or "off".
+ENRICH_PTR = str(_enrich.get("ptr", "tor"))
+if ENRICH_PTR not in ("tor", "off"):
+    raise ValueError('[enrich] ptr must be "tor" or "off"')
 

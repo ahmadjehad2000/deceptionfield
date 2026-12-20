@@ -10,6 +10,7 @@ import { ExplanationPanel } from "./incident/Explanation";
 import { IncidentStateBadge, SeverityBadge } from "../components/Badge";
 import { useHashScroll } from "../hash";
 import { RESOLVE_REASON, siteName, sourceOf } from "../labels";
+import { SourceChip } from "../components/SourceChip";
 import { Time } from "../time";
 import { usePageTitle } from "../title";
 
@@ -89,7 +90,7 @@ function IncidentPage({ id }: { id: string }) {
       <dl className="stats">
         <div><dt>Client</dt><dd><Link to={`/clients/${encodeURIComponent(i.client)}`}>{i.client_name}</Link></dd></div>
         <div><dt>Site</dt><dd>{siteName(i.site, i.client)}</dd></div>
-        <div><dt>Source</dt><dd>{sourceOf(i)}</dd></div>
+        <div><dt>Source</dt><dd className="source-cell"><span>{sourceOf(i)}</span><SourceChip profile={i.source_profile} detail /></dd></div>
         <div><dt>Opened</dt><dd><Time at={i.opened} /></dd></div>
         <div><dt>Last seen</dt><dd><Time at={i.last_seen} /></dd></div>
         <div><dt>Findings</dt><dd>{i.findings}</dd></div>

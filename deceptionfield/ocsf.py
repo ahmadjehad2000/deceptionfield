@@ -44,6 +44,23 @@ def _attacks(rules: list[str]) -> list[dict]:
     return [{"technique": {"uid": uid}, "version": ATTACK_VERSION} for uid in techniques]
 
 
+def endpoint_profile(profile: dict | None) -> dict:
+    """The OCSF network endpoint attributes of a source profile: `location` and `autonomous_system`."""
+    if not profile:
+        return {}
+    out = {}
+    location = {key: profile[name] for key, name in (
+        ("country", "country"), ("city", "city"), ("region", "region"), ("continent", "continent"))
+        if profile.get(name)}
+    if profile.get("lat") is not None and profile.get("lon") is not None:
+        location["coordinates"] = [profile["lon"], profile["lat"]]  # OCSF: longitude, then latitude.
+    if location:
+        out["location"] = location
+    if profile.get("asn"):
+        out["autonomous_system"] = {"number": profile["asn"], **({"name": profile["as_org"]} if profile.get("as_org") else {})}
+    return out
+
+
 def tried_username(detail) -> str:
     """The user name of the sign-in in a network observation's detail; "" when it holds none."""
     credential = detail.get("credential") if isinstance(detail, dict) else None
@@ -53,12 +70,13 @@ def tried_username(detail) -> str:
 
 def finding(incident: Incident, *, activity: str, at: datetime, rules: Iterable[str],
             observation: Observation | None = None, untitled: str = "", username: str = "",
-            llm_model: str = "") -> dict:
+            llm_model: str = "", source_profile: dict | None = None) -> dict:
     """The incident as a Detection Finding at `at`: its state and severity as given, its rules' titles and
     techniques (in `rules` order, each once; a slug that is not in RULES adds none), and its source, taken from
     `observation` when there is one. With no known rule the title is `untitled`, else UNTITLED. ValueError for an
     activity not in ACTIVITY_ID. `username` (default: the one in `observation`'s detail) and `llm_model` are what
-    a network source tried or asked for, if it did."""
+    a network source tried or asked for, if it did. `source_profile` (sources.out, when the enrich worker has
+    profiled the address) adds its location and autonomous system to the source endpoint."""
     if activity not in ACTIVITY_ID:
         raise ValueError(f"Unknown OCSF activity {activity!r}")
     rules = list(dict.fromkeys(rules))
@@ -80,7 +98,8 @@ def finding(incident: Incident, *, activity: str, at: datetime, rules: Iterable[
         "attacks": attacks,
     }
     if incident.source_kind == "peer":
-        evidence = {"src_endpoint": {"ip": observation.peer if observation else incident.source}}
+        evidence = {"src_endpoint": {"ip": observation.peer if observation else incident.source,
+                                     **endpoint_profile(source_profile)}}
         tried = username or tried_username(observation.detail if observation else None)
         if tried:
             evidence["actor"] = {"user": {"name": tried}}

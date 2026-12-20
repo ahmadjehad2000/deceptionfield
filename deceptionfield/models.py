@@ -829,3 +829,33 @@ class Fetch(models.Model):
         constraints = [models.CheckConstraint(condition=models.Q(state__in=(
             "queued", "fetching", "retrieved", "failed", "refused", "repeat")), name="fetch_state")]
         indexes = [models.Index(fields=["state", "queued"], name="df_fetch_queue")]
+
+
+class SourceProfile(models.Model):
+    """What open data says of one source address (enrich.profile.build): a fact about the internet, held once per
+    address and naming no client. The enrich worker writes it; reverse DNS is filled by the fetch worker through Tor."""
+    ip = models.GenericIPAddressField(primary_key=True)
+    profile = models.JSONField(default=dict)
+    version = models.CharField(max_length=16, blank=True)  # enrich.data.Dataset.version it was built from
+    enriched = models.DateTimeField(default=timezone.now)
+    ptr = models.CharField(max_length=253, blank=True)
+    ptr_confirmed = models.BooleanField(default=False)  # The name resolves back to the address.
+    ptr_state = models.CharField(max_length=8, default="none")
+    ptr_checked = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(ptr_state__in=(
+            "none", "wanted", "done", "failed")), name="source_profile_ptr_state")]
+        indexes = [models.Index(fields=["ptr_state", "enriched"], name="df_source_ptr_queue"),
+                   models.Index(fields=["version"], name="df_source_version")]
+
+
+class EnrichSource(models.Model):
+    """The state of one enrichment data source (a database or a feed), copied from the worker's state.json so the
+    console can show what the profiles were built from without reading the worker's volume."""
+    name = models.CharField(max_length=40, primary_key=True)  # geo, asn, ip2asn, feed:<id>
+    fetched = models.DateTimeField(null=True)
+    checked = models.DateTimeField(null=True)
+    error = models.CharField(max_length=200, blank=True)
+    entries = models.PositiveIntegerField(null=True)
+    detail = models.CharField(max_length=200, blank=True)  # The DB-IP file, or the feed title
