@@ -2,7 +2,7 @@
 
 ## 0.2.4rc1
 
-A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch into decoys that catch lateral movement and keep what an intruder does: protocol decoys for the services intruders move through, breadcrumbs that lead to them, decoy hosts and poisoner detection on the LAN, file tokens and web app traps, and research capture on by default. **Read [Upgrading from 0.2.3](#upgrading-from-023) before you upgrade: research capture changes what is kept.**
+A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch into decoys that catch lateral movement and keep what an intruder does: protocol decoys for the services intruders move through, breadcrumbs that lead to them, decoy hosts and poisoner detection on the LAN, file tokens and web app traps, and research capture on by default. It also adds what an analyst needs next: who is behind an address, what one address did across every client, insights, custom detections, playbook packs, agent health and opt-in packet capture. **Read [Upgrading from 0.2.3](#upgrading-from-023) before you upgrade: research capture changes what is kept.**
 
 ### Added
 
@@ -60,9 +60,51 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
   - The file is kept gzipped, mode 0400 and unrun, hashed, typed and checked against URLhaus (and VirusTotal by hash, with a key).
   - It raises `payload-retrieved` (high) and reaches STIX as file and URL objects. An MSSP admin can download the sample.
 
+**Source enrichment** ([docs](docs/enrichment.md))
+
+- A new `enrich-worker` service, on by default, downloads open data into `${DF_HOME}/enrich` and profiles every source address locally: country and city (DB-IP Lite, CC BY 4.0), network (IPtoASN), hosting or Tor exit, and the open blocklists that list it (abuse.ch Feodo Tracker, CINS Army, blocklist.de, Emerging Threats, the Tor exit list; Spamhaus DROP is available but off). **No source address is sent to any lookup service.**
+- Reverse DNS goes only through the fetch worker's Tor (`RESOLVE_PTR`, confirmed forward), so it needs the `fetch` profile; without it the name is shown as not looked up.
+- An internal address is matched to the agent host that reports it, with the client and site.
+- The profile is on the incident, the evidence, OCSF (`src_endpoint.location`, `autonomous_system`) and STIX. The console credits DB-IP wherever it shows a location, as its licence requires.
+
+**Sources: one address across every client** ([docs](docs/sources.md))
+
+- **Sources** lists every address the decoys saw, ranked, with filters by client, country, network and blocklist.
+- A source's page shows where it is, its activity per client and day, incidents, decoys touched, ATT&CK techniques, user names tried (never passwords), tools, payloads, and related sources that share a password fingerprint, a tool, a /24 or a network. Every source address in the console links to it.
+- A client's own people see only their own client's activity; an address their client never saw is 404.
+
+**Insights** ([docs](docs/insights.md))
+
+- The dashboard opens with insights for 24 hours, 7, 30 or 90 days, for all clients or one: headline figures against the period before (incidents, high and critical, hits, sources, mean time to acknowledge and resolve), findings over time by severity, an ATT&CK heat map, the kill chain, top sources, decoys and user names, a world map, hour-of-week activity, the share of sources no blocklist knows, new against returning sources, and cross-client campaigns.
+- The same insights, for their own client, in the client portal. The monthly PDF report adds hits per day and the top sources.
+- Every chart has a table view, for screen readers and for copying.
+
+**Custom detections as YAML** ([docs](docs/detections.md))
+
+- Detections in a Sigma-like YAML: match on protocol, action, credential, tool, session, HTTP request, actor, and the source's country, network, category, blocklists or being internal, with `contains`, `startswith`, `endswith`, `in`, `cidr`, `re`, `gte` and `lte`, `any` and `not`, and thresholds per source or host.
+- Written in the console (**Detections**), checked with the line of each mistake, and backtested on up to 30 days before saving; or kept in Git: `deceptionfield detections validate DIR` for CI, `sync DIR [--prune]` and `export DIR`. Eight examples in `examples/detections/`.
+- The worker runs them, never ingest, so a slow rule cannot slow intake. A regular expression is checked for catastrophic backtracking when saved and limited to 50 ms; one that runs out of time three times is turned off and audited.
+- A custom detection's finding is an incident like any other: delivery, PSA, OCSF, STIX and reports.
+
+**Playbook packs 1.0** ([docs](docs/playbook-packs.md))
+
+- Fourteen packs by use case: ransomware early warning, AD lateral movement, credential theft and spraying, name poisoning, cloud key leaks, Kubernetes intrusion, web app attacks, AI agent misuse, insider data access, malware delivery, decoy tampering, document tokens, exposed-service scanning and cross-client campaigns.
+- Each is a checklist on the incidents it applies to (ticked per incident, audited) and safe automation run once per incident: raise severity, notify, signed webhook, PSA ticket, tag, add a note, acknowledge low-severity noise, and quiet repeat notices. Rate-limited per client. **Nothing touches a client's systems.**
+- Turned on for the organization or per client, in dry run first if you like, on **Playbooks**.
+
+**Agent health** ([docs](docs/agent.md#health-and-status))
+
+- Agents send their uptime, memory, free disk, clock, addresses and capture backend with every sync, once the manager says it takes them. Each agent has a page (**Status**, **Settings**, **Setup**), and the problems found (a decoy not serving, low disk, clock skew, a backlog, capture failing) show on it, in the agents list and in monitoring.
+
+**Opt-in packet capture** ([docs](docs/packet-capture.md))
+
+- **Off by default.** An MSSP admin turns it on per agent (audited). The agent then keeps its decoy ports' packets in memory (AF_PACKET on Linux, BPF on macOS, Npcap or the built-in pktmon on Windows) and after each hit sends the manager only that attacker's conversation with that decoy port, 30 s before to 60 s after.
+- The manager checks every packet is to or from the hit's source, enforces a daily quota, keeps the capture encrypted in `${DF_HOME}/captures` for 14 days (`[capture] pcap_retention_days`), and gives an MSSP admin a pcapng download and a reassembled transcript, both audited. Others see only that a capture exists.
+- Setup scripts for Linux, macOS and Windows, from the agent's **Setup** tab or the API, check the host and end with `deceptionfield-agent capture check`. The Windows script never installs Npcap silently: its free licence forbids it.
+
 **Trying it**
 
-- `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 30 rules, through the same paths real hits take.
+- `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 30 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
 - `DF_PROFILE=research` adds the SSH honeypot and a sample plan for it; `DF_CAPTURE=standard` makes the whole install keep no cleartext or sessions.
 - The README has a path for homelabs and researchers, security teams and MSSPs.
 
@@ -74,6 +116,8 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - The deployment editor offers the protocol decoys. Decoy-host and poison-watch listeners are added by importing a plan, since they list addresses or names instead of a port.
 - The sensor's ingress proxies a loopback SSH decoy port (19722, `DF_SSH_PUBLISH`), answered only when the plan has an SSH listener on 18722.
 - `install.sh`, `deploy/` and the deployment kit's sensor image default to 0.2.4-rc.1.
+- The dashboard leads with insights; the ranked client table follows them.
+- Rule lookups go through one place, so a custom detection's rule reads like a built-in one everywhere.
 
 ### Not included
 
@@ -86,6 +130,10 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **LLM-written shell replies and HPFeeds.** STIX/TAXII and the JSON lines export cover sharing.
 - **Coverage-score changes.** The new surfaces are shown but not scored yet, so no client's coverage moves.
 - **SDKs on PyPI and npm.** The packages are release attachments.
+- **Per-address lookups at third parties** (AbuseIPDB, GreyNoise, VirusTotal for addresses, Shodan). They would send every attacker address, and so every client's exposure, to someone else. Enrichment uses bulk open data only.
+- **Response actions on client systems.** Packs never block at a firewall, disable an account or isolate a host.
+- **Sigma import.** Sigma's log sources do not map to decoy events; the YAML is Sigma-like instead.
+- **Packet capture on the Docker sensor, and of anything but decoy traffic.**
 
 ### Upgrading from 0.2.3
 
@@ -97,14 +145,22 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
-2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens) and 0038 (web app traps).
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs) and 0043 (packet capture).
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);
    - add `[fetch]` with `enabled = true` to `manager/manager.toml`;
    - add `COMPOSE_PROFILES=fetch` to `.env`, then `docker compose up -d`.
 5. Enrolled agents keep running and keep their decoys. To serve protocol decoys, decoy hosts and the poison watch, replace the agent binary with this release's. An agent says what it serves, and the manager waits for that.
-6. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
+6. **Enrichment and packet capture need two new directories.** Create them and give them to the container user, then take the release's `deploy/compose.yaml` (the `enrich-worker` service and the `captures` volume):
+
+   ```bash
+   mkdir -p enrich captures && sudo chown 10001:10001 enrich captures
+   ```
+
+   The `enrich-worker` downloads its data on its first run, so profiles appear a few minutes after start. To keep enrichment off, set `[enrich] enabled = false`. Reverse DNS needs the `fetch` profile.
+7. Packet capture stays off for every agent until you turn it on. Agents need this release's binary to capture; run the setup script from the agent's **Setup** tab first.
+8. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
 
 ## 0.2.3
 

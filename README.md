@@ -56,6 +56,13 @@ Not ready to deploy? `DF_DEMO=1` at install fills the console with two demo clie
 | **Research capture and payloads** | On by default: commands, sessions and passwords (encrypted, 30 days, revealed only through an audited action). URLs an intruder tries to download are [fetched through Tor](docs/payload-fetching.md), hashed, typed and checked against URLhaus, never run. Switch any deployment to `standard`. |
 | **Cloud and identity tripwires** | Honey AWS keys, Azure applications, GCP service accounts, Entra users and Active Directory accounts. Use is read from the provider's own logs, or sent by a signed forwarder on a domain controller. Kerberoasting a honey account raises its own rule. |
 | **AI-agent tripwires** | A decoy MCP tool server, a honey LLM API key with its own endpoint, canary documents that tell an automated reader to call home, and a decoy agent card. They catch an intruder driving an agent, and an agent that follows instructions it found in what it read. |
+| **Who is behind an address** | Every source address is [profiled from open data](docs/enrichment.md) the manager downloads: country, city and network (DB-IP Lite, IPtoASN), hosting or Tor exit, and the open blocklists that list it (abuse.ch Feodo Tracker, CINS Army, blocklist.de, Emerging Threats, the Tor exit list). No address is sent to any lookup service; reverse DNS goes through Tor. An internal address is matched to the agent host that owns it. |
+| **One attacker, across every client** | The [source view](docs/sources.md) shows everything one address touched across all clients: incidents, decoys, techniques, user names tried, tools and related sources that share a password, a tool or a network. A client's own people see only their own. |
+| **Insights** | Headline figures against the period before, findings over time, an ATT&CK heat map, the kill chain, top sources and decoys, a world map, hour-of-week activity and cross-client campaigns, on the dashboard and in each client's portal. See [Insights](docs/insights.md). |
+| **Custom detections as YAML** | [Write detections](docs/detections.md) in a Sigma-like YAML in the console or keep them in Git: match on protocol, credential, tool, session, source country, network or blocklist, with thresholds. Backtest on 30 days before saving; `deceptionfield detections validate` in CI. |
+| **Playbook packs** | [Fourteen packs](docs/playbook-packs.md) (ransomware, AD lateral movement, credential theft, cloud keys, Kubernetes, AI agents and more), each a checklist on the incident and safe automation: raise severity, notify, open a PSA ticket, tag, quiet repeats. Turned on per organization or client, dry run first. Nothing touches a client's systems. |
+| **Agent health** | Every agent reports its listeners, decoy files, queue, memory, disk, clock and capture backend. Problems show on its page and in monitoring. See [Agent](docs/agent.md#health-and-status). |
+| **Opt-in packet capture** | Off by default. Turned on per agent, it keeps the packets of the attacker's conversation with a decoy, and nothing else, on Linux, macOS and Windows: encrypted on the manager, a pcapng download and a reassembled transcript for an MSSP admin, both audited. Setup scripts for each OS. See [Packet capture](docs/packet-capture.md). |
 | **Incidents, not event streams** | Rules with severities and MITRE ATT&CK techniques group findings into incidents. Each incident explains itself from a fixed playbook: what happened, how bad, what to do next. |
 | **Notifications and tickets** | Webhook, Slack, Microsoft Teams, email, PagerDuty, Opsgenie, syslog, Splunk HEC and Elasticsearch. One ticket per incident in ConnectWise, Autotask or HaloPSA, updated as the incident moves. Every notice carries an OCSF Detection Finding. |
 | **Multi-client by design** | Organization, clients and sites, with roles at each level, per-client routing, quotas, an audit log and tenant isolation that is tested route by route. |
@@ -70,9 +77,13 @@ Not ready to deploy? `DF_DEMO=1` at install fills the console with two demo clie
 
 <a href="docs/screenshots/07-lateral-movement.png"><img src="docs/screenshots/07-lateral-movement.png" alt="The evidence of a critical lateral-movement finding: the user name, domain and workstation of an NTLM sign-in on a decoy SMB server, the client tool impacket, and the ATT&CK techniques" width="720"></a>
 
-**Every client, ranked by what needs attention.** The dashboard shows the worst open severity, open incidents, coverage and anything wrong with sensors, decoys or deliveries.
+**What the decoys saw, at a glance.** The dashboard opens with the period's figures against the one before, findings over time and the ATT&CK techniques reached; below them, sources, decoys, the kill chain, a world map, cross-client campaigns and every client ranked by what needs attention.
 
-![The MSSP dashboard: clients ranked by worst open severity, with coverage and health](docs/screenshots/01-dashboard.png)
+![The insights dashboard: headline figures, findings over time by severity and the ATT&CK techniques reached](docs/screenshots/01-dashboard.png)
+
+**One address, every client it touched.** Where it is, whose network, which blocklists list it, what it did at each client and which other sources share its passwords, tools or network.
+
+<a href="docs/screenshots/08-source.png"><img src="docs/screenshots/08-source.png" alt="A source page: location, network and blocklists of 198.51.100.77, its activity at two clients, the user names it tried and a related source" width="720"></a>
 
 <table>
   <tr>
@@ -104,6 +115,25 @@ Not ready to deploy? `DF_DEMO=1` at install fills the console with two demo clie
 **Evidence of what the intruder did.** A sign-in tried on a decoy shows the request, the user name tried and what was sent. The password is kept as a keyed fingerprint and a shape; research capture (the default, see [Research capture](docs/research.md)) also keeps its cleartext, encrypted, for 30 days, shown to an MSSP admin only through an audited reveal.
 
 <a href="docs/screenshots/06-evidence.png"><img src="docs/screenshots/06-evidence.png" alt="An incident with a finding's evidence open: the request, the user name tried and the redacted body" width="720"></a>
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Detections you write</strong><br>
+      YAML in the console, checked with the line of any mistake, and a backtest over the last 30 days before you save.<br><br>
+      <a href="docs/screenshots/09-detection.png"><img src="docs/screenshots/09-detection.png" alt="The detection editor with a YAML rule and its backtest results"></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Playbooks, on when you want them</strong><br>
+      Fourteen packs by use case, each on for every client, one client, or in dry run.<br><br>
+      <a href="docs/screenshots/11-playbooks.png"><img src="docs/screenshots/11-playbooks.png" alt="Playbook packs grouped by use case, with their steps, actions and where each is on"></a>
+    </td>
+  </tr>
+</table>
+
+**The packets, when you turn them on.** With packet capture on for an agent, the attacker's conversation with the decoy is kept encrypted: a pcapng for Wireshark and a transcript in the console, for an MSSP admin only.
+
+<a href="docs/screenshots/10-packet-capture.png"><img src="docs/screenshots/10-packet-capture.png" alt="A finding's packet capture: an SMB negotiate from the attacker and the decoy's answer as a hex and text transcript" width="720"></a>
 
 ## How it fits together
 
@@ -201,11 +231,13 @@ Follow progress in [the roadmap](docs/roadmap.md).
 - [Agent](docs/agent.md) · [Deploy with an RMM](docs/rmm.md) · [Protocol decoys](docs/protocol-decoys.md) · [Breadcrumbs](docs/breadcrumbs.md)
 - [Decoy hosts](docs/decoy-hosts.md) · [Name poisoning detection](docs/name-poisoning.md) · [Web app deception](docs/web-deception.md)
 - [Canary tokens](docs/canaries.md) · [Cloud tripwires](docs/cloud-tripwires.md) · [Identity tripwires](docs/identity-tripwires.md) · [AI-agent tripwires](docs/ai-agent-tripwires.md)
-- [Research capture](docs/research.md) · [Payload fetching](docs/payload-fetching.md)
+- [Research capture](docs/research.md) · [Payload fetching](docs/payload-fetching.md) · [Packet capture](docs/packet-capture.md)
 
 **Operate it**
 
 - [Console](docs/console.md) · [Monitoring](docs/monitoring.md) · [Notifications and integrations](docs/notifications.md)
+- [Source enrichment](docs/enrichment.md) · [Sources](docs/sources.md) · [Insights](docs/insights.md)
+- [Custom detections](docs/detections.md) · [Playbook packs](docs/playbook-packs.md)
 - [Monthly client reports](docs/reports.md) · [Usage metering](docs/usage-metering.md)
 
 **Extend it**

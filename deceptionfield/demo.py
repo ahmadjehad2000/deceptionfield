@@ -15,9 +15,10 @@ import uuid
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Max
 from django.utils import timezone
 
-from . import canaries, capture, fetcher, services, tenancy, tripwires
+from . import canaries, capture, fetcher, packets, services, tenancy, tripwires
 from .contracts import Event
 from .models import CanaryToken, Client, Fetch, Observation, Payload, Sensor
 
@@ -227,6 +228,136 @@ def _profiles(now):
             "ptr_state": "done" if ptr else "none", "ptr_checked": now if ptr else None})
 
 
+# --- What 0.2.4 adds: custom detections, playbook packs, agent health and a packet capture ---------------------
+
+DETECTIONS = (
+    """id: ftp-spray-from-a-listed-source
+title: Password spray on FTP from a blocklisted source
+severity: high
+attack: [T1110.003]
+why: A source an open blocklist already lists tried three or more sign-ins on an FTP decoy within the hour.
+match:
+  protocol: ftp
+  source.listed: true
+threshold: {count: 3, within: 1h, by: peer}
+playbook: credential-theft-and-spray
+""",
+    """id: redis-rogue-master
+title: Redis rogue-master exploit attempt
+severity: critical
+attack: [T1190, T1053.003]
+why: A client sent a Redis decoy the commands of the rogue-master exploit, which loads a module to run code.
+match:
+  protocol: redis
+  session.exploit: redis-rogue-master
+""",
+    """id: ntlm-from-a-staff-laptop
+title: NTLM sign-in from a staff laptop on an SMB decoy
+severity: high
+attack: [T1021.002, T1550.002]
+why: A staff laptop signed in to an SMB decoy with NTLM. Nothing on the network uses the decoy; this is lateral movement.
+match:
+  protocol: smb
+  credential.workstation|startswith: NWD-LT
+  source.internal: true
+""",
+)
+PACKS = (("ransomware-early-warning", False), ("ad-lateral-movement", False), ("credential-theft-and-spray", True),
+         ("exposed-service-scanning", False), ("mssp-cross-client-campaign", False), ("document-token-opened", False))
+
+
+def _detections():
+    """Store the demo's custom detections and run them over its hits, as the worker would."""
+    from . import detections
+    for text in DETECTIONS:
+        detections.store("demo", text)
+    detections.forget()
+    later = timezone.now() + detections.LAG + timedelta(seconds=1)
+    while detections.evaluate(now=later):
+        pass
+
+
+def _packs():
+    """Turn playbook packs on for the organization (one in dry run) and run them over the demo's findings."""
+    from . import packs
+    from .models import PackEnablement
+    for pack, dry_run in PACKS:
+        PackEnablement.objects.create(client=None, pack=pack, dry_run=dry_run, version=packs.catalogue()[pack].version,
+                                      changed_by="demo")
+    later = timezone.now() + packs.LAG + timedelta(seconds=1)
+    while packs.tick(now=later):
+        pass
+
+
+def _health(now):
+    """Each agent's last report with its health: the first captures packets, the second's capture has failed."""
+    for n, (_, _, _, sensor_name, _) in enumerate(CLIENTS):
+        windows = n == 1
+        capture = ({"backend": "pktmon", "available": False, "enabled": True, "state": "unavailable", "packets": 0,
+                    "dropped": 0, "ring_bytes": 0, "last_error": "pktmon is in use by another capture session"}
+                   if windows else
+                   {"backend": "af_packet", "available": True, "enabled": True, "state": "capturing",
+                    "packets": 18342, "dropped": 0, "ring_bytes": 9 << 20, "last_error": ""})
+        sensor = Sensor.objects.get(pk=sensor_name)
+        listeners = {row["id"]: {"ready": True, "actual": sensor.desired_id, "port": row.get("port")}
+                     for row in sensor.desired.manifest["listeners"]}
+        report = {"contract": 4, "backlog": 0, "stored": now.isoformat(), "ack": now.isoformat(), "loss": None,
+                  "listeners": listeners, "reached": {
+                      listener: at.isoformat() for listener, at in Observation.objects.filter(sensor=sensor).exclude(
+                          provenance="detection").values_list("listener").annotate(at=Max("observed"))},
+                  "agent": {"version": "0.2.4-rc.1", "os": "windows" if windows else "linux", "arch": "amd64",
+                            "mode": "network", "capabilities": ["http", "smb", "ftp", "redis", "file-decoy"]},
+                  "health": {"uptime_s": 86400 * (3 + n), "memory_bytes": (38 + n) << 20, "goroutines": 24,
+                             "disk_free_bytes": 42 << 30, "clock": now.isoformat(),
+                             "addresses": ["10.20.4.15" if not windows else "10.30.1.20"], "capture": capture}}
+        Sensor.objects.filter(pk=sensor_name).update(report=report, seen=now, packet_capture=dict(packets.DEFAULTS))
+
+
+def _tcp(src, dst, sport, dport, seq, payload=b"", flags=0x18):
+    import struct
+    segment = struct.pack("!HHIIBBHHH", sport, dport, seq, 0, 5 << 4, flags, 65535, 0, 0) + payload
+    ip = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(segment), 0, 0, 64, 6, 0,
+                     bytes(map(int, src.split("."))), bytes(map(int, dst.split("."))))
+    return b"\x02\x42\x0a\x14\x04\x0f" + b"\x02\x42\x0a\x14\x04\x8e" + b"\x08\x00" + ip + segment
+
+
+def _pcapng(frames):
+    import struct
+
+    def block(kind, body):
+        body += b"\0" * (-len(body) % 4)
+        return struct.pack("<II", kind, 12 + len(body)) + body + struct.pack("<I", 12 + len(body))
+    out = block(0x0A0D0D0A, struct.pack("<IHHq", 0x1A2B3C4D, 1, 0, -1)) + block(1, struct.pack("<HHI", 1, 0, 65535))
+    for at, frame in frames:
+        us = int(at.timestamp() * 1_000_000)
+        out += block(6, struct.pack("<IIIII", 0, us >> 32, us & 0xFFFFFFFF, len(frame), len(frame)) + frame)
+    return out
+
+
+def _capture():
+    """A synthetic packet capture of the first client's lateral-movement SMB hit: an SMB2 negotiate and the
+    decoy's answer. Skipped when the capture directory cannot be written (the demo is run outside the stack)."""
+    import gzip
+
+    obs = Observation.objects.filter(sensor_id=CLIENTS[0][3], listener="files").exclude(
+        provenance="detection").first()
+    if obs is None:
+        return
+    peer, decoy, t = obs.peer, "10.20.4.15", obs.observed
+    negotiate = b"\x00\x00\x00\x66\xfeSMB" + bytes(56) + b"\x24\x00\x05\x00" + bytes(36) + b"\x02\x02\x10\x02\x00\x03\x02\x03\x11\x03"
+    answer = b"\x00\x00\x00\x48\xfeSMB" + bytes(56) + b"\x41\x00\x01\x00\x11\x03"
+    frames = [(t, _tcp(peer, decoy, 49822, 445, 7000, flags=0x02)),
+              (t + timedelta(milliseconds=1), _tcp(decoy, peer, 445, 49822, 9000, flags=0x12)),
+              (t + timedelta(milliseconds=2), _tcp(peer, decoy, 49822, 445, 7001, flags=0x10)),
+              (t + timedelta(milliseconds=3), _tcp(peer, decoy, 49822, 445, 7001, negotiate)),
+              (t + timedelta(milliseconds=9), _tcp(decoy, peer, 445, 49822, 9001, answer)),
+              (t + timedelta(milliseconds=40), _tcp(peer, decoy, 49822, 445, 7001 + len(negotiate), flags=0x11))]
+    try:
+        packets.receive(obs.sensor, obs.event_id, "af_packet", len(frames), gzip.compress(_pcapng(frames)))
+    except OSError:
+        pass
+
+
 def seed(now=None):
     """Build the demo; {rule: findings} of what it raised. ValueError on a database that is not fresh."""
     reason = refuse_reason()
@@ -245,6 +376,10 @@ def seed(now=None):
             if slug == CLIENTS[0][0]:
                 _payload(Sensor.objects.get(pk=sensor_name), now)
         _profiles(now)
+        _detections()
+        _health(now)
+        _capture()
+        _packs()
     from .models import Finding
     raised = {}
     for rule in Finding.objects.values_list("rule", flat=True):

@@ -315,7 +315,7 @@ main > section:first-child, .wizard > section:first-child { margin-top: 0; }
 .checklist { list-style: none; padding: 0; margin: 0.5rem 0; }
 .checklist li { padding: 0.35rem 0; border-bottom: 1px solid var(--df-line); }
 .checklist label { display: flex; gap: 0.6rem; align-items: flex-start; cursor: pointer; font-weight: 400; }
-.pack .inline-field { margin-top: 0.25rem; }
+.pack .inline-field { margin-top: 0.25rem; flex-wrap: wrap; }
 .pack .inline-field label { white-space: nowrap; font-weight: 600; }
 .checklist input { margin-top: 0.3rem; min-height: 0; }
 .checklist li.checked > label > span { color: var(--df-muted); }
