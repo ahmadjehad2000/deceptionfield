@@ -5,7 +5,7 @@ from django.utils import timezone
 from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 
-from .. import access, audit, health, monitoring, packets, research, services
+from .. import access, audit, health, packets, research, services
 from ..models import Sensor
 from .clients import ADMIN
 from .common import forbid
@@ -20,7 +20,7 @@ def _sensors(user):
 
 def _out(sensor, now):
     return {"name": sensor.name, "client": sensor.site.client_id, "site": sensor.site_id, "group": sensor.group,
-            "seen": sensor.seen, "retired": sensor.retired, "healthy": monitoring.healthy(sensor, now),
+            "seen": sensor.seen, "retired": sensor.retired, "healthy": health.sensor_state(sensor, now) == "healthy",
             "agent": (sensor.report or {}).get("agent"), "capture": sensor.capture_level,
             "capture_own": sensor.capture, "problems": health.agent_problems(sensor, now),
             "packet_capture": packets.settings_of(sensor)}

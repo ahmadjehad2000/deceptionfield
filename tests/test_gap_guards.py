@@ -1,0 +1,60 @@
+"""One guard per gap closed in 0.2.4rc1, so none of them can come back unnoticed."""
+import pytest
+from django.test import Client as HttpClient
+from django.urls import URLPattern, URLResolver, get_resolver
+
+pytestmark = pytest.mark.django_db
+
+# The only server-rendered pages: sign-in and its second factor, SSO, the console shell, public token endpoints, the
+# agent download and the handoff packet (JSON). Everything else a person uses is the console at /app/.
+HTML_VIEWS = {
+    "deceptionfield.console.SignIn", "deceptionfield.signin.verify", "deceptionfield.signin.enrol",
+    "deceptionfield.signin.passkey", "django.contrib.auth.views.LogoutView", "deceptionfield.organization.start",
+    "deceptionfield.organization.callback", "deceptionfield.agentdownload.download", "deceptionfield.mcp.endpoint",
+    "deceptionfield.console.shell", "deceptionfield.views.packet", "deceptionfield.wire.wire",
+    *(f"deceptionfield.canaryhttp.{name}" for name in ("hit", "event", "web", "mcp", "llm", "document", "agent", "kube")),
+}
+
+
+def _views(patterns, prefix=""):
+    for p in patterns:
+        if isinstance(p, URLResolver):
+            if str(p.pattern).startswith("api/v1/"):
+                continue  # The API: JSON only, guarded by its own tests.
+            yield from _views(p.url_patterns, prefix + str(p.pattern))
+        elif isinstance(p, URLPattern):
+            view = getattr(p.callback, "view_class", p.callback)
+            yield prefix + str(p.pattern), f"{view.__module__}.{view.__qualname__}"
+
+
+def test_no_legacy_html_pages():
+    """The older Django pages moved into the console (Operations); a new server-rendered page fails here."""
+    views = dict(_views(get_resolver().url_patterns))
+    others = {route: name for route, name in views.items()
+              if name not in HTML_VIEWS and not name.startswith("deceptionfield.urls.moved.")
+              and not name.startswith("deceptionfield.api.")}
+    assert not others, f"server-rendered views outside the console: {others}"
+
+
+@pytest.mark.parametrize("old,new", [
+    ("/", "/app/"), ("/overview/", "/app/ops"), ("/observations/?q=GET", "/app/ops/observations?q=GET"),
+    ("/observations/12/", "/app/ops/observations/12"), ("/deployments/build/configure/", "/app/ops/deployments/build"),
+    ("/deployments/build/commission/3/", "/app/ops/deployments/build/checks/3"), ("/fleet/", "/app/ops/fleet"),
+    ("/sensors/build/status/", "/app/ops/fleet?q=build"), ("/sensors/build/runtime/", "/app/ops/sensors/build/runtime"),
+    ("/fleet/build/archive/", "/app/ops/fleet/build/archive"), ("/findings/4/intelligence/", "/app/ops/findings/4/intelligence"),
+    ("/destinations/", "/app/ops/destinations"), ("/placements/", "/app/ops/placements"),
+])
+def test_old_addresses_redirect_into_the_console(old, new):
+    response = HttpClient().get(old)
+    assert response.status_code == 301 and response["Location"] == new
+
+
+def test_every_operations_route_has_a_console_page():
+    """Each /operations/ read the API offers is shown somewhere in the console's ops pages."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    console = "".join(p.read_text("utf-8") for p in (root / "console" / "src" / "pages" / "ops").glob("*.tsx"))
+    for path in ("/operations/overview", "/operations/findings", "/operations/observations", "/operations/placements",
+                 "/operations/deployments", "/checks", "/runtime", "/operations/enrollment", "/operations/fleet",
+                 "/replay", "/operations/destinations", "/intelligence"):
+        assert path in console, path

@@ -32,6 +32,7 @@ export function Layout() {
                 {me?.portal ? <NavLink to={portalHome(me)} end>Monitoring</NavLink> : <NavLink to="/" end>Clients</NavLink>}
                 <NavLink to="/incidents">Incidents</NavLink>
                 <NavLink to="/sources">Sources</NavLink>
+                {me && !me.portal && Object.keys(me.sites).length > 0 && <NavLink to="/ops">Operations</NavLink>}
                 {me?.org_role && <NavLink to="/detections">Detections</NavLink>}
                 {me?.org_role && <NavLink to="/playbooks">Playbooks</NavLink>}
                 {me?.org_role && <NavLink to="/destinations">Destinations</NavLink>}

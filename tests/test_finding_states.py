@@ -143,19 +143,16 @@ def test_findings_filter_by_state_and_severity(client, site, finding, analyst):
         assert client.get(f"/api/v1/findings?{bad}").status_code == 422
 
 
-def test_findings_page_shows_state_without_review_form(client, finding, analyst):
+def test_findings_list_shows_state_and_links_the_incident(client, finding, analyst):
     incidents.move_finding(finding, "resolve", "ana", "false-positive")
     client.force_login(analyst)
-    page = client.get(f"/?id={finding.pk}").content.decode()
-    assert "Mark reviewed" not in page and 'class="review"' not in page and "Reopen finding" not in page
-    assert "Resolved" in page and "False-positive" in page and "High severity" in page
-    assert "Resolve · False-positive by ana" in page
-    assert f'href="/app/incidents/{finding.incident_id}">Open incident INC-{finding.incident_id} in the console' in page
-    filters = client.get("/?disposition=acknowledged").content.decode()
-    assert 'value="acknowledged"' in filters and 'value="reviewed"' not in filters
-    evidence = client.get(f"/observations/{finding.evidence_id}/").content.decode()
-    assert (f'href="/app/incidents/{finding.incident_id}#finding-{finding.pk}">Open incident INC-{finding.incident_id} '
-            'in the console') in evidence
+    page = client.get(f"/api/v1/operations/findings?q=DF-{finding.pk}").json()
+    [row] = page["items"]
+    assert (row["disposition"], row["resolution"], row["severity"]) == ("resolved", "false-positive", "high")
+    assert row["incident"] == finding.incident_id
+    assert "acknowledged" in page["choices"]["disposition"] and "reviewed" not in page["choices"]["disposition"]
+    seen = client.get(f"/api/v1/operations/observations/{finding.evidence_id}").json()
+    assert seen["finding"] == {"id": finding.pk, "incident": finding.incident_id}
 
 
 def test_packet_keeps_schema_adds_severity_and_attack(finding):
@@ -176,15 +173,14 @@ def test_legacy_reviewed_filter_shows_acknowledged(client, site, finding, analys
     other = _finding(site, "other")
     incidents.move_finding(finding, "acknowledge", "ana")
     client.force_login(analyst)
-    page = client.get("/?disposition=reviewed").content.decode()
-    assert "1 finding " in page and f"DF-{finding.pk} " in page and f"DF-{other.pk} " not in page
-    assert 'value="acknowledged" selected' in page
+    page = client.get("/api/v1/operations/findings?disposition=reviewed").json()
+    assert page["count"] == 1 and [row["id"] for row in page["items"]] == [finding.pk] and other.pk != finding.pk
 
 
-@pytest.mark.parametrize("roles,status", [(("engineer",), 403), (("engineer", "mssp_analyst"), 400)])
+@pytest.mark.parametrize("roles,status", [(("engineer",), 403), (("engineer", "mssp_analyst"), 422)])
 def test_intelligence_approval_takes_any_acting_role(client, site, finding, django_user_model, settings, roles,
                                                      status):
-    """An MSSP analyst who is also a site engineer may approve (400: the test sends no valid ticket); an engineer
+    """An MSSP analyst who is also a site engineer may approve (422: the test sends no valid ticket); an engineer
     alone may not (403)."""
     from deceptionfield import tenancy
 
@@ -195,5 +191,6 @@ def test_intelligence_approval_takes_any_acting_role(client, site, finding, djan
     if "mssp_analyst" in roles:
         tenancy.grant(tenancy.SystemActor("test"), user, org_role="mssp_analyst")
     client.force_login(user)
-    response = client.post(f"/findings/{finding.pk}/intelligence/", {"ticket": "stale"})
+    response = client.post(f"/api/v1/operations/findings/{finding.pk}/intelligence", {"ticket": "stale"},
+                           content_type="application/json")
     assert response.status_code == status

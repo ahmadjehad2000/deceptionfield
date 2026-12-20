@@ -6,7 +6,7 @@ One Linux agent can claim up to 16 addresses: a handful of "servers" in a subnet
 
 ## Turning it on
 
-Add a `decoy-host` listener to the agent's plan in the deployment editor (**Configure deployment**, then import the plan as YAML). Only an operator can edit a plan.
+Add a `decoy-host` listener to the agent's manifest under **Operations, Deployments** in the console (edit the YAML, preview, then apply). Only an operator can edit a manifest.
 
 ```yaml
 listeners:

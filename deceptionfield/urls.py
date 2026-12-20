@@ -1,10 +1,19 @@
 from django.contrib.auth.views import LogoutView
+from django.http import HttpResponsePermanentRedirect
 from django.urls import path, re_path
 from . import organization
-from . import views, monitoring, editor, runtime, destinations
-from . import commissioning, console, agentdownload, canaryhttp, mcp, signin
+from . import console, agentdownload, canaryhttp, mcp, signin, views
 from .wire import wire
 from .api import api, unmatched
+
+
+def moved(target):
+    """The manager's older pages live in the console now: a permanent redirect there, keeping the query string."""
+    def view(request, **kwargs):
+        query = request.META.get("QUERY_STRING", "")
+        return HttpResponsePermanentRedirect(target.format(**kwargs) + ("?" + query if query else ""))
+    return view
+
 
 urlpatterns = [
     path("api/v1/", unmatched),  # Ahead of the API root, which would raise an HTML 404.
@@ -23,14 +32,19 @@ urlpatterns = [
     re_path(r"^a/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.agent),  # A decoy agent card and its endpoint.
     re_path(r"^k/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.kube),  # A kubeconfig token's decoy Kubernetes API.
     path("app/", console.shell), re_path(r"^app/.*$", console.shell),
-    path("",views.findings),
-    path("findings/<int:pk>/packet/", views.packet, name="packet"),
-    path("findings/<int:pk>/intelligence/", views.intelligence_review, name="intelligence"),
-    path("deployments/<slug:name>/configure/",editor.editor,name="editor"),path("deployments/<slug:name>/commission/", commissioning.start, name="commission"),
-    path("deployments/<slug:name>/commission/<int:pk>/", commissioning.trace, name="commission-trace"),
-    path("observations/",views.observations),path("observations/<int:pk>/",views.observations,name="observation"),
-    path("destinations/",destinations.destinations,name="destinations"),path("placements/",views.placements),path("deployments/",views.deployments),
-    path("sensors/<slug:name>/runtime/",runtime.runtime,name="runtime"),path("sensors/enroll/",views.enrollment),
-    path("deployments/<slug:name>/",views.deployments,name="deployment"),path("fleet/",monitoring.fleet),path("sensors/<slug:name>/status/",monitoring.fleet,name="sensor-detail"),path("overview/",monitoring.overview,name="overview"),path("home/",monitoring.landing,name="home"),
-    path("fleet/<slug:name>/<slug:destination>/",views.delivery,name="delivery"),path("wire/<slug:operation>/",wire)]
-
+    path("findings/<int:pk>/packet/", views.packet, name="packet"),  # The handoff packet: a JSON download.
+    path("wire/<slug:operation>/",wire),
+    # The older pages, now in the console (tests/test_mfa.py and tests/test_gap_guards.py hold this list).
+    path("", moved("/app/")), path("home/", moved("/app/")), path("overview/", moved("/app/ops")),
+    path("findings/<int:pk>/intelligence/", moved("/app/ops/findings/{pk}/intelligence")),
+    path("observations/", moved("/app/ops/observations")), path("observations/<int:pk>/", moved("/app/ops/observations/{pk}")),
+    path("placements/", moved("/app/ops/placements")), path("destinations/", moved("/app/ops/destinations")),
+    path("deployments/", moved("/app/ops/deployments")), path("deployments/<slug:name>/", moved("/app/ops/deployments/{name}")),
+    path("deployments/<slug:name>/configure/", moved("/app/ops/deployments/{name}")),
+    path("deployments/<slug:name>/commission/", moved("/app/ops/deployments/{name}/checks")),
+    path("deployments/<slug:name>/commission/<int:pk>/", moved("/app/ops/deployments/{name}/checks/{pk}")),
+    path("sensors/<slug:name>/runtime/", moved("/app/ops/sensors/{name}/runtime")),
+    path("sensors/enroll/", moved("/app/ops/fleet")), path("fleet/", moved("/app/ops/fleet")),
+    path("sensors/<slug:name>/status/", moved("/app/ops/fleet?q={name}")),
+    path("fleet/<slug:name>/<slug:destination>/", moved("/app/ops/fleet/{name}/{destination}")),
+]

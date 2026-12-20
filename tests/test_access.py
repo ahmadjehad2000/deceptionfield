@@ -92,18 +92,19 @@ def _finding(site, sensor_name):
     return services.record_findings(site, [finding])[0]
 
 
-def test_html_views_hide_other_client(world, client):
+def test_operations_hide_other_client(world, client):
     fa, fb = _finding(world["sites"]["a1"], "sa"), _finding(world["sites"]["b1"], "sb")
     u = world["user"]("viewer")
     ClientMembership.objects.create(user=u, client=world["a"], role="client_viewer")
     client.force_login(u)
-    body = client.get("/").content.decode()
-    assert f"DF-{fa.pk}" in body or "t-sa" in body
-    assert "t-sb" not in body
+    body = client.get("/api/v1/operations/findings").content.decode()
+    assert "t-sa" in body and "t-sb" not in body
     assert client.get(f"/findings/{fa.pk}/packet/").status_code == 200
     assert client.get(f"/findings/{fb.pk}/packet/").status_code == 404
-    assert client.get("/deployments/sb/").status_code == 404
-    assert client.get("/deployments/sa/").status_code == 200
+    assert client.get("/api/v1/operations/deployments/sb").status_code == 404
+    assert client.get("/api/v1/operations/deployments/sa").status_code == 200
+    assert client.get(f"/api/v1/operations/observations/{fb.evidence_id}").status_code == 404
+    assert "sb" not in [s["name"] for s in client.get("/api/v1/operations/deployments").json()]
 
 
 def test_sso_gate(world):

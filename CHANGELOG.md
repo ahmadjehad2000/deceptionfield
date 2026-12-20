@@ -127,6 +127,11 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **Mark source as expected:** from an incident, for a scanner or an audit, on its site or the whole client, for 24 h, 7 d, 30 d or until withdrawn. The incident resolves as Expected, and the address raises no finding there until the mark ends. The client page lists and withdraws marks.
 - ATT&CK chips show each technique's name. The client list has a search box and severity and "something to look at" filters.
 
+**One console** ([docs](docs/console.md#operations))
+
+- **Operations** in the console replaces the manager's older server-rendered pages: the overview, fleet and delivery (with replay), deployments (manifest editor with preview and apply, reset, retire, rollback, scenario and exception simulations), trip tests and their trace, runtime settings with group rollout, Docker sensor enrolment, findings, observations, placements, site destinations and the STIX handoff. Each has an API under `/api/v1/operations/`, with the roles the pages had.
+- The old addresses redirect permanently to their console pages, keeping the query string. A test fails if a new server-rendered page appears.
+
 **Trying it**
 
 - `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 30 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
@@ -138,7 +143,8 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **Research capture is the default for every deployment, new and upgraded.** Before 0.2.4 no decoy kept a password's cleartext. Now protocol decoys and HTTP sign-ins on a research deployment do, encrypted, for 30 days. See Upgrading.
 - `decoy-credential-tried` and `decoy-service-data` cover every protocol decoy, not only HTTP and TCP.
 - The wire contract is version 4, and an event's detail is version 2. Older agents keep working: the manager sends them only what they serve, and they send version 1 details.
-- The deployment editor offers the protocol decoys. Decoy-host and poison-watch listeners are added by importing a plan, since they list addresses or names instead of a port.
+- The deployment editor (now **Operations, Deployments**) edits the manifest as YAML, so protocol decoys, decoy-host and poison-watch listeners are all written there.
+- Signing in lands on the console (`/app/`); someone with only site roles lands on Operations.
 - The sensor's ingress proxies a loopback SSH decoy port (19722, `DF_SSH_PUBLISH`), answered only when the plan has an SSH listener on 18722.
 - `install.sh`, `deploy/` and the deployment kit's sensor image default to 0.2.4-rc.1.
 - The dashboard leads with insights; the ranked client table follows them.
@@ -185,8 +191,9 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    The `enrich-worker` downloads its data on its first run, so profiles appear a few minutes after start. To keep enrichment off, set `[enrich] enabled = false`. Reverse DNS needs the `fetch` profile.
-8. Packet capture stays off for every agent until you turn it on. Agents need this release's binary to capture; run the setup script from the agent's **Setup** tab first.
-9. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
+8. Bookmarks of the older pages keep working: they redirect into the console. Scripts that scraped those HTML pages must use `/api/v1/operations/` instead.
+9. Packet capture stays off for every agent until you turn it on. Agents need this release's binary to capture; run the setup script from the agent's **Setup** tab first.
+10. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
 
 ## 0.2.3
 

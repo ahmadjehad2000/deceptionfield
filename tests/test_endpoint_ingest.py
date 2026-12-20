@@ -139,7 +139,7 @@ def test_attribution_says_what_is_known_about_a_file_actor(sensor, django_user_m
     user = django_user_model.objects.create_user("ana", password="pw")
     Membership.objects.create(user=user, site_id="north", role="analyst")
     client.force_login(user)
-    for page in (f"/observations/{full.evidence_id}/", f"/findings/{full.pk}/intelligence/"):
+    for page in (f"/api/v1/operations/observations/{full.evidence_id}", f"/api/v1/operations/findings/{full.pk}/intelligence"):
         body = client.get(page).content.decode()
         assert "Actor identity unknown" not in body and "local account 1000" in body, page
 

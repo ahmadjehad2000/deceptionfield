@@ -20,7 +20,7 @@ def sensor(name="s", seen=NOW, retired=False, **report):
 @pytest.mark.parametrize("seen, retired, expected", [
     (NOW, False, "healthy"),
     (AGO(seconds=29), False, "healthy"),
-    (AGO(seconds=30), False, "stale"),  # The healthy window is open at its far end, as monitoring.healthy always was.
+    (AGO(seconds=30), False, "stale"),  # The healthy window is open at its far end, as the fleet page always counted it.
     (AGO(minutes=14, seconds=59), False, "stale"),
     (AGO(minutes=15), False, "silent"),
     (AGO(days=30), False, "silent"),

@@ -271,11 +271,11 @@ def test_fleet_views_ignore_notices(hq, client, django_user_model, tmp_path):
     user = django_user_model.objects.create_user("op", password="pw")
     Membership.objects.create(user=user, site=site, role="operator")
     client.force_login(user)
-    for url in ("/overview/", "/fleet/", "/sensors/web1/status/", "/fleet/web1/archive/"):
-        response = client.get(url)
+    for url in ("/operations/overview", "/operations/fleet", "/operations/fleet?q=web1", "/operations/fleet/web1/archive"):
+        response = client.get("/api/v1" + url)
         assert response.status_code == 200, url
         assert b"ops-chat" not in response.content and b"ops-desk" not in response.content, url
-    assert client.get("/fleet/web1/ops-chat/").status_code == 404
+    assert client.get("/api/v1/operations/fleet/web1/ops-chat").status_code == 404
 
 
 def test_retention_cascades_notices(hq):

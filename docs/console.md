@@ -5,8 +5,8 @@ The console is the web interface for setting up deceptionfield, adding clients, 
 ## Open it
 
 - First run: open `/app/setup`. The installer prints this address with a setup code. See [first-run setup](configuration.md#first-run-setup).
-- After setup: open `/app/`. Signing in at `/login/` on its own lands on the older overview at `/home/` (`LOGIN_REDIRECT_URL` stays `/home/`); the console address is `/app/`. If you are not signed in, you are sent to `/login/` and returned to the console after signing in. Until setup is complete, signed-in administrators are redirected to `/app/setup`; anyone else is told that an administrator must finish setup.
-- The older manager screens (findings, evidence, placements) remain at their existing addresses. They show each finding's state, severity and history but have no review form: each finding links to its incident in the console, where it is acknowledged and resolved.
+- After setup: open `/app/`. Signing in at `/login/` on its own lands on the console at `/app/`. If you are not signed in, you are sent to `/login/` and returned to the console after signing in. Until setup is complete, signed-in administrators are redirected to `/app/setup`; anyone else is told that an administrator must finish setup.
+- The manager's older server-rendered pages are gone: everything is in the console. Their addresses (`/overview/`, `/deployments/...`, `/fleet/...`, `/observations/...` and the rest) redirect permanently to the matching console page under [Operations](#operations), keeping the query string.
 
 ## Setup wizard
 
@@ -111,7 +111,21 @@ Incident notices (chat, email, paging, webhook, SIEM, PSA tickets) go to destina
 - **Delivery log** (`/app/destinations/ID`, from a destination's name): each notice with its incident, event, state, attempts, reason, due time and replays, newest first, with a state filter and Load more. Replay queues a rejected delivery again.
 - **Routing** (on the client's page, below its destinations): for each destination type, whether the client's incidents reach Organization and client destinations (the default), Client destinations only, or none. Only organization administrators change it.
 
-Site destinations, which carry observation records, stay on the older manager's Destinations page.
+Site destinations, which carry observation records, are under [Operations](#operations), Site destinations.
+
+## Operations
+
+`/app/ops`, **Operations** in the header for anyone with a role on a site (MSSP admins and client admins are operators of their sites; MSSP analysts are analysts). It is the sensor-level work, scoped to the sites you hold a role on; a portal user does not see it. People with only site roles land here after signing in.
+
+- **Overview**: active sensors, those without a current report, failing binds, event losses and receipt faults, delayed or rejected deliveries, the latest trip tests and configuration changes. A site filter appears when you have more than one.
+- **Fleet** (`/app/ops/fleet`): each sensor with its listeners as reported and, per destination, records waiting and rejected. A destination opens its delivery page: recovery timing since a time you choose, the last 15 one-minute samples, and each record with **Send again** for a rejected one (operators). Operators also enrol a Docker sensor here and see its bootstrap key once; agents are enrolled from the client page.
+- **Deployments** (`/app/ops/deployments/NAME`): the manifest as YAML. Operators edit it, **Preview the change** (the diff) and then **Apply this change**, which uses the preview's ticket and is refused if the deployment changed in between; **Reset**, **Retire** and **Roll back** to an earlier revision ask for confirmation. An engineer may change placements and exceptions only. **Run** compares scenarios (YAML, `schema_version: 1`) or tests exceptions against the draft without applying it. The page also lists each listener as requested and as reported, and the latest changes. Viewers and analysts read the manifest.
+- **Trip tests** (from a deployment): an operator picks a restricted placement and a destination and gets a path to fetch from the client network within ten minutes; the trace page follows it from listener to observation, finding and delivery, and for Elasticsearch can search for the event.
+- **Runtime settings** (from a deployment): sync interval, batch limits, recovery slots and the preferred collector, with the values in effect beside them. Operators request a change, restore a revision, or roll the applied revision out to the reporting sensors of the same group after a preview.
+- **Findings**, **Observations** and **Placements**: every finding (filters by site, audience, rule and state), observation (with what the source sent and, for a token, its block) and placement your sensors have had. A finding's **STIX handoff** shows the exact STIX 2.1 bundle for the site's TAXII collection; an analyst or operator approves it.
+- **Site destinations**: where each site's observation records go. An operator enables one from a profile the administrator opened to the site, tests it or disables it.
+
+Every change answers 403 when your role is too weak and is recorded with who made it. See [Operations](api.md#operations) for the API.
 
 ## Cloud connectors
 

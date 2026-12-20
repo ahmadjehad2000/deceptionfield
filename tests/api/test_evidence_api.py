@@ -98,11 +98,11 @@ def test_a_viewer_reads_the_evidence_without_the_tokens_label_or_identifier(tena
         f'attachment; filename="INC-{finding.incident_id}-finding-{finding.pk}-handoff.json"')
     assert packet.json()["canary"]["label"] is None and LABEL not in packet.content.decode()
     assert "111122223333" not in packet.content.decode()
-    assert "111122223333" not in get(viewer, f"/observations/{finding.evidence_id}/").content.decode()
+    assert "111122223333" not in get(viewer, f"{API}/operations/observations/{finding.evidence_id}").content.decode()
     assert get(admin, f"/findings/{finding.pk}/packet/").json()["canary"]["detail"]["principal"] == arn
     assert get(admin, f"/findings/{finding.pk}/packet/").json()["canary"]["label"] == LABEL
-    assert LABEL not in get(viewer, f"/observations/{finding.evidence_id}/").content.decode()
-    assert LABEL in get(admin, f"/observations/{finding.evidence_id}/").content.decode()
+    assert LABEL not in get(viewer, f"{API}/operations/observations/{finding.evidence_id}").content.decode()
+    assert LABEL in get(admin, f"{API}/operations/observations/{finding.evidence_id}").content.decode()
 
 
 def test_a_network_decoy_and_a_decoy_file_name_the_decoy_and_who_touched_it(tenants):

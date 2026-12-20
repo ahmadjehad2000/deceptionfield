@@ -114,9 +114,13 @@ def test_url_token_from_api_raises_finding(manager):
     detail = api.call("GET", f"/api/v1/findings/{finding_id}")
     assert detail["rule"] == RULE and detail["title"] == "Canary token triggered"
     console = session(manager)
-    page = console.open(manager["url"] + detail["observation"]["source"], timeout=15).read().decode()
-    assert "Finance wiki: payroll page" in page and "<dt>Path</dt><dd>/report.pdf</dd>" in page
-    assert "<dt>Query names</dt><dd>session</dd>" in page and "127.0.0.1" in detail["attribution"]
+    # The observation's console page reads /api/v1/operations/observations/{id}.
+    source = detail["observation"]["source"]
+    assert source.startswith("/app/ops/observations/")
+    page = console.open(manager["url"] + source.replace("/app/ops/", "/api/v1/operations/"), timeout=15).read().decode()
+    shown = json.loads(page)["canary"]
+    assert shown["label"] == "Finance wiki: payroll page" and ["Path", "/report.pdf"] in shown["rows"]
+    assert ["Query names", "session"] in shown["rows"] and "127.0.0.1" in detail["attribution"]
     packet = json.loads(console.open(f"{manager['url']}/findings/{finding_id}/packet/", timeout=15).read())
     assert packet["canary"]["label"] == "Finance wiki: payroll page" and packet["canary"]["kind"] == "url"
     for text in (json.dumps(detail), page, json.dumps(packet), json.dumps(token)):

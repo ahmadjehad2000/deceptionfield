@@ -21,6 +21,10 @@ import { Onboard } from "./pages/Onboard";
 import { Setup } from "./pages/Setup";
 import { Usage } from "./pages/Usage";
 import { Settings } from "./pages/settings/Settings";
+import { OpsChecks, OpsDeployment, OpsDeployments, OpsTrace } from "./pages/ops/Deployments";
+import { OpsDelivery, OpsFleet } from "./pages/ops/Fleet";
+import { OpsFindings, OpsObservation, OpsObservations, OpsOverview, OpsPlacements } from "./pages/ops/Lists";
+import { OpsIntelligence, OpsRuntime, OpsSiteDestinations } from "./pages/ops/Settings";
 import { monitoringPath } from "./portal";
 import { SessionProvider, useSession } from "./session";
 
@@ -28,6 +32,13 @@ import { SessionProvider, useSession } from "./session";
 function StaffOnly() {
   const { me } = useSession();
   return me?.portal ? <Navigate to="/" replace /> : <Outlet />;
+}
+
+/** Someone with only site roles has no clients to list: their home is the operations overview. */
+function Home() {
+  const { me } = useSession();
+  const siteOnly = me && !me.portal && me.org_role === null && Object.keys(me.clients).length === 0 && Object.keys(me.sites).length > 0;
+  return siteOnly ? <Navigate to="/ops" replace /> : <Dashboard />;
 }
 
 /** The client page carries edit controls, so a portal user gets the client's monitoring page in its place. */
@@ -45,7 +56,7 @@ export function ConsoleRoutes() {
         <Route path="/invite" element={<Invite />} />
         <Route element={<RequireSession />}>
           <Route element={<SetupGate />}>
-            <Route path="/" element={<Dashboard />} />
+            <Route path="/" element={<Home />} />
             <Route path="/clients" element={<Navigate to="/" replace />} />
             <Route element={<StaffOnly />}>
               <Route path="/clients/new" element={<Onboard />} />
@@ -69,6 +80,22 @@ export function ConsoleRoutes() {
             <Route path="/detections/new" element={<DetectionEditor />} />
             <Route path="/detections/:slug" element={<DetectionEditor />} />
             <Route path="/playbooks" element={<Playbooks />} />
+            <Route element={<StaffOnly />}>
+              <Route path="/ops" element={<OpsOverview />} />
+              <Route path="/ops/findings" element={<OpsFindings />} />
+              <Route path="/ops/findings/:id/intelligence" element={<OpsIntelligence />} />
+              <Route path="/ops/observations" element={<OpsObservations />} />
+              <Route path="/ops/observations/:id" element={<OpsObservation />} />
+              <Route path="/ops/placements" element={<OpsPlacements />} />
+              <Route path="/ops/deployments" element={<OpsDeployments />} />
+              <Route path="/ops/deployments/:name" element={<OpsDeployment />} />
+              <Route path="/ops/deployments/:name/checks" element={<OpsChecks />} />
+              <Route path="/ops/deployments/:name/checks/:id" element={<OpsTrace />} />
+              <Route path="/ops/sensors/:name/runtime" element={<OpsRuntime />} />
+              <Route path="/ops/fleet" element={<OpsFleet />} />
+              <Route path="/ops/fleet/:name/:destination" element={<OpsDelivery />} />
+              <Route path="/ops/destinations" element={<OpsSiteDestinations />} />
+            </Route>
             <Route path="/clients/:slug" element={<ClientHome />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

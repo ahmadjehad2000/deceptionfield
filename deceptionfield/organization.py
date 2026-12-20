@@ -58,5 +58,5 @@ def callback(request):
         raise PermissionDenied
     login(request,user)
     mfa.mark(request, "sso")  # The identity provider asked for its own second factor.
-    return redirect("home")
+    return redirect("/app/")
 

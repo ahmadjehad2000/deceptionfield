@@ -181,10 +181,10 @@ def test_replay_requeues_rejected(world, destinations, client, django_user_model
     user = django_user_model.objects.create_user("op", password="pw")
     Membership.objects.create(user=user, site=site, role="operator")
     client.force_login(user)
-    url = f"/fleet/{sensor.pk}/archive/"
-    assert client.post(url, {"job": written.pk}).status_code == 404
+    url = f"/api/v1/operations/fleet/{sensor.pk}/archive/replay"
+    assert client.post(url, {"record": written.pk}, content_type="application/json").status_code == 404
     start = timezone.now()
-    assert client.post(url, {"job": rejected.pk}).status_code == 302
+    assert client.post(url, {"record": rejected.pk}, content_type="application/json").status_code == 202
     assert _row(rejected) == ("queued", "", 2, False)
     _near(rejected.due, start)
     replay = Replay.objects.get()

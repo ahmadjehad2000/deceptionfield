@@ -116,7 +116,7 @@ def test_verify_with_app_code_once_and_recovery_code_once(person):
     assert other.post("/login/verify/", {"code": codes[0].upper(), "next": "/app/"}).status_code == 401  # Spent.
     # Off-host next is ignored.
     r = other.post("/login/verify/", {"code": codes[1], "next": "https://evil.example/"})
-    assert r["Location"] == "/home/"
+    assert r["Location"] == "/app/"
 
 
 def test_session_key_changes_when_the_factor_is_given(person):

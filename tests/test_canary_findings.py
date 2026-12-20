@@ -102,14 +102,15 @@ def test_evidence_page_shows_token_and_hit(site, analyst):
     follow(row, "/Q3/report.pdf")
     follow(row, "/Q3/report.pdf")
     obs = Finding.objects.get().evidence
-    body = analyst.get(f"/observations/{obs.pk}/").content.decode()
-    assert LABEL in body and "URL token" in body
-    assert "<dt>Path</dt><dd>/Q3/report.pdf</dd>" in body and "+1 more within 60 s" in body
-    assert "<dt>Query names</dt><dd>key</dd>" in body  # The parameter name is evidence; its value is not.
-    assert "link preview by" not in body
-    # The synthetic sensor has no placement, exception or deployment worth showing.
-    for row in ("Unmapped", "Placement at observation", "None matched", f"/deployments/{obs.sensor_id}/"):
-        assert row not in body
+    response = analyst.get(f"/api/v1/operations/observations/{obs.pk}")
+    page, body = response.json(), response.content.decode()
+    assert page["canary"]["label"] == LABEL and page["canary"]["kind"] == "URL token"
+    rows = dict(map(tuple, page["canary"]["rows"]))
+    assert rows["Path"] == "/Q3/report.pdf" and page["canary"]["folded"] == 1
+    assert rows["Query names"] == "key"  # The parameter name is evidence; its value is not.
+    assert page["canary"]["preview"] is None
+    # The synthetic sensor has no placement or exception worth showing.
+    assert page["placement"] is None and page["exception"] is None
     for secret in (*SECRETS, "Bearer"):
         assert secret not in body
 
@@ -140,7 +141,7 @@ def test_link_preview_labelled_not_suppressed(site, analyst):
     text = intelligence.attribution(obs)
     assert "The user agent names Slack's link-preview fetcher" in text and "198.51.100.20" in text
     assert "can be forged" in text
-    assert "link preview by Slack" in analyst.get(f"/observations/{obs.pk}/").content.decode()
+    assert analyst.get(f"/api/v1/operations/observations/{obs.pk}").json()["canary"]["preview"] == "Slack"
     assert canaries.evidence(obs)["preview"] == "Slack"
 
 

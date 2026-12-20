@@ -393,6 +393,36 @@ An overview row is `{slug, name, open_incidents, worst_severity, coverage, senso
 
 When your role on the client is `client_viewer`, a delivery row at `org` scope gives the destination's type in `destination` in place of its name.
 
+### Operations
+
+The sensor-level work that used to have its own pages, for people with a site role (viewer, analyst, engineer, operator). Everything is filtered to the sites you hold a role on: another site's sensor, deployment or observation answers 404, and a role too weak for a write answers 403. Lists are 30 a page (`page`, `count`). The console shows these under **Operations** (`/app/ops`); the old `/overview/`, `/deployments/...`, `/fleet/...` and similar addresses redirect there.
+
+| Route | Notes |
+|---|---|
+| `GET /api/v1/operations/overview` | Filter `site`. What needs attention: `active` sensors, `stale_count` and `stale` (no current report), failing binds, losses, receipt and delivery problems, and `can_enroll` (operator on a site) |
+| `GET /api/v1/operations/findings` | Filters `q` (title, placement or peer), `site`, `audience`, `rule`, `disposition`, `sort`. Newest first, with each finding's incident and state; `choices` lists the filter values present |
+| `GET /api/v1/operations/observations` | Filter `q` (event id, placement or action). Every observation on your sites, newest first |
+| `GET /api/v1/operations/observations/{observation_id}` | One observation as the sensor sent it: where, when, the peer and its topology, the placement at the time, the exception it matched, the records sent, its finding, and for a token a `canary` block. A viewer does not see a token's label or a log event's caller |
+| `GET /api/v1/operations/placements` | Every placement your sensors have had: its definition (current, or its last), whether the desired revision still has it, and its findings |
+| `GET /api/v1/operations/deployments` | The deployments (sensors) you can see, with site, generation and your role |
+| `GET /api/v1/operations/deployments/{name}` | The manifest as YAML (`source`), `generation`, your `role`, the `ops` it allows (operator: validate, plan, apply, reset, retire; engineer: validate, plan, apply for placement changes only; others: none), each listener as requested and as reported, `revisions`, `changes` and `can_commission` |
+| `POST /api/v1/operations/deployments/{name}/preview` | Body `{source, generation, simulation?, scenarios?, cases?}`. Validates and returns `{diff, ticket, analysis}`. `ticket` is set when your role may apply the change and is good only for you and that generation. `simulation` `compare-scenarios` (YAML `schema_version: 1`, 2–20 scenarios) or `test-exceptions` fills `analysis` and gives no ticket. 422 for an invalid manifest or a stale generation |
+| `POST /api/v1/operations/deployments/{name}/actions/{operation}` | Body `{generation, ticket?, revision?}`. `apply` (with the preview's ticket), `reset`, `retire`, or `rollback` to `revision`, as `ops` allow. Answers the deployment as the GET does; recorded as a change with who did it |
+| `GET /api/v1/operations/deployments/{name}/checks` | Trip tests of the sensor: the restricted placements and destinations a new one can use (`choices`), whether the sensor can run one (`capable`), and the latest ten |
+| `POST /api/v1/operations/deployments/{name}/checks` | Operator. Body `{placement, destination}`. 201 `{id, path, tokenized, marker, expires}`: fetch `path?df_check=<marker>` from the client network within ten minutes. At most 20 pending per sensor |
+| `GET /api/v1/operations/deployments/{name}/checks/{check_id}` | Follows one trip test: listener ready, observation committed, finding raised (or the exception it matched), record delivered, `expired` |
+| `POST /api/v1/operations/deployments/{name}/checks/{check_id}/search` | Operator. 202: the worker searches Elasticsearch for the trip test's event id. 422 until the record is acknowledged |
+| `GET /api/v1/operations/sensors/{name}/runtime` | The sensor's runtime settings as reported (effective, applied revision, reason) and as requested, their `revisions`, the field limits, and `editable` (operator, and the sensor reports runtime) |
+| `POST /api/v1/operations/sensors/{name}/runtime` | Operator. Body `{previous, op, profile?, revision?, ticket?}`: `set` a profile (interval 0.1–15 s, max_events 1–2000000, max_bytes 262144–4294967296, recovery_fresh_slots 0–50, preferred_collector below the sensor's collector count), `restore` a revision, `preview-group` the applied revision to the sensor's group (a ticket) and `apply-group` it. 409 when `previous` is not the latest revision |
+| `POST /api/v1/operations/enrollment` | Operator on `site`. Body `{site, name, group?}`. 201 `{name, token}`: a Docker sensor's bootstrap key, shown once |
+| `GET /api/v1/operations/fleet` | Filter `q` (sensor or site name). Sensors with their listeners as last reported and, per destination, pending, rejected and the oldest waiting record |
+| `GET /api/v1/operations/fleet/{name}/{destination}` | Filters `cutoff` (ISO time, UTC by default; not in the future), `page`. One sensor's records to one destination, 30 a page with their replays, recovery timing since `cutoff` (`metrics`) and the last 15 one-minute samples (`history`); `operator` says whether you may replay |
+| `POST /api/v1/operations/fleet/{name}/{destination}/replay` | Operator. Body `{record}`: a rejected record's delivery id. 202; queued again and recorded with who asked |
+| `GET /api/v1/operations/destinations` | Observation-record destinations of your sites: each one's latest revision, the approved host profiles an operator can choose, and its last test |
+| `POST /api/v1/operations/destinations` | Operator. Body `{site, name, previous, op, profile?}`: `save` from an approved profile, `disable`, or `probe` (queue a test). 422 for a stale `previous` or a profile not offered to the site |
+| `GET /api/v1/operations/findings/{finding_id}/intelligence` | Analyst or operator. A finding's assessment, its chronology and its STIX 2.1 handoff: the exact bundle, the site's TAXII collection and a ticket to approve it |
+| `POST /api/v1/operations/findings/{finding_id}/intelligence` | Analyst or operator. Body `{ticket}`. 201: the previewed bundle is queued to the TAXII collection; 422 when the ticket no longer matches the bundle |
+
 ### Reports
 
 One PDF report per client and month: incidents, time to acknowledge, coverage, fleet, usage and recommendations, under the organization's name, colour and logo. The workers render last month's report for every client on the 1st, and any finished month on request. See [Monthly client reports](reports.md).

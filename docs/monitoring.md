@@ -121,7 +121,7 @@ A user is a portal user (`portal: true` in `GET /api/v1/me`) when every grant th
 
 **Their own API tokens.** A portal user can create and revoke API tokens for their own account (`POST /api/v1/me/tokens`, `DELETE /api/v1/me/tokens/{id}`). A token can do no more than its user, so these tokens are read-only too. Accepting an invitation and first-run setup are the only other writes open to them; both depend on a secret token or code, not on the role.
 
-The guarantee covers the REST API under `/api/v1`. The older manager screens are governed by site roles, which a portal user does not hold.
+The guarantee covers the whole REST API under `/api/v1`, Operations included: a portal user's client viewer grant reads as a site viewer there, so they can read their own sites' operations data through the API but change nothing, and the console does not show them Operations. The manager has no other pages a signed-in user can open.
 
 ## Known limits
 

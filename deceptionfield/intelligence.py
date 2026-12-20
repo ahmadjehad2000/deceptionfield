@@ -78,7 +78,7 @@ def handoff(finding):
                             "peer_topology": obs.peer_topology, "actor": obs.actor,
                             # What a network decoy kept of the request or connection (contracts.Detail); else null.
                             "detail": obs.detail,
-                            "source": f"/observations/{obs.pk}/"},
+                            "source": f"/app/ops/observations/{obs.pk}"},
             "placement": {"id": obs.placement, "audience": obs.audience, "owner_at_observation": item.get("owner")},
             "attribution": attribution(obs, canary),
             "reviews": list(finding.review_set.order_by("pk").values("at","actor","event","disposition","reason"))}

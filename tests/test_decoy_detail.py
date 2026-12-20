@@ -126,7 +126,7 @@ def test_a_sign_in_tried_on_a_decoy_is_a_finding_and_its_password_is_stored_nowh
     everything = json.dumps([list(Observation.objects.values_list("detail", flat=True)), seen, evidence.of(tried, True),
                              notice, record, http.get(f"/findings/{tried.pk}/packet/").json(),
                              http.get(f"/findings/{form.pk}/packet/").json(),
-                             http.get(f"/observations/{form.evidence_id}/").content.decode()], default=str)
+                             http.get(f"/api/v1/operations/observations/{form.evidence_id}").content.decode()], default=str)
     assert "j.smith" in everything and "COOKIE-VALUE" not in everything  # The user name is kept; the cookie is not.
     for secret in (PASSWORD, FORM_PASSWORD, base64.b64encode(f"administrator:{PASSWORD}".encode()).decode()):
         assert secret not in everything
