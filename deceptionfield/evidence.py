@@ -12,7 +12,7 @@ is planted) and the identifier its hits are matched by. A reader whose strongest
 not, as on the token list, and gets the token's kind only; of a provider's log event they do not get who the
 caller was (the honey principal itself, its account and the role it came through) either.
 """
-from . import aitraps, canaries, credentials, intelligence, tripwires
+from . import aitraps, breadcrumbs, canaries, credentials, intelligence, onboarding, tripwires
 from .models import CanaryHit, Payload
 from .rules import RULES
 from .services import placement
@@ -143,7 +143,20 @@ def _credential(obs):
             "ntlm": {"version": _text(ntlm.get("version")), "flags": _text(ntlm.get("flags")),
                      "os": _text(ntlm.get("os")) or None} if ntlm else None,
             "scheme": _text(kept.get("scheme")) or None, "response_fingerprint": _text(kept.get("response_fp")) or None,
-            "cleartext_held": bool(kept.get("secret_enc"))}
+            "cleartext_held": bool(kept.get("secret_enc")), "breadcrumb": _breadcrumb(obs, kept.get("match"))}
+
+
+def _breadcrumb(obs, label):
+    """The breadcrumb a sign-in's password came from (breadcrumbs.located): its item, the host it was planted on,
+    which was read, and the file; None for any other sign-in."""
+    found = breadcrumbs.located(label)
+    if found is None:
+        return None
+    item_id, host = found
+    row = next((row for row in onboarding.plan_for(obs.sensor.site.client)
+                if isinstance(row, dict) and row.get("id") == item_id), {})
+    return {"item": item_id, "host": host, "file": _text(row.get("filename")) or None,
+            "title": _text(row.get("title")) or None}
 
 
 def _session(obs):

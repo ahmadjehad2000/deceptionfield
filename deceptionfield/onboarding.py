@@ -36,8 +36,18 @@ class Profile(Contract):
     environment: Annotated[list[Surface], AfterValidator(_unique)]
 
 
+class Breadcrumb(Contract):
+    """What a breadcrumb file (breadcrumbs.py) leads to: a decoy's host and port, and the account it names."""
+    kind: Literal["filezilla", "mysql", "smb", "git", "redis"]
+    protocol: Literal["ftp", "mysql", "smb", "http", "redis"]
+    target: str = Field(min_length=1, max_length=253, pattern=r"^[A-Za-z0-9.-]+$")
+    port: int = Field(ge=1, le=65535)
+    user: str = Field(max_length=64, pattern=r"^[A-Za-z0-9._@\\-]*$")
+
+
 class PlanItem(Contract):
-    """A network item is served at `path`; an endpoint item is a file `filename` in `location`."""
+    """A network item is served at `path`; an endpoint item is a file `filename` in `location`, and a breadcrumb
+    is an endpoint item whose `breadcrumb` says which decoy it leads to (its text holds a per-host password)."""
     id: Name
     title: str = Field(min_length=1, max_length=120, pattern=NO_NUL)
     surface: Literal["network", "endpoint"] = "network"
@@ -47,9 +57,12 @@ class PlanItem(Contract):
     location: FileLocation | None = None
     text: str = Field(min_length=1, max_length=8192, pattern=NO_NUL)
     audience: Literal["restricted", "public"]
+    breadcrumb: Breadcrumb | None = None
 
     @model_validator(mode="after")
     def fields_for_surface(self):
+        if self.breadcrumb is not None and self.surface != "endpoint":
+            raise ValueError("a breadcrumb is an endpoint file")
         if self.surface == "network" and (self.path is None or self.filename or self.location):
             raise ValueError("a network item needs a path and no file")
         if self.surface == "endpoint" and (self.path is not None or not (self.filename and self.location)):

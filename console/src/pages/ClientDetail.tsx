@@ -9,6 +9,7 @@ import { ArchiveControl } from "../components/ArchiveControl";
 import { useSaving } from "./setup/stepKit";
 import { useLoad, type Loaded } from "../useLoad";
 import { AgentsSection, isAgent } from "./client/AgentsSection";
+import { BreadcrumbsSection } from "./client/BreadcrumbsSection";
 import { CaptureSection } from "./client/CaptureSection";
 import { AiSection } from "./client/AiSection";
 import { CanariesSection } from "./client/CanariesSection";
@@ -95,6 +96,7 @@ function ClientPage({ slug }: { slug: string }) {
     ["sensors", "Sensors", true],
     ["agents", canAct ? "Agents and tokens" : "Agents", true],
     ["capture", "What decoys capture", true],
+    ["breadcrumbs", "Breadcrumbs", canAct],
     ["canary-tokens", "Canary tokens", canAct],
     ["cloud-connectors", "Cloud connectors", seesConnectors],
     ["reports", "Reports", true],
@@ -188,6 +190,8 @@ function ClientPage({ slug }: { slug: string }) {
       </Section>
 
       <AgentsSection slug={c.slug} canAct={canAct} sensors={sensors.result} reloadSensors={sensors.reload} />
+
+      {canAct && <BreadcrumbsSection slug={c.slug} canAct={canAct && !c.archived} />}
 
       <CaptureSection slug={c.slug} canSwitch={isOrgAdmin && !c.archived} sensors={sensors.result} reloadSensors={sensors.reload} />
 

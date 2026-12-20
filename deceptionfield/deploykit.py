@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.db import transaction
 
-from . import audit, onboarding, services, tenancy
+from . import audit, breadcrumbs, onboarding, services, tenancy
 from .models import Finding, Observation, Organization, Sensor, Site
 
 PORT = 18721
@@ -29,12 +29,13 @@ def _owner(client):
     return client.name[:120] or client.slug
 
 
-def _endpoint_part(client, items):
-    """The file listener, placements and assets for a plan's endpoint items; empty when it has none."""
+def _endpoint_part(client, items, sensor_name):
+    """The file listener, placements and assets for a plan's endpoint items on `sensor_name`; empty when it has
+    none. A breadcrumb's text gets that sensor's own password (breadcrumbs.text_for)."""
     items = onboarding.endpoint_items(items)
     if not items:
         return {"assets": {}, "listeners": [], "placements": []}
-    return {"assets": {item["id"]: item["text"] for item in items},
+    return {"assets": {item["id"]: breadcrumbs.text_for(client.pk, item, sensor_name) for item in items},
             "listeners": [{"id": ENDPOINT, "protocol": "file", "port": None}],
             "placements": [_file_placement(client, item, ENDPOINT) for item in items]}
 
@@ -49,7 +50,7 @@ def _manifest(client, site_name, sensor_name, port: int = PORT, endpoint: bool =
     """The plan as a manifest. Endpoint items are placed only with `endpoint`, for an agent with `file-decoy`."""
     items = onboarding.plan_for(client)
     network = onboarding.network_items(items)
-    extra = _endpoint_part(client, items) if endpoint else _endpoint_part(client, [])
+    extra = _endpoint_part(client, items, sensor_name) if endpoint else _endpoint_part(client, [], sensor_name)
     # The model directly, not a YAML round trip: YAML rejects or folds some characters a plan may hold.
     return services.validate_manifest({
         "schema_version": 1, "site": site_name, "sensor": sensor_name,
@@ -73,7 +74,7 @@ def _endpoint_due(sensor):
     if not endpoint_pending(sensor):
         return None
     client = sensor.site.client
-    extra = _endpoint_part(client, onboarding.plan_for(client))
+    extra = _endpoint_part(client, onboarding.plan_for(client), sensor.pk)
     return extra if extra["placements"] else None
 
 
@@ -137,7 +138,7 @@ def place_item(client, item, actor):
                         row["id"] == item["id"] for row in current["placements"]):
                     raise ValueError("no file listener, or the ids collide")
                 manifest = services.validate_manifest({
-                    **current, "assets": {**current["assets"], item["id"]: item["text"]},
+                    **current, "assets": {**current["assets"], item["id"]: breadcrumbs.text_for(client.pk, item, name)},
                     "placements": [*current["placements"], _file_placement(client, item, files[0])]})
                 with transaction.atomic():
                     services.change(name, "apply", actor, manifest=manifest, expected=sensor.generation)

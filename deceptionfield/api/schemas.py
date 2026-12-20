@@ -239,7 +239,9 @@ class EvidenceCredential(Schema):
     client_name: str | None  # The application the client named (SQL Server, MySQL).
     shape: EvidencePasswordShape | None
     common: bool  # The password is one of the 10,000 most common.
-    match: str | None  # The planted password it is: breadcrumb:<id> or honey:<kind>:<id>.
+    match: str | None  # The planted password it is: breadcrumb:<item>:<host> or honey:<kind>:<id>.
+    # The breadcrumb it came from: {item, host (the agent it was planted on, which was read), file, title}.
+    breadcrumb: dict[str, str | None] | None = None
     ntlm: EvidenceNtlm | None
     scheme: str | None  # The challenge-response it answered with: ntlmv1, ntlmv2, mysql-native, mysql-sha2 or vnc.
     response_fingerprint: str | None  # 16 hex digits, keyed by this manager; the response itself is never stored.

@@ -54,6 +54,7 @@ BODIES = {
     ("PUT", "/clients/{slug}/routing"): {"modes": {"slack": "off"}},
     ("POST", "/clients/{slug}/reports"): {"month": "2026-01", "regenerate": True},
     ("PUT", "/sensors/{name}/capture"): {"capture": "standard"},
+    ("POST", "/clients/{slug}/breadcrumbs"): {"kind": "mysql", "target": "db01.corp.internal"},
 }
 QUERY = {"since": "2026-01-01T00:00:00Z", "from": "2026-11", "to": "2026-12"}  # Required query parameters.
 
@@ -97,6 +98,7 @@ def world(tenants, monkeypatch):
             scope="client", client_id=client, name=f"{client}-chat", profile="chat", actor="boss", enabled=True,
             config={"type": "slack", "url_file": "secrets/chat", "options": {}}, options={})
         targets[client]["destination_id"] = destination.pk
+        targets[client]["item_id"] = "bc-000000000000"  # No such breadcrumb: a viewer is refused before that.
         targets[client]["sha256"] = "0" * 64  # A payload no one holds: a client viewer is refused before that.
         targets[client]["delivery_id"] = Delivery.objects.create(
             kind="notice", incident_id=finding.incident_id, event="opened", snapshot={}, target=destination,

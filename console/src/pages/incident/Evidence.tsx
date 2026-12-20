@@ -125,7 +125,9 @@ export function factsOf(e: FindingEvidence): Fact[] {
         add("Password shape", `${credential.shape.mask} (${credential.shape.classes.split("").map((c) => CLASS[c] ?? c).join(", ")})`, true);
       }
       if (credential.common) add("Common password", "Yes: one of the 10,000 most common");
-      if (credential.match) add("Planted credential", `Yes: ${credential.match}`, true);
+      if (credential.breadcrumb) {
+        add("Planted credential", `Yes: the breadcrumb ${credential.breadcrumb.file ?? credential.breadcrumb.item} planted on ${credential.breadcrumb.host}. That host's copy was read: investigate it as compromised`);
+      } else if (credential.match) add("Planted credential", `Yes: ${credential.match}`, true);
       if (credential.ntlm) {
         add("NTLM", `${credential.ntlm.version}${credential.ntlm.version === "v1" ? " (a weakness: NTLMv1 should be disabled)" : ""}`);
         add("Client Windows version", credential.ntlm.os, true);

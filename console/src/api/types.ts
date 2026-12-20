@@ -92,6 +92,17 @@ export interface FileItem extends PlanItemBase {
   surface: "endpoint";
   filename: string;
   location: FileLocation;
+  /** A breadcrumb: the decoy this file leads to. Each agent's copy has its own password. */
+  breadcrumb?: Breadcrumb;
+}
+
+export type BreadcrumbKind = "filezilla" | "mysql" | "smb" | "git" | "redis";
+export interface Breadcrumb {
+  kind: BreadcrumbKind;
+  protocol: string;
+  target: string;
+  port: number;
+  user: string;
 }
 export type PlanItem = NetworkItem | FileItem;
 
@@ -406,6 +417,8 @@ export interface FindingEvidence {
     shape: { length: number; classes: string; mask: string } | null; common: boolean; match: string | null;
     ntlm: { version: string; flags: string; os: string | null } | null; scheme: string | null;
     response_fingerprint: string | null; cleartext_held: boolean;
+    /** The breadcrumb the password came from, and the host whose copy was used. */
+    breadcrumb?: { item: string; host: string; file: string | null; title: string | null } | null;
   } | null;
   /** What a client did in a decoy that kept it talking (research capture). Commands are what the source typed. */
   session: {
