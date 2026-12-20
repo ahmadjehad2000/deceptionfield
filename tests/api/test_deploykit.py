@@ -49,10 +49,10 @@ def test_deploy_creates_prefixed_site_sensor_and_revision(tenants, monkeypatch, 
     assert {item["owner"] for item in manifest["placements"]} == {"A"}
     assert body["try_path"] == manifest["placements"][0]["path"]
     assert body["command"] == (
-        'docker run --rm --user 0 --entrypoint sh -v "$PWD/sensor:/s" ghcr.io/ahmadjehad2000/deceptionfield:0.2.3 '
+        'docker run --rm --user 0 --entrypoint sh -v "$PWD/sensor:/s" ghcr.io/ahmadjehad2000/deceptionfield:0.2.4-rc.1 '
         "-c 'chown -R 10001:10001 /s && chmod 700 /s && chmod 600 /s/sensor.key' && "
         "docker run -d --name df-a-hq-net --restart unless-stopped "
-        '-p 18721:18721 -v "$PWD/sensor:/sensor" ghcr.io/ahmadjehad2000/deceptionfield:0.2.3 '
+        '-p 18721:18721 -v "$PWD/sensor:/sensor" ghcr.io/ahmadjehad2000/deceptionfield:0.2.4-rc.1 '
         "--config /sensor/sensor.toml sensor")
     event = AuditEvent.objects.get(action="sensor.enroll", client_id="a", target_id="a-hq-net")
     assert event.actor == "admin_a"

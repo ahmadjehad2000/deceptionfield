@@ -137,7 +137,7 @@ The manager and the database have no route to the internet. Only the workers sen
 You need Linux with Docker (Compose v2) and curl.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.3/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.1/install.sh | sh
 ```
 
 Add `DF_DEMO=1` before `sh` to start with two demo clients, `DF_PROFILE=research` for the SSH honeypot, or `DF_CAPTURE=standard` to keep no cleartext passwords or sessions anywhere (`curl ... | DF_DEMO=1 sh`).
@@ -172,7 +172,7 @@ docker compose run --rm manager --config /config/manager.toml migrate
 docker compose up -d
 ```
 
-The [changelog](CHANGELOG.md) lists what each release changes and anything to do beyond these steps. From 0.2.2 to 0.2.3 there is nothing else: no database change, and enrolled agents keep running.
+The [changelog](CHANGELOG.md) lists what each release changes and anything to do beyond these steps. From 0.2.3 to 0.2.4 the migration step adds four database migrations, and research capture becomes the default for every deployment: read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) first. Enrolled agents keep running, and get the new decoys once they are replaced.
 
 ## Free and open source
 

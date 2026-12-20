@@ -1,5 +1,111 @@
 # Changelog
 
+## 0.2.4rc1
+
+A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch into decoys that catch lateral movement and keep what an intruder does: protocol decoys for the services intruders move through, breadcrumbs that lead to them, decoy hosts and poisoner detection on the LAN, file tokens and web app traps, and research capture on by default. **Read [Upgrading from 0.2.3](#upgrading-from-023) before you upgrade: research capture changes what is kept.**
+
+### Added
+
+**Protocol decoys** ([docs](docs/protocol-decoys.md))
+
+- The agent, and the Docker sensor through the agent's engine, serve twelve protocol decoys: SMB, Remote Desktop, LDAP, SQL Server, MySQL, Redis, Telnet, FTP, SNMP, VNC, Git and the Kubernetes API. Each speaks enough of its protocol to read who signs in and how the client speaks, then refuses.
+- Each connection is one event, with the user, domain, workstation, NTLM version, the client's Windows version and a client fingerprint. The fingerprint names known tools: impacket, NetExec, smbclient, nmap and the MySQL and Redis clients.
+- **Challenge-responses are never stored.** An NTLM, MySQL or VNC response is tested at ingest against the client's honey and breadcrumb passwords and kept only as an HMAC fingerprint without its challenge, so it cannot be cracked even with the key. A test asserts that neither the challenge nor the response reaches the database, the logs or an export.
+- A cleartext password (FTP, Telnet, Redis, LDAP simple bind, SQL Server, SNMP, HTTP) is kept as a keyed fingerprint and a shape: length, character classes and a mask. With research capture it is also kept as encrypted cleartext.
+- Rules:
+  - `decoy-lateral-movement` (critical): a domain account on SMB, RDP, LDAP or SQL Server;
+  - `breadcrumb-followed` (critical): a planted password used;
+  - `decoy-exploit-attempt` (critical): Redis rogue master, `CONFIG SET dir`, `MODULE LOAD`, SQL file access, FTP `SITE`;
+  - `password-spray-detected` (high): one password against five user names, or on three clients' decoys;
+  - `kube-api-probed` (medium).
+- Ports from 1. A port below 1024 goes only to an agent that can bind it (`privileged-ports`: root on Linux; Windows and macOS). An older agent is sent only the decoys it says it serves.
+
+**Breadcrumbs** ([docs](docs/breadcrumbs.md))
+
+- Credential files the agent plants in the Documents or shared folder: FileZilla sites, a MySQL option file, an SMB credentials file, a Git credential store, a Redis URL. Each points at a protocol decoy, and each copy on each host has its own password. Using one is `breadcrumb-followed`, and the evidence names the host whose copy was read.
+
+**Decoy hosts and name poisoning detection** ([decoy hosts](docs/decoy-hosts.md), [name poisoning](docs/name-poisoning.md))
+
+- A Linux agent running as root claims up to 16 private addresses no device has (listener `decoy-host`):
+  - it probes for each with ARP first, adds it as a labelled `/32` through rtnetlink and announces it;
+  - it gives it up the moment another device claims or probes for it, and removes it on withdrawal or stop.
+  - An ARP request for a decoy address, or any connection to a decoy on one (even an empty port scan), raises `decoy-host-contacted` (medium).
+- Every agent asks the LAN for bait names over LLMNR, NetBIOS and mDNS, every 10 to 20 minutes at random (listener `poison-watch`):
+  - never for a name DNS resolves, or the host's own;
+  - an answer raises `name-poisoning-detected` (high) with the poisoner's address. The agent only asks: it never connects to whoever answers.
+
+**Tokens** ([docs](docs/canaries.md#file-tokens))
+
+- File tokens to download and plant:
+  - Word, Excel and PDF documents that call home when opened (`doc-token-opened`, high);
+  - a QR code, a cloned-site script, a Windows folder, a sensitive-command monitor, a WireGuard profile and a MySQL dump;
+  - a kubeconfig with its own decoy Kubernetes API (`k8s-honey-credential-used`, critical);
+  - an email address answered by a new `canary-smtp` service, compose profile `email` (`email-token-received`, medium).
+- Web app traps (`web_trap`, [docs](docs/web-deception.md)): decoy routes, a honey cookie and a hidden form field inside your own web application.
+  - Reported by new middleware for Python (WSGI, ASGI, Django) and Node (Express), with a browser snippet for the field. Standard library and no dependencies respectively.
+  - Rules: `web-decoy-route-hit` (medium), `web-honey-cookie-tampered` (high), `web-honey-field-filled` (low).
+  - The packages are attached to each release with a signed `sdk-SHA256SUMS`.
+
+**Research capture and payloads** ([research](docs/research.md), [payloads](docs/payload-fetching.md))
+
+- Research capture, on by default, keeps whole sessions:
+  - Cowrie's SSH sessions matched to the relayed connection exactly;
+  - the agent's Telnet shell, and Redis, MySQL and FTP answering as open servers;
+  - cleartext passwords encrypted, for `[research] retention_days` (30).
+- An MSSP admin can reveal a password; every reveal is audited.
+- `research export` writes it as JSON lines or CSV.
+- The capture level is per deployment (**What decoys capture** on the client page) or organization-wide (`[capture] default`).
+- The fetch worker (compose profile `fetch`) fetches what an intruder tried to download, through a bundled Tor client by default, so the intruder's server never sees your address.
+  - Refused for private and reserved addresses, including after a redirect; 10 MB and 30 s at most.
+  - The file is kept gzipped, mode 0400 and unrun, hashed, typed and checked against URLhaus (and VirusTotal by hash, with a key).
+  - It raises `payload-retrieved` (high) and reaches STIX as file and URL objects. An MSSP admin can download the sample.
+
+**Trying it**
+
+- `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 30 rules, through the same paths real hits take.
+- `DF_PROFILE=research` adds the SSH honeypot and a sample plan for it; `DF_CAPTURE=standard` makes the whole install keep no cleartext or sessions.
+- The README has a path for homelabs and researchers, security teams and MSSPs.
+
+### Changed
+
+- **Research capture is the default for every deployment, new and upgraded.** Before 0.2.4 no decoy kept a password's cleartext. Now protocol decoys and HTTP sign-ins on a research deployment do, encrypted, for 30 days. See Upgrading.
+- `decoy-credential-tried` and `decoy-service-data` cover every protocol decoy, not only HTTP and TCP.
+- The wire contract is version 4, and an event's detail is version 2. Older agents keep working: the manager sends them only what they serve, and they send version 1 details.
+- The deployment editor offers the protocol decoys. Decoy-host and poison-watch listeners are added by importing a plan, since they list addresses or names instead of a port.
+- The sensor's ingress proxies a loopback SSH decoy port (19722, `DF_SSH_PUBLISH`), answered only when the plan has an SSH listener on 18722.
+- `install.sh`, `deploy/` and the deployment kit's sensor image default to 0.2.4-rc.1.
+
+### Not included
+
+- **A credit-card token.** Use of a card number cannot be observed without a card issuer's cooperation; a token that never fires would be pretend.
+- **A Kubernetes service-account token kind.** The kubeconfig token covers it: its bait token is the credential.
+- **An `ntlmv1-observed` rule.** NTLMv1 in use is shown in the evidence of the finding it came with, and flagged as a weakness, instead of being a finding of its own.
+- **Breadcrumbs in home directories, shell history, `.ssh/config`, `.rdp` files or the registry.** The agent plants them only in the Documents and shared folders. It never edits a user's own files.
+- **A key file for the capture cipher.** Cleartexts are encrypted under a key derived from the manager's secret (`manager.key`), so it is backed up and rotated with it.
+- **Decoy hosts on Windows and macOS, and over IPv6.**
+- **LLM-written shell replies and HPFeeds.** STIX/TAXII and the JSON lines export cover sharing.
+- **Coverage-score changes.** The new surfaces are shown but not scored yet, so no client's coverage moves.
+- **SDKs on PyPI and npm.** The packages are release attachments.
+
+### Upgrading from 0.2.3
+
+1. **Decide on research capture first.** After the upgrade every deployment captures for research unless you say otherwise. To keep 0.2.3's behaviour, add this to `manager/manager.toml` before restarting:
+
+   ```toml
+   [capture]
+   default = "standard"
+   ```
+
+   Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens) and 0038 (web app traps).
+3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
+4. **Payload fetching stays off on an upgraded host.** To turn it on:
+   - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);
+   - add `[fetch]` with `enabled = true` to `manager/manager.toml`;
+   - add `COMPOSE_PROFILES=fetch` to `.env`, then `docker compose up -d`.
+5. Enrolled agents keep running and keep their decoys. To serve protocol decoys, decoy hosts and the poison watch, replace the agent binary with this release's. An agent says what it serves, and the manager waits for that.
+6. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
+
 ## 0.2.3
 
 A hotfix release for 0.2.2. No database change and no new agent behaviour: upgrade the manager image, and enrolled agents keep running as they are.
