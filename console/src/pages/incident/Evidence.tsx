@@ -21,7 +21,8 @@ const OUTCOME: Record<string, string> = {
   "tool-called": "A tool was called", "llm-key-used": "A request reached the honey key's endpoint", "canary-followed": "The planted instruction was followed",
   "card-read": "The agent card was read", "task-sent": "A task was sent to the decoy agent", retrieved: "The fetch worker retrieved the file",
   refused: "Refused: a decoy answers GET and HEAD only", seen: "Something asked the LAN where the decoy host is",
-  answered: "A host answered for a name that does not exist",
+  answered: "A host answered for a name that does not exist", "route-hit": "A decoy route of the web application was requested",
+  "cookie-tampered": "The honey cookie came back changed", "field-filled": "The hidden honey field was filled in",
 };
 const SIGN_IN: Record<string, string> = {
   basic: "HTTP Basic authentication", form: "A posted sign-in form", json: "A posted JSON body", ntlm: "Windows (NTLM)",

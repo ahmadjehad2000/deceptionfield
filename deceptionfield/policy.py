@@ -12,6 +12,9 @@ AI_RULES = {"tools-listed": "ai-tool-enumerated", "tool-called": "ai-decoy-tool-
 # canary-token-triggered.
 FILE_RULES = {"doc-opened": "doc-token-opened", "kube-key-used": "k8s-honey-credential-used",
               "kube-probed": "kube-api-probed", "mail-received": "email-token-received"}
+# What a web app trap's SDK reported (tripwires.WEB_KINDS).
+WEB_RULES = {"route-hit": "web-decoy-route-hit", "cookie-tampered": "web-honey-cookie-tampered",
+             "field-filled": "web-honey-field-filled"}
 
 
 def matched_exception(rules, placement, peer, topology, observed):
@@ -78,6 +81,8 @@ def finding_rule(outcome, audience, exception):
         return AI_RULES[outcome]
     if outcome in FILE_RULES:
         return FILE_RULES[outcome]
+    if outcome in WEB_RULES:
+        return WEB_RULES[outcome]
     if exception:
         return ""
     if outcome == "retrieved":  # The fetch worker retrieved a payload a session asked for (fetcher.py).

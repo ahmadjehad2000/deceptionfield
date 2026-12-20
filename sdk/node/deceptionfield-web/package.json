@@ -1,0 +1,11 @@
+{
+  "name": "@deceptionfield/web",
+  "version": "0.2.4-rc.1",
+  "description": "Decoy routes, a honey cookie and a honey form field for Node web applications, reporting to Deceptionfield",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "files": ["index.js", "index.d.ts", "README.md"],
+  "license": "AGPL-3.0-only",
+  "engines": { "node": ">=18" },
+  "scripts": { "test": "node --test test/*.test.js" }
+}

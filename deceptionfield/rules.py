@@ -68,6 +68,17 @@ RULES = {rule.slug: rule for rule in (
          "A client in a decoy asked it to download a file. The fetch worker retrieved it without revealing this "
          "network, and kept it unrun. The evidence names the URL, the file's hashes and type, and what it points "
          "at: what the intruder meant to run here.", "peer"),
+    Rule("web-honey-cookie-tampered", "Honey cookie tampered with", "high", ("T1190",),
+         "A request came back to a web application with its honey cookie changed: from not an administrator to one, "
+         "or debugging switched on. No browser does that by itself; someone is editing requests to see what the "
+         "application trusts.", "peer"),
+    Rule("web-decoy-route-hit", "Decoy web route requested", "medium", ("T1595.003",),
+         "A web application was asked for a path it does not have and that only an intruder or a scanner looks "
+         "for: an environment file, a Git config, a database admin page, a backup. The application answered "
+         "Not Found and reported it.", "peer"),
+    Rule("web-honey-field-filled", "Hidden form field filled in", "low", ("T1595",),
+         "A form was sent with a field filled in that no person sees: a bot or a script filled in every field it "
+         "found.", "peer"),
     Rule("name-poisoning-detected", "Name poisoning on the LAN", "high", ("T1557.001",),
          "A host answered an LLMNR, NetBIOS or mDNS lookup for a name that does not exist. Only a poisoner does: "
          "it answers for every name so that clients send it their sign-ins. The evidence names the protocol, the "

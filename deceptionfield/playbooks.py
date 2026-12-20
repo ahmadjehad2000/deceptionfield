@@ -149,6 +149,25 @@ PLAYBOOKS = {
         "that points here.",
         ("identify-source", "check-authorised", "find-token-exposure", "review-source-activity",
          "check-other-decoys")),
+    "web-decoy-route-hit": Playbook(
+        "A web application was asked for a decoy path (an environment file, a Git config, an admin page). It "
+        "answered Not Found: the path never existed, and the application's real routes were not reached.",
+        "Medium. The source is looking for secrets and admin pages in this application. Scanners on the internet do "
+        "this all day; from an internal address, or after a sign-in, it is someone with a foothold.",
+        ("identify-source", "check-authorised", "review-source-activity", "block-source")),
+    "web-honey-cookie-tampered": Playbook(
+        "A request reached a web application with its honey cookie changed. The cookie grants nothing: the "
+        "application never reads it, so nothing was gained.",
+        "High. Someone is editing their requests to test what the application trusts: manual testing of this "
+        "application by a person, the step before an exploit.",
+        ("acknowledge", "identify-source", "check-authorised", "review-source-activity", "block-source",
+         "escalate")),
+    "web-honey-field-filled": Playbook(
+        "A form was sent with its hidden honey field filled in. People never see the field; automated form "
+        "fillers fill every field.",
+        "Low. A bot is submitting this application's forms: spam, credential stuffing or a crawler. Watch for the "
+        "same source on the sign-in page.",
+        ("identify-source", "review-source-activity", "block-source")),
     "decoy-host-contacted": Playbook(
         "Something looked for or connected to a decoy host: an address an agent claims on the LAN that no real "
         "device has and nothing is configured to use. The evidence says which address and how it was reached.",

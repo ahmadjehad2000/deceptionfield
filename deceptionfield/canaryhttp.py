@@ -292,11 +292,10 @@ def _ingested(body):
     return event_id, when, cloud.source(data.get("source")), detail, code
 
 
-@csrf_exempt
-def event(request, ident):
-    """The tripwire ingest route: see the module docstring."""
-    if request.method != "POST":
-        return HttpResponseNotAllowed(("POST",))
+def _signed(request, ident, kinds):
+    """(ident as looked up, token, body) of a signed event for a token of `kinds`, or (None, None, None) when it is
+    not one: an unknown ident, a wrong or stale signature, an oversized body. Every case costs one lookup and one
+    HMAC, so none tells whether the token exists."""
     key = ident[:64]
     if "\x00" in key:
         key = ""
@@ -305,11 +304,22 @@ def event(request, ident):
     except ValueError:
         oversized = True
     body = b"" if oversized else request.body
-    token = CanaryToken.objects.filter(ident=key, kind__in=tripwires.LOG_KINDS).only("kind", "lure").first()
+    token = CanaryToken.objects.filter(ident=key, kind__in=kinds).only("kind", "lure").first()
     secret = token.lure.get("key") if token is not None else None
     signed = webhook.verify(secret or NO_KEY, request.headers.get("X-DF-Timestamp"), body,
                             request.headers.get("X-DF-Signature", ""), time.time())
     if not secret or not signed or oversized:
+        return None, None, None
+    return key, token, body
+
+
+@csrf_exempt
+def event(request, ident):
+    """The tripwire ingest route: see the module docstring."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(("POST",))
+    key, token, body = _signed(request, ident, tripwires.LOG_KINDS)
+    if token is None:
         return _not_found()
     try:
         event_id, when, source, detail, code = _ingested(body)
@@ -318,6 +328,51 @@ def event(request, ident):
     detail["reported_by"] = _source(request) or ""
     outcome = tripwires.TICKET_REQUESTED if token.kind == "ad_user" and code == TICKET_EVENT else None
     # A disabled token and an event id already counted record nothing; the forwarder is told 204 all the same.
+    canaries.record(key, token.kind, source, detail, at=min(when, timezone.now()), event_id=event_id, outcome=outcome)
+    return HttpResponse(status=204)
+
+
+# What a web app trap's SDK reports, and the outcome each is.
+WEB_SIGNALS = {"route": tripwires.ROUTE_HIT, "cookie": tripwires.COOKIE_TAMPERED, "field": tripwires.FIELD_FILLED}
+
+
+def _web_event(body):
+    """(event id, time, source, detail, outcome) of a web app trap's event; ValueError if it is not one. The SDK
+    sends `{event_id, time, signal, source, method, path, user_agent}` and, of a tampered cookie, the `value` it
+    came back with. Never a body, a cookie other than the honey one, or a query."""
+    data = json.loads(body)
+    if not isinstance(data, dict) or data.get("signal") not in WEB_SIGNALS:
+        raise ValueError("signal")
+    event_id = data.get("event_id")
+    if not isinstance(event_id, str) or not 1 <= len(event_id) <= canaries.EVENT_ID_MAX or "\x00" in event_id:
+        raise ValueError("event_id")
+    texts = {name: data.get(name, "") for name in ("method", "path", "user_agent", "value")}
+    if not all(isinstance(value, str) for value in texts.values()):
+        raise ValueError("text")
+    try:
+        when = cloud.instant(data.get("time"))
+    except cloud.Failure:
+        raise ValueError("time") from None
+    detail = {"signal": data["signal"], "method": _cut(texts["method"])[:16], "path": _cut(texts["path"]).split("?")[0],
+              "user_agent": _cut(texts["user_agent"]), "value": _cut(texts["value"])[:80],
+              "event_id": _cut(event_id)}
+    return event_id, when, cloud.source(data.get("source")), detail, WEB_SIGNALS[data["signal"]]
+
+
+@csrf_exempt
+def web(request, ident):
+    """A web app trap's ingest route, POST /w/<ident>/event: signed as /t/ is, answered as it is."""
+    if request.method != "POST":
+        return HttpResponseNotAllowed(("POST",))
+    key, token, body = _signed(request, ident, tripwires.WEB_KINDS)
+    if token is None:
+        return _not_found()
+    try:
+        event_id, when, source, detail, outcome = _web_event(body)
+    except ValueError:
+        return HttpResponse(status=400)
+    detail = {name: value for name, value in detail.items() if value}
+    detail["reported_by"] = _source(request) or ""
     canaries.record(key, token.kind, source, detail, at=min(when, timezone.now()), event_id=event_id, outcome=outcome)
     return HttpResponse(status=204)
 

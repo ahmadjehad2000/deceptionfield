@@ -46,6 +46,9 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      # The Node web app trap middleware: no dependencies, so nothing to install.
+      - run: npm test
+        working-directory: sdk/node/deceptionfield-web
 
   # The browser journey: Playwright drives the built console in Chromium against a live manager on a real
   # PostgreSQL, from first-run setup to a verified client, then enrols a real agent with the command the console

@@ -26,6 +26,7 @@ export const KIND: Record<CanaryKind, string> = {
   sql_dump: "MySQL dump",
   kubeconfig: "Kubeconfig",
   email: "Email address",
+  web_trap: "Web app trap",
 };
 
 export const FORM: Record<CanaryForm, string> = { runbook: "Runbook", skill: "Skill file", hidden: "Hidden paragraph" };
@@ -33,13 +34,14 @@ export const FORM: Record<CanaryForm, string> = { runbook: "Runbook", skill: "Sk
 export const HAS_FORM: Record<CanaryKind, boolean> = {
   url: false, dns: false, aws_key: false, azure_app: false, gcp_key: false, entra_user: false, ad_user: false,
   mcp_server: false, llm_key: false, ai_doc: true, agent_card: false,
-  word_doc: false, excel_doc: false, pdf_doc: false, web_clone: false, qr_code: false, win_folder: false, sens_cmd: false, wireguard: false, sql_dump: false, kubeconfig: false, email: false,
+  word_doc: false, excel_doc: false, pdf_doc: false, web_clone: false, qr_code: false, win_folder: false, sens_cmd: false, wireguard: false, sql_dump: false, kubeconfig: false, email: false, web_trap: false,
 };
 
 export const KIND_GROUPS: { label: string; kinds: CanaryKind[] }[] = [
   { label: "Links", kinds: ["url", "dns", "email"] },
   { label: "Documents and files", kinds: ["word_doc", "excel_doc", "pdf_doc", "qr_code", "web_clone", "win_folder", "sens_cmd"] },
   { label: "Infrastructure", kinds: ["kubeconfig", "wireguard", "sql_dump"] },
+  { label: "Web apps", kinds: ["web_trap"] },
   { label: "Cloud", kinds: ["aws_key", "azure_app", "gcp_key"] },
   { label: "Identity", kinds: ["entra_user", "ad_user"] },
   { label: "AI agents", kinds: ["mcp_server", "llm_key", "ai_doc", "agent_card"] },
@@ -103,6 +105,7 @@ export const KIND_FIELDS: Record<CanaryKind, FieldSpec[]> = {
   sql_dump: [],
   kubeconfig: [],
   email: [],
+  web_trap: [],
 };
 
 /** What to create on the provider's side, and that it must be powerless. "" where there is nothing to create. */
@@ -128,11 +131,12 @@ export const KIND_HELP: Record<CanaryKind, string> = {
   sql_dump: "Needs the DNS zone. Download the dump and plant it with your backups: importing it into MariaDB or MySQL before 8.4 calls home.",
   kubeconfig: "Nothing to create first. Download the kubeconfig and plant it where an intruder would look for cluster access. Using its bait token is critical.",
   email: "Needs the DNS zone, an MX record for it and the canary SMTP service. Plant the address where only an intruder would find it.",
+  web_trap: "Nothing to create first. Add the deceptionfield-web middleware to your web application (Python or Node) and give it the settings shown under What to plant. Decoy routes, a changed honey cookie and a filled-in hidden field are reported.",
   ad_user: "Choose a plausible service account name that does not exist yet. After creating the token, download its two scripts from the token's row: one creates the account, the other forwards its events from your domain controllers. The account must be powerless: leave it out of every group.",
 };
 
 /** The connector type that reads a kind's hits; null where none is needed (an AD account's are posted by its forwarder). */
-export const READER: Record<CanaryKind, ConnectorType | null> = { url: null, dns: null, aws_key: "aws", azure_app: "azure", gcp_key: "gcp", entra_user: "azure", ad_user: null, mcp_server: null, llm_key: null, ai_doc: null, agent_card: null, word_doc: null, excel_doc: null, pdf_doc: null, web_clone: null, qr_code: null, win_folder: null, sens_cmd: null, wireguard: null, sql_dump: null, kubeconfig: null, email: null };
+export const READER: Record<CanaryKind, ConnectorType | null> = { url: null, dns: null, aws_key: "aws", azure_app: "azure", gcp_key: "gcp", entra_user: "azure", ad_user: null, mcp_server: null, llm_key: null, ai_doc: null, agent_card: null, word_doc: null, excel_doc: null, pdf_doc: null, web_clone: null, qr_code: null, win_folder: null, sens_cmd: null, wireguard: null, sql_dump: null, kubeconfig: null, email: null, web_trap: null };
 
 /** The form's fields. `response` is null unless the kind is a link; the three texts belong to the chosen kind. */
 export interface Draft {

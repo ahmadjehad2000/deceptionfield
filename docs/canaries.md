@@ -95,6 +95,8 @@ A file token is a file to download from the token's row (**Download**) and plant
 | Kubeconfig (`kubeconfig`) | `kubeconfig` with a bait token | a client uses it: every request reaches the token's decoy Kubernetes API at `<base>/k/<ident>` | `k8s-honey-credential-used` (critical) with the bait token, `kube-api-probed` (medium) without |
 | Email address (`email`) | none: plant `<ident>@<zone>` | mail arrives for it at the canary SMTP service | `email-token-received` (medium) |
 
+A **web app trap** (`web_trap`) is not a file: it is decoy routes, a honey cookie and a honey form field inside your own web application, reported by a middleware through `POST /w/<ident>/event`. See [Web app deception](web-deception.md).
+
 The document, script and QR tokens call home through the URL token path (`/c/<ident>/…`), and an Office document's picture is answered with the 1x1 GIF. The folder, command, WireGuard and dump tokens call home through DNS, so they need the delegated zone and `canary-dns`. A hit's labels left of the ident (`alice.ws-17.corp.ini.<ident>.<zone>`) are kept, which is how a folder or command token names the user and computer.
 
 **Decoy Kubernetes API.** It answers `/version` to anyone, the discovery documents (`/api`, `/apis`) to the bait token, and `403 Forbidden` for every resource, as a cluster does for an account that may do nothing; without the bait token, `401`. A hit keeps the method, the path and whether the bait token was presented, never a presented token.

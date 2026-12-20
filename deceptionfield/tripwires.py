@@ -31,7 +31,10 @@ BEACON_URL_KINDS = (*DOC_KINDS, "web_clone", "qr_code")  # Hit through /c/<ident
 BEACON_DNS_KINDS = ("win_folder", "sens_cmd", "wireguard", "sql_dump")  # Hit through <labels>.<ident>.<zone>.
 FILE_KINDS = BEACON_URL_KINDS + BEACON_DNS_KINDS + ("kubeconfig", "email")
 DIRECT_KINDS = URL_KINDS + AI_KINDS + FILE_KINDS  # Hits the manager sees itself: no provider event id, no match.
-KINDS = URL_KINDS + LOG_KINDS + AI_KINDS + FILE_KINDS
+# A web app trap: decoy routes, a honey cookie and a honey form field inside the client's own web application,
+# reported by the deceptionfield-web SDK (sdk/) signed with the token's key, each event with an id of its own.
+WEB_KINDS = ("web_trap",)
+KINDS = URL_KINDS + LOG_KINDS + AI_KINDS + FILE_KINDS + WEB_KINDS
 AI_DOC_FORMS = ("runbook", "skill", "hidden")
 # The surface (health.surfaces) a log kind protects.
 FAMILY = {**dict.fromkeys(CLOUD_KINDS, "cloud"), **dict.fromkeys(IDENTITY_KINDS, "identity")}
@@ -64,16 +67,24 @@ KEY_USED, SIGNED_IN, TICKET_REQUESTED = "key-used", "signed-in", "ticket-request
 TOOLS_LISTED, TOOL_CALLED, LLM_KEY_USED = "tools-listed", "tool-called", "llm-key-used"
 CANARY_FOLLOWED, CARD_READ, TASK_SENT = "canary-followed", "card-read", "task-sent"
 DOC_OPENED, KUBE_USED, KUBE_PROBED, MAIL_RECEIVED = "doc-opened", "kube-key-used", "kube-probed", "mail-received"
+ROUTE_HIT, COOKIE_TAMPERED, FIELD_FILLED = "route-hit", "cookie-tampered", "field-filled"
 OUTCOMES = {"url": ("triggered",), "dns": ("triggered",), "aws_key": (KEY_USED,), "azure_app": (KEY_USED,),
             "gcp_key": (KEY_USED,), "entra_user": (SIGNED_IN,), "ad_user": (SIGNED_IN, TICKET_REQUESTED),
             "mcp_server": (TOOLS_LISTED, TOOL_CALLED), "llm_key": (LLM_KEY_USED,), "ai_doc": (CANARY_FOLLOWED,),
             "agent_card": (CARD_READ, TASK_SENT), **dict.fromkeys(DOC_KINDS, (DOC_OPENED,)),
             "web_clone": ("triggered",), "qr_code": ("triggered",), **dict.fromkeys(BEACON_DNS_KINDS, ("triggered",)),
-            "kubeconfig": (KUBE_USED, KUBE_PROBED), "email": (MAIL_RECEIVED,)}
+            "kubeconfig": (KUBE_USED, KUBE_PROBED), "email": (MAIL_RECEIVED,),
+            "web_trap": (ROUTE_HIT, COOKIE_TAMPERED, FIELD_FILLED)}
 ACTIONS = {KEY_USED: "use", SIGNED_IN: "signin", TICKET_REQUESTED: "ticket", TOOLS_LISTED: "list",
            TOOL_CALLED: "call", LLM_KEY_USED: "request", CANARY_FOLLOWED: "fetch", CARD_READ: "read",
            TASK_SENT: "task", DOC_OPENED: "open", KUBE_USED: "request", KUBE_PROBED: "request",
-           MAIL_RECEIVED: "mail"}
+           MAIL_RECEIVED: "mail", ROUTE_HIT: "request", COOKIE_TAMPERED: "tamper", FIELD_FILLED: "submit"}
+# A web app trap's decoys: paths scanners and intruders try on any web application, a cookie whose value a
+# visitor has no reason to change, and a form field people never see. Names are chosen per token, so two
+# applications' traps do not look alike.
+WEB_ROUTES = ("/.env", "/.git/config", "/wp-login.php", "/phpmyadmin/", "/backup.zip", "/api/internal/debug")
+WEB_COOKIES = (("is_admin", "false"), ("role", "user"), ("debug", "0"), ("staff_view", "off"))
+WEB_FIELDS = ("website", "fax_number", "middle_name", "company_url")
 UNKNOWN_SOURCE = "0.0.0.0"  # A log event that names no caller address.
 BAIT_NOTE = "Bait: this secret belongs to a principal with no permissions. It is stored and shown on purpose."
 
@@ -99,6 +110,12 @@ def plan(kind: str, match: str | None, secret: str | None, tenant: str | None) -
         return "", {}
     if kind in AI_KINDS:
         raise ValueError("An AI-agent tripwire is planned by aitraps.plan")
+    if kind in WEB_KINDS:
+        if match is not None or secret is not None or tenant is not None:
+            raise ValueError("A web app trap has no match, secret or tenant")
+        cookie, value = secrets.choice(WEB_COOKIES)
+        return "", {"key": secrets.token_urlsafe(32), "routes": list(WEB_ROUTES), "cookie": cookie,
+                    "cookie_value": value, "field": secrets.choice(WEB_FIELDS)}
     if kind in FILE_KINDS:
         if match is not None or secret is not None or tenant is not None:
             raise ValueError("A file token has no match, secret or tenant")

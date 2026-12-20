@@ -43,14 +43,15 @@ WINDOW = timedelta(seconds=60)  # The rate cap: later hits inside a recorded hit
 LISTENERS = {"url": "canary-url", "dns": "canary-dns", "aws_key": "cloud-aws", "azure_app": "cloud-azure",
              "gcp_key": "cloud-gcp", "entra_user": "identity-entra", "ad_user": "identity-ad",
              "mcp_server": "ai-mcp", "llm_key": "ai-llm", "ai_doc": "ai-doc", "agent_card": "ai-card",
-             **{kind: "token-" + kind.replace("_", "-") for kind in tripwires.FILE_KINDS}}
+             **{kind: "token-" + kind.replace("_", "-") for kind in tripwires.FILE_KINDS}, "web_trap": "web-trap"}
 # A URL hit's source is the socket peer, perhaps a proxy, and so is an AI-agent tripwire's; a DNS hit's is always
 # the querying resolver; a log hit's is the caller address the provider or the domain controller wrote down.
 TOPOLOGY = {"url": "unknown", "dns": "intermediary", **dict.fromkeys(tripwires.CLOUD_KINDS, "cloud-log"),
             **dict.fromkeys(tripwires.IDENTITY_KINDS, "identity-log"),
             **dict.fromkeys(tripwires.AI_KINDS, "unknown"),
             **dict.fromkeys((*tripwires.BEACON_URL_KINDS, "kubeconfig"), "unknown"),
-            **dict.fromkeys(tripwires.BEACON_DNS_KINDS, "intermediary"), "email": "intermediary"}
+            **dict.fromkeys(tripwires.BEACON_DNS_KINDS, "intermediary"), "email": "intermediary",
+            "web_trap": "unknown"}  # The address the application saw: perhaps its own proxy's.
 # The family a URL or DNS hit came through, and the kinds a hit through it may belong to.
 VIA = {"url": ("url", *tripwires.BEACON_URL_KINDS), "dns": ("dns", *tripwires.BEACON_DNS_KINDS)}
 EVENT_ID_MAX = 200
@@ -81,7 +82,7 @@ KIND_NAMES = {"url": "URL token", "dns": "DNS token", "aws_key": "Honey AWS key"
               "word_doc": "Word document", "excel_doc": "Excel workbook", "pdf_doc": "PDF document",
               "web_clone": "Cloned-site script", "qr_code": "QR code", "win_folder": "Windows folder",
               "sens_cmd": "Sensitive command", "wireguard": "WireGuard config", "sql_dump": "MySQL dump",
-              "kubeconfig": "Kubeconfig", "email": "Email address"}
+              "kubeconfig": "Kubeconfig", "email": "Email address", "web_trap": "Web app trap"}
 # The file tokens that need the DNS zone: they call home through it.
 ZONE_KINDS = (*tripwires.BEACON_DNS_KINDS, "email")
 # Fetchers that act for an AI agent or a script, by user agent (case-insensitive substring). Checked before the
@@ -139,7 +140,7 @@ def _response(kind, response):
         if not settings.CANARY_DNS_ZONE:
             raise ValueError(NO_ZONE)
         return ""
-    if kind in tripwires.LOG_KINDS + tripwires.AI_KINDS + tripwires.FILE_KINDS:
+    if kind in tripwires.LOG_KINDS + tripwires.AI_KINDS + tripwires.FILE_KINDS + tripwires.WEB_KINDS:
         if response is not None:
             raise ValueError("Only a URL token has a response")
         if kind in ZONE_KINDS and not settings.CANARY_DNS_ZONE:
@@ -225,6 +226,8 @@ def trigger(token, base_url):
         return f"{base_url.rstrip('/')}/c/{token.ident}"
     if token.kind == "kubeconfig":
         return f"{base_url.rstrip('/')}/k/{token.ident}"
+    if token.kind == "web_trap":
+        return web_url(token, base_url)
     zone = settings.CANARY_DNS_ZONE
     if token.kind == "email":
         return f"{token.ident}@{zone}" if zone else None
@@ -238,6 +241,11 @@ def ingest_url(token, base_url):
     return f"{base_url.rstrip('/')}/t/{token.ident}/event"
 
 
+def web_url(token, base_url):
+    """Where a web app trap's SDK posts its events (canaryhttp.web)."""
+    return f"{base_url.rstrip('/')}/w/{token.ident}/event"
+
+
 def lure(token, base_url):
     """What to plant for a log kind, as text fields: the stored lure (bait secrets included, on purpose), `plant`
     (the text ready to copy), `note` (the bait label, when there is a secret) and, for an AD account,
@@ -247,6 +255,14 @@ def lure(token, base_url):
     if token.kind in tripwires.FILE_KINDS:
         from . import tokenfiles
         return tokenfiles.shown(token)
+    if token.kind == "web_trap":
+        # The SDK's settings, its key with them: the key lets the application report, and only for this token.
+        lure, url = token.lure, web_url(token, base_url)
+        plant = (f"DF_WEB_TRAP_URL={url}\nDF_WEB_TRAP_KEY={lure['key']}\n"
+                 f"DF_WEB_TRAP_ROUTES={','.join(lure['routes'])}\n"
+                 f"DF_WEB_TRAP_COOKIE={lure['cookie']}={lure['cookie_value']}\nDF_WEB_TRAP_FIELD={lure['field']}\n")
+        return {**lure, "routes": ",".join(lure["routes"]), "ingest_url": url, "plant": plant,
+                "note": "The key signs the application's reports: keep it with the application's other secrets."}
     if token.kind not in tripwires.LOG_KINDS:
         return {}
     shown = {**token.lure, "plant": tripwires.plant(token.kind, token.lure)}

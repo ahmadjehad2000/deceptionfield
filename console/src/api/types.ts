@@ -227,7 +227,7 @@ export interface EnrollmentTokenRow {
 }
 
 export type CanaryKind = "url" | "dns" | "aws_key" | "azure_app" | "gcp_key" | "entra_user" | "ad_user" | "mcp_server" | "llm_key" | "ai_doc" | "agent_card"
-  | "word_doc" | "excel_doc" | "pdf_doc" | "web_clone" | "qr_code" | "win_folder" | "sens_cmd" | "wireguard" | "sql_dump" | "kubeconfig" | "email";
+  | "word_doc" | "excel_doc" | "pdf_doc" | "web_clone" | "qr_code" | "win_folder" | "sens_cmd" | "wireguard" | "sql_dump" | "kubeconfig" | "email" | "web_trap";
 export type CanaryForm = "runbook" | "skill" | "hidden";
 export type CanaryState = "active" | "disabled";
 export type CanaryResponse = "gif" | "notfound";

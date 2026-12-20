@@ -16,6 +16,7 @@ urlpatterns = [
     re_path(r"^mcp/?$", mcp.endpoint),  # MCP over streamable HTTP: bearer token only.
     re_path(r"^c/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.hit),  # Public canary URLs; one path for all.
     re_path(r"^t/(?P<ident>[^/]*)/event$", canaryhttp.event),  # Signed log events about a honey identity.
+    re_path(r"^w/(?P<ident>[^/]*)/event$", canaryhttp.web),  # Signed events of a web app trap's SDK.
     re_path(r"^m/(?P<ident>[^/]*)$", canaryhttp.mcp),  # AI-agent tripwires: a decoy MCP server.
     re_path(r"^l/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.llm),  # A honey LLM key's endpoint.
     re_path(r"^d/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.document),  # A canary document calling home.
