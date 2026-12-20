@@ -1,8 +1,10 @@
 package agent
 
 import (
+	"os"
 	"runtime"
 
+	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
 
@@ -14,8 +16,17 @@ var Version = "dev"
 const maxVersion = 120
 
 // Capabilities are what this agent serves on every OS: the listener
-// protocols, and file-decoy (place, drift check, restore).
-var Capabilities = []string{"http", "tcp-banner", "file-decoy"}
+// protocols, file-decoy (place, drift check, restore) and the protocol
+// decoys (listener.Protocols).
+var Capabilities = append([]string{"http", "tcp-banner", "file-decoy"}, listener.Protocols()...)
+
+// privilegedPorts is the capability to bind a port below 1024: root on Linux;
+// any process on Windows and macOS.
+const privilegedPorts = "privileged-ports"
+
+func canBindPrivileged() bool {
+	return runtime.GOOS != "linux" || os.Geteuid() == 0
+}
 
 // readCapability is added to the report while the open watcher of this OS is
 // watching.
@@ -35,6 +46,14 @@ func Info() wire.AgentInfo {
 		OS:           runtime.GOOS,
 		Arch:         runtime.GOARCH,
 		Mode:         "network",
-		Capabilities: append([]string(nil), Capabilities...),
+		Capabilities: capabilities(),
 	}
+}
+
+func capabilities() []string {
+	out := append([]string(nil), Capabilities...)
+	if canBindPrivileged() {
+		out = append(out, privilegedPorts)
+	}
+	return out
 }

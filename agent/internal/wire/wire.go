@@ -67,6 +67,7 @@ type Detail struct {
 	HTTP       *HTTPDetail   `json:"http,omitempty"`
 	Stream     *StreamDetail `json:"stream,omitempty"`
 	Credential *Credential   `json:"credential,omitempty"`
+	Session    *Session      `json:"session,omitempty"`
 }
 
 type HTTPDetail struct {
@@ -90,6 +91,49 @@ type StreamDetail struct {
 	Hex        string `json:"hex,omitempty"`
 	SHA256     string `json:"sha256,omitempty"`
 	Redacted   bool   `json:"redacted,omitempty"`
+	// Version 2: the address the decoy was reached on, what the protocol
+	// said of the client, and a fingerprint of how it spoke.
+	Local  string            `json:"local,omitempty"`
+	Facts  map[string]string `json:"facts,omitempty"`
+	ToolFP string            `json:"tool_fp,omitempty"`
+}
+
+// Session is what a client did in a decoy that kept it talking; only from an
+// agent the manager told to capture for research.
+type Session struct {
+	Commands []string   `json:"commands,omitempty"`
+	URLs     []string   `json:"urls,omitempty"`
+	Files    []SeenFile `json:"files,omitempty"`
+	Exploit  string     `json:"exploit,omitempty"`
+	LoggedIn bool       `json:"logged_in,omitempty"`
+}
+
+type SeenFile struct {
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256,omitempty"`
+}
+
+// Shape is what a tried password looks like, never what it is.
+type Shape struct {
+	Length  int    `json:"length"`
+	Classes string `json:"classes"`
+	Mask    string `json:"mask"`
+}
+
+// Challenge is a challenge-response a client answered with. The manager tests
+// it against the client's honey passwords and keeps only a fingerprint.
+type Challenge struct {
+	Scheme    string `json:"scheme"`
+	Challenge string `json:"challenge"`
+	Response  string `json:"response"`
+}
+
+// Ntlm is what an NTLM AUTHENTICATE message says of the client.
+type Ntlm struct {
+	Version string `json:"version"`
+	Flags   string `json:"flags"`
+	OS      string `json:"os,omitempty"`
 }
 
 // Credential is a sign-in tried on a decoy: the user name, and of the
@@ -100,6 +144,14 @@ type Credential struct {
 	Username       string  `json:"username,omitempty"`
 	PasswordLength *int    `json:"password_length,omitempty"`
 	PasswordDigest *string `json:"password_digest,omitempty"`
+	// Version 2.
+	Domain      string     `json:"domain,omitempty"`
+	Workstation string     `json:"workstation,omitempty"`
+	ClientName  string     `json:"client_name,omitempty"`
+	Shape       *Shape     `json:"shape,omitempty"`
+	Password    *string    `json:"password,omitempty"` // research capture, cleartext protocols only
+	Challenge   *Challenge `json:"challenge,omitempty"`
+	Ntlm        *Ntlm      `json:"ntlm,omitempty"`
 }
 
 // Actor is who touched a decoy file, as far as the OS reports it. It never
@@ -171,6 +223,9 @@ type Desired struct {
 	// Detail is the newest Detail version the manager takes in an event; 0
 	// from a manager older than the detail contract.
 	Detail int `json:"detail,omitempty"`
+	// Capture is what protocol decoys keep: "research" or "standard"; empty
+	// from a manager older than the protocol decoys, which is standard.
+	Capture string `json:"capture,omitempty"`
 }
 
 type EnrollResult struct {

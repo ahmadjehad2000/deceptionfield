@@ -19,7 +19,9 @@ const DETAIL: IncidentDetail = {
   can_act: true,
 };
 
-const NONE = { decoy: null, actor: null, token: null, request: null, connection: null, credential: null, lookup: null, log: null, agent: null };
+const NONE = { decoy: null, actor: null, token: null, request: null, connection: null, credential: null, session: null, lookup: null, log: null, agent: null };
+const CRED = { domain: null, workstation: null, client_name: null, shape: null, common: false, match: null, ntlm: null, scheme: null, response_fingerprint: null, cleartext_held: false };
+const LINK = { local: null, facts: [], tool_fingerprint: null, tool: null };
 const NO_BODY = { model: null, message_count: null, tool_count: null, stream: null, max_tokens: null, skill: null, part_count: null, part_bytes: null };
 const COMMON = { incident: 12, explanation: "Why this matters.", observed: "2030-01-01T00:00:00Z", received: "2030-01-01T00:00:02Z", site: "acme-hq", attribution: "An address does not establish identity." };
 const NETWORK: FindingEvidence = {
@@ -40,11 +42,11 @@ const SIGN_IN: FindingEvidence = {
     method: "POST", path: "/admin/login", query_names: ["next"], user_agent: "hydra", referer: null, headers: [{ name: "host", value: "files.corp.example" }], authorization: null,
     body: { bytes: 47, declared: 47, sha256: null, excerpt: "username=<img src=x onerror=alert(1)>&password=[redacted]", redacted: true },
   },
-  credential: { method: "form", username: "j.smith", password_length: 16, password_digest: "9f2c11ab" },
+  credential: { method: "form", username: "j.smith", password_length: 16, password_digest: "9f2c11ab", ...CRED },
 };
 const PROBE: FindingEvidence = {
   ...NETWORK, finding: 44, rule: "decoy-service-data", action: "connect", outcome: "accepted", decoy: { ...SIGN_IN.decoy!, listener: "ftp", protocol: "tcp", port: 2121 },
-  connection: { bytes_in: 1024, bytes_out: 15, duration_ms: 1200, truncated: true, excerpt: "USER root..", hex: "5553455220726f6f740d0a", sha256: "ab".repeat(32), redacted: false, client_version: null },
+  connection: { bytes_in: 1024, bytes_out: 15, duration_ms: 1200, truncated: true, excerpt: "USER root..", hex: "5553455220726f6f740d0a", sha256: "ab".repeat(32), redacted: false, client_version: null, ...LINK },
 };
 const EVIDENCE: Record<string, FindingEvidence> = { "/findings/41/evidence": NETWORK, "/findings/42/evidence": TOOL_CALL };
 
@@ -52,7 +54,7 @@ test("what the source sent is shown as plain text: the user name tried, never a 
   const facts = (e: FindingEvidence) => Object.fromEntries(factsOf(e).map((f) => [f.term, f.text]));
   const tried = facts(SIGN_IN);
   expect([tried["Request"], tried["Result"], tried["User name tried"], tried["Sent as"]]).toEqual(["POST /admin/login", "Refused: a decoy answers GET and HEAD only", "j.smith", "A posted sign-in form"]);
-  expect(tried["Password"]).toBe("Not kept. It was 16 bytes long; a repeat of the same guess has the fingerprint 9f2c11ab");
+  expect(tried["Password"]).toBe("Not kept. It was 16 bytes long; a repeat of the same password has the fingerprint 9f2c11ab");
   expect(tried["HTTP request"]).toBeUndefined();
   expect(tried["Request body"]).toBe("47 bytes");
   // Markup in what the source sent is text in a <pre>, never elements.
@@ -353,4 +355,19 @@ test("a reload that fails after a successful move does not steal focus and frees
   await waitFor(() => expect(reloads).toBe(2));
   await waitFor(() => expect((screen.getByRole("button", { name: "Acknowledge" }) as HTMLButtonElement).disabled).toBe(false));
   expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: "INC-12" }));
+});
+
+test("a domain sign-in on a protocol decoy shows the account, the tool and no password", () => {
+  const facts = Object.fromEntries(factsOf({
+    ...PROBE, rule: "decoy-lateral-movement", decoy: { ...PROBE.decoy!, listener: "smb", protocol: "smb", port: 445 },
+    connection: { ...PROBE.connection!, excerpt: null, hex: null, sha256: null, facts: [{ name: "dialects", value: "0210,0311" }], tool: "impacket (SMB)", tool_fingerprint: "a18c3614911855fe" },
+    credential: { ...CRED, method: "ntlm", username: "alice", password_length: null, password_digest: null, domain: "CORP", workstation: "WS-17",
+      ntlm: { version: "v1", flags: "e2088297", os: "10.0.19041" }, scheme: "ntlmv1", response_fingerprint: "0123456789abcdef" },
+    session: { commands: ["id"], urls: [], files: [], exploit: "redis-rogue-master", logged_in: true },
+  }).map((f) => [f.term, f.text]));
+  expect([facts["Service"], facts["Domain"], facts["Workstation"], facts["Sent as"], facts["Client tool"]]).toEqual(
+    ["SMB on port 445", "CORP", "WS-17", "Windows (NTLM)", "impacket (SMB)"]);
+  expect(facts["Password"]).toContain("tested against this client's planted passwords and not kept");
+  expect(facts["NTLM"]).toContain("NTLMv1 should be disabled");
+  expect([facts["Protocol: dialects"], facts["Attack"], facts["Commands"]]).toEqual(["0210,0311", "Pointing Redis at a rogue master", "id"]);
 });

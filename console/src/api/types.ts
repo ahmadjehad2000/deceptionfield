@@ -389,9 +389,23 @@ export interface FindingEvidence {
   connection: {
     bytes_in: number; bytes_out: number; duration_ms: number; truncated: boolean; excerpt: string | null; hex: string | null; sha256: string | null;
     redacted: boolean; client_version: string | null;
+    /** A protocol decoy's: the address it was reached on, what the protocol said of the client, how it spoke. */
+    local: string | null; facts: NamedValue[]; tool_fingerprint: string | null; tool: string | null;
   } | null;
-  /** A sign-in tried on a decoy. There is no password: only its length and a short digest. */
-  credential: { method: "basic" | "form" | "json"; username: string | null; password_length: number | null; password_digest: string | null } | null;
+  /** A sign-in tried on a decoy. Never a password: its length, a keyed digest and its shape; a cleartext a research
+   *  sensor sent is held encrypted (`cleartext_held`) and shown only through the audited reveal. */
+  credential: {
+    method: string; username: string | null; password_length: number | null; password_digest: string | null;
+    domain: string | null; workstation: string | null; client_name: string | null;
+    shape: { length: number; classes: string; mask: string } | null; common: boolean; match: string | null;
+    ntlm: { version: string; flags: string; os: string | null } | null; scheme: string | null;
+    response_fingerprint: string | null; cleartext_held: boolean;
+  } | null;
+  /** What a client did in a decoy that kept it talking (research capture). Commands are what the source typed. */
+  session: {
+    commands: string[]; urls: string[]; files: { name: string; size: number; sha256: string | null }[];
+    exploit: string | null; logged_in: boolean;
+  } | null;
   lookup: { name: string; type: string; labels: string[] } | null;
   log: {
     provider: LogProvider; event: string | null; service: string | null; region: string | null; user: string | null; application: string | null;

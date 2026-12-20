@@ -40,12 +40,33 @@ RULES = {rule.slug: rule for rule in (
     Rule("decoy-drift", "Decoy file changed", "critical", ("T1565.001", "T1070.004", "T1486"),
          "A decoy file was modified, renamed or deleted on the host. The agent restores it.", "host"),
     Rule("decoy-credential-tried", "Sign-in tried on a decoy", "high", ("T1110", "T1078"),
-         "A request to a decoy carried a user name or a password: HTTP Basic authentication, or a posted sign-in "
-         "form. A decoy has no accounts, so nothing legitimate signs in to one. The evidence names the user name "
-         "tried. The password is never kept.", "peer"),
+         "A client tried to sign in to a decoy: HTTP Basic authentication, a posted sign-in form, or the sign-in of "
+         "a protocol decoy (FTP, Telnet, Redis, LDAP, MSSQL, MySQL, VNC, SNMP). A decoy has no accounts, so "
+         "nothing legitimate signs in to one. The evidence names the user name tried and the shape of the "
+         "password; its cleartext is kept only encrypted, and only by a sensor capturing for research.", "peer"),
     Rule("decoy-service-data", "Data sent to a decoy service", "low", ("T1046",),
-         "A client connected to a decoy TCP service and sent data to it. A scan that only connects sends none: "
-         "this client spoke to the service. The evidence shows the first bytes it sent.", "peer"),
+         "A client connected to a decoy service and sent data to it. A scan that only connects sends none: this "
+         "client spoke to the service. The evidence shows what it sent or what the protocol said of it.", "peer"),
+    Rule("decoy-lateral-movement", "Domain sign-in on a decoy server", "critical", ("T1021.002", "T1021.001",
+                                                                                    "T1550.002"),
+         "A client signed in to a decoy SMB, RDP, LDAP or SQL Server with a Windows domain account (NTLM). No "
+         "workstation has a reason to reach the decoy: the account, or a tool running as it, is moving through "
+         "the network. The evidence names the account, its domain and the workstation it came from.", "peer"),
+    Rule("decoy-exploit-attempt", "Exploit attempted on a decoy", "critical", ("T1190", "T1210"),
+         "A client sent a decoy the commands of a known attack: writing a file through Redis, pointing it at a "
+         "rogue master, loading a module, or reading and writing files through SQL. The evidence names the "
+         "attack and the commands.", "peer"),
+    Rule("password-spray-detected", "Password spray seen on decoys", "high", ("T1110.003",),
+         "The same password was tried against at least five user names on this client's decoys within a day, or "
+         "on decoys of at least three clients: one password against many accounts is a spray. The password is "
+         "matched by a keyed fingerprint, never by its cleartext.", "peer"),
+    Rule("breadcrumb-followed", "Planted credential used on a decoy", "critical", ("T1552.001", "T1021"),
+         "A client signed in to a decoy with a credential that exists only where it was planted: a breadcrumb on "
+         "a host, or a honey account. Whoever used it read it there, so the host or store it was planted in is "
+         "compromised. The evidence names which one.", "peer"),
+    Rule("kube-api-probed", "Decoy Kubernetes API probed", "medium", ("T1613",),
+         "A client spoke to a decoy Kubernetes API server, which nothing legitimate is configured to use. The "
+         "evidence lists what it asked for and whether it presented a token.", "peer"),
     Rule("canary-token-triggered", "Canary token triggered", "high", ("T1552", "T1213"),
          "Someone followed or resolved a canary token planted outside the decoy fleet. "
          "The token's label says where it was planted.", "peer"),

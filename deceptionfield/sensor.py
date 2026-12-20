@@ -3,17 +3,19 @@ import asyncio
 import hashlib
 import itertools
 import json
+import platform
 import re
 import secrets
 import sqlite3
 import ssl
 import tomllib
 from datetime import UTC, datetime
+from pathlib import Path
 from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import httpx
 from . import capture
-from .contracts import Manifest, RuntimeProfile
+from .contracts import SERVICE_PROTOCOLS, Manifest, RuntimeProfile
 from .renderer import render
 
 
@@ -107,6 +109,69 @@ class Spool:
             return token
 
 
+def decoy_engine(config):
+    """The Go agent binary that serves protocol decoys for this sensor (`deceptionfield-agent decoys`): the
+    `decoy_engine` the configuration names, else the one the image ships for this machine; None when there is
+    none."""
+    if config.get("decoy_engine"):
+        return Path(config["decoy_engine"])
+    arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().lower())
+    path = Path(__file__).parent / "static" / "agent" / f"deceptionfield-agent-linux-{arch}"
+    return path if arch and path.exists() else None
+
+
+class Decoys:
+    """Protocol decoys served by the Go agent's engine in a child process, so the sensor and the agent run one
+    implementation: a plan per line in, states and events per line out (agent cmd decoys.go)."""
+
+    def __init__(self, engine, path):
+        self.engine, self.path = engine, path
+        self.proc = None
+        self.states = asyncio.Queue()
+        self.task = None
+
+    async def start(self, bind):
+        self.proc = await asyncio.create_subprocess_exec(str(self.path), "decoys", "--bind", bind,
+                                                         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                                                         stderr=asyncio.subprocess.DEVNULL, limit=1 << 20)
+        self.task = asyncio.create_task(self.read())
+
+    async def read(self):
+        while self.proc and (line := await self.proc.stdout.readline()):
+            try:
+                message = json.loads(line)
+            except ValueError:
+                continue
+            if "states" in message:
+                await self.states.put(message["states"])
+            elif isinstance(message.get("event"), dict):
+                event = message["event"]
+                self.engine.reached[event.get("listener")] = now()
+                self.engine.spool.append(event)
+
+    async def plan(self, manifest, revision, detail, level):
+        """Serve `manifest` (protocol decoy listeners only) and return their states; None when the engine did
+        not answer."""
+        if not self.proc or self.proc.returncode is not None:
+            await self.start(self.engine.config.get("bind", "127.0.0.1"))
+        line = json.dumps({"manifest": manifest, "revision": revision, "detail": detail, "capture": level})
+        try:
+            self.proc.stdin.write(line.encode() + b"\n")
+            await self.proc.stdin.drain()
+            return await asyncio.wait_for(self.states.get(), 10)
+        except (OSError, ConnectionError, asyncio.TimeoutError):
+            return None
+
+    async def close(self):
+        if self.proc and self.proc.returncode is None:
+            self.proc.stdin.close()
+            try:
+                await asyncio.wait_for(self.proc.wait(), 5)
+            except asyncio.TimeoutError:
+                self.proc.kill()
+        self.proc = None
+
+
 def fit_batch(rows):
     """The head of `rows` (spooled events as JSON, one per row) that is at most capture.BATCH_BYTES, and always
     the first: the manager reads no larger request, and one it cannot read would be sent again for ever."""
@@ -127,6 +192,9 @@ class Engine:
         # Whether the manager takes an event's `detail` and a refused method (its sync answer says so). Events
         # are spooled with their detail either way; the loop strips what the manager does not take.
         self.detail = False
+        # What the manager told this sensor to capture (settings.CAPTURE_DEFAULT, Sensor.capture).
+        self.capture = "standard"
+        self.decoys = None
 
     def emit(self, rev, listener, peer, placement, action, outcome, check=None, transport_revision=None, session=None,
              detail=None, observed=None):
@@ -185,7 +253,8 @@ class Engine:
                 writer.write(b"HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 await writer.drain()
                 if method in capture.REFUSED_METHODS and self.detail:
-                    self.emit(rev,name,peer,None,method,"refused",detail=capture.http(headers,body,False))
+                    self.emit(rev,name,peer,None,method,"refused",detail=capture.http(
+                        headers,body,False,self.capture=="research"))
                 return
             marker = re.fullmatch(r"df_check=([a-f0-9]{48})",query)
             item = None
@@ -238,7 +307,7 @@ class Engine:
                 outcome = "interrupted"
             self.emit(rev,name,peer,item.id if item else None,method,outcome,
                       marker[1] if marker and getattr(self, "commissioning", False) else None, transport_revision, session,
-                      detail=capture.http(headers,body,bool(item)))
+                      detail=capture.http(headers,body,bool(item),self.capture=="research"))
         except (TimeoutError, ValueError, asyncio.IncompleteReadError, asyncio.LimitOverrunError, OSError, KeyError):
             pass
         finally:
@@ -318,7 +387,10 @@ class Engine:
         if self.spool.get("snapshots") != snapshots:
             with self.spool.db:
                 self.spool.put("snapshots",snapshots)
-        states = {}
+        self.capture = desired.get("capture") if desired.get("capture") in capture.CAPTURE_LEVELS else "standard"
+        delegated = {key: listener for key, listener in wanted.items() if listener.protocol in SERVICE_PROTOCOLS}
+        wanted = {key: listener for key, listener in wanted.items() if key not in delegated}
+        states = await self.delegate(desired, manifest, delegated)
         for key, listener in wanted.items():
             old = self.running.get(key)
             rev = desired["revision"]
@@ -344,6 +416,28 @@ class Engine:
         for key in set(self.running)-set(wanted):
             await self.stop(key)
         self.states = states
+
+    async def delegate(self, desired, manifest, listeners):
+        """Hand the protocol decoys to the Go engine (Decoys) and return their states. Without an engine they
+        are reported as not supported, the way an agent reports a protocol it does not serve."""
+        if not listeners:
+            if self.decoys:
+                await self.decoys.plan(None, desired.get("revision") or 1, 0, self.capture)
+            return {}
+        path = decoy_engine(self.config)
+        if path is None:
+            return {key: {"ready": False, "actual": None, "port": None, "reason": "Protocol not supported by sensor"}
+                    for key in listeners}
+        if self.decoys is None:
+            self.decoys = Decoys(self, path)
+        plan = {**manifest.model_dump(mode="json", exclude_none=True), "listeners": [
+            listener.model_dump(mode="json", exclude_none=True) for listener in listeners.values()],
+            "placements": [], "assets": {}, "exceptions": []}
+        states = await self.decoys.plan(plan, desired["revision"], desired.get("detail", 0), self.capture)
+        if states is None:
+            return {key: {"ready": False, "actual": None, "port": None, "reason": "Bind or TLS setup failed"}
+                    for key in listeners}
+        return {key: {k: v for k, v in state.items() if k != "reason" or v} for key, state in states.items()}
 
     async def loop(self):
         receivers = [url.rstrip("/") for url in [self.config["manager"], *self.config.get("manager_fallbacks", [])]]

@@ -59,11 +59,25 @@ type Engine struct {
 	// method (SetDetail). A refused method is recorded only while it does: an
 	// older manager would refuse the event.
 	detail atomic.Bool
+	// detailVersion is the newest detail the manager takes; research is
+	// whether it told this agent to capture for research.
+	detailVersion atomic.Int32
+	research      atomic.Bool
 }
 
 // SetDetail says whether the manager takes an event's detail, as its last
 // sync answer said.
 func (e *Engine) SetDetail(on bool) { e.detail.Store(on) }
+
+// SetCapture says which detail version the manager takes and whether it told
+// this agent to capture for research, as its last sync answer said.
+func (e *Engine) SetCapture(version int, level string) {
+	e.detailVersion.Store(int32(version))
+	e.research.Store(level == "research")
+}
+
+// Research reports whether protocol decoys capture for research.
+func (e *Engine) Research() bool { return e.research.Load() }
 
 // plan is what a connection is served with; it is swapped atomically when a
 // reconcile keeps the socket but changes the manifest or revision.
@@ -78,6 +92,7 @@ type server struct {
 	port  int
 	proto string
 	ln    net.Listener
+	pc    net.PacketConn // a packet (UDP) protocol decoy's socket, instead of ln
 	plan  atomic.Pointer[plan]
 	slots chan struct{}
 	quit  chan struct{}
@@ -202,28 +217,39 @@ func intPtr(v int) *int { return &v }
 
 func (e *Engine) start(id string, p *plan) (*server, string) {
 	l := p.listener
-	if l.Protocol != "http" && l.Protocol != "tcp" {
+	proto, isProto := protocols[l.Protocol]
+	if l.Protocol != "http" && l.Protocol != "tcp" && !isProto {
 		return nil, reasonUnsupported
 	}
 	if l.Port == nil || *l.Port < 0 || *l.Port > 65535 || (*l.Port == 0 && !e.anyPort) {
 		return nil, reasonBind
 	}
 	port := *l.Port
-	ln, err := net.Listen("tcp", net.JoinHostPort(e.bind, strconv.Itoa(port)))
-	if err != nil {
-		return nil, reasonBind
-	}
 	s := &server{
 		id:    id,
 		port:  port,
 		proto: l.Protocol,
-		ln:    ln,
 		slots: make(chan struct{}, maxConns),
 		quit:  make(chan struct{}),
 		done:  make(chan struct{}),
 		conns: map[net.Conn]struct{}{},
 	}
 	s.plan.Store(p)
+	address := net.JoinHostPort(e.bind, strconv.Itoa(port))
+	if isProto && proto.packet != nil {
+		pc, err := net.ListenPacket("udp", address)
+		if err != nil {
+			return nil, reasonBind
+		}
+		s.pc = pc
+		go e.packets(s, proto)
+		return s, ""
+	}
+	ln, err := net.Listen("tcp", address)
+	if err != nil {
+		return nil, reasonBind
+	}
+	s.ln = ln
 	go e.accept(s)
 	return s, ""
 }
@@ -232,7 +258,12 @@ func (e *Engine) start(id string, p *plan) (*server, string) {
 // their handlers, so the listener emits nothing once stop returns.
 func (e *Engine) stop(s *server) {
 	close(s.quit)
-	s.ln.Close()
+	if s.ln != nil {
+		s.ln.Close()
+	}
+	if s.pc != nil {
+		s.pc.Close()
+	}
 	<-s.done
 	// The accept loop has returned, so no connection or handler can be added.
 	s.connMu.Lock()
@@ -313,6 +344,66 @@ func (e *Engine) handle(s *server, c net.Conn) {
 		serveHTTP(c, h)
 	case "tcp":
 		serveTCP(c, h)
+	default:
+		if proto, ok := protocols[p.listener.Protocol]; ok && proto.stream != nil {
+			serveProtocol(c, h, proto)
+		}
+	}
+}
+
+// packetFold is how long repeats from one address to a packet decoy are
+// folded into the first: a sweep sends many requests, and each would
+// otherwise be an event.
+const packetFold = 10 * time.Second
+
+// packets serves a packet (UDP) protocol decoy: each datagram is read within
+// protoReadMax, answered at most once, and recorded unless its address was
+// recorded within packetFold.
+func (e *Engine) packets(s *server, proto protocol) {
+	defer close(s.done)
+	seen := map[string]time.Time{}
+	buf := make([]byte, 65536)
+	for {
+		n, addr, err := s.pc.ReadFrom(buf)
+		if err != nil {
+			if errors.Is(err, net.ErrClosed) {
+				return
+			}
+			select {
+			case <-s.quit:
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
+			continue
+		}
+		e.reachedMu.Lock()
+		e.reached[s.id] = time.Now().UTC()
+		e.reachedMu.Unlock()
+		peer := peerIP(addr)
+		now := time.Now()
+		if last, ok := seen[peer]; ok && now.Sub(last) < packetFold {
+			continue
+		}
+		if len(seen) > 4096 {
+			seen = map[string]time.Time{}
+		}
+		seen[peer] = now
+		data := append([]byte(nil), buf[:n]...)
+		func() {
+			defer func() {
+				if r := recover(); r != nil {
+					log.Printf("listener %s: packet handler panicked (%T); hit not recorded", s.id, r)
+				}
+			}()
+			p := s.plan.Load()
+			reply := func(b []byte) { s.pc.WriteTo(b, addr) }
+			if d := proto.packet(data, addr, reply); d != nil {
+				if a, ok := s.pc.LocalAddr().(*net.UDPAddr); ok && d.Stream != nil {
+					d.Stream.Local = ipString(a.IP)
+				}
+				hit{e: e, p: p, peer: peer}.emitAt(now, nil, "connect", "accepted", d)
+			}
+		}()
 	}
 }
 
@@ -328,6 +419,7 @@ func (h hit) emit(placement *string, action, outcome string, detail *wire.Detail
 }
 
 func (h hit) emitAt(at time.Time, placement *string, action, outcome string, detail *wire.Detail) {
+	detail = finish(detail, int(h.e.detailVersion.Load()), h.e.research.Load())
 	h.e.sink(wire.Event{
 		Version:   1,
 		ID:        newUUID(),
@@ -344,6 +436,9 @@ func (h hit) emitAt(at time.Time, placement *string, action, outcome string, det
 
 // peerIP returns the remote IP, with IPv4-mapped IPv6 written as IPv4.
 func peerIP(a net.Addr) string {
+	if u, ok := a.(*net.UDPAddr); ok {
+		return ipString(u.IP)
+	}
 	t, ok := a.(*net.TCPAddr)
 	if !ok {
 		host, _, _ := net.SplitHostPort(a.String())
@@ -368,6 +463,9 @@ func (e *Engine) addr(id string) string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if s := e.servers[id]; s != nil {
+		if s.pc != nil {
+			return s.pc.LocalAddr().String()
+		}
 		return s.ln.Addr().String()
 	}
 	return ""

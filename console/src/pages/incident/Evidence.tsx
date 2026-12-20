@@ -18,7 +18,22 @@ const OUTCOME: Record<string, string> = {
   "card-read": "The agent card was read", "task-sent": "A task was sent to the decoy agent",
   refused: "Refused: a decoy answers GET and HEAD only",
 };
-const SIGN_IN: Record<string, string> = { basic: "HTTP Basic authentication", form: "A posted sign-in form", json: "A posted JSON body" };
+const SIGN_IN: Record<string, string> = {
+  basic: "HTTP Basic authentication", form: "A posted sign-in form", json: "A posted JSON body", ntlm: "Windows (NTLM)",
+  "ldap-simple": "An LDAP simple bind", sasl: "An LDAP SASL bind (NTLM)", mysql: "A MySQL sign-in", mssql: "A SQL Server login",
+  ftp: "FTP USER and PASS", telnet: "A Telnet login", redis: "Redis AUTH", vnc: "VNC authentication",
+  "snmp-community": "An SNMP community string", "rdp-cookie": "The user name in a Remote Desktop request",
+  bearer: "A bearer token", ssh: "An SSH login",
+};
+const EXPLOIT: Record<string, string> = {
+  "redis-file-write": "Writing a file through Redis (CONFIG SET dir / dbfilename)", "redis-rogue-master": "Pointing Redis at a rogue master",
+  "redis-module-load": "Loading a Redis module", "redis-lua": "Running Lua on Redis", "mysql-file-access": "Reading or writing files through SQL",
+  "ftp-site-command": "An FTP SITE command",
+};
+const SCHEME: Record<string, string> = {
+  ntlmv1: "NTLMv1", ntlmv2: "NTLMv2", "mysql-native": "MySQL native password", "mysql-sha2": "MySQL caching SHA-2", vnc: "VNC DES challenge",
+};
+const CLASS: Record<string, string> = { U: "upper case", l: "lower case", d: "digits", s: "symbols" };
 const AUTHORIZATION: Record<string, string> = {
   basic: "Basic. Its value is not kept", bearer: "Bearer token. The token is not kept", other: "Another scheme. Its value is not kept",
 };
@@ -26,7 +41,11 @@ const count = (n: number, unit: string) => `${n.toLocaleString("en-US")} ${unit}
 /** How long a connection lasted, in the unit a person would say. */
 export const lasted = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`);
 const FILE_ACTION: Record<string, string> = { read: "Read", modify: "Modified", rename: "Renamed", delete: "Deleted" };
-const PROTOCOL: Record<string, string> = { http: "HTTP", https: "HTTPS", tcp: "TCP", ssh: "SSH", file: "File" };
+const PROTOCOL: Record<string, string> = {
+  http: "HTTP", https: "HTTPS", tcp: "TCP", ssh: "SSH", file: "File", smb: "SMB", rdp: "Remote Desktop", ldap: "LDAP",
+  mssql: "SQL Server", mysql: "MySQL", redis: "Redis", telnet: "Telnet", ftp: "FTP", snmp: "SNMP", vnc: "VNC", git: "Git",
+  "kube-api": "Kubernetes API",
+};
 const LOCATION: Record<string, string> = { documents: "Documents folder", shared: "Shared folder" };
 const AUDIENCE: Record<string, string> = { restricted: "Restricted", public: "Public" };
 const TOPOLOGY: Record<string, string> = {
@@ -61,7 +80,7 @@ export function factsOf(e: FindingEvidence): Fact[] {
   const add = (term: string, text: string | null | undefined, mono = false) => {
     if (text) rows.push({ term, text, mono });
   };
-  const { decoy, actor, token, request, connection, credential, lookup, log, agent } = e;
+  const { decoy, actor, token, request, connection, credential, session, lookup, log, agent } = e;
 
   add("Observed", zonedTime(e.observed));
   if (token) {
@@ -88,9 +107,25 @@ export function factsOf(e: FindingEvidence): Fact[] {
     add("Result", words(OUTCOME, e.outcome));
     if (credential) {
       add("User name tried", credential.username ?? "None was sent", Boolean(credential.username));
+      add("Domain", credential.domain, true);
+      add("Workstation", credential.workstation, true);
+      add("Client named itself", credential.client_name);
       add("Sent as", words(SIGN_IN, credential.method));
-      add("Password", credential.password_length === null ? "None was sent"
-        : `Not kept. It was ${count(credential.password_length, "byte")} long; a repeat of the same guess has the fingerprint ${credential.password_digest}`);
+      if (credential.scheme) {
+        add("Password", `Answered a ${words(SCHEME, credential.scheme)} challenge. The response was tested against this client's planted passwords and not kept; its fingerprint is ${credential.response_fingerprint}`);
+      } else {
+        add("Password", credential.password_length === null ? "None was sent"
+          : `${credential.cleartext_held ? "Held encrypted for research; an administrator can reveal it" : "Not kept"}. It was ${count(credential.password_length, "byte")} long; a repeat of the same password has the fingerprint ${credential.password_digest}`);
+      }
+      if (credential.shape) {
+        add("Password shape", `${credential.shape.mask} (${credential.shape.classes.split("").map((c) => CLASS[c] ?? c).join(", ")})`, true);
+      }
+      if (credential.common) add("Common password", "Yes: one of the 10,000 most common");
+      if (credential.match) add("Planted credential", `Yes: ${credential.match}`, true);
+      if (credential.ntlm) {
+        add("NTLM", `${credential.ntlm.version}${credential.ntlm.version === "v1" ? " (a weakness: NTLMv1 should be disabled)" : ""}`);
+        add("Client Windows version", credential.ntlm.os, true);
+      }
     }
     if (connection) {
       add("Client sent", connection.truncated ? `More than ${count(connection.bytes_in, "byte")}; the decoy reads no more` : count(connection.bytes_in, "byte"));
@@ -98,6 +133,16 @@ export function factsOf(e: FindingEvidence): Fact[] {
       add("Connection lasted", lasted(connection.duration_ms));
       add("Client version", connection.client_version, true);
       add("SHA-256 of what was read", connection.sha256, true);
+      add("Decoy address reached", connection.local, true);
+      for (const fact of connection.facts ?? []) add(`Protocol: ${fact.name.replace(/_/g, " ")}`, fact.value, true);
+      add("Client tool", connection.tool ?? (connection.tool_fingerprint ? `Unknown (fingerprint ${connection.tool_fingerprint})` : null));
+    }
+    if (session) {
+      add("Signed in to the decoy", session.logged_in ? "Yes: research capture let the client in to see what it does" : null);
+      add("Attack", session.exploit && words(EXPLOIT, session.exploit));
+      add("Commands", session.commands.length ? session.commands.join("\n") : null, true);
+      add("Asked to fetch", session.urls.join("\n"), true);
+      add("Files named", session.files.map((f) => f.sha256 ? `${f.name} (${f.sha256})` : f.name).join("\n"), true);
     }
     add("Seen by sensor", e.sensor, true);
   }

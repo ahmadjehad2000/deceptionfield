@@ -25,11 +25,27 @@ def matched_exception(rules, placement, peer, topology, observed):
     return ""
 
 
+# Protocols on which an NTLM sign-in with a domain is a domain account reaching a server.
+LATERAL_PROTOCOLS = ("smb", "rdp", "ldap", "mssql")
+
+
 def detail_rule(protocol, detail):
     """The rule a network observation raises on what the client sent (an observation's `detail`) when its outcome
-    raises none: a sign-in tried on a decoy, or data sent to a decoy TCP service. A connection that sends nothing
-    (a port scan) raises none, and neither does an SSH connection, which always sends its version."""
+    raises none, most telling first: a known attack; a planted credential used (credentials.store matched it); a
+    Kubernetes API spoken to; a domain account signing in to a decoy server; any other sign-in; data sent to a
+    decoy service. A connection that sends nothing (a port scan) raises none, and neither does an SSH connection,
+    which always sends its version."""
     from .contracts import SERVICE_PROTOCOLS
+    credential = detail.get("credential") if isinstance(detail.get("credential"), dict) else {}
+    if (detail.get("session") or {}).get("exploit"):
+        return "decoy-exploit-attempt"
+    if str(credential.get("match", "")).startswith(("breadcrumb:", "honey:")):
+        return "breadcrumb-followed"
+    if protocol == "kube-api" and (detail.get("stream") or {}).get("bytes_in"):
+        return "kube-api-probed"
+    if (protocol in LATERAL_PROTOCOLS and credential.get("method") in ("ntlm", "sasl") and credential.get("domain")
+            and credential.get("username")):
+        return "decoy-lateral-movement"
     if detail.get("credential"):
         return "decoy-credential-tried"
     if protocol in ("tcp", *SERVICE_PROTOCOLS) and (detail.get("stream") or {}).get("bytes_in"):

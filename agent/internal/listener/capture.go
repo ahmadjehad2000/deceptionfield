@@ -21,9 +21,10 @@ import (
 // limits again (deceptionfield/contracts.py Detail).
 //
 // Everything a client sends is hostile and may be someone's real secret. Text
-// is reduced to printable ASCII and cut. A password is never kept: only its
-// length and 8 hex digits of its SHA-256, which the manager stores under a
-// key of its own. An excerpt is redacted before it is cut, and when anything
+// is reduced to printable ASCII and cut. A password is sent as its length, 8
+// hex digits of its SHA-256 (which the manager stores under a key of its own)
+// and its shape; its cleartext only for research capture and a protocol that
+// carries it in clear (creds.go finish), and the manager encrypts it. An excerpt is redacted before it is cut, and when anything
 // was redacted the digest and the hex are left out.
 const (
 	detailVersion  = 1
@@ -92,9 +93,7 @@ func credential(method string, user, secret *string) *wire.Credential {
 		c.Username = printable([]byte(*user), usernameMax)
 	}
 	if secret != nil {
-		sum := sha256.Sum256([]byte(*secret))
-		n, d := min(len(*secret), passwordMax), hex.EncodeToString(sum[:])[:8]
-		c.PasswordLength, c.PasswordDigest = &n, &d
+		withSecret(c, []byte(*secret))
 	}
 	return c
 }

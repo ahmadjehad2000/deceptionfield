@@ -38,6 +38,14 @@ ACTIONS = {
                            "output) for text that told it what to do.",
     "restrict-agent": "Suspend the agent's access to tools and credentials until you know why it acted.",
     "review-directory-activity": "Review the directory's sign-in and ticket logs for the same source and nearby accounts.",
+    "investigate-account": "Treat the account named as compromised: reset its password, revoke its sessions and "
+                           "review where else it signed in.",
+    "investigate-workstation": "Investigate the workstation the sign-in came from: who was logged on and what ran there.",
+    "find-breadcrumb-host": "Find the host or store the planted credential was taken from (the evidence names it) and "
+                            "investigate it as compromised.",
+    "block-source": "Block the source address at the network edge while you investigate.",
+    "review-service-exposure": "Check that no real service of the same kind is reachable the way the decoy was, "
+                               "and that it requires authentication.",
 }
 
 
@@ -82,9 +90,40 @@ PLAYBOOKS = {
         "account's, treat that account's password as possibly known to them.",
         ("acknowledge", "identify-source", "check-authorised", "review-source-activity", "reset-credentials",
          "check-other-decoys", "escalate")),
+    "decoy-lateral-movement": Playbook(
+        "A Windows domain account signed in to a decoy server over SMB, RDP, LDAP or SQL Server. The decoy refused "
+        "it: nothing was reached, but nothing should ever have tried.",
+        "Critical. The account, or a tool running as it, is moving through the network looking for servers. It "
+        "is the typical step between a first foothold and the rest of the estate.",
+        ("acknowledge", "investigate-account", "investigate-workstation", "identify-source", "isolate-host",
+         "check-other-decoys", "escalate")),
+    "decoy-exploit-attempt": Playbook(
+        "A client sent a decoy service the commands of a known attack. The decoy played along without doing "
+        "anything: nothing was written, loaded or fetched.",
+        "Critical. Someone is exploiting services on this network, not just looking at them.",
+        ("acknowledge", "identify-source", "block-source", "review-service-exposure", "check-other-decoys",
+         "escalate")),
+    "password-spray-detected": Playbook(
+        "One password was tried against many user names on decoys. The decoys refused every attempt.",
+        "High. A password spray works because some account somewhere uses the password tried. Real accounts with "
+        "the user names tried should be checked first.",
+        ("acknowledge", "identify-source", "block-source", "reset-credentials", "review-directory-activity",
+         "escalate")),
+    "breadcrumb-followed": Playbook(
+        "A credential that exists only where it was planted was used on a decoy. Whoever used it read it there.",
+        "Critical. The host or store the credential was planted in has been read by an intruder, who is now "
+        "using what they found.",
+        ("acknowledge", "find-breadcrumb-host", "isolate-host", "identify-source", "check-other-decoys", "escalate")),
+    "kube-api-probed": Playbook(
+        "A client spoke to a decoy Kubernetes API server. It answered as a real one does to an unknown client: "
+        "nothing was reached.",
+        "Medium. Something is looking for clusters to control on this network, or found a planted configuration "
+        "that points here.",
+        ("identify-source", "check-authorised", "find-token-exposure", "review-source-activity",
+         "check-other-decoys")),
     "decoy-service-data": Playbook(
-        "A client connected to a decoy service and sent data to it. The service only shows a banner: nothing was "
-        "reached.",
+        "A client connected to a decoy service and sent data to it. The decoy answered as the real service would "
+        "and refused it: nothing was reached.",
         "Low. Something is probing services on this network beyond finding open ports. Watch for what the same "
         "source does next.",
         ("identify-source", "check-authorised", "review-source-activity", "check-other-decoys")),

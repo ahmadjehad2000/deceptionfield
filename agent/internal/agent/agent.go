@@ -206,6 +206,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		log.Printf("agent: ignoring unreadable cached plan: %v", err)
 	} else if ok {
 		engine.SetDetail(d.Detail >= 1)
+		engine.SetCapture(d.Detail, d.Capture)
 		s.serve(plan(d))
 		saved, _ = json.Marshal(d)
 	}
@@ -239,6 +240,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			wait = l.backoff(failures)
 		default:
 			engine.SetDetail(d.Detail >= 1)
+			engine.SetCapture(d.Detail, d.Capture)
 			sh.detail = d.Detail >= 1
 			s.serve(plan(d))
 			if raw, err := json.Marshal(d); err == nil && !bytes.Equal(raw, saved) {

@@ -221,11 +221,37 @@ def stored_detail(sensor, detail):
     return credentials.store(stored, digest_key(), capture_cipher(), sensor.capture_level, honey)
 
 
+SPRAY_USERS, SPRAY_CLIENTS, SPRAY_WINDOW_HOURS = 5, 3, 24
+
+
+def sprayed(obs):
+    """Whether the password of `obs`'s sign-in was tried with at least SPRAY_USERS user names on its client's
+    decoys, or on decoys of at least SPRAY_CLIENTS clients, within SPRAY_WINDOW_HOURS: matched by the keyed
+    digest (capture.keyed), never by a cleartext."""
+    credential = (obs.detail or {}).get("credential") or {}
+    digest, length = credential.get("password_digest"), credential.get("password_length")
+    if not digest:
+        return False
+    from datetime import timedelta
+    rows = Observation.objects.filter(observed__gte=obs.observed - timedelta(hours=SPRAY_WINDOW_HOURS),
+                                      observed__lte=obs.observed, detail__credential__password_digest=digest,
+                                      detail__credential__password_length=length)
+    client = obs.sensor.site.client_id
+    users = {credential.get("username")} | set(rows.filter(sensor__site__client_id=client).values_list(
+        "detail__credential__username", flat=True)[:500])
+    if len(users - {None, ""}) >= SPRAY_USERS:
+        return True
+    clients = {client} | set(rows.values_list("sensor__site__client_id", flat=True).distinct()[:SPRAY_CLIENTS])
+    return len(clients) >= SPRAY_CLIENTS
+
+
 def finding_for(obs):
     slug = finding_rule(obs.outcome, obs.audience, obs.exception)
     if not slug and obs.detail and not obs.exception:
         listener = next((row for row in obs.revision.manifest.get("listeners", []) if row.get("id") == obs.listener), {})
         slug = detail_rule(listener.get("protocol"), obs.detail)
+        if slug in ("decoy-credential-tried", "decoy-lateral-movement") and sprayed(obs):
+            slug = "password-spray-detected"
     if not slug:
         return None
     rule = RULES[slug]

@@ -99,8 +99,9 @@ def test_a_sign_in_tried_on_a_decoy_is_a_finding_and_its_password_is_stored_nowh
     # The digest is stored under the manager's key: what a sensor sent would let a reader test a guess.
     sent_digest = capture.password(FORM_PASSWORD)["password_digest"]
     stored = capture.keyed({"credential": capture.password(FORM_PASSWORD)}, services.digest_key())["credential"]
-    assert seen["credential"] == {"method": "form", "username": "j.smith", "password_length": len(FORM_PASSWORD),
-                                  "password_digest": stored["password_digest"]}
+    assert {k: v for k, v in seen["credential"].items() if v not in (None, False)} == {
+        "method": "form", "username": "j.smith", "password_length": len(FORM_PASSWORD),
+        "password_digest": stored["password_digest"], "shape": capture.shape(FORM_PASSWORD)}
     assert stored["password_digest"] != sent_digest and len(stored["password_digest"]) == 8
     assert sent_digest not in json.dumps(list(Observation.objects.values_list("detail", flat=True)))
     assert seen["request"] == {
@@ -150,7 +151,8 @@ def test_data_sent_to_a_tcp_decoy_is_a_low_finding_and_hostile_bytes_are_made_ha
     assert link["hex"] == hostile[:capture.HEX_BYTES].hex() and len(link["sha256"]) == 64
     assert evidence.of(findings[1], True)["connection"] == {
         "bytes_in": 26, "bytes_out": 15, "duration_ms": 40, "truncated": False, "redacted": True,
-        "excerpt": "USER admin..PASS [redacted]", "hex": None, "sha256": None, "client_version": None}
+        "excerpt": "USER admin..PASS [redacted]", "hex": None, "sha256": None, "client_version": None,
+        "local": None, "facts": [], "tool_fingerprint": None, "tool": None}
     assert "hunter2" not in json.dumps(list(Observation.objects.values_list("detail", flat=True)))
 
 

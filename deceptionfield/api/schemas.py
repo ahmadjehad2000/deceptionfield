@@ -7,6 +7,7 @@ from ninja import Schema
 from pydantic import Field
 
 from ..cloud import CONNECTOR_REASONS, CONNECTOR_STATES, CONNECTOR_TYPES
+from ..capture import CREDENTIAL_METHODS
 from ..contracts import NAME_PATTERN
 from ..deliveries import STATES as DELIVERY_STATES
 from ..evidence import FAMILIES as EVIDENCE_FAMILIES
@@ -208,14 +209,50 @@ class EvidenceConnection(Schema):
     sha256: str | None  # Of the bytes read; null when the excerpt was redacted.
     redacted: bool
     client_version: str | None  # An SSH client's version line.
+    local: str | None  # The address the decoy was reached on (a decoy host's).
+    facts: list[NamedValue]  # What a protocol decoy read of the client: dialects, a repository, OIDs, a library.
+    tool_fingerprint: str | None  # 16 hex digits of how the client spoke; equal for every client built the same way.
+    tool: str | None  # The tool that fingerprint names, when it is a known one.
+
+
+class EvidencePasswordShape(Schema):
+    length: int
+    classes: str  # Of U (upper), l (lower), d (digit), s (other), in that order.
+    mask: str  # One class letter per character, at most 64.
+
+
+class EvidenceNtlm(Schema):
+    version: str  # v1, v2, lm or anonymous. NTLMv1 in use is a weakness of the client's estate.
+    flags: str  # The AUTHENTICATE message's negotiate flags, 8 hex digits.
+    os: str | None  # The client's Windows version as its NTLM message gives it.
 
 
 class EvidenceCredential(Schema):
-    """A sign-in tried on a decoy. The password is never kept: there is no field for it."""
-    method: Literal["basic", "form", "json"]
+    """A sign-in tried on a decoy. Never a password: no field holds one. A cleartext a research sensor sent is
+    held encrypted (`cleartext_held`) and shown only through the audited reveal."""
+    method: Literal[CREDENTIAL_METHODS]
     username: str | None
     password_length: int | None  # Null when no password came with the user name.
     password_digest: str | None  # 8 hex digits, keyed by this manager: equal for a repeat of the same guess, no use for testing one.
+    domain: str | None
+    workstation: str | None
+    client_name: str | None  # The application the client named (SQL Server, MySQL).
+    shape: EvidencePasswordShape | None
+    common: bool  # The password is one of the 10,000 most common.
+    match: str | None  # The planted password it is: breadcrumb:<id> or honey:<kind>:<id>.
+    ntlm: EvidenceNtlm | None
+    scheme: str | None  # The challenge-response it answered with: ntlmv1, ntlmv2, mysql-native, mysql-sha2 or vnc.
+    response_fingerprint: str | None  # 16 hex digits, keyed by this manager; the response itself is never stored.
+    cleartext_held: bool
+
+
+class EvidenceSession(Schema):
+    """What a client did in a decoy that kept it talking: only from a sensor capturing for research."""
+    commands: list[str]
+    urls: list[str]
+    files: list[dict[str, str | int | None]]
+    exploit: str | None
+    logged_in: bool
 
 
 class EvidenceLookup(Schema):
@@ -296,6 +333,7 @@ class FindingEvidence(Schema):
     request: EvidenceRequest | None
     connection: EvidenceConnection | None
     credential: EvidenceCredential | None
+    session: EvidenceSession | None
     lookup: EvidenceLookup | None
     log: EvidenceLog | None
     agent: EvidenceAgent | None

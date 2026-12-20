@@ -12,7 +12,7 @@ is planted) and the identifier its hits are matched by. A reader whose strongest
 not, as on the token list, and gets the token's kind only; of a provider's log event they do not get who the
 caller was (the honey principal itself, its account and the role it came through) either.
 """
-from . import aitraps, canaries, intelligence, tripwires
+from . import aitraps, canaries, credentials, intelligence, tripwires
 from .models import CanaryHit
 from .rules import RULES
 from .services import placement
@@ -118,18 +118,44 @@ def _connection(obs):
             "duration_ms": _number(kept.get("duration_ms")) or 0, "truncated": kept.get("truncated") is True,
             "excerpt": _text(kept.get("excerpt")) or None, "hex": _text(kept.get("hex")) or None,
             "sha256": _text(kept.get("sha256")) or None, "redacted": kept.get("redacted") is True,
-            "client_version": _text(kept.get("client_version")) or None}
+            "client_version": _text(kept.get("client_version")) or None,
+            "local": _text(kept.get("local")) or None, "facts": _pairs(kept.get("facts")),
+            "tool_fingerprint": _text(kept.get("tool_fp")) or None, "tool": credentials.tool(obs.detail or {})}
 
 
 def _credential(obs):
-    """The sign-in tried on a decoy (an observation's `detail.credential`), or None. There is no password to
-    give: ingest keeps its length and a short digest only."""
+    """The sign-in tried on a decoy (an observation's `detail.credential`), or None. Never a password: its
+    length, keyed digest and shape; whether an encrypted cleartext is held (shown only through an audited
+    reveal); of a challenge-response, only whether it matched a planted password and a keyed fingerprint."""
     kept = (obs.detail or {}).get("credential")
     if not isinstance(kept, dict):
         return None
+    shape = kept.get("shape") if isinstance(kept.get("shape"), dict) else None
+    ntlm = kept.get("ntlm") if isinstance(kept.get("ntlm"), dict) else None
     return {"method": _text(kept.get("method")), "username": _text(kept.get("username")) or None,
             "password_length": _number(kept.get("password_length")),
-            "password_digest": _text(kept.get("password_digest")) or None}
+            "password_digest": _text(kept.get("password_digest")) or None,
+            "domain": _text(kept.get("domain")) or None, "workstation": _text(kept.get("workstation")) or None,
+            "client_name": _text(kept.get("client_name")) or None,
+            "shape": {"length": _number(shape.get("length")) or 0, "classes": _text(shape.get("classes")),
+                      "mask": _text(shape.get("mask"))} if shape else None,
+            "common": kept.get("common") is True, "match": _text(kept.get("match")) or None,
+            "ntlm": {"version": _text(ntlm.get("version")), "flags": _text(ntlm.get("flags")),
+                     "os": _text(ntlm.get("os")) or None} if ntlm else None,
+            "scheme": _text(kept.get("scheme")) or None, "response_fingerprint": _text(kept.get("response_fp")) or None,
+            "cleartext_held": bool(kept.get("secret_enc"))}
+
+
+def _session(obs):
+    """What a client did in a decoy that kept it talking (research capture), or None."""
+    kept = (obs.detail or {}).get("session")
+    if not isinstance(kept, dict):
+        return None
+    files = [{"name": _text(f.get("name")), "size": _number(f.get("size")) or 0, "sha256": _text(f.get("sha256")) or None}
+             for f in kept.get("files", []) if isinstance(f, dict)][:ITEMS_MAX] if isinstance(kept.get("files"), list) else []
+    commands = [_text(c) for c in kept.get("commands", [])][:64] if isinstance(kept.get("commands"), list) else []
+    return {"commands": commands, "urls": _names(kept.get("urls")), "files": files,
+            "exploit": _text(kept.get("exploit")) or None, "logged_in": kept.get("logged_in") is True}
 
 
 def _lookup(detail):
@@ -182,8 +208,10 @@ def detail_rows(detail):
     if not isinstance(detail, dict):
         return []
     rows = []
-    for block, title in (("credential", "Sign-in tried"), ("http", "Request"), ("stream", "Connection")):
-        part = detail.get(block)
+    for block, title in (("credential", "Sign-in tried"), ("http", "Request"), ("stream", "Connection"),
+                         ("session", "Session")):
+        part = {key: value for key, value in (detail.get(block) or {}).items() if key != "secret_enc"} \
+            if isinstance(detail.get(block), dict) else None
         for name, value in (part.items() if isinstance(part, dict) else ()):
             if isinstance(value, dict):
                 rows += [(f"{title}: {name} {key}", _text(text)) for key, text in sorted(value.items())]
@@ -226,6 +254,7 @@ def of(finding, labels):
                    _decoy_request(obs, decoy) if family == "network" else None,
         "connection": _connection(obs) if family == "network" else None,
         "credential": _credential(obs) if family == "network" else None,
+        "session": _session(obs) if family == "network" else None,
         "lookup": _lookup(detail) if kind == "dns" else None,
         "log": _log(kind, detail, labels) if family in ("cloud", "identity") else None,
         "agent": _agent(kind, detail) if family == "ai" else None,

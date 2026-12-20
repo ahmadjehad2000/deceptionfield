@@ -195,10 +195,30 @@ def test_a_breadcrumb_password_on_the_smb_decoy_is_matched_and_nothing_crackable
     for secret in (response.hex(), challenge.hex(), "Summer2026", HONEY):
         assert secret not in everything
     assert credentials.reveal(plain["credential"], services.capture_cipher()) == "Summer2026"
-    assert sorted(Finding.objects.values_list("rule", flat=True)) == ["decoy-credential-tried"] * 2
+    # The planted password outranks the domain sign-in it came with.
+    assert sorted(Finding.objects.values_list("rule", flat=True)) == ["breadcrumb-followed", "decoy-credential-tried"]
 
 
 def test_the_keyed_digest_is_an_hmac_of_what_the_sensor_sent():
     sent = capture.password("x")
     keyed = capture.keyed({"credential": dict(sent)}, KEY)["credential"]["password_digest"]
     assert keyed == hmac.new(KEY, f"1:{sent['password_digest']}".encode(), hashlib.sha256).hexdigest()[:8]
+
+
+def test_a_domain_sign_in_on_smb_is_lateral_movement_and_a_spray_is_seen(smb_sensor):
+    sensor, token = smb_sensor
+    challenge, response = ntlmv2("whatever")
+    detail = capture.stream(b"", 300, 0.1)
+    detail["credential"] = capture.credential("ntlm", "j.smith", None, True, domain="CORP", workstation="PC-17",
+                                              ntlm={"version": "v2", "flags": "e2088297"},
+                                              challenge={"scheme": "ntlmv2", "challenge": challenge.hex(),
+                                                         "response": response.hex()})
+    sent = [event(sensor, "smb", detail)]
+    sent += [event(sensor, "ftp", {**ftp_detail("Spring2026!"),
+                                   "credential": capture.credential("ftp", f"user{n}", "Spring2026!", True)})
+             for n in range(5)]
+    sent.append(event(sensor, "ftp", {**ftp_detail(), "session": capture.session(commands=["SITE EXEC id"],
+                                                                                 exploit="ftp-site-command")}))
+    assert post(token, "events", {"events": sent}).status_code == 200
+    rules = [Finding.objects.get(evidence__event_id=row["id"]).rule for row in sent]
+    assert rules == ["decoy-lateral-movement"] + ["password-spray-detected"] * 5 + ["decoy-exploit-attempt"]

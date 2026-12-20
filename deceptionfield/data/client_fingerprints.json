@@ -1,0 +1,16 @@
+{
+  "6b88972985cc97ff": "Samba smbclient",
+  "a18c3614911855fe": "impacket (SMB)",
+  "beb2dbec2fd48ce6": "nmap service scan (SMB probe)",
+  "2dd20d31a97006c5": "impacket mssqlclient (SQL login)",
+  "96b29187199638bd": "impacket mssqlclient (Windows login)",
+  "c6d5c49cf7099693": "impacket rdp_check",
+  "453cb26cddaccb05": "nmap (RDP probe)",
+  "deeafceaa1814646": "OpenLDAP ldapsearch (anonymous rootDSE)",
+  "b3cd84c26eefdd30": "OpenLDAP ldapsearch (simple bind)",
+  "9ccbbe01f796da88": "impacket (LDAP, NTLM over GSS-SPNEGO)",
+  "043c0f5bbdfe1c1e": "nmap (LDAP probe)",
+  "73f41767234d9935": "MariaDB mysql client",
+  "344396f91895397a": "git",
+  "e9f94921d5372cc9": "curl"
+}

@@ -44,6 +44,7 @@ const usage = `usage:
   deceptionfield-agent enroll --manager URL --token TOKEN [--dir DIR] [--bind ADDR] [--force]
   deceptionfield-agent run [--dir DIR]
   deceptionfield-agent service install [--dir DIR] | uninstall | start | stop
+  deceptionfield-agent decoys [--bind ADDR]   (protocol decoys for the Docker sensor; plans on stdin)
   deceptionfield-agent version`
 
 // errUsage makes main print the usage and exit 2.
@@ -66,6 +67,8 @@ func main() {
 		err = run(os.Args[2:])
 	case "service":
 		err = service(os.Args[2:])
+	case "decoys":
+		err = decoys(os.Args[2:])
 	default:
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
