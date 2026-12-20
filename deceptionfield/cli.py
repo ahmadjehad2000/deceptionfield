@@ -189,6 +189,7 @@ def main():
     init.add_argument("base", type=Path)
     init.add_argument("--host", action="append", default=[])
     init.add_argument("--first-run", action="store_true", help="Do not create operator.pass; make the first administrator with a setup code")
+    init.add_argument("--fetch", action="store_true", help="Turn on payload fetching through Tor ([fetch] enabled)")
     setup = commands.add_parser("setup")
     setup.add_argument("--sample", type=Path)
     setup.add_argument("--sensor-key-out", type=Path)
@@ -246,6 +247,8 @@ def main():
                             help="HOST:PORT or [V6]:PORT (default DF_CANARY_DNS_BIND, else 0.0.0.0:53)")
     commands.add_parser("worker").add_argument("--once",action="store_true")
     commands.add_parser("intel-worker").add_argument("--once",action="store_true")
+    commands.add_parser("fetch-worker", help="Fetch the payloads research sessions asked for, through [fetch] egress"
+                        ).add_argument("--once", action="store_true")
     commands.add_parser("ai-worker").add_argument("--once",action="store_true")
     commands.add_parser("cloud-worker", help="Poll the [cloud.*] connectors for uses of honey credentials"
                         ).add_argument("--once", action="store_true")
@@ -303,7 +306,7 @@ def main():
     args = parser.parse_args()
     if args.action == "init":
         from .bootstrap import init_layout
-        result = init_layout(args.base, args.host, operator_password=not args.first_run)
+        result = init_layout(args.base, args.host, operator_password=not args.first_run, fetch=args.fetch)
         print(("Created" if result.created else "Already initialised")
               + ("" if args.first_run else f" · operator password in {result.operator_password_file}"))
         return
@@ -347,6 +350,9 @@ def main():
         run_canary_dns(args)
     elif args.action == "worker":
         from .export import worker
+        worker(args.once)
+    elif args.action == "fetch-worker":
+        from .fetcher import worker
         worker(args.once)
     elif args.action == "intel-worker":
         from .export import worker

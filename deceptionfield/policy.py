@@ -67,6 +67,8 @@ def finding_rule(outcome, audience, exception):
         return AI_RULES[outcome]
     if exception:
         return ""
+    if outcome == "retrieved":  # The fetch worker retrieved a payload a session asked for (fetcher.py).
+        return "payload-retrieved"
     if outcome == "opened" and audience == "restricted":
         return "restricted-file-opened"
     if outcome == "served" and audience == "restricted":

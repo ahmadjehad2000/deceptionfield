@@ -71,4 +71,19 @@ if CAPTURE_DEFAULT not in ("standard", "research"):
 RESEARCH_RETENTION_DAYS = int(CONFIG.get("research", {}).get("retention_days", 30))
 if not 1 <= RESEARCH_RETENTION_DAYS <= 3650:
     raise ValueError("[research] retention_days must be 1 to 3650")
+# Payload fetching (fetcher.py, docs/payload-fetching.md): a URL a client asked a research decoy to fetch is
+# fetched by the fetch worker through FETCH_EGRESS, never from this host's own address unless allow_direct.
+_fetch = CONFIG.get("fetch", {})
+FETCH_ENABLED = bool(_fetch.get("enabled", False))
+FETCH_EGRESS = str(_fetch.get("egress", "tor"))
+FETCH_ALLOW_DIRECT = bool(_fetch.get("allow_direct", False))
+if not (FETCH_EGRESS in ("tor", "direct") or FETCH_EGRESS.startswith("socks5://")):
+    raise ValueError('[fetch] egress must be "tor", "socks5://host:port" or "direct"')
+if FETCH_EGRESS == "direct" and not FETCH_ALLOW_DIRECT:
+    raise ValueError('[fetch] egress = "direct" reaches attackers from this host\'s address: set allow_direct = true')
+FETCH_TOR = str(_fetch.get("tor", "tor:9050"))  # The bundled Tor client's SOCKS address.
+SAMPLES_DIR = Path(_fetch.get("samples_dir", "/samples"))
+FETCH_URLHAUS_KEY_FILE = CONFIG_PATH.parent / _fetch["urlhaus_key_file"] if _fetch.get("urlhaus_key_file") else None
+FETCH_VIRUSTOTAL_KEY_FILE = (CONFIG_PATH.parent / _fetch["virustotal_key_file"]
+                             if _fetch.get("virustotal_key_file") else None)
 

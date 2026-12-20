@@ -34,7 +34,9 @@ def _ensure_private(path: Path, text: str):
         _write_private(path, text)
 
 
-def init_layout(base: Path, hosts: list[str], operator_password: bool = True) -> InitResult:
+def init_layout(base: Path, hosts: list[str], operator_password: bool = True, fetch: bool = False) -> InitResult:
+    """The host layout and its private files; `fetch` turns payload fetching on ([fetch] enabled, the samples
+    directory), for the compose profile `fetch` that install.sh starts."""
     base = Path(base)
     manager, sensor, out = (base / name for name in ("manager", "sensor", "out"))
     password_file = manager / "operator.pass"
@@ -42,7 +44,7 @@ def init_layout(base: Path, hosts: list[str], operator_password: bool = True) ->
     if (manager / "manager.toml").exists():
         return result
     base.mkdir(mode=0o700, parents=True, exist_ok=True)  # never chmod a pre-existing base (e.g. a mount)
-    for directory in (manager, sensor, out):
+    for directory in (manager, sensor, out, *([base / "samples"] if fetch else [])):
         if not directory.exists():
             directory.mkdir(mode=0o700)
             os.chmod(directory, 0o700)
@@ -63,7 +65,11 @@ port = 5432
 [destinations.archive]
 type = "ndjson"
 path = "/out/archive.ndjson"
-''')
+''' + ('''[fetch]
+# Payloads research sessions ask for, fetched through the bundled Tor client (docs/payload-fetching.md).
+enabled = true
+egress = "tor"
+''' if fetch else ""))
     _ensure_private(sensor / "sensor.toml", '''manager = "http://manager:18720"
 bind = "0.0.0.0"
 credential_file = "sensor.key"

@@ -19,7 +19,7 @@ const DETAIL: IncidentDetail = {
   can_act: true,
 };
 
-const NONE = { decoy: null, actor: null, token: null, request: null, connection: null, credential: null, session: null, lookup: null, log: null, agent: null };
+const NONE = { decoy: null, actor: null, token: null, request: null, connection: null, credential: null, session: null, payload: null, lookup: null, log: null, agent: null };
 const CRED = { domain: null, workstation: null, client_name: null, shape: null, common: false, match: null, ntlm: null, scheme: null, response_fingerprint: null, cleartext_held: false };
 const LINK = { local: null, facts: [], tool_fingerprint: null, tool: null };
 const NO_BODY = { model: null, message_count: null, tool_count: null, stream: null, max_tokens: null, skill: null, part_count: null, part_bytes: null };
@@ -393,4 +393,16 @@ test("an MSSP admin reveals a password held for research, and a client reader is
   fireEvent.click(await screen.findByRole("button", { name: "Evidence for finding 41" }));
   await within(await screen.findByRole("region", { name: "Evidence for finding 41" })).findByText(/Held encrypted for research/);
   expect(screen.queryByRole("button", { name: "Reveal password" })).toBeNull();
+});
+
+test("a retrieved payload says what it is, what it points at and what the lookups said", () => {
+  const facts = Object.fromEntries(factsOf({
+    ...PROBE, rule: "payload-retrieved", action: "fetch", outcome: "retrieved", connection: null,
+    payload: { url: "http://45.95.147.12/x.sh", sha256: "ab".repeat(32), sha1: "cd".repeat(20), md5: "ef".repeat(16), size: 2048, kind: "elf", arch: "x86-64",
+      urls: [], ips: ["185.220.101.4"], domains: ["evil-c2.xyz"], stored: true,
+      lookups: { urlhaus: { status: "ok", signature: "Mirai", first_seen: "2026-12-01" }, virustotal: { known: true, malicious: 41, engines: 70, name: "x.sh" } } },
+  }).map((f) => [f.term, f.text]));
+  expect([facts["Result"], facts["Downloaded from"], facts["It points at"]]).toEqual(["The fetch worker retrieved the file", "http://45.95.147.12/x.sh", "evil-c2.xyz\n185.220.101.4"]);
+  expect(facts["File"]).toBe("Linux executable (ELF) for x86-64, 2,048 bytes. Kept unrun");
+  expect([facts["URLhaus"], facts["VirusTotal"]]).toEqual(["Known: Mirai, first seen 2026-12-01", "41 of 70 engines flag it (x.sh)"]);
 });

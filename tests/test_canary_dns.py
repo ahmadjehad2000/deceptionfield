@@ -501,7 +501,8 @@ def test_compose_runs_canary_dns():
     assert service["profiles"] == ["dns"]
     assert service["command"] == ["--config", "/config/manager.toml", "canary-dns", "--bind", "0.0.0.0:5353"]
     assert service["ports"] == ["${DF_CANARY_DNS_PUBLISH:-127.0.0.1:5353}:5353/udp"]
-    assert service["volumes"] == deploy["services"]["manager"]["volumes"]
+    assert service["volumes"] == ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
+    assert service["volumes"][0] in deploy["services"]["manager"]["volumes"]
     assert service["read_only"] is True and service["cap_drop"] == ["ALL"]
     assert service["security_opt"] == ["no-new-privileges:true"]
     assert service["restart"].startswith("on-failure:")

@@ -143,6 +143,7 @@ OTHER_STATE_WRITERS = {
     "api/org.py:update_org",  # orgsettings.update(**fields): organization settings, no state.
     "canaries.py:move", "canarydns.py:__init__", "canarydns.py:_move", "canaryhttp.py:__init__",
     "canaryhttp.py:_move", "enrollment.py:_move", "incidents.py:move", "intelligence.py:dispatch",
+    "fetcher.py:enqueue", "fetcher.py:claim", "fetcher.py:process",  # Fetch.state: the payload fetch queue.
     "notify.py:notice_body",  # An unsaved copy of the incident, set to the notice's snapshot for its OCSF finding.
     "channels/__init__.py:probe_body",  # An unsaved Incident for a probe's OCSF finding.
     "psa.py:move_ticket",  # The one writer of a PsaTicket's state: any other ticket write shows up here too.

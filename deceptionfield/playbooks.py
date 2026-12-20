@@ -45,7 +45,8 @@ ACTIONS = {
                             "investigate it as compromised.",
     "block-source": "Block the source address at the network edge while you investigate.",
     "review-service-exposure": "Check that no real service of the same kind is reachable the way the decoy was, "
-                               "and that it requires authentication.",
+                               "and that it requires authentication.",    "block-payload-indicators": "Block the payload's download URL and the addresses and domains it names at the "
+                                "network edge and in DNS, and search your hosts for its hashes.",
 }
 
 
@@ -114,6 +115,12 @@ PLAYBOOKS = {
         "Critical. The host or store the credential was planted in has been read by an intruder, who is now "
         "using what they found.",
         ("acknowledge", "find-breadcrumb-host", "isolate-host", "identify-source", "check-other-decoys", "escalate")),
+    "payload-retrieved": Playbook(
+        "A client that got into a decoy asked it to download a file. The decoy fetched nothing; the fetch worker "
+        "retrieved it through its anonymising egress and kept it, unrun, for analysis.",
+        "High. The source is past reconnaissance and staging tools: the payload says what it meant to run on a "
+        "real host, and where it would report to.",
+        ("identify-source", "block-payload-indicators", "review-source-activity", "check-other-decoys")),
     "kube-api-probed": Playbook(
         "A client spoke to a decoy Kubernetes API server. It answered as a real one does to an unknown client: "
         "nothing was reached.",

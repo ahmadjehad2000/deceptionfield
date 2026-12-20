@@ -9,6 +9,9 @@ import { FORM, KIND } from "../client/canaryKinds";
 export const attackUrl = (id: string) => `https://attack.mitre.org/techniques/${id.replace(".", "/")}/`;
 const atlasUrl = (id: string) => `https://atlas.mitre.org/techniques/${id}`;
 
+// A retrieved payload's type, from its first bytes (fetcher.kind).
+const FILE_KIND: Record<string, string> = { elf: "Linux executable (ELF)", pe: "Windows executable (PE)", "mach-o": "macOS executable (Mach-O)", script: "Script", archive: "Archive", html: "Web page", text: "Text", data: "Data" };
+
 // What the sensors and tokens report, in words. A value this console does not know is shown as sent.
 const OUTCOME: Record<string, string> = {
   served: "Served", "headers sent": "Headers sent", expired: "Declined: the placement had expired", missing: "Nothing at that path",
@@ -16,7 +19,7 @@ const OUTCOME: Record<string, string> = {
   opened: "The file was opened", drifted: "The file was changed", triggered: "The token was triggered", "key-used": "The honey credential was used",
   "signed-in": "A sign-in was attempted", "ticket-requested": "A Kerberos service ticket was requested", "tools-listed": "The tools were listed",
   "tool-called": "A tool was called", "llm-key-used": "A request reached the honey key's endpoint", "canary-followed": "The planted instruction was followed",
-  "card-read": "The agent card was read", "task-sent": "A task was sent to the decoy agent",
+  "card-read": "The agent card was read", "task-sent": "A task was sent to the decoy agent", retrieved: "The fetch worker retrieved the file",
   refused: "Refused: a decoy answers GET and HEAD only",
 };
 const SIGN_IN: Record<string, string> = {
@@ -81,7 +84,7 @@ export function factsOf(e: FindingEvidence): Fact[] {
   const add = (term: string, text: string | null | undefined, mono = false) => {
     if (text) rows.push({ term, text, mono });
   };
-  const { decoy, actor, token, request, connection, credential, session, lookup, log, agent } = e;
+  const { decoy, actor, token, request, connection, credential, session, payload, lookup, log, agent } = e;
 
   add("Observed", zonedTime(e.observed));
   if (token) {
@@ -144,6 +147,16 @@ export function factsOf(e: FindingEvidence): Fact[] {
       add("Commands", session.commands.length ? session.commands.join("\n") : null, true);
       add("Asked to fetch", session.urls.join("\n"), true);
       add("Files named", session.files.map((f) => f.sha256 ? `${f.name} (${f.sha256})` : f.name).join("\n"), true);
+    }
+    if (payload) {
+      add("Downloaded from", payload.url, true);
+      add("File", `${FILE_KIND[payload.kind] ?? payload.kind}${payload.arch ? ` for ${payload.arch}` : ""}, ${count(payload.size, "byte")}. Kept unrun${payload.stored ? "" : "; retention has since removed the file"}`);
+      add("SHA-256", payload.sha256, true);
+      add("MD5", payload.md5, true);
+      add("It points at", [...payload.domains, ...payload.ips, ...payload.urls].join("\n"), true);
+      const { urlhaus, virustotal } = payload.lookups;
+      if (urlhaus) add("URLhaus", urlhaus.status === "ok" ? `Known${urlhaus.signature ? `: ${urlhaus.signature}` : ""}${urlhaus.first_seen ? `, first seen ${urlhaus.first_seen}` : ""}` : "Not known");
+      if (virustotal) add("VirusTotal", virustotal.known ? `${virustotal.malicious ?? 0} of ${virustotal.engines ?? 0} engines flag it${virustotal.name ? ` (${virustotal.name})` : ""}` : "Not known");
     }
     add("Seen by sensor", e.sensor, true);
   }
@@ -305,6 +318,12 @@ export function EvidencePanel({ finding, incident, packet, canReveal = false }: 
           ))}
         </dl>
         {canReveal && e.credential?.cleartext_held && <RevealPassword finding={finding} />}
+        {canReveal && e.payload?.stored && (
+          <p className="handoff">
+            <a className="button" href={`/api/v1/payloads/${e.payload.sha256}`} download={`${e.payload.sha256}.sample.gz`}>Download payload</a>
+            <span className="muted">Gzipped and never opened here. It is live malware: open it only in an isolated analysis machine. Each download is recorded in the audit log.</span>
+          </p>
+        )}
         {shown.length > 0 && (
           <>
             <h4 className="minor" id={`arguments-${finding}`}>Tool arguments</h4>

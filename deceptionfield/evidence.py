@@ -13,7 +13,7 @@ not, as on the token list, and gets the token's kind only; of a provider's log e
 caller was (the honey principal itself, its account and the role it came through) either.
 """
 from . import aitraps, canaries, credentials, intelligence, tripwires
-from .models import CanaryHit
+from .models import CanaryHit, Payload
 from .rules import RULES
 from .services import placement
 
@@ -158,6 +158,22 @@ def _session(obs):
             "exploit": _text(kept.get("exploit")) or None, "logged_in": kept.get("logged_in") is True}
 
 
+def _payload(obs):
+    """A payload the fetch worker retrieved for a session (fetcher.py), or None. Read from the payload's row, so
+    the lookups are the latest."""
+    kept = (obs.detail or {}).get("payload")
+    if not isinstance(kept, dict):
+        return None
+    row = Payload.objects.filter(pk=_text(kept.get("sha256"))).first()
+    if row is None:
+        return None
+    found = row.indicators if isinstance(row.indicators, dict) else {}
+    return {"url": _text(kept.get("url")), "sha256": row.sha256, "sha1": row.sha1, "md5": row.md5, "size": row.size,
+            "kind": row.kind, "arch": row.arch or None, "urls": _names(found.get("urls")),
+            "ips": _names(found.get("ips")), "domains": _names(found.get("domains")),
+            "lookups": row.lookups if isinstance(row.lookups, dict) else {}, "stored": row.stored}
+
+
 def _lookup(detail):
     return {"name": _text(detail.get("qname")), "type": _text(detail.get("qtype")),
             "labels": _names(detail.get("labels"))}
@@ -255,6 +271,7 @@ def of(finding, labels):
         "connection": _connection(obs) if family == "network" else None,
         "credential": _credential(obs) if family == "network" else None,
         "session": _session(obs) if family == "network" else None,
+        "payload": _payload(obs) if family == "network" else None,
         "lookup": _lookup(detail) if kind == "dns" else None,
         "log": _log(kind, detail, labels) if family in ("cloud", "identity") else None,
         "agent": _agent(kind, detail) if family == "ai" else None,

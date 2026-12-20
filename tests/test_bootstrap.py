@@ -1,6 +1,6 @@
 import sys
-import tomllib
 import stat
+import tomllib
 
 import pytest
 
@@ -125,3 +125,13 @@ def test_cli_first_run_prints_no_operator_password_text(tmp_path, capsys, monkey
     assert "user_created=False" in setup_out and "password" not in setup_out.lower()
     assert not get_user_model().objects.exists()
     assert not (tmp_path / "manager" / "operator.pass").exists()
+
+
+def test_fetch_turns_payload_fetching_on_with_a_samples_directory(tmp_path):
+    bootstrap.init_layout(tmp_path, [], fetch=True)
+    config = tomllib.loads((tmp_path / "manager" / "manager.toml").read_text())
+    assert config["fetch"] == {"enabled": True, "egress": "tor"}
+    assert (tmp_path / "samples").stat().st_mode & 0o777 == 0o700
+    plain = tmp_path / "plain"
+    bootstrap.init_layout(plain, [])
+    assert "fetch" not in tomllib.loads((plain / "manager" / "manager.toml").read_text())

@@ -63,7 +63,7 @@ Session commands are redacted the way excerpts are (an `AUTH` or `PASS` line kee
 
 ## Decoys never reach out
 
-A decoy that lets a client in never connects anywhere on its behalf: a fake shell's `wget` and `curl` print a time-out and record the URL, Redis `SLAVEOF` records the master it was pointed at, and nothing is fetched, written or loaded.
+A decoy that lets a client in never connects anywhere on its behalf: a fake shell's `wget` and `curl` print a time-out and record the URL, Redis `SLAVEOF` records the master it was pointed at, and nothing is written or loaded. With `[fetch] enabled`, the fetch worker fetches those URLs through Tor, so the intruder's server never sees this network's address: see [Payload fetching](payload-fetching.md).
 
 ## Privacy
 

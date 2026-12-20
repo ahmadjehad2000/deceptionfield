@@ -140,8 +140,9 @@ def bundle_for(finding):
     stamp = timezone.now().isoformat(timespec="milliseconds").replace("+00:00","Z")
     at = obs.observed.isoformat(timespec="microseconds").replace("+00:00","Z")
     common = {"spec_version":"2.1","created":stamp,"modified":stamp}
+    found = _payload_objects(obs)
     observed = dict(common,type="observed-data",id=f"observed-data--{uuid4()}",first_observed=at,last_observed=at,
-                    number_observed=1,object_refs=[artifact["id"]])
+                    number_observed=1,object_refs=[artifact["id"], *(o["id"] for o in found)])
     note = f'{analysis["fact"]} Evidence {obs.event_id}. Discovery method unobserved. Actor unknown.'
     if "technique_context" in analysis:
         note += " T1135 is an unconfirmed hypothesis. " + analysis["technique_context"]["basis"]
@@ -149,9 +150,28 @@ def bundle_for(finding):
     marking = {"type":"marking-definition","spec_version":"2.1","id":f"marking-definition--{uuid4()}",
                "created":stamp,"definition_type":"statement",
                "definition":{"statement":"Restricted to the approved receiving collection. Further sharing requires approval."}}
-    for obj in (artifact, observed, annotation):
+    for obj in (artifact, *found, observed, annotation):
         obj["object_marking_refs"] = [marking["id"]]
-    return {"type":"bundle","id":f"bundle--{uuid4()}","objects":[marking,artifact,observed,annotation]}
+    return {"type":"bundle","id":f"bundle--{uuid4()}","objects":[marking,artifact,*found,observed,annotation]}
+
+
+def _payload_objects(obs):
+    """A retrieved payload (fetcher.py) as STIX `file` (its hashes and size) and `url` objects; [] otherwise.
+    Their ids are deterministic over their identifying properties, as STIX 2.1 asks of these objects."""
+    from .models import Payload
+    kept = (obs.detail or {}).get("payload") if isinstance(obs.detail, dict) else None
+    row = Payload.objects.filter(pk=kept.get("sha256")).first() if isinstance(kept, dict) else None
+    if row is None:
+        return []
+    hashes = {"MD5": row.md5, "SHA-1": row.sha1, "SHA-256": row.sha256}
+    file = {"type": "file", "spec_version": "2.1",
+            "id": f"file--{uuid5(SCO_NAMESPACE, json.dumps({'hashes': hashes}, sort_keys=True, separators=(',', ':')))}",
+            "hashes": hashes, "size": row.size}
+    url = str(kept.get("url") or "")
+    if not url:
+        return [file]
+    return [file, {"type": "url", "spec_version": "2.1",
+                   "id": f"url--{uuid5(SCO_NAMESPACE, json.dumps({'value': url}, separators=(',', ':')))}", "value": url}]
 
 
 def send_approved(job):

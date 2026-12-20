@@ -411,6 +411,12 @@ export interface FindingEvidence {
     commands: string[]; urls: string[]; files: { name: string; size: number; sha256: string | null }[];
     exploit: string | null; logged_in: boolean;
   } | null;
+  /** A file a session asked a decoy to download, retrieved by the fetch worker and kept unrun. */
+  payload: {
+    url: string; sha256: string; sha1: string; md5: string; size: number; kind: string; arch: string | null;
+    urls: string[]; ips: string[]; domains: string[]; stored: boolean;
+    lookups: { urlhaus?: { status: string; signature: string; first_seen: string }; virustotal?: { known: boolean; malicious?: number; engines?: number; name?: string } };
+  } | null;
   lookup: { name: string; type: string; labels: string[] } | null;
   log: {
     provider: LogProvider; event: string | null; service: string | null; region: string | null; user: string | null; application: string | null;

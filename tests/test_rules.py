@@ -53,6 +53,7 @@ def test_rule_values():
         "decoy-exploit-attempt": ("critical", ("T1190", "T1210"), "peer"),
         "password-spray-detected": ("high", ("T1110.003",), "peer"),
         "breadcrumb-followed": ("critical", ("T1552.001", "T1021"), "peer"),
+        "payload-retrieved": ("high", ("T1105",), "peer"),
         "kube-api-probed": ("medium", ("T1613",), "peer"),
         "canary-token-triggered": ("high", ("T1552", "T1213"), "peer"),
         "cloud-key-used": ("critical", ("T1552.001", "T1078.004"), "peer"),

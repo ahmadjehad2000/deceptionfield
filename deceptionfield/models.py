@@ -789,3 +789,38 @@ class ApiToken(models.Model):
     last_used = models.DateTimeField(null=True)
     expires = models.DateTimeField(null=True)
     revoked = models.DateTimeField(null=True)
+
+
+class Payload(models.Model):
+    """A file the fetch worker retrieved from a URL a client asked a research decoy to fetch (fetcher.py): its
+    hashes and what its bytes say, never run, unpacked or rendered. The file itself is SAMPLES_DIR/<sha256>.bin.gz,
+    readable by an MSSP admin only."""
+    sha256 = models.CharField(max_length=64, primary_key=True)
+    md5 = models.CharField(max_length=32)
+    sha1 = models.CharField(max_length=40)
+    size = models.PositiveIntegerField()
+    kind = models.CharField(max_length=24)  # fetcher.KINDS: elf, pe, mach-o, script, archive, html, text, data
+    arch = models.CharField(max_length=24, blank=True)
+    indicators = models.JSONField(default=dict)  # {urls, ips, domains} from its printable strings
+    lookups = models.JSONField(default=dict)  # {urlhaus, virustotal}: what each said of its sha256
+    first_seen = models.DateTimeField(default=timezone.now)
+    stored = models.BooleanField(default=True)  # False once retention removed the file
+
+
+class Fetch(models.Model):
+    """One URL to fetch for one observation's session: queued at ingest, claimed by the fetch worker."""
+    observation = models.ForeignKey(Observation, on_delete=models.CASCADE)
+    url = models.CharField(max_length=2048)
+    url_digest = models.CharField(max_length=64, db_index=True)  # SHA-256 of the URL: a repeat within a day is not fetched again
+    user_agent = models.CharField(max_length=64)
+    state = models.CharField(max_length=12, default="queued")
+    reason = models.CharField(max_length=120, blank=True)
+    payload = models.ForeignKey(Payload, null=True, on_delete=models.SET_NULL)
+    queued = models.DateTimeField(default=timezone.now)
+    claimed = models.DateTimeField(null=True)
+    finished = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(state__in=(
+            "queued", "fetching", "retrieved", "failed", "refused", "repeat")), name="fetch_state")]
+        indexes = [models.Index(fields=["state", "queued"], name="df_fetch_queue")]

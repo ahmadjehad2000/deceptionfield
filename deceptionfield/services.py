@@ -332,6 +332,8 @@ def admit(sensor, candidates, checks=None):
                                       placement=obs.placement, issued__lte=obs.observed, expires__gt=obs.observed,
                                       evidence__isnull=True).update(evidence=obs)
     record_findings(site, [finding for obs in saved if (finding := finding_for(obs))])
+    from .fetcher import enqueue
+    enqueue(saved)  # The URLs a research session asked for, when [fetch] enabled.
     from .targets import targets
     destinations = targets(sensor.site_id)
     Delivery.objects.bulk_create([Delivery(kind="record", evidence=obs, destination=name, target=rev)

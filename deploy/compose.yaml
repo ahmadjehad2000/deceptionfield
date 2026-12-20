@@ -24,7 +24,8 @@ services:
     environment:
       DF_CANARY_DNS_ZONE: ${DF_CANARY_DNS_ZONE:-}
       DF_CANARY_BASE_URL: ${DF_CANARY_BASE_URL:-}
-    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
+    # samples: payloads the fetch worker kept, for the audited download (read-only here).
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/samples:/samples:ro"]
     depends_on:
       postgres: {condition: service_healthy}
     networks: [database,wire]
@@ -95,6 +96,37 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     networks: [database,dns]
+  fetch-worker:
+    # Fetches the URLs research sessions asked a decoy for (docs/payload-fetching.md). Its only way out is Tor:
+    # the fetch network is internal, and tor is the one service on it that also reaches the internet.
+    profiles: [fetch]
+    restart: unless-stopped
+    image: *image
+    command: ["--config","/config/manager.toml","fetch-worker"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/samples:/samples"]
+    networks: [database,fetch]
+    depends_on: [manager,tor]
+  tor:
+    # A Tor client with a SOCKS port on the fetch network only. Built here from a pinned Alpine: no third-party
+    # image. Its state volume keeps its guard nodes between restarts, as Tor expects.
+    profiles: [fetch]
+    restart: unless-stopped
+    image: deceptionfield-tor:local
+    build:
+      dockerfile_inline: |
+        FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf
+        RUN apk add --no-cache tor && mkdir -p /var/lib/tor && chown tor /var/lib/tor && chmod 700 /var/lib/tor \
+         && printf 'SocksPort 0.0.0.0:9050\nSocksPolicy accept *\nDataDirectory /var/lib/tor\nLog notice stdout\nAvoidDiskWrites 1\n' > /etc/tor/torrc
+        USER tor
+        CMD ["tor","-f","/etc/tor/torrc"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["tor-data:/var/lib/tor"]
+    networks: [fetch,egress]
   cowrie:
     profiles: [ssh]
     image: cowrie/cowrie:3.1.8@sha256:115ed9b682dce64a112d6185dcd64c94969599e5b63f13c3e85927a9b2f0292f
@@ -113,6 +145,7 @@ secrets:
 volumes:
   database:
   cowrie-log:
+  tor-data:
 networks:
   database: {internal: true}
   wire: {internal: true}
@@ -120,4 +153,5 @@ networks:
   entry: {}
   egress: {}  # The workers send outbound (notices, tickets, SIEM, AI and cloud providers); nothing listens on it.
   dns: {}
+  fetch: {internal: true}  # The fetch worker and Tor: no route out but Tor's.
 

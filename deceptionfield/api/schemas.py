@@ -255,6 +255,22 @@ class EvidenceSession(Schema):
     logged_in: bool
 
 
+class EvidencePayload(Schema):
+    """A file a session asked a decoy to download, retrieved by the fetch worker and kept unrun."""
+    url: str
+    sha256: str
+    sha1: str
+    md5: str
+    size: int
+    kind: str  # elf, pe, mach-o, script, archive, html, text or data, from its first bytes.
+    arch: str | None
+    urls: list[str]  # In its printable strings.
+    ips: list[str]
+    domains: list[str]
+    lookups: dict  # {urlhaus: {status, signature, first_seen}, virustotal: {known, malicious, engines, name}}
+    stored: bool  # The file is still held (GET /api/v1/payloads/{sha256}, MSSP admin).
+
+
 class EvidenceLookup(Schema):
     name: str
     type: str
@@ -334,6 +350,7 @@ class FindingEvidence(Schema):
     connection: EvidenceConnection | None
     credential: EvidenceCredential | None
     session: EvidenceSession | None
+    payload: EvidencePayload | None
     lookup: EvidenceLookup | None
     log: EvidenceLog | None
     agent: EvidenceAgent | None

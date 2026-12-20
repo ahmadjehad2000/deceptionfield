@@ -83,7 +83,7 @@ def test_research_capture_keeps_the_password_commands_and_urls(tmp_path):
     assert detail.stream.facts == {"logins": "1", "logged_in": "yes", "commands": "4",
                                    "hassh": "4c94058d5e9e31659879f79fd5b46084"}
     assert detail.stream.tool_fp == "5a4ba0d83a20b710"
-    assert "abcdEFGH1234" not in event.model_dump_json()
+    assert "hunter2" not in event.model_dump_json()
 
 
 def test_standard_capture_keeps_the_user_name_and_counts_only(tmp_path):

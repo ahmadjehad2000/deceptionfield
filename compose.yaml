@@ -22,3 +22,5 @@ services:
     image: deceptionfield:dev
   canary-dns:
     image: deceptionfield:dev
+  fetch-worker:
+    image: deceptionfield:dev

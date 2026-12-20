@@ -64,6 +64,10 @@ RULES = {rule.slug: rule for rule in (
          "A client signed in to a decoy with a credential that exists only where it was planted: a breadcrumb on "
          "a host, or a honey account. Whoever used it read it there, so the host or store it was planted in is "
          "compromised. The evidence names which one.", "peer"),
+    Rule("payload-retrieved", "Intruder's payload retrieved", "high", ("T1105",),
+         "A client in a decoy asked it to download a file. The fetch worker retrieved it without revealing this "
+         "network, and kept it unrun. The evidence names the URL, the file's hashes and type, and what it points "
+         "at: what the intruder meant to run here.", "peer"),
     Rule("kube-api-probed", "Decoy Kubernetes API probed", "medium", ("T1613",),
          "A client spoke to a decoy Kubernetes API server, which nothing legitimate is configured to use. The "
          "evidence lists what it asked for and whether it presented a token.", "peer"),

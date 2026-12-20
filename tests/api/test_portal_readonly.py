@@ -97,6 +97,7 @@ def world(tenants, monkeypatch):
             scope="client", client_id=client, name=f"{client}-chat", profile="chat", actor="boss", enabled=True,
             config={"type": "slack", "url_file": "secrets/chat", "options": {}}, options={})
         targets[client]["destination_id"] = destination.pk
+        targets[client]["sha256"] = "0" * 64  # A payload no one holds: a client viewer is refused before that.
         targets[client]["delivery_id"] = Delivery.objects.create(
             kind="notice", incident_id=finding.incident_id, event="opened", snapshot={}, target=destination,
             destination=destination.name, state="rejected", reason="HTTP 400", attempts=1).pk

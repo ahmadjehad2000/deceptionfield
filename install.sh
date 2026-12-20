@@ -21,6 +21,10 @@ DF_DEPLOY_URL=${DF_DEPLOY_URL:-https://raw.githubusercontent.com/$REPO/$DF_REF/d
 # the check) or 0 (never check). DF_COSIGN names the cosign program.
 DF_VERIFY=${DF_VERIFY:-auto}
 DF_COSIGN=${DF_COSIGN:-cosign}
+# Payload fetching: 1 (the default) runs the fetch worker and its Tor client (compose profile fetch) and turns
+# [fetch] on; 0 leaves both off. See docs/payload-fetching.md.
+DF_FETCH=${DF_FETCH:-1}
+case $DF_FETCH in 0|1) ;; *) echo "deceptionfield: DF_FETCH must be 0 or 1" >&2; exit 1 ;; esac
 SIGNER="^https://github\\.com/$REPO/\\.github/workflows/release\\.yml@refs/tags/v"
 ISSUER=https://token.actions.githubusercontent.com
 FILES="compose.yaml ingress.conf cowrie.cfg userdb.txt"
@@ -168,16 +172,20 @@ DF_MANAGER_PORT=$DF_MANAGER_PORT
 DF_SENSOR_PORT=$DF_SENSOR_PORT
 COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME
 ENV
+if [ "$DF_FETCH" -eq 1 ]; then echo "COMPOSE_PROFILES=fetch" >> "$DF_HOME/.env"; fi
 fi
 
 # 5. Private files, created as the host user (never repeated once manager.toml exists)
 if [ "$init_done" -eq 0 ]; then
   echo "Creating configuration and secrets..."
-  docker run --rm --user "$(id -u):$(id -g)" -v "$DF_HOME:/data" "$IMAGE" init /data --first-run
+  fetch_flag=
+  if [ "$DF_FETCH" -eq 1 ]; then fetch_flag=--fetch; fi
+  docker run --rm --user "$(id -u):$(id -g)" -v "$DF_HOME:/data" "$IMAGE" init /data --first-run $fetch_flag
 fi
 
 # Hand the private directories to the container user (uid 10001) before anything runs as it.
-docker run --rm --user 0 --entrypoint chown -v "$DF_HOME:/data" "$IMAGE" -R 10001:10001 /data/manager /data/sensor /data/out
+mkdir -p "$DF_HOME/samples"
+docker run --rm --user 0 --entrypoint chown -v "$DF_HOME:/data" "$IMAGE" -R 10001:10001 /data/manager /data/sensor /data/out /data/samples
 
 # 6-7. Database, then migrate and seed (setup is idempotent)
 echo "Starting the database..."
