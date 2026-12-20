@@ -9,7 +9,7 @@ description = "Open-source, self-hosted deception platform for MSSPs and securit
 license = "AGPL-3.0-only"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "cryptography>=46,<51",
+    "cryptography>=46,<52",
     "Django>=5.2.8,<5.3",
     "psycopg[binary]>=3.2,<4",
     "PyYAML>=6.0.2,<7",
