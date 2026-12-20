@@ -63,6 +63,7 @@ class AiRequest:
     data: dict  # Evidence: sent as a delimited block, never as instructions.
     schema: type[BaseModel]
     max_tokens: int = 2000
+    timeout: float | None = None  # Seconds; TIMEOUT when None. Decoy replies wait 3 seconds at most.
 
 
 @dataclass(frozen=True)
@@ -121,7 +122,7 @@ class Provider:
         try:
             netguard.check_url(url, allow_private=self.profile.allow_private, allow_http=self.profile.allow_http)
             with channels.http_client() as http:
-                response = http.post(url, headers=headers, json=body, timeout=TIMEOUT)
+                response = http.post(url, headers=headers, json=body, timeout=request.timeout or TIMEOUT)
         except netguard.Refused:
             raise Failed(ADDRESS) from None
         except (httpx.HTTPError, OSError):

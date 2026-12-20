@@ -237,6 +237,8 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	sh := &shipper{client: client, credential: credential, sp: sp}
 	uploads := &uploader{}
 	defer engine.SetUploads(nil)
+	defer engine.SetReplier(nil)
+	replier := newReplier(ctx, client, credential)
 	failures := 0
 	for {
 		wait := l.interval
@@ -279,6 +281,11 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 				engine.SetUploads(uploads.add)
 			} else {
 				engine.SetUploads(nil)
+			}
+			if d.Replies {
+				engine.SetReplier(replier)
+			} else {
+				engine.SetReplier(nil)
 			}
 			sh.detail = d.Detail >= 1
 			s.health = d.Health

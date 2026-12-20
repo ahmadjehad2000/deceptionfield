@@ -11,7 +11,7 @@ from .. import access, agentupdate, config, health, tenancy
 from ..ai import config as ai_config
 from ..models import Client, ClientMembership, Finding, Incident, Organization, Site
 from .common import forbid, service_errors
-from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteOut
+from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, LlmRepliesIn, LlmRepliesOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteOut
 
 router = Router(tags=["clients"])
 ADMIN = ("client_admin", "mssp_admin")
@@ -152,6 +152,22 @@ def set_client_ai(request, slug: str, body: ClientAi):
 def _agent_updates(client):
     return {"on": client.agent_updates, "everywhere": bool(config.value("agents.auto_update")),
             "bundled": agentupdate.bundled()}
+
+
+@router.get("/{slug}/llm-replies", response=LlmRepliesOut)
+def get_llm_replies(request, slug: str):
+    from .. import replies
+    return replies.status(_client(request.auth, slug))
+
+
+@router.put("/{slug}/llm-replies", response=LlmRepliesOut)
+def set_llm_replies(request, slug: str, body: LlmRepliesIn):
+    """Let this client's decoys answer with the self-hosted model, or stop them: the MSSP admin or the client's
+    admin."""
+    from .. import replies
+    _admin_client(request.auth, slug)
+    with service_errors():
+        return replies.status(tenancy.set_llm_replies(request.auth, slug, body.on))
 
 
 @router.get("/{slug}/agent-updates", response=AgentUpdatesOut)

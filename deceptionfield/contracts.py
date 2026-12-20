@@ -229,6 +229,7 @@ class HttpDetail(Contract):
     body_excerpt: _printable(capture.EXCERPT_MAX) = ""
     redacted: bool = False
     local: IPv4Address | IPv6Address | None = None  # Version 2: the decoy host address the request came to.
+    generated: bool = False  # Version 2: the page was written by the self-hosted model (replies.py).
 
 
 Hex = Annotated[str, Field(pattern=r"^([a-f0-9]{2})*$")]

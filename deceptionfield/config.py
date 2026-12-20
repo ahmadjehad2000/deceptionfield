@@ -54,6 +54,14 @@ class Key:
     check: Callable[[Any, Callable[[str], Any]], None] | None = None  # Cross-field validation.
 
 
+def _self_hosted(value):
+    if not value:
+        return
+    from .ai import config as aiconfig
+    if aiconfig.profile(value).hosted:  # ValueError for a name that is not a profile.
+        raise ValueError("Decoy replies use only a self-hosted provider")
+
+
 def _egress(value, other):
     if not (value in ("tor", "direct") or str(value).startswith("socks5://")):
         raise ValueError('Egress must be "tor", "direct" or "socks5://host:port"')
@@ -161,6 +169,16 @@ KEYS: dict[str, Key] = {k.key: k for k in (
         editable=False, help="A volume of the deployment"),
     # AI
     Key("ai_daily_calls", "ai", "AI calls per client per day", "int", 200, ("ai_daily_calls",), low=0, high=100000),
+    Key("replies.mode", "ai", "Decoys answer with a self-hosted model", "choice", "auto", ("replies", "mode"),
+        choices=("auto", "off"),
+        help="auto: once a self-hosted provider is set, decoys with research capture ask it for what a script would "
+             "answer the same way every time (an unknown shell command, an unknown web page, a mailbox message, an AI "
+             "decoy's completion). A hosted provider is never used. Each client can opt out on its page"),
+    Key("replies.provider", "ai", "Provider for decoy replies", "text", "", ("replies", "provider"),
+        help="An AI profile of this host that is not hosted. Empty: the organization's AI provider, if it is not "
+             "hosted", check=lambda value, other: _self_hosted(value)),
+    Key("replies.daily_calls", "ai", "Decoy replies per client per day", "int", 500, ("replies", "daily_calls"),
+        low=0, high=100000),
     # Reports
     Key("report_font", "reports", "Report font (TrueType)", "file", None, ("report_font",),
         help="Without one, reports use Helvetica, which draws Latin-1 text only"),

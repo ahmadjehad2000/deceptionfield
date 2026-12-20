@@ -178,6 +178,7 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 		"From: it-helpdesk@corp.local\r\nTo: finance@corp.local\r\nSubject: VPN certificate renewal\r\n\r\nThe new VPN profile is on the share. Use your usual password.\r\n",
 		"From: payroll@corp.local\r\nTo: finance@corp.local\r\nSubject: December payroll export\r\n\r\nThe export is ready in the payroll system.\r\n",
 	}
+	written := make([]bool, len(messages))
 	for cv.round() == nil {
 		line, err := cv.line(512)
 		if err != nil {
@@ -223,9 +224,17 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 				fmt.Sscanf(arg, "%d", &n)
 				if n < 1 || n > len(messages) {
 					reply = "-ERR There's no message " + printable([]byte(arg), 8) + ".\r\n"
-				} else {
-					reply = fmt.Sprintf("+OK %d octets\r\n%s.\r\n", len(messages[n-1]), messages[n-1])
+					break
 				}
+				if !written[n-1] {
+					written[n-1] = true
+					if text, ok := cv.reply(h.e, "pop3", messages[n-1], map[string]string{"user": user,
+						"domain": "corp.local", "message": fmt.Sprint(n)}); ok && strings.Contains(text, "\n\n") {
+						messages[n-1] = text
+					}
+				}
+				body := popBody(messages[n-1])
+				reply = fmt.Sprintf("+OK %d octets\r\n%s.\r\n", len(body), body)
 			case "DELE":
 				reply = "+OK Marked to be deleted.\r\n"
 			}
@@ -240,4 +249,20 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 		}
 	}
 	return finish()
+}
+
+// popBody is a message as RETR sends it: CRLF line ends, and a line that
+// starts with a dot doubled (RFC 1939).
+func popBody(m string) string {
+	lines := strings.Split(strings.ReplaceAll(m, "\r\n", "\n"), "\n")
+	for i, l := range lines {
+		if strings.HasPrefix(l, ".") {
+			lines[i] = "." + l
+		}
+	}
+	out := strings.Join(lines, "\r\n")
+	if !strings.HasSuffix(out, "\r\n") {
+		out += "\r\n"
+	}
+	return out
 }

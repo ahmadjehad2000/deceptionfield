@@ -110,7 +110,8 @@ def test_a_sign_in_tried_on_a_decoy_is_a_finding_and_its_password_is_stored_nowh
                     {"name": "host", "value": "files.corp.example"}],
         "authorization": None,
         "body": {"bytes": len(FORM), "declared": 46, "sha256": None, "redacted": True,
-                 "excerpt": "username=j.smith&password=[redacted]&go=1"}, "local": None}
+                 "excerpt": "username=j.smith&password=[redacted]&go=1"}, "local": None,
+        "generated": False}
     assert evidence.of(tried, True)["credential"]["username"] == "administrator"
     assert evidence.of(tried, True)["request"]["authorization"] == "basic"
     # Neither password is in a stored row, the evidence, the handoff packet, a record or a notice.

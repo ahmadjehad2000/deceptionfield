@@ -171,6 +171,7 @@ export function factsOf(e: FindingEvidence): Fact[] {
       add(decoy?.protocol === "poison-watch" ? "Asked from" : "Decoy address reached", connection.local, true);
       for (const fact of connection.facts ?? []) {
         if (hosted && HOST_FACT[fact.name]) add(HOST_FACT[fact.name], words(HOST_VALUE, fact.value), true);
+        else if (fact.name === "generated") add("Replies written by the self-hosted model", fact.value);
         else add(`Protocol: ${fact.name.replace(/_/g, " ")}`, fact.value, true);
       }
       add("Client tool", connection.tool ?? (connection.tool_fingerprint ? `Unknown (fingerprint ${connection.tool_fingerprint})` : null));
@@ -253,6 +254,7 @@ export function factsOf(e: FindingEvidence): Fact[] {
     for (const h of request.headers) add(`Header ${h.name}`, h.value, true);
     add("Authorization header", request.authorization && words(AUTHORIZATION, request.authorization));
     add("Decoy address reached", request.local ?? null, true);
+    add("Answered with", request.generated ? "A page written by the self-hosted model (the path does not exist)" : null);
     if (request.body) {
       const { bytes, declared } = request.body;
       add("Request body", declared !== null && declared > bytes ? `${count(bytes, "byte")} read of ${declared.toLocaleString("en-US")} stated` : count(bytes, "byte"));

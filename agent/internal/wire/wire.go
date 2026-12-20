@@ -89,6 +89,8 @@ type HTTPDetail struct {
 	Redacted     bool              `json:"redacted,omitempty"`
 	// Local is the decoy host address the request came to (version 2).
 	Local string `json:"local,omitempty"`
+	// Generated says the page was written by the manager's model (version 2).
+	Generated bool `json:"generated,omitempty"`
 }
 
 type StreamDetail struct {
@@ -306,6 +308,9 @@ type Desired struct {
 	// Uploads is whether the manager takes files written to the SMB decoy
 	// (POST /wire/uploads/); false from an older manager.
 	Uploads bool `json:"uploads,omitempty"`
+	// Replies is whether the manager writes decoy replies with its
+	// self-hosted model (/wire/replies/).
+	Replies bool `json:"replies,omitempty"`
 	// AgentUpdate is set when the manager bundles a newer agent and updates
 	// are not paused for this client; nil otherwise.
 	AgentUpdate *AgentUpdate `json:"agent_update,omitempty"`
@@ -374,4 +379,17 @@ func (r Report) MarshalJSON() ([]byte, error) {
 		r.Reached = map[string]time.Time{}
 	}
 	return json.Marshal(plain(r))
+}
+
+// ReplyRequest asks the manager's model for a decoy's reply.
+type ReplyRequest struct {
+	Surface string            `json:"surface"` // shell, http, pop3, ai-api
+	Session string            `json:"session"`
+	Input   string            `json:"input"`
+	Persona map[string]string `json:"persona,omitempty"`
+}
+
+// ReplyAnswer is the reply; Text is "" when there is none.
+type ReplyAnswer struct {
+	Text string `json:"text"`
 }

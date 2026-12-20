@@ -54,6 +54,7 @@ func serveHTTP(c net.Conn, h hit) {
 	path, _, _ := strings.Cut(target, "?")
 	item := match(h.p, path)
 	status, body, outcome := "404 Not Found", "Unavailable\n", "missing"
+	ctype, generated := "text/plain; charset=utf-8", false
 	var placement *string
 	if item != nil {
 		placement = &item.ID
@@ -74,7 +75,14 @@ func serveHTTP(c net.Conn, h hit) {
 			}
 		}
 	}
-	out := "HTTP/1.1 " + status + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " +
+	if item == nil && method == "GET" {
+		var rs replyState
+		if page, ok := rs.ask(h.e.replierFor(h.e.research.Load()), "http", "GET "+printable([]byte(target), textMax),
+			map[string]string{"server": "nginx/1.24.0", "host": printable([]byte(headerValues(head)["host"]), 120)}); ok {
+			status, body, ctype, generated = "200 OK", page, "text/html; charset=utf-8", true
+		}
+	}
+	out := "HTTP/1.1 " + status + "\r\nContent-Type: " + ctype + "\r\nContent-Length: " +
 		strconv.Itoa(len(body)) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
 	if method == "GET" {
 		out += body
@@ -82,7 +90,11 @@ func serveHTTP(c net.Conn, h hit) {
 	if _, err := c.Write([]byte(out)); err != nil {
 		outcome = "interrupted"
 	}
-	h.emit(placement, method, outcome, httpDetail(head, target, payload, item != nil))
+	d := httpDetail(head, target, payload, item != nil)
+	if generated && d != nil && d.HTTP != nil {
+		d.HTTP.Generated = true
+	}
+	h.emit(placement, method, outcome, d)
 }
 
 // readHead reads until the blank line ending the head and returns it with

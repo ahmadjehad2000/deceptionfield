@@ -106,6 +106,17 @@ func (c *Client) Upload(ctx context.Context, credential string, up FileUpload) e
 	return slow.post(ctx, "uploads", credential, up, &out)
 }
 
+// Reply asks for a decoy's reply. It never waits longer than ReplyTimeout.
+func (c *Client) Reply(ctx context.Context, credential string, req ReplyRequest) (string, error) {
+	quick := &Client{base: c.base, hc: &http.Client{Timeout: ReplyTimeout, Transport: c.hc.Transport}}
+	var out ReplyAnswer
+	err := quick.post(ctx, "replies", credential, req, &out)
+	return out.Text, err
+}
+
+// ReplyTimeout bounds one reply: past it the decoy gives its scripted one.
+const ReplyTimeout = 3 * time.Second
+
 // UploadTimeout bounds sending one file (at most 10 MB before gzip).
 const UploadTimeout = 2 * time.Minute
 

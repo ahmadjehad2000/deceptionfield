@@ -340,6 +340,7 @@ key_file = "secrets/ai-key"
 - Before a call to a hosted provider, every IP address, hostname, username, email address, client, site and sensor name and decoy label is replaced by a placeholder (`<ip-1>`, `<user-2>`), and free-text evidence (process names, request details) is left out. The answer's placeholders are replaced with the real values on the manager. A local provider gets the same placeholders unless its profile sets `redact = false`, and does get the free text.
 - Evidence is sent as data, never as instructions, with no tools; an answer must match a closed schema or it is discarded. It is not asked for a second time.
 - Each client may make 200 calls per UTC day (`ai_daily_calls` in the manager config). Past that a call is refused with `AI budget reached`.
+- `GET /api/v1/clients/{slug}/llm-replies` answers `{on, active, provider, reason}` for [decoy replies](llm-replies.md): the client's switch, whether its decoys get replies now, from which self-hosted profile, and why not. `PUT /api/v1/clients/{slug}/llm-replies` with `{"on": false}` (or `true`) sets the switch; the MSSP admin or the client's admin; audited as `client.llm_replies.on` or `.off`.
 
 ### Destinations, routing and the delivery log
 

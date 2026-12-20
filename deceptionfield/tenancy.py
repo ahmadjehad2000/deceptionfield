@@ -222,6 +222,22 @@ def set_agent_updates(actor, slug, on: bool):
     return client
 
 
+def set_llm_replies(actor, slug, on: bool):
+    """Let (`on`) or stop this client's decoys answering with the self-hosted model (replies.py). The MSSP admin
+    or the client's admin; audited. Setting the value it already has changes and audits nothing."""
+    with transaction.atomic():
+        _organization()
+        _authorized_client(actor, slug)
+        client = _locked_client(slug)
+        if client.llm_replies == on:
+            return client
+        client.llm_replies = on
+        client.save(update_fields=["llm_replies"])
+        audit.record(_label(actor), f"client.llm_replies.{'on' if on else 'off'}", client=client,
+                     target_type="client", target_id=slug)
+    return client
+
+
 def create_site(actor, client_slug, slug):
     _check_slug(slug)
     with transaction.atomic():

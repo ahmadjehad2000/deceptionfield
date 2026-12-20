@@ -126,3 +126,30 @@ def test_every_protocol_decoy_is_complete():
         assert re.search(rf'(^|[\s{{,])"?{re.escape(protocol)}"?: "', console, re.M), f"{protocol}: no console name"
         assert detail_rule(protocol, {"stream": {"bytes_in": 10}}), f"{protocol}: its traffic raises nothing"
     assert set(served) == set(SERVICE_PROTOCOLS)
+
+
+def test_decoy_replies_stay_self_hosted_and_cover_every_surface(monkeypatch, settings):
+    """Every reply surface is asked by the agent, prompted on the manager, in the contract and in the docs; a hosted
+    provider is never used; onboarding and the client page set it."""
+    import re
+    import typing
+    from pathlib import Path
+
+    from deceptionfield import config, replies, wire
+    root = Path(__file__).resolve().parents[1]
+    agent = "".join(p.read_text("utf-8") for p in (root / "agent" / "internal" / "listener").glob("*.go")
+                    if not p.name.endswith("_test.go"))
+    asked = set(re.findall(r'(?:cv\.reply\(h\.e|rs\.ask\([^,]+\([^)]*\)\)), "([a-z0-9-]+)"', agent))
+    docs = (root / "docs" / "llm-replies.md").read_text("utf-8")
+    assert asked == set(replies.SURFACES) == set(replies.SYSTEM)
+    assert set(typing.get_args(wire.ReplyRequest.model_fields["surface"].annotation)) == set(replies.SURFACES)
+    for surface in replies.SURFACES:
+        assert f"| `{surface}` |" in docs, f"{surface}: not in docs/llm-replies.md"
+    monkeypatch.setitem(settings.CONFIG, "ai", {"cloud": {"type": "openai", "model": "m", "hosted": True}})
+    with pytest.raises(ValueError, match="self-hosted"):
+        config.save("ops", "replies.provider", "cloud")
+    monkeypatch.setattr(config, "value", lambda key: "cloud" if key == "replies.provider" else None)
+    assert replies.provider_name() is None
+    console = root / "console" / "src" / "pages"
+    assert "/llm-replies" in (console / "onboard" / "ProfileStep.tsx").read_text("utf-8")
+    assert "LlmReplies" in (console / "ClientDetail.tsx").read_text("utf-8")

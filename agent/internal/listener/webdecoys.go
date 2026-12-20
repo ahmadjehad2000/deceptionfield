@@ -239,6 +239,29 @@ func (w *webState) prompt(cv *conv, body []byte) promptBody {
 	return p
 }
 
+// complete is the answer to a prompt: the manager's model's, or the fixed
+// refusal.
+func (w *webState) complete(cv *conv, h hit, p promptBody) string {
+	var parts []string
+	if s := argText(p.Prompt); s != "" {
+		parts = append(parts, s)
+	}
+	for _, m := range p.Messages {
+		if s := contentText(m.Content); s != "" {
+			parts = append(parts, m.Role+": "+s)
+		}
+	}
+	if text, ok := cv.reply(h.e, "ai-api", strings.Join(parts, "\n"), map[string]string{"model": p.Model}); ok {
+		return text
+	}
+	return aiAnswer
+}
+
+func jsonString(s string) string {
+	b, _ := json.Marshal(s)
+	return string(b)
+}
+
 func contentText(v any) string {
 	switch c := v.(type) {
 	case string:
@@ -275,10 +298,11 @@ func serveOllama(cv *conv, h hit) *wire.Detail {
 			if !cv.research {
 				return jsonReply(404, fmt.Sprintf(`{"error":"model '%s' not found, try pulling it first"}`, jsonSafe(p.Model)))
 			}
+			answer := jsonString(w.complete(cv, h, p))
 			if r.path == "/api/chat" {
-				return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"2024-12-01T10:00:00Z","message":{"role":"assistant","content":"%s"},"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), aiAnswer))
+				return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"2024-12-01T10:00:00Z","message":{"role":"assistant","content":%s},"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), answer))
 			}
-			return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"2024-12-01T10:00:00Z","response":"%s","done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), aiAnswer))
+			return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"2024-12-01T10:00:00Z","response":%s,"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), answer))
 		case "/api/pull", "/api/push", "/api/create", "/api/delete", "/api/copy":
 			var b struct{ Name, Model, From string }
 			json.Unmarshal(r.body, &b)
@@ -334,10 +358,10 @@ func serveOpenAIAPI(cv *conv, h hit) *wire.Detail {
 			return jsonReply(200, openAIModels)
 		case "/v1/chat/completions":
 			p := w.prompt(cv, r.body)
-			return jsonReply(200, fmt.Sprintf(`{"id":"chatcmpl-%s","object":"chat.completion","created":1733000000,"model":"%s","choices":[{"index":0,"message":{"role":"assistant","content":"%s"},"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), aiAnswer))
+			return jsonReply(200, fmt.Sprintf(`{"id":"chatcmpl-%s","object":"chat.completion","created":1733000000,"model":"%s","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), jsonString(w.complete(cv, h, p))))
 		case "/v1/completions":
 			p := w.prompt(cv, r.body)
-			return jsonReply(200, fmt.Sprintf(`{"id":"cmpl-%s","object":"text_completion","created":1733000000,"model":"%s","choices":[{"index":0,"text":"%s","finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), aiAnswer))
+			return jsonReply(200, fmt.Sprintf(`{"id":"cmpl-%s","object":"text_completion","created":1733000000,"model":"%s","choices":[{"index":0,"text":%s,"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), jsonString(w.complete(cv, h, p))))
 		case "/v1/embeddings":
 			w.fact("embeddings", "yes")
 			return jsonReply(200, `{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.0123,-0.0456,0.0789]}],"model":"meta-llama/Meta-Llama-3.1-8B-Instruct"}`)

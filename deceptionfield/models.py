@@ -46,6 +46,7 @@ class Client(models.Model):
     report_recipients = models.JSONField(default=list)
     # Whether this client's agents follow the manager's version (agentupdate.py); off pauses updates.
     agent_updates = models.BooleanField(default=True)
+    llm_replies = models.BooleanField(default=True)  # Decoys may answer with the self-hosted model (replies.py).
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(ai__in=AI_STATES), name="client_ai_state")]
@@ -1114,3 +1115,13 @@ class PackCheck(models.Model):
 class PackCursor(models.Model):
     """Where the worker's pack pass has reached: the last finding read. One row (pk 1)."""
     finding = models.BigIntegerField(default=0)
+
+
+class ReplyDay(models.Model):
+    """How many decoy replies one client's decoys asked the self-hosted model for on one UTC day (replies.py)."""
+    client = models.ForeignKey(Client, on_delete=models.CASCADE)
+    day = models.DateField()
+    calls = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["client", "day"], name="reply_day_once")]

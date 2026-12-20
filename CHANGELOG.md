@@ -22,6 +22,12 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - Every parser has a Go fuzz target, and a test fails if a protocol lacks its listener, fuzz target, documentation, console name or rule.
 - Ports from 1. A port below 1024 goes only to an agent that can bind it (`privileged-ports`: root on Linux; Windows and macOS). An older agent is sent only the decoys it says it serves.
 
+**Decoy replies by a self-hosted model** ([docs](docs/llm-replies.md))
+
+- With a self-hosted AI provider set, decoys on research deployments ask the manager to write what their script cannot: Telnet's shell for unknown commands, the HTTP decoy for unknown pages, POP3 message bodies and the AI decoys' completions. On by default once such a provider is set; a hosted provider is never used for it.
+- Each reply has 3 seconds, a per-client daily budget (500) and a per-conversation cache, and is cut and stripped of control characters. Without an answer the decoy gives its scripted one.
+- Chosen per client in the onboarding wizard and on the client page; set in Settings, AI. The evidence marks a page the model wrote.
+
 **Breadcrumbs** ([docs](docs/breadcrumbs.md))
 
 - Credential files the agent plants in the Documents or shared folder: FileZilla sites, a MySQL option file, an SMB credentials file, a Git credential store, a Redis URL. Each points at a protocol decoy, and each copy on each host has its own password. Using one is `breadcrumb-followed`, and the evidence names the host whose copy was read.
@@ -183,7 +189,8 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **A Kubernetes service-account token kind.** The kubeconfig token covers it: its bait token is the credential.
 - **An `ntlmv1-observed` rule.** NTLMv1 in use is shown in the evidence of the finding it came with, and flagged as a weakness, instead of being a finding of its own.
 - **A key file for the capture cipher.** Cleartexts are encrypted under a key derived from the manager's secret (`manager.key`), so it is backed up and rotated with it.
-- **LLM-written shell replies and HPFeeds.** STIX/TAXII and the JSON lines export cover sharing.
+- **HPFeeds.** STIX/TAXII and the JSON lines export cover sharing.
+- **Decoy replies from a hosted model.** What an intruder typed never goes to a provider someone else runs.
 - **Coverage-score changes.** The new surfaces are shown but not scored yet, so no client's coverage moves.
 - **SDKs on PyPI and npm.** The packages are release attachments.
 - **Per-address lookups at third parties** (AbuseIPDB, GreyNoise, VirusTotal for addresses, Shodan). They would send every attacker address, and so every client's exposure, to someone else. Enrichment uses bulk open data only.
@@ -201,7 +208,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
-2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests), 0049 (agent update switch, health history, report recipients) and 0050 (SMB upload parts).
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests), 0049 (agent update switch, health history, report recipients), 0050 (SMB upload parts) and 0051 (decoy replies).
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);

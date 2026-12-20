@@ -8,7 +8,7 @@ from django.views.decorators.http import require_POST
 from ipaddress import IPv4Address, IPv6Address
 
 from pydantic import AwareDatetime, Field, model_validator
-from typing import ClassVar, Literal
+from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
                         SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short)
@@ -172,6 +172,20 @@ PRIVILEGED_PORTS = "privileged-ports"
 DECOY_HOST_V6 = "decoy-host-v6"
 
 
+class ReplyRequest(Contract):
+    """A decoy's request for a reply from the self-hosted model (replies.py)."""
+    surface: Literal["shell", "http", "pop3", "ai-api"]
+    session: Annotated[str, Field(pattern=r"^[0-9a-f-]{8,64}$")]
+    input: Annotated[str, Field(max_length=2048)]
+    persona: dict[Annotated[str, Field(pattern=r"^[a-z_]{1,32}$")], Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=dict, max_length=8)
+
+
+def _replies_on(sensor):
+    from . import replies
+    return sensor.capture_level == "research" and replies.active(sensor.site.client)
+
+
 def for_capabilities(manifest, capabilities):
     """The manifest without the protocol decoys an agent does not say it serves, and without the listeners below
     port 1024 it does not say it can bind: an older agent is never sent what it would refuse. A decoy-host or
@@ -233,6 +247,9 @@ def wire(request, operation):
             return _capture(sensor, CaptureUpload.model_validate_json(request.body))
         if operation == "uploads":
             return _upload(sensor, FileUpload.model_validate_json(request.body))
+        if operation == "replies":
+            from . import replies
+            return JsonResponse({"text": replies.answer(sensor, ReplyRequest.model_validate_json(request.body))})
         if operation == "events":
             return JsonResponse({"accepted":ingest(sensor,Batch.model_validate_json(request.body).events)})
         if operation == "sync":
@@ -273,6 +290,8 @@ def wire(request, operation):
                                  "health": True,  # The report may carry Health.
                                  "updates": True,  # The report may carry UpdateStatus.
                                  "uploads": True,  # Files written to the SMB decoy go to /wire/uploads/.
+                                 # Decoys may ask the self-hosted model for replies (replies.py).
+                                 **({"replies": True} if _replies_on(sensor) else {}),
                                  # A newer bundled agent for this OS and architecture (agentupdate.py).
                                  **({"agent_update": up} if (up := agentupdate.offer(sensor, report)) else {}),
                                  "capture": sensor.capture_level,  # What its protocol decoys keep (settings).

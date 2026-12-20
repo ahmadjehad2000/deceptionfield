@@ -51,6 +51,7 @@ BODIES = {
     ("POST", "/clients/{slug}/invitations"): {"role": "client_admin"},
     ("PUT", "/clients/{slug}/ai"): {"state": "on"},
     ("PUT", "/clients/{slug}/agent-updates"): {"on": False},
+    ("PUT", "/clients/{slug}/llm-replies"): {"on": False},
     ("PUT", "/clients/{slug}/reports/email"): {"recipients": ["it@example.net"]},
     ("PUT", "/clients/{slug}/profile"): {"industry": "legal", "size": "1-10", "environment": []},
     ("PUT", "/clients/{slug}/plan"): {"items": [{"id": "n", "title": "N", "surface": "network", "path": "/n",

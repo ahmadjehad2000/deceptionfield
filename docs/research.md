@@ -71,6 +71,10 @@ Under research capture, an agent's SMB decoy lets a client that signs in as a gu
 - **Nothing leaves the decoy.** The share lists no files, a read returns nothing, and nothing written is ever run or opened on the agent's host.
 - **SMB 2.1 at most** while this is on, and guest sign-in only: Windows 10 and later refuse insecure guest sign-ins by default, so this catches tools (Samba's `smbclient`, impacket, worms) more than people at Windows Explorer.
 
+## Replies by a self-hosted model
+
+On a research deployment, with a self-hosted AI provider set, Telnet's shell, the HTTP decoy, the POP3 mailbox and the AI decoys answer what their script cannot with text the model writes, so an intruder keeps going. At `standard` they stay scripted. See [Decoy replies](llm-replies.md).
+
 ## Decoys never reach out
 
 A decoy that lets a client in never connects anywhere on its behalf: a fake shell's `wget` and `curl` print a time-out and record the URL, Redis `SLAVEOF` records the master it was pointed at, and nothing written to a decoy is run or loaded. With `[fetch] enabled`, the fetch worker fetches those URLs through Tor, so the intruder's server never sees this network's address: see [Payload fetching](payload-fetching.md).

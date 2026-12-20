@@ -112,6 +112,10 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 		if cv.research {
 			s.loggedIn = true
 			sh := newShell(host, &s)
+			sh.reply = func(command string) (string, bool) {
+				return cv.reply(h.e, "shell", command, map[string]string{"host": sh.host, "os": "Ubuntu 22.04.4 LTS",
+					"kernel": "5.15.0-105-generic", "user": sh.user, "cwd": sh.cwd})
+			}
 			cv.write([]byte("\r\nWelcome to Ubuntu 22.04.4 LTS (GNU/Linux 5.15.0-105-generic x86_64)\r\n\r\nLast login: Mon Dec  9 08:12:44 2024 from 10.0.0.5\r\n"))
 			for cv.round() == nil {
 				if cv.write([]byte(sh.prompt())) != nil {

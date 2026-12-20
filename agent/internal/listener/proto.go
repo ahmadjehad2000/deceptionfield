@@ -12,6 +12,7 @@ import (
 	"io"
 	"math/big"
 	"net"
+	"strconv"
 	"sync"
 	"time"
 
@@ -109,6 +110,7 @@ type conv struct {
 	raw      bool // bytes are counted under a TLS layer (swapRaw)
 	local    net.Addr
 	uploads  []Upload // files a client wrote (SMB research), sent after the event
+	replies  replyState
 }
 
 func newConv(c net.Conn, research bool) *conv {
@@ -176,6 +178,12 @@ func (cv *conv) write(b []byte) error {
 // hex or digest of the bytes: a password typed on its own line (Telnet) or
 // in a binary field (LDAP, MSSQL) would be in them.
 func (cv *conv) detail(f map[string]string, toolFP string) *wire.Detail {
+	if cv.replies.generated > 0 {
+		if f == nil {
+			f = map[string]string{}
+		}
+		f["generated"] = strconv.Itoa(cv.replies.generated)
+	}
 	s := &wire.StreamDetail{BytesIn: cv.in, BytesOut: cv.out,
 		DurationMS: int(min(max(time.Since(cv.start).Milliseconds(), 0), 3600000)), Facts: f, ToolFP: toolFP}
 	if a, ok := cv.local.(*net.TCPAddr); ok {

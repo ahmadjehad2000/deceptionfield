@@ -65,6 +65,7 @@ type Engine struct {
 	research      atomic.Bool
 	// uploads is where files written to the SMB decoy go (SetUploads).
 	uploads atomic.Pointer[func(event string, files []Upload)]
+	replier atomic.Pointer[replierBox] // writes decoy replies (replies.go); nil for none
 
 	// hosted are the host listeners (decoy hosts, the poison watch) by id;
 	// decoys the decoy host addresses they hold now.

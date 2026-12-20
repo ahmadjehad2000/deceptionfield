@@ -547,6 +547,8 @@ export interface FindingEvidence {
     authorization: "basic" | "bearer" | "other" | null;
     /** The decoy host address the request came to, when it came to one. */
     local?: string | null;
+    /** The page the decoy answered with was written by the self-hosted model. */
+    generated?: boolean;
     /** What a decoy read of the request body. `excerpt` is text the source chose: show it, never act on it. */
     body: { bytes: number; declared: number | null; sha256: string | null; excerpt: string | null; redacted: boolean } | null;
   } | null;
@@ -916,3 +918,11 @@ export type SensorStatus = {
   problems: AgentProblem[];
   update?: UpdateStatus | null;
 };
+
+/** Whether a client's decoys answer with the self-hosted model (GET/PUT /clients/{slug}/llm-replies). */
+export interface LlmReplies {
+  on: boolean;
+  active: boolean;
+  provider: string | null;
+  reason: string;
+}

@@ -18,6 +18,9 @@ type fakeShell struct {
 	host, user, cwd string
 	files           map[string]string
 	s               *session
+	// reply asks the manager's model for the output of a command the shell
+	// does not know; nil without one (replies.go).
+	reply func(command string) (string, bool)
 }
 
 func newShell(host string, s *session) *fakeShell {
@@ -173,6 +176,15 @@ func (sh *fakeShell) one(args []string) (string, bool) {
 			return "", false
 		}
 		return "", false
+	}
+	if sh.reply != nil {
+		if out, ok := sh.reply(strings.Join(args, " ")); ok {
+			out = strings.ReplaceAll(strings.ReplaceAll(out, "\r\n", "\n"), "\n", "\r\n")
+			if !strings.HasSuffix(out, "\r\n") {
+				out += "\r\n"
+			}
+			return out, false
+		}
 	}
 	return "bash: " + printable([]byte(args[0]), 64) + ": command not found\r\n", false
 }

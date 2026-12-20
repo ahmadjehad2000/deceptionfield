@@ -73,6 +73,17 @@ class AgentUpdatesIn(Schema):
     on: bool
 
 
+class LlmRepliesIn(Schema):
+    on: bool
+
+
+class LlmRepliesOut(Schema):
+    on: bool  # This client's switch.
+    active: bool  # Whether its decoys get replies now: the setting, a self-hosted provider and the switch.
+    provider: str | None  # The self-hosted AI profile replies use; None without one.
+    reason: str  # Why replies are not written; "" when they are.
+
+
 class AgentUpdatesOut(Schema):
     on: bool  # This client's switch.
     everywhere: bool  # The `agents.auto_update` setting; off stops updates for every client.
@@ -208,6 +219,7 @@ class EvidenceRequest(Schema):
     authorization: Literal["basic", "bearer", "other"] | None  # The scheme of an Authorization header; never its value.
     body: EvidenceBody | None  # A decoy listener's request only.
     local: str | None = None  # The decoy host address a decoy listener's request came to, if it came to one.
+    generated: bool = False  # The page the decoy answered with was written by the self-hosted model (replies.py).
 
 
 class EvidenceConnection(Schema):

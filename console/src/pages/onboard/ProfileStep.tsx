@@ -42,6 +42,7 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
   const [industry, setIndustry] = useState<Industry | "">(initial?.industry ?? "");
   const [size, setSize] = useState<Size | "">(initial?.size ?? "");
   const [environment, setEnvironment] = useState<Surface[]>(initial?.environment ?? []);
+  const [replies, setReplies] = useState(true);
   const [errors, setErrors] = useState<Errors>({});
   const [form, setForm] = useState<string | null>(null);
   const { busy, run } = useSaving();
@@ -71,6 +72,7 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
       try {
         if (creating) {
           await api("POST", "/clients", { slug, name: name.trim(), profile });
+          if (!replies) await api("PUT", `/clients/${encodeURIComponent(slug)}/llm-replies`, { on: false });
           onCreated(slug);
         } else {
           onSaved(await api<Profile>("PUT", `/clients/${encodeURIComponent(client.slug)}/profile`, profile));
@@ -136,6 +138,12 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
           </label>
         ))}
       </fieldset>
+      {creating && (
+        <label className="check">
+          <input type="checkbox" checked={replies} onChange={(e) => setReplies(e.target.checked)} /> Decoys may answer with a
+          self-hosted model (Settings, AI). Never a hosted one. Only with research capture.
+        </label>
+      )}
       {form && <p role="alert" className="fail" tabIndex={-1} data-problem>{form}</p>}
       <div className="actions">
         <button type="button" className="primary" onClick={save} disabled={busy}>{creating ? "Save and continue" : "Save profile"}</button>
