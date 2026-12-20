@@ -14,6 +14,6 @@ func protectDir(dir string, create bool) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	_ = os.Chmod(dir, 0o700)
+	_ = os.Chmod(dir, 0o700) // #nosec G302 -- a directory needs the search bit
 	return nil
 }

@@ -218,3 +218,29 @@ def test_intel_leaves_only_by_pull_and_sessions_replay():
     for doc in ("feeds.md", "session-replay.md", "campaigns.md"):
         assert (root / "docs" / doc).is_file(), doc
     assert feeds  # Imported: the module loads without a network client.
+
+
+def test_trust_is_checked_by_machines_and_written_down():
+    """CI scans for known vulnerabilities and risky patterns and fuzzes every decoy parser; a release refuses an
+    image with a fixable critical vulnerability; Scorecard runs; the agent is built with a patched toolchain; the
+    threat model, support, AGPL, HA and scale docs exist; the load test is in the tree."""
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    ci = (root / ".github" / "workflows" / "ci.yml").read_text("utf-8")
+    for needle in ("govulncheck@", "-mode=binary", "gosec@", "pip-audit==", "npm audit --omit=dev", "aquasec/trivy:",
+                   "-fuzztime"):
+        assert needle in ci, needle
+    fuzzed = set(re.findall(r"^func (Fuzz\w+)", (root / "agent/internal/listener/newdecoys_test.go").read_text("utf-8"),
+                            re.M))
+    assert len(fuzzed) >= 29 and "newdecoys_test.go" in ci
+    release = (root / ".github" / "workflows" / "release.yml").read_text("utf-8")
+    assert "--severity CRITICAL --ignore-unfixed" in release and (root / ".trivyignore").is_file()
+    assert "scorecard" in (root / ".github" / "workflows" / "scorecard.yml").read_text("utf-8")
+    gomod = (root / "agent" / "go.mod").read_text("utf-8")
+    assert re.search(r"^toolchain go1\.\d+\.\d+$", gomod, re.M), "pin a patched Go toolchain"
+    assert "GOTOOLCHAIN=auto" in (root / "Dockerfile").read_text("utf-8")
+    for doc in ("docs/threat-model.md", "docs/agpl-for-mssps.md", "docs/high-availability.md", "docs/scale.md",
+                "SUPPORT.md", "scripts/loadtest.py"):
+        assert (root / doc).is_file(), doc
+    assert "not a third-party audit" in (root / "docs" / "threat-model.md").read_text("utf-8")

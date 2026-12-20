@@ -586,7 +586,7 @@ func (m *Manager) resolve(p wire.Placement) (string, string) {
 func (m *Manager) put(f *file) (fs.FileMode, error) {
 	dir := filepath.Dir(f.path)
 	if shared := m.dirs[locationShared]; shared != "" && dir == filepath.Clean(shared) {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- a shared folder others must read
 			return 0, err
 		}
 	}
@@ -598,7 +598,7 @@ func (m *Manager) put(f *file) (fs.FileMode, error) {
 		// Windows will not rename over a read-only file. Chmod there only
 		// clears the read-only attribute, which SetFileAttributes sets on a
 		// reparse point itself, never on its target.
-		if err := os.Chmod(f.path, 0o666); err != nil {
+		if err := os.Chmod(f.path, 0o666); err != nil { // #nosec G302 -- Windows: clears only the read-only attribute
 			return 0, err
 		}
 	}

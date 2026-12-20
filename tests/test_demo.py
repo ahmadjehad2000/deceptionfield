@@ -29,5 +29,16 @@ def test_the_demo_raises_every_rule_and_runs_only_once(settings, tmp_path):
     assert set(profiles) == set(Observation.objects.values_list("peer", flat=True))
     assert profiles["198.51.100.77"]["listed"] and profiles["198.51.100.40"]["category"] == "tor-exit"
     assert not profiles["198.51.100.40"]["listed"]
+    # The newer screens have something to show: a session to replay, a campaign across both clients, a worked
+    # incident, an expected source, health history and a blocklist.
+    from deceptionfield import campaigns, evidence, feeds
+    from deceptionfield.models import Blocklist, ExpectedSource, HealthEvent, IncidentNote
+    played = Finding.objects.filter(evidence__listener="shell").first()
+    assert played and evidence.asciicast(played).count("\n") > 10
+    found = campaigns.find()["campaigns"]
+    assert any(len(c["clients"]) == 2 and len(c["sources"]) >= 2 for c in found)
+    assert IncidentNote.objects.filter(kind="note").exists() and ExpectedSource.objects.exists()
+    assert HealthEvent.objects.count() >= 3 and Blocklist.objects.filter(slug="edge-firewall").exists()
+    assert feeds.render(feeds.addresses(), "txt", "edge-firewall")[0].startswith("# Deceptionfield blocklist")
     with pytest.raises(ValueError, match="fresh install"):
         demo.seed()

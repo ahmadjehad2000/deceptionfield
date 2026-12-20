@@ -249,7 +249,7 @@ func Apply(ctx context.Context, hc *http.Client, base, dir, exe, current string,
 		}
 	}
 	fresh := exe + ".new"
-	if err := os.WriteFile(fresh, body, 0o755); err != nil {
+	if err := os.WriteFile(fresh, body, 0o755); err != nil { // #nosec G306 -- the new agent binary must be executable
 		return fmt.Errorf("update: write: %w", err)
 	}
 	if err := CheckBinary(ctx, fresh, offer.Version); err != nil {

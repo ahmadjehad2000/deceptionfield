@@ -1,0 +1,2 @@
+# Vulnerabilities Trivy may let through in a release image, one ID a line, each with the reason above it and
+# the date to look again. Empty: nothing is excepted.

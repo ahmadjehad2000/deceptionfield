@@ -64,7 +64,9 @@ Not ready to deploy? `DF_DEMO=1` at install fills the console with two demo clie
 | **Agent health** | Every agent reports its listeners, decoy files, queue, memory, disk, clock and capture backend. Problems show on its page and in monitoring. See [Agent](docs/agent.md#health-and-status). |
 | **Opt-in packet capture** | Off by default. Turned on per agent, it keeps the packets of the attacker's conversation with a decoy, and nothing else, on Linux, macOS and Windows: encrypted on the manager, a pcapng download and a reassembled transcript for an MSSP admin, both audited. Setup scripts for each OS. See [Packet capture](docs/packet-capture.md). |
 | **Incidents, not event streams** | Rules with severities and MITRE ATT&CK techniques group findings into incidents. Each incident explains itself from a fixed playbook: what happened, how bad, what to do next. |
-| **Notifications and tickets** | Webhook, Slack, Microsoft Teams, email, PagerDuty, Opsgenie, syslog, Splunk HEC and Elasticsearch. One ticket per incident in ConnectWise, Autotask or HaloPSA, updated as the incident moves. Every notice carries an OCSF Detection Finding. |
+| **Notifications and tickets** | Webhook, Slack, Microsoft Teams, email, PagerDuty, Opsgenie, syslog, Splunk HEC, [Microsoft Sentinel](docs/notifications.md#microsoft-sentinel) and Elasticsearch. One ticket per incident in ConnectWise, Autotask or HaloPSA, updated as the incident moves. Every notice carries an OCSF Detection Finding. |
+| **Session replay and campaigns** | A research shell's session [plays back](docs/session-replay.md) in the evidence, as the intruder saw it, and downloads as an asciinema recording. [Campaigns](docs/campaigns.md) group sources across every client that used the same tool or tried the same password. |
+| **Sharing by pull only** | [Firewall blocklists](docs/feeds.md) for Palo Alto, FortiGate and pfSense, a MISP feed, Suricata rules and Prometheus metrics with a Grafana dashboard, each read with a token that can read nothing else. Nothing is pushed anywhere. |
 | **Multi-client by design** | Organization, clients and sites, with roles at each level, per-client routing, quotas, an audit log and tenant isolation that is tested route by route. |
 | **MSSP dashboard and client portal** | Clients ranked by what needs attention; health of sensors, decoys, coverage and deliveries derived on request; a read-only portal for the client's own people. |
 | **Reports and metering** | A white-label monthly PDF per client, and a usage export (events, peak sensors, decoys and tokens per month) as JSON or CSV. |
@@ -202,7 +204,7 @@ docker compose run --rm manager --config /config/manager.toml migrate
 docker compose up -d
 ```
 
-The [changelog](CHANGELOG.md) lists what each release changes and anything to do beyond these steps. From 0.2.3 to 0.2.4 the migration step adds four database migrations, and research capture becomes the default for every deployment: read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) first. Enrolled agents keep running, and get the new decoys once they are replaced.
+The [changelog](CHANGELOG.md) lists what each release changes and anything to do beyond these steps. From 0.2.3 to 0.2.4 the migration step adds the database migrations the changelog lists, every account sets a second factor, and research capture becomes the default for every deployment: read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) first. Enrolled agents keep running, and get the new decoys once they are replaced.
 
 ## Free and open source
 
@@ -214,7 +216,7 @@ Deceptionfield delivers the full platform above today. Next on the list:
 
 - The newest MCP protocol revision, alongside the revision supported today.
 - AI-assisted decoy planning that tailors each client's plan to its environment.
-- Decoy hosts from Windows and macOS agents, and the new surfaces in the coverage score.
+- The new decoy surfaces in the coverage score.
 
 Follow progress in [the roadmap](docs/roadmap.md).
 
@@ -225,18 +227,22 @@ Follow progress in [the roadmap](docs/roadmap.md).
 **Run it**
 
 - [Install](docs/install.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [Verification](docs/verification.md) · [Changelog](CHANGELOG.md)
+- [Reachable tokens](docs/reachability.md) · [Backups, health and diagnostics](docs/backups.md) · [High availability](docs/high-availability.md) · [Scale](docs/scale.md)
+- [Threat model](docs/threat-model.md) · [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) · [Support](SUPPORT.md)
 
 **Deploy decoys**
 
 - [Agent](docs/agent.md) · [Deploy with an RMM](docs/rmm.md) · [Protocol decoys](docs/protocol-decoys.md) · [Breadcrumbs](docs/breadcrumbs.md)
 - [Decoy hosts](docs/decoy-hosts.md) · [Name poisoning detection](docs/name-poisoning.md) · [Web app deception](docs/web-deception.md)
 - [Canary tokens](docs/canaries.md) · [Cloud tripwires](docs/cloud-tripwires.md) · [Identity tripwires](docs/identity-tripwires.md) · [AI-agent tripwires](docs/ai-agent-tripwires.md)
-- [Research capture](docs/research.md) · [Payload fetching](docs/payload-fetching.md) · [Packet capture](docs/packet-capture.md)
+- [Research capture](docs/research.md) · [Payload fetching](docs/payload-fetching.md) · [Packet capture](docs/packet-capture.md) · [Session replay](docs/session-replay.md)
+- [Fingerprint resistance](docs/fingerprinting.md) · [Decoy replies by a self-hosted model](docs/llm-replies.md)
 
 **Operate it**
 
 - [Console](docs/console.md) · [Signing in and second factors](docs/sign-in.md) · [Monitoring](docs/monitoring.md) · [Notifications and integrations](docs/notifications.md)
-- [Source enrichment](docs/enrichment.md) · [Sources](docs/sources.md) · [Insights](docs/insights.md)
+- [Source enrichment](docs/enrichment.md) · [Sources](docs/sources.md) · [Insights](docs/insights.md) · [Campaigns](docs/campaigns.md)
+- [Feeds: blocklists, MISP, Suricata, Prometheus](docs/feeds.md)
 - [Custom detections](docs/detections.md) · [Playbook packs](docs/playbook-packs.md)
 - [Monthly client reports](docs/reports.md) · [Usage metering](docs/usage-metering.md)
 
@@ -248,7 +254,7 @@ The [wiki](https://github.com/ahmadjehad2000/deceptionfield/wiki) has the admini
 
 ## Security
 
-Deceptionfield is built to sit safely inside the networks it protects: tenants are isolated from each other, secrets stay in files on your host and never enter the database, logs or API, and only the workers can reach approved outside destinations. To report a vulnerability privately, see the [security policy](SECURITY.md).
+Deceptionfield is built to sit safely inside the networks it protects: tenants are isolated from each other, secrets live in files on your host or, when typed in the console, encrypted in the database, and never appear in logs or API answers; only the workers can reach approved outside destinations. CI scans the code and dependencies and fuzzes every decoy parser; there has been no third-party audit. The [threat model](docs/threat-model.md) says what is and is not protected. To report a vulnerability privately, see the [security policy](SECURITY.md).
 
 ## Contributing
 
@@ -256,4 +262,4 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers 
 
 ## License
 
-[AGPL-3.0](LICENSE). You can use, modify and run it, including to provide a service to your clients. If you offer a modified version over a network, you must make its source available to its users.
+[AGPL-3.0](LICENSE). You can use, modify and run it, including to provide a service to your clients. If you offer a modified version over a network, you must make its source available to its users. [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) answers the usual questions (it is not legal advice).

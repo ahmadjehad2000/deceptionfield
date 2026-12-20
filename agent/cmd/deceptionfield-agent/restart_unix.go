@@ -20,7 +20,7 @@ func restart() error {
 	if err != nil {
 		return fmt.Errorf("run: restart after update: %w", err)
 	}
-	if err := syscall.Exec(exe, os.Args, os.Environ()); err != nil {
+	if err := syscall.Exec(exe, os.Args, os.Environ()); err != nil { // #nosec G204 G702 -- this agent's own binary, restarting itself
 		return fmt.Errorf("run: restart after update: %w", err)
 	}
 	return nil

@@ -8,6 +8,8 @@ COPY deceptionfield/static/rf /build/deceptionfield/static/rf
 RUN npm run build
 FROM --platform=$BUILDPLATFORM golang:1.27-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS agent
 ARG AGENT_VERSION=dev
+# The image's Go may be older than agent/go.mod's toolchain line (security fixes): fetch that one.
+ENV GOTOOLCHAIN=auto
 WORKDIR /build/agent
 COPY agent/ ./
 # VERSION is what agentupdate.py offers agents (a dev build offers nothing).

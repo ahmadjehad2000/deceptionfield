@@ -1,0 +1,75 @@
+# Threat model
+
+What Deceptionfield protects, from whom, where the trust boundaries are, and what is left to you. It is written for the people who run it and for reviewers; it is our own analysis, **not a third-party audit**, and no such audit has been done.
+
+## What is worth attacking
+
+| Asset | Where it lives | Why it matters |
+|---|---|---|
+| Incidents, findings, evidence | PostgreSQL | What an intruder did at every client: an attacker learns what was noticed; a client's confidential data is in it |
+| Cleartext passwords captured for research | PostgreSQL, encrypted under a key derived from `manager.key` | Real credentials an intruder tried, sometimes a client's own |
+| Payload samples | `samples/` volume, gzipped, never run | Live malware |
+| Packet captures | `captures/` volume | Decoy traffic, which can hold credentials |
+| `manager.key` | `DF_HOME/manager` | Signs sessions and tokens, derives every encryption key |
+| Secrets typed in Settings | PostgreSQL, encrypted under `manager.key` | Destination, AI, cloud and PSA credentials |
+| Sensor and agent credentials | The agent host (digest only on the manager) | Lets a host post events as that sensor |
+| Feed and API tokens | Digest only on the manager | Read access to exports or the API |
+| Backups | `DF_HOME/backups` | Everything above in one file |
+
+## Who attacks it
+
+1. **An intruder on a client network** who finds a decoy. The decoys exist to be touched by this person. They will send hostile input to every listener and may try to fingerprint, crash or pivot through the agent.
+2. **An intruder who has compromised an agent host.** They hold that sensor's credential and can read the agent's files.
+3. **Someone on the internet** reaching the public token paths (`/c`, `/d`, `/k`, ...), agent sync, or the console if you published it.
+4. **A client user** with a portal account, trying to see another client or to act beyond their role.
+5. **An MSSP staff member** with more access than their role should give, or whose account is taken over.
+6. **A compromised dependency or release** (supply chain).
+7. **A third party Deceptionfield talks to**: a destination, an AI provider, a cloud API, a MISP instance pulling the feed.
+
+## Trust boundaries and what holds them
+
+**Decoys and the agent (1, 2).**
+- Every decoy parser reads at most a fixed number of bytes per round and rounds per connection, with deadlines (`protoReadMax`, `protoRounds`; research capture extends them). Each parser has a Go fuzz target that CI runs.
+- Decoys never execute input. The fake shell answers from tables; "downloads" are recorded, then fetched (if you turned fetching on) by a separate worker through Tor, never on the agent.
+- The agent uses only Go's standard library (CI fails on any `golang.org/x` import), runs no interpreter, and sends only what the contract allows: the manager validates every event (`contracts.py`, `extra="forbid"`, size caps) and refuses the rest.
+- An agent's credential can post events only for its own sensor and site. A compromised agent can lie about its own decoys (fake hits, noise); it cannot read the manager, other clients or other sensors' data.
+- Personas and timing jitter make decoys harder to fingerprint ([Fingerprint resistance](fingerprinting.md)); they do not make it impossible. Assume a careful intruder can tell, eventually.
+
+**The manager's public surface (3).**
+- Only token paths, agent sync and downloads are published by the bundled Caddy unless you add the console (`DF_PUBLIC_CONSOLE=1`).
+- Token hits are recorded, never trusted for anything else. A hit through an untrusted proxy is credited to the proxy, not to a forged `X-Forwarded-For`.
+- The console needs a password and a second factor for every local account (TOTP or a passkey), or your SSO.
+
+**Tenancy (4, 5).**
+- Every API query is scoped by `access.site_roles`; what a caller may not see answers 404, not 403, so its existence is not confirmed. Tests walk every route as every role.
+- Client portal roles are read-only for MSSP data; client admins manage only their own client.
+- Cross-client views (Sources across clients, Campaigns, feeds) are for MSSP roles only, and feeds never name clients.
+- Revealing a captured password, downloading a payload or a capture are MSSP-admin only and audited one by one.
+- Every change of settings, roles, destinations, tokens and incidents is in the audit log.
+
+**Outbound connections (7).**
+- Only the worker processes send anything out. Destination, AI and cloud URLs are checked against private and link-local ranges unless a profile allows them (`allow_private`), and HTTP only when `allow_http` says so; redirects are not followed.
+- Decoy replies use only a self-hosted model: what an intruder typed never goes to a hosted provider.
+- Intelligence leaves only by pull (feeds) or to a TAXII server you configured.
+
+**Secrets at rest.**
+- Secrets typed in the console, research cleartexts and connector keys are encrypted with keys derived from `manager.key`; API, feed and sensor tokens are stored as digests.
+- Backups hold `manager.key` and are therefore as sensitive as the whole install: they are mode 0600; copy them off the host encrypted.
+
+**Supply chain (6).**
+- Release images and files are signed with keyless cosign by the release workflow, with an SBOM attestation and build provenance; `install.sh` refuses an image whose signature does not verify.
+- CI runs govulncheck on the five agent binaries, gosec, pip-audit, npm audit, Trivy on the tree's configuration, and fuzzes every decoy parser; the release refuses an image with a fixable critical vulnerability (Trivy). OpenSSF Scorecard runs weekly.
+- Actions are pinned by commit; Python and npm dependencies by lock file.
+
+## What is out of scope, or left to you
+
+- **The host.** Root on the manager host is game over: it holds `manager.key` and the database. Patch it, restrict SSH, and keep the Docker socket away from anything else.
+- **The network in front of the manager.** TLS for the console is yours unless you use the bundled Caddy or the tunnel; rate limiting of the public paths is coarse (nginx and Caddy defaults).
+- **Denial of service** of the public token paths by a determined attacker.
+- **Undetectable decoys.** See above.
+- **A malicious MSSP admin.** They can read every client's data by design; the audit log records what they do but cannot stop them.
+- **Personal data law.** Research capture keeps user names, passwords and commands for 30 days by default; whether you may is a question for your contracts and your lawyer ([Research capture](research.md)).
+
+## Reporting
+
+See [SECURITY.md](../SECURITY.md): privately through GitHub Security Advisories.

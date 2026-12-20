@@ -263,7 +263,7 @@ func serverTLS(host string) (*tls.Config, error) {
 		}
 		certs[host] = cert
 	}
-	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS10}, nil
+	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS10}, nil // #nosec G402 -- a decoy answers the old clients intruders use
 }
 
 // names are the domain and host a decoy gives itself: its persona's, unless

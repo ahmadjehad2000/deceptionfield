@@ -2,7 +2,7 @@ package listener
 
 import (
 	"bytes"
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- NTLM itself needs it
 	"crypto/rand"
 	"encoding/binary"
 	"encoding/hex"
@@ -183,7 +183,7 @@ func (s *ntlmState) authenticate(msg []byte) (*wire.Credential, string) {
 		info.Version = "v1"
 		challenge := s.challenge[:]
 		if flags&ntlmESS != 0 && len(lm) >= 8 {
-			sum := md5.Sum(append(append([]byte{}, s.challenge[:]...), lm[:8]...))
+			sum := md5.Sum(append(append([]byte{}, s.challenge[:]...), lm[:8]...)) // #nosec G401 -- NTLM's session security uses MD5
 			challenge = sum[:8]
 		}
 		c.Challenge = &wire.Challenge{Scheme: "ntlmv1", Challenge: hex.EncodeToString(challenge),

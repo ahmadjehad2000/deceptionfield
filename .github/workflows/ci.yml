@@ -210,6 +210,82 @@ jobs:
             GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/deceptionfield-agent
           done
 
+  # Known vulnerabilities and risky patterns, failing the run on anything new (docs/threat-model.md#supply-chain).
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache: true
+          cache-dependency-path: agent/go.mod
+      # Binary mode: what each shipped agent actually links, standard library included, built with go.mod's
+      # toolchain line. (Source mode cannot type-check Go 1.27's standard library with govulncheck 1.11.)
+      - name: govulncheck on the five agent binaries
+        working-directory: agent
+        env:
+          CGO_ENABLED: "0"
+          GOTOOLCHAIN: auto
+        run: |
+          set -eu
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          for t in windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64; do
+            out="/tmp/agent-${t%/*}-${t#*/}"
+            GOOS=${t%/*} GOARCH=${t#*/} go build -trimpath -o "$out" ./cmd/deceptionfield-agent
+            "$(go env GOPATH)/bin/govulncheck" -mode=binary "$out"
+          done
+      # G104 (unchecked errors), G115 (integer conversions in wire encoders), G304 (paths from the agent's own
+      # configuration) and G103 (the syscalls fanotify and BPF need) are left out; anything else fails, and an
+      # intended exception carries a #nosec with its reason.
+      - name: gosec
+        working-directory: agent
+        run: |
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+          "$(go env GOPATH)/bin/gosec" -quiet -exclude=G104,G115,G304,G103 ./...
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - name: pip-audit of the locked runtime dependencies
+        run: |
+          uv export --frozen --no-dev --no-hashes --no-emit-project --format requirements-txt -o /tmp/requirements.txt
+          uvx pip-audit==2.10.1 --disable-pip --no-deps -r /tmp/requirements.txt
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: npm audit of the console's runtime dependencies
+        working-directory: console
+        run: npm audit --omit=dev --audit-level=high
+      # Configuration and secrets in the tree (Dockerfile, compose, workflows); the image is scanned at release.
+      # tests/live/stack holds the live tests' own Samba, Postfix and rsyslog images, which run as root on purpose.
+      - name: Trivy (configuration and secrets)
+        run: |
+          docker run --rm -v "$PWD:/src:ro" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            fs --scanners misconfig,secret --severity HIGH,CRITICAL --exit-code 1 --secret-config /src/trivy-secret.yaml \
+            --skip-dirs /src/console/node_modules --skip-dirs /src/.venv --skip-dirs /src/tests/live/stack /src
+
+  # Every protocol decoy's parser under the Go fuzzer for a short while (newdecoys_test.go); a crash fails the run
+  # and leaves its input under testdata/fuzz.
+  fuzz:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache: true
+          cache-dependency-path: agent/go.mod
+      - name: Fuzz each decoy parser for 15 seconds
+        run: |
+          set -eu
+          for target in $(grep -oE '^func Fuzz[A-Za-z0-9]+' internal/listener/newdecoys_test.go | cut -c6-); do
+            echo "::group::$target"
+            go test ./internal/listener -run '^$' -fuzz "^${target}\$" -fuzztime 15s
+            echo "::endgroup::"
+          done
+
   windows-script-lint:
     runs-on: windows-latest
     steps:

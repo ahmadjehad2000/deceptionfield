@@ -193,6 +193,13 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 
 - **Campaigns** groups sources across every client that used the same client tool or tried the same password (by its keyed digest), however long the chain. Indicators shared by too many sources to mean anything are listed as common and link nothing. MSSP roles only.
 
+**Checked by machines, written down for people** ([threat model](docs/threat-model.md))
+
+- CI runs govulncheck on the five agent binaries, gosec, pip-audit, npm audit and Trivy (configuration and secrets), and fuzzes all 29 decoy parsers on every push. A release is held back by a fixable critical vulnerability in its image. OpenSSF Scorecard runs weekly.
+- The agent is built with Go 1.27.5: govulncheck found 14 standard-library vulnerabilities (HTTP/2, TLS, X.509, JSON) in a build with 1.27.0. `agent/go.mod` pins the toolchain and the image build fetches it.
+- New docs: a [threat model](docs/threat-model.md), [high availability and recovery](docs/high-availability.md), [scale](docs/scale.md) with a measured load test (`scripts/loadtest.py`: about 300 finding-raising events a second on 4 vCPUs), [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) and [SUPPORT.md](SUPPORT.md). No third-party audit has been done; the docs say so.
+- The demo shows a session to replay, a campaign across both clients, a worked incident, an expected source, health history and a blocklist.
+
 **Trying it**
 
 - `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 33 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
