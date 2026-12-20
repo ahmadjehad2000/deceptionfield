@@ -17,9 +17,11 @@ def make_sensor(site, name, seen=None):
     return sensor
 
 
-def make_finding(sensor, observed=BASE, rule="restricted-retrieval", title=None, severity="high"):
+def make_finding(sensor, observed=BASE, rule="restricted-retrieval", title=None, severity="high", peer="10.0.0.1",
+                 detail=None):
     obs = Observation.objects.create(event_id=uuid.uuid4(), sensor=sensor, revision=sensor.revision_set.get(),
-                                     observed=observed, listener="ssh", peer="10.0.0.1", action="deny", outcome="blocked")
+                                     observed=observed, listener="ssh", peer=peer, action="deny", outcome="blocked",
+                                     detail=detail)
     finding = Finding(evidence=obs, title=title or f"t-{sensor.name}", reason="r", rule=rule, severity=severity)
     with transaction.atomic():  # attach locks the candidate incident.
         return services.record_findings(sensor.site, [finding])[0]

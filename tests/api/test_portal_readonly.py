@@ -21,7 +21,7 @@ from deceptionfield.models import (AiCall, ApiToken, AuditEvent, CanaryToken, Ch
                                    IncidentSummary,
                                    Invitation, Membership, Organization, OrgMembership, Review, Revision, Sensor, Site)
 
-from factories import SYSTEM
+from factories import SYSTEM, make_finding
 
 pytestmark = pytest.mark.django_db
 API = "/api/v1"
@@ -100,6 +100,8 @@ def world(tenants, monkeypatch):
         targets[client]["destination_id"] = destination.pk
         targets[client]["item_id"] = "bc-000000000000"  # No such breadcrumb: a viewer is refused before that.
         targets[client]["sha256"] = "0" * 64  # A payload no one holds: a client viewer is refused before that.
+        # A source only this client's sensor saw: another client's reader gets 404 for it.
+        targets[client]["ip"] = make_finding(tenants.sensors[site], peer=f"10.9.9.{1 + (client == 'b')}").evidence.peer
         targets[client]["delivery_id"] = Delivery.objects.create(
             kind="notice", incident_id=finding.incident_id, event="opened", snapshot={}, target=destination,
             destination=destination.name, state="rejected", reason="HTTP 400", attempts=1).pk

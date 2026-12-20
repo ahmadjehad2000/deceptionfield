@@ -7,6 +7,7 @@ import { Table } from "../components/Table";
 import { INCIDENT_STATE, SEVERITY, siteName, sourceOf } from "../labels";
 import { useSession } from "../session";
 import { SourceChip } from "../components/SourceChip";
+import { sourcePath } from "./Sources";
 import { Time } from "../time";
 import { usePageTitle } from "../title";
 import { useLoad } from "../useLoad";
@@ -105,7 +106,7 @@ export function IncidentList({ client }: { client?: string }) {
                     <td className="fit"><IncidentStateBadge state={i.state} resolution={i.resolution} /></td>
                     {showClient && <td><Link to={`/clients/${encodeURIComponent(i.client)}`}>{i.client_name}</Link></td>}
                     <td>{siteName(i.site, i.client)}</td>
-                    <td><span className="source-cell"><span>{sourceOf(i)}</span><SourceChip profile={i.source_profile} /></span></td>
+                    <td><span className="source-cell">{i.source_kind === "peer" ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} /></span></td>
                     <td className="num">{i.findings}</td>
                     <td className="fit"><Time at={i.last_seen} /></td>
                   </tr>

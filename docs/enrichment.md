@@ -13,7 +13,7 @@ An incident's source is no longer a bare address. Each address a decoy saw gets 
 - **Whether it is routed at all:** IPtoASN says when no one announces the range.
 - **Reverse DNS:** looked up through Tor and forward-confirmed (see below).
 
-The profile shows on the incident page, and in the incident list. It is also in the API (`source_profile` on every incident) and in OCSF records as `src_endpoint.location` and `src_endpoint.autonomous_system`.
+The profile shows on the incident page, in the incident list and in the [source view](sources.md). It is also in the API (`source_profile` on every incident) and in OCSF records as `src_endpoint.location` and `src_endpoint.autonomous_system`.
 
 ## Nothing leaves your host
 
@@ -74,6 +74,6 @@ Its loop:
 - when the data changes, it rebuilds older profiles and keeps their reverse DNS;
 - once a day, it drops the profiles of addresses that retention has removed from every observation.
 
-The manager itself has no internet access and needs none. It reads the profiles from the database, and the download state from the same place (`EnrichSource`).
+The manager itself has no internet access and needs none. It reads the profiles from the database, and the download state from the same place (`EnrichSource`), which `GET /api/v1/enrichment` shows to organization members.
 
 It needs about 110 MB of memory while it loads the data. Without network access it keeps working from whatever it last downloaded, and profiles say nothing until the first download succeeds.

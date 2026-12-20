@@ -407,7 +407,8 @@ class Observation(models.Model):
         unique_together = ("sensor","event_id")
         indexes = [models.Index(fields=["sensor","lineage","observed"], condition=models.Q(lineage__isnull=False),
                                 name="df_lineage_events"),
-                   models.Index(fields=["ingested", "sensor"], name="df_observation_ingested")]  # usage.measure counts by day.
+                   models.Index(fields=["ingested", "sensor"], name="df_observation_ingested"),  # usage.measure counts by day.
+                   models.Index(fields=["peer", "observed"], name="df_observation_peer")]  # sources.py: one address's rows.
 
 
 def _resolution_matches(state_field):
@@ -461,7 +462,8 @@ class Incident(models.Model):
         ]
         indexes = [models.Index("site", "source_kind", "source", "source_user", models.F("id").desc(),
                                 name="df_incident_source"),
-                   models.Index(fields=["client", "state"], name="df_incident_client")]
+                   models.Index(fields=["client", "state"], name="df_incident_client"),
+                   models.Index(fields=["source", "last_seen"], name="df_incident_by_source")]  # sources.py
 
 
 class IncidentSummary(models.Model):

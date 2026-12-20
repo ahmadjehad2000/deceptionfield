@@ -361,6 +361,51 @@ export interface SourceProfile {
   attribution: string;
 }
 
+export type SourceRange = "24h" | "7d" | "30d" | "90d";
+
+export interface SourceRow {
+  peer: string;
+  hits: number;
+  incidents: number;
+  /** Of the clients you may see. */
+  clients: number;
+  first_seen: string;
+  last_seen: string;
+  severity: Severity | null;
+  profile: SourceProfile | null;
+  /** Hits per bucket across the range, oldest first. */
+  spark: number[];
+}
+
+export interface SourcePage {
+  items: SourceRow[];
+  more: boolean;
+  range: SourceRange;
+  bucket: "hour" | "day";
+}
+
+export interface SourceDetail {
+  ip: string;
+  profile: SourceProfile | null;
+  hits: number;
+  first_seen: string | null;
+  last_seen: string | null;
+  clients: { client: string; client_name: string; hits: number; incidents: number; severity: Severity | null; first_seen: string; last_seen: string }[];
+  range: SourceRange;
+  bucket: "hour" | "day";
+  timeline: { client: string; points: { t: string; n: number }[] }[];
+  incidents: { id: number; client: string; client_name: string; severity: Severity; state: IncidentState; opened: string; last_seen: string }[];
+  rules: { rule: string; title: string; findings: number }[];
+  attack: { technique: string; findings: number }[];
+  decoys: { sensor: string; listener: string; protocol: string; hits: number }[];
+  usernames: { username: string; tries: number }[];
+  methods: { method: string; tries: number }[];
+  passwords: number;
+  tools: { fingerprint: string; tool: string | null; hits: number }[];
+  payloads: { sha256: string; kind: string; arch: string; size: number; url: string; fetched: string | null }[];
+  related: { ip: string; why: "password" | "tool" | "network" | "asn"; hits: number; profile: SourceProfile | null }[];
+}
+
 export interface IncidentPage {
   items: Incident[];
   next_cursor: string | null;

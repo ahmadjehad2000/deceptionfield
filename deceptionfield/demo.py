@@ -178,6 +178,55 @@ def _payload(sensor, now):
     fetcher.raise_finding(fetch, payload, now - timedelta(hours=71))
 
 
+# What open data would say of the demo's public sources (the demo never downloads anything): made-up but
+# plausible profiles, so the source view and the insights have something to show. The addresses are from the
+# documentation ranges, so no real network is named.
+PROFILES = {
+    "198.51.100.77": {"country": "NL", "country_name": "Netherlands", "continent": "EU", "city": "Amsterdam",
+                      "lat": 52.4, "lon": 4.9, "asn": 64501, "as_org": "Example Bulletproof Hosting",
+                      "category": "hosting", "feeds": ["cins", "blocklist-de"]},
+    "198.51.100.40": {"country": "DE", "country_name": "Germany", "continent": "EU", "city": "Frankfurt am Main",
+                      "lat": 50.1, "lon": 8.7, "asn": 64502, "as_org": "Example Tor Relays e.V.",
+                      "category": "tor-exit", "feeds": ["tor-exit"]},
+    "203.0.113.45": {"country": "US", "country_name": "United States", "continent": "NA", "city": "Ashburn",
+                     "lat": 39.0, "lon": -77.5, "asn": 64503, "as_org": "Example Cloud Compute",
+                     "category": "hosting", "feeds": []},
+    "203.0.113.7": {"country": "BR", "country_name": "Brazil", "continent": "SA", "city": "S\u00e3o Paulo",
+                    "lat": -23.5, "lon": -46.6, "asn": 64504, "as_org": "Example Telecom Residential",
+                    "category": "other", "feeds": ["et-compromised"]},
+    "203.0.113.120": {"country": "SG", "country_name": "Singapore", "continent": "AS", "city": "Singapore",
+                      "lat": 1.3, "lon": 103.8, "asn": 64505, "as_org": "Example VPS Asia",
+                      "category": "hosting", "feeds": []},
+    "203.0.113.200": {"country": "RU", "country_name": "Russia", "continent": "EU", "city": "Moscow",
+                      "lat": 55.8, "lon": 37.6, "asn": 64506, "as_org": "Example Hosting LLC",
+                      "category": "hosting", "feeds": ["cins", "feodo"]},
+    "203.0.113.66": {"country": "UA", "country_name": "Ukraine", "continent": "EU", "city": "Kyiv",
+                     "lat": 50.5, "lon": 30.5, "asn": 64507, "as_org": "Example Dedicated Servers",
+                     "category": "hosting", "feeds": ["blocklist-de"]},
+}
+
+
+def _profiles(now):
+    """A SourceProfile for every demo source: the made-up ones above, and internal for the client networks."""
+    from .enrich import feeds, profile
+    from .models import Observation, SourceProfile
+    for ip in Observation.objects.values_list("peer", flat=True).distinct():
+        made = PROFILES.get(ip)
+        if made:
+            built = {"v": profile.VERSION, "scope": "public", "routed": True, **made,
+                     "feeds": [{"id": f, "title": feeds.FEEDS[f].title, "category": feeds.FEEDS[f].category}
+                               for f in made["feeds"]],
+                     "listed": any(feeds.FEEDS[f].category != "tor-exit" for f in made["feeds"])}
+            ptr = f"host-{ip.rsplit('.', 1)[1]}.{made['as_org'].split()[1].lower()}.example"
+        else:
+            built = {"v": profile.VERSION, "scope": profile.scope(ip), "feeds": [], "listed": False,
+                     "category": "internal"}
+            ptr = ""
+        SourceProfile.objects.update_or_create(ip=ip, defaults={
+            "profile": built, "version": "demo", "enriched": now, "ptr": ptr, "ptr_confirmed": bool(ptr),
+            "ptr_state": "done" if ptr else "none", "ptr_checked": now if ptr else None})
+
+
 def seed(now=None):
     """Build the demo; {rule: findings} of what it raised. ValueError on a database that is not fresh."""
     reason = refuse_reason()
@@ -195,6 +244,7 @@ def seed(now=None):
             services.ingest(sensor, _events(sensor, sensor.desired_id, now))
             if slug == CLIENTS[0][0]:
                 _payload(Sensor.objects.get(pk=sensor_name), now)
+        _profiles(now)
     from .models import Finding
     raised = {}
     for rule in Finding.objects.values_list("rule", flat=True):

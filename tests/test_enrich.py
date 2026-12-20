@@ -203,7 +203,7 @@ def test_public_profile(dataset):
     built = profile.build("45.155.205.7", dataset)
     assert built == {"v": 1, "scope": "public", "country": "NL", "country_name": "Netherlands", "continent": "EU",
                      "region": "North Holland", "city": "Amsterdam", "lat": 52.4, "lon": 4.9, "asn": 64500,
-                     "as_org": "Example Hosting B.V.", "routed": True, "category": "hosting",
+                     "as_org": "Example Hosting B.V.", "routed": True, "category": "hosting", "listed": True,
                      "feeds": [{"id": "cins", "title": "CINS Army", "category": "attacker"}]}
     assert dataset.attribution and dataset.version
 
@@ -231,7 +231,7 @@ def test_internal_addresses_say_nothing(dataset, address, scope):
 
 def test_an_empty_dataset_still_profiles():
     built = profile.build("45.155.205.7", data.Dataset())
-    assert built == {"v": 1, "scope": "public", "feeds": [], "category": "other"}
+    assert built == {"v": 1, "scope": "public", "feeds": [], "listed": False, "category": "other"}
 
 
 def test_dataset_version_follows_the_files(tmp_path):

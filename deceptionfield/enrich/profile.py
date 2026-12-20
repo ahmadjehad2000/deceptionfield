@@ -9,6 +9,7 @@
   "asn": 60729, "as_org": "...",
   "category": "tor-exit" | "hosting" | "other" | "internal",
   "feeds": [{"id": "cins", "title": "CINS Army", "category": "attacker"}],
+  "listed": true,                        # on a feed other than the Tor exit list
 }
 
 A private address (RFC 1918, ULA, CGNAT, link-local) gets scope "private", category "internal" and nothing else:
@@ -61,7 +62,7 @@ def build(address, dataset):
     if ip.version == 6 and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
     where = scope(ip)
-    profile = {"v": VERSION, "scope": where, "feeds": []}
+    profile = {"v": VERSION, "scope": where, "feeds": [], "listed": False}
     if where != "public":
         profile["category"] = "internal" if where == "private" else "other"
         return profile
@@ -102,6 +103,8 @@ def build(address, dataset):
     for feed_id, (feed, index) in sorted(dataset.feeds.items()):
         if ip in index:
             profile["feeds"].append({"id": feed.id, "title": feed.title, "category": feed.category})
+    # Listed: on a list of addresses that did harm. The Tor exit list only says what kind of network it is.
+    profile["listed"] = any(hit["category"] != "tor-exit" for hit in profile["feeds"])
     organisation = profile.get("as_org", "").lower()
     if any(hit["category"] == "tor-exit" for hit in profile["feeds"]):
         profile["category"] = "tor-exit"

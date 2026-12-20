@@ -37,13 +37,13 @@ function renderAt(path: string) {
 }
 
 // "/" is the landing page; the others are the pages that create or edit, typed into the address bar.
-test.each(["/", "/clients/acme", "/clients/new", "/clients/acme/onboard"])("a portal user at %s gets their client's monitoring, two nav entries and nothing to change", async (path) => {
+test.each(["/", "/clients/acme", "/clients/new", "/clients/acme/onboard"])("a portal user at %s gets their client's monitoring, three nav entries and nothing to change", async (path) => {
   const calls = stub(server, PORTAL, null);
   renderAt(path);
   await screen.findByRole("heading", { name: "Monitoring for Acme Corp" });
   await screen.findByText("Drifted");
   const nav = within(screen.getByRole("navigation", { name: "Main" })).getAllByRole("link");
-  expect(nav.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Monitoring", "/clients/acme/monitoring"], ["Incidents", "/incidents"]]);
+  expect(nav.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Monitoring", "/clients/acme/monitoring"], ["Incidents", "/incidents"], ["Sources", "/sources"]]);
   // The only control on the page is signing out: no button, field or link that creates, edits or archives.
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign out"]);
   expect(document.querySelectorAll("main input, main select, main textarea")).toHaveLength(0);

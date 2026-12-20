@@ -29,7 +29,9 @@ export function SourceChip({ profile, detail = false }: { profile: SourceProfile
       </span>
     );
   }
-  const listed = profile.feeds.length;
+  // The Tor exit list says what kind of network it is (the category badge), not that it did harm.
+  const lists = profile.feeds.filter((f) => f.category !== "tor-exit");
+  const listed = lists.length;
   const where = detail ? place(profile) : profile.country_name || profile.country;
   return (
     <span className="source-chip">
@@ -43,7 +45,7 @@ export function SourceChip({ profile, detail = false }: { profile: SourceProfile
       {profile.category !== "other" && <Badge tone={profile.category === "tor-exit" ? "warn" : "muted"}>{CATEGORY[profile.category]}</Badge>}
       {listed > 0 && (
         <Badge tone="fail">
-          <span title={profile.feeds.map((f) => f.title).join(", ")}>{listed === 1 ? `On ${profile.feeds[0].title}` : `On ${listed} blocklists`}</span>
+          <span title={lists.map((f) => f.title).join(", ")}>{listed === 1 ? `On ${lists[0].title}` : `On ${listed} blocklists`}</span>
         </Badge>
       )}
       {profile.routed === false && <Badge tone="warn">Not routed</Badge>}

@@ -6,6 +6,8 @@ import { ClientDetail } from "./pages/ClientDetail";
 import { Destination } from "./pages/Destination";
 import { Destinations } from "./pages/Destinations";
 import { ClientMonitoring } from "./pages/ClientMonitoring";
+import { Source } from "./pages/Source";
+import { Sources } from "./pages/Sources";
 import { Incident } from "./pages/Incident";
 import { Incidents } from "./pages/Incidents";
 import { Invite } from "./pages/Invite";
@@ -53,6 +55,8 @@ export function ConsoleRoutes() {
             <Route path="/clients/:slug/incidents" element={<Incidents />} />
             <Route path="/incidents" element={<Incidents />} />
             <Route path="/incidents/:id" element={<Incident />} />
+            <Route path="/sources" element={<Sources />} />
+            <Route path="/sources/:ip" element={<Source />} />
             <Route path="/clients/:slug" element={<ClientHome />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

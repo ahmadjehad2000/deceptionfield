@@ -1,13 +1,24 @@
 """Sources: what is known of a source address, for the console and the API (docs/sources.md).
 
-`profiles(ips)` reads the SourceProfile rows (enrich/) in the shape the API returns.
+`profiles(ips)` reads the SourceProfile rows (enrich/) in the shape the API returns. `listing` and `detail` are
+the source view: every address seen, and everything one address touched, at the sites the reader may see. An
+MSSP reader sees every client, which is the point: one address across many clients is a campaign. A client
+reader sees only their own client's rows, so nothing of another client is ever counted for them.
 """
 import ipaddress
+from collections import Counter
+from datetime import timedelta
 
 from django.conf import settings
+from django.db.models import CharField, Count, F, Func, IntegerField, Max, Min, OuterRef, Subquery, Value
+from django.db.models.functions import Coalesce, TruncDay, TruncHour
+from django.utils import timezone
 
+from . import access
+from . import credentials as credentials_module
 from .enrich.data import ATTRIBUTION
-from .models import SourceProfile
+from .models import Fetch, Finding, Incident, Observation, Sensor, Site, SourceProfile
+from .rules import RULES, rank
 
 PTR_STATES = {"none": "off", "wanted": "pending", "done": "done", "failed": "failed"}
 
@@ -48,3 +59,228 @@ def profiles(ips):
 def profile(ip):
     found = profiles([ip])
     return next(iter(found.values()), None)
+
+
+# --- The source view: everything one address touched, across the clients the reader may see -----------------
+
+RANGES = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30), "90d": timedelta(days=90)}
+RELATED_MAX = 10
+LIST_MAX = 100
+
+
+def _host(expression):
+    """An inet expression as plain text (no /32), to compare with an incident's text `source`."""
+    return Func(expression, function="HOST", output_field=CharField())
+
+
+def _since(range_, now):
+    return now - RANGES[range_]
+
+
+def _bucket(range_):
+    return "hour" if range_ in ("24h", "7d") else "day"
+
+
+def _trunc(range_):
+    return TruncHour("observed") if _bucket(range_) == "hour" else TruncDay("observed")
+
+
+def _series(rows, since, now, unit):
+    """Counts by bucket start, every bucket from `since` to `now` present (zero when nothing was seen)."""
+    step = timedelta(hours=1) if unit == "hour" else timedelta(days=1)
+    start = since.replace(minute=0, second=0, microsecond=0)
+    if unit == "day":
+        start = start.replace(hour=0)
+    counts = {row: n for row, n in rows}
+    out, at = [], start
+    while at <= now:
+        out.append({"t": at, "n": counts.get(at, 0)})
+        at += step
+    return out
+
+
+def visible_sites(user, client=None):
+    sites = access.site_roles(user)
+    if client:
+        return [name for name in sites if Site.objects.filter(pk=name, client_id=client).exists()] if sites else []
+    return list(sites)
+
+
+def _profiled(rows, country=None, asn=None, listed=None, category=None):
+    """Observation rows narrowed by what their source's profile says."""
+    wanted = SourceProfile.objects.all()
+    narrowed = False
+    if country:
+        wanted, narrowed = wanted.filter(profile__country=country.upper()), True
+    if asn is not None:
+        wanted, narrowed = wanted.filter(profile__asn=asn), True
+    if category:
+        wanted, narrowed = wanted.filter(profile__category=category), True
+    if listed is True:
+        wanted, narrowed = wanted.filter(profile__listed=True), True
+    if narrowed:
+        rows = rows.filter(peer__in=wanted.values("ip"))
+    if listed is False:
+        rows = rows.exclude(peer__in=SourceProfile.objects.filter(profile__listed=True).values("ip"))
+    return rows
+
+
+def listing(user, range_="7d", client=None, country=None, asn=None, listed=None, category=None, q=None,
+            offset=0, limit=50, now=None):
+    """Sources seen at the sites `user` may see within `range_`, most incidents first, then most hits."""
+    now = now or timezone.now()
+    since = _since(range_, now)
+    sites = visible_sites(user, client)
+    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since)
+    rows = _profiled(rows, country, asn, listed, category)
+    if q:
+        rows = rows.annotate(address=_host(F("peer"))).filter(address__startswith=q.strip())
+    counted = (Incident.objects.filter(site_id__in=sites, source_kind="peer", source=_host(OuterRef("peer")),
+                                       last_seen__gte=since)
+               .order_by().values("source").annotate(n=Count("pk")).values("n"))
+    page = list(rows.values("peer").annotate(
+        hits=Count("pk"), first_seen=Min("observed"), last_seen=Max("observed"),
+        clients=Count("sensor__site__client_id", distinct=True),
+        incidents=Coalesce(Subquery(counted, output_field=IntegerField()), Value(0)),
+    ).order_by("-incidents", "-hits", "peer")[offset:offset + limit + 1])
+    more, page = len(page) > limit, page[:limit]
+    peers = [row["peer"] for row in page]
+    found = profiles(peers)
+    severities = {}
+    for source, severity in Incident.objects.filter(site_id__in=sites, source_kind="peer", source__in=peers,
+                                                    last_seen__gte=since).values_list("source", "severity"):
+        if rank(severity) > rank(severities.get(source, "low")) or source not in severities:
+            severities[source] = severity
+    unit = _bucket(range_)
+    sparks = {}
+    for peer, at, n in (Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since, peer__in=peers)
+                        .annotate(at=_trunc(range_)).values("peer", "at").annotate(n=Count("pk"))
+                        .values_list("peer", "at", "n")):
+        sparks.setdefault(peer, []).append((at, n))
+    items = [{**row, "severity": severities.get(row["peer"]), "profile": found.get(row["peer"]),
+              "spark": [point["n"] for point in _series(sparks.get(row["peer"], []), since, now, unit)]}
+             for row in page]
+    return {"items": items, "more": more, "range": range_, "bucket": unit}
+
+
+def detail(user, address, range_="30d", now=None):
+    """Everything `address` touched at the sites `user` may see; None when it touched none of them."""
+    now = now or timezone.now()
+    ip = normal(address)
+    if ip is None:
+        return None
+    sites = visible_sites(user)
+    seen = Observation.objects.filter(sensor__site_id__in=sites, peer=ip)
+    incidents = list(Incident.objects.filter(site_id__in=sites, source_kind="peer", source=ip)
+                     .select_related("client").order_by("-last_seen")[:LIST_MAX])
+    totals = seen.aggregate(hits=Count("pk"), first_seen=Min("observed"), last_seen=Max("observed"))
+    if not totals["hits"] and not incidents:
+        return None
+    since = _since(range_, now)
+    unit = _bucket(range_)
+
+    by_client = {}
+    for slug, name, hits, first, last in (seen.values("sensor__site__client_id", "sensor__site__client__name")
+                                          .annotate(hits=Count("pk"), first=Min("observed"), last=Max("observed"))
+                                          .values_list("sensor__site__client_id", "sensor__site__client__name",
+                                                       "hits", "first", "last")):
+        by_client[slug] = {"client": slug, "client_name": name, "hits": hits, "first_seen": first, "last_seen": last,
+                           "incidents": 0, "severity": None}
+    for incident in Incident.objects.filter(site_id__in=sites, source_kind="peer", source=ip).select_related("client"):
+        row = by_client.setdefault(incident.client_id, {
+            "client": incident.client_id, "client_name": incident.client.name, "hits": 0,
+            "first_seen": incident.opened, "last_seen": incident.last_seen, "incidents": 0, "severity": None})
+        row["incidents"] += 1
+        if row["severity"] is None or rank(incident.severity) > rank(row["severity"]):
+            row["severity"] = incident.severity
+
+    activity = {}
+    for slug, at, n in (seen.filter(observed__gte=since).annotate(at=_trunc(range_))
+                        .values("sensor__site__client_id", "at").annotate(n=Count("pk"))
+                        .values_list("sensor__site__client_id", "at", "n")):
+        activity.setdefault(slug, []).append((at, n))
+    timeline = [{"client": slug, "points": _series(rows, since, now, unit)} for slug, rows in sorted(activity.items())]
+
+    rules = Counter(Finding.objects.filter(incident__in=[i.pk for i in incidents]).values_list("rule", flat=True))
+    techniques = Counter()
+    for slug, n in rules.items():
+        rule = RULES.get(slug)
+        for technique in (rule.attack if rule else ()):
+            techniques[technique] += n
+
+    decoys = Counter()
+    for sensor, listener in seen.values_list("sensor_id", "listener")[:5000]:
+        decoys[(sensor, listener)] += 1
+    protocols = _protocols({sensor for sensor, _ in decoys})
+    credentials = seen.exclude(detail__credential__isnull=True)
+    users = Counter(name for name in credentials.values_list("detail__credential__username", flat=True)[:5000] if name)
+    methods = Counter(m for m in credentials.values_list("detail__credential__method", flat=True)[:5000] if m)
+    digests = {d for d in credentials.values_list("detail__credential__password_digest", flat=True)[:5000] if d}
+    tool_fps = Counter(fp for fp in seen.values_list("detail__stream__tool_fp", flat=True)[:5000] if fp)
+    known = credentials_module.tools()
+    payloads = [{"sha256": fetch.payload.sha256, "kind": fetch.payload.kind, "arch": fetch.payload.arch,
+                 "size": fetch.payload.size, "url": fetch.url, "fetched": fetch.finished}
+                for fetch in Fetch.objects.filter(observation__in=seen, payload__isnull=False)
+                .select_related("payload").order_by("-finished")[:RELATED_MAX]]
+    return {
+        "ip": ip, "profile": profile(ip), **totals,
+        "clients": sorted(by_client.values(), key=lambda row: (-row["incidents"], -row["hits"], row["client"])),
+        "range": range_, "bucket": unit, "timeline": timeline,
+        "incidents": [{"id": i.pk, "client": i.client_id, "client_name": i.client.name, "severity": i.severity,
+                       "state": i.state, "opened": i.opened, "last_seen": i.last_seen} for i in incidents],
+        "rules": [{"rule": slug, "title": RULES[slug].title if slug in RULES else slug, "findings": n}
+                  for slug, n in rules.most_common()],
+        "attack": [{"technique": t, "findings": n} for t, n in techniques.most_common()],
+        "decoys": [{"sensor": sensor, "listener": listener, "protocol": protocols.get((sensor, listener), ""),
+                    "hits": n} for (sensor, listener), n in decoys.most_common(RELATED_MAX * 2)],
+        "usernames": [{"username": name, "tries": n} for name, n in users.most_common(20)],
+        "methods": [{"method": name, "tries": n} for name, n in methods.most_common()],
+        "passwords": len(digests),
+        "tools": [{"fingerprint": fp, "tool": known.get(fp), "hits": n} for fp, n in tool_fps.most_common(RELATED_MAX)],
+        "payloads": payloads,
+        "related": related(sites, ip, digests, set(tool_fps), (profile(ip) or {}).get("asn")),
+    }
+
+
+def _protocols(sensors):
+    """{(sensor, listener id): protocol} from the sensors' current plans."""
+    out = {}
+    for sensor in Sensor.objects.filter(pk__in=sensors).select_related("desired"):
+        manifest = sensor.desired.manifest if sensor.desired_id else {}
+        for listener in manifest.get("listeners", []):
+            out[(sensor.pk, listener.get("id"))] = listener.get("protocol", "")
+    return out
+
+
+def related(sites, ip, digests, tool_fps, asn):
+    """Other sources that share something with `ip` at the same sites: a password (by keyed digest), a client
+    tool fingerprint, a /24 (IPv4) or /48 (IPv6) network, or an autonomous system."""
+    others = Observation.objects.filter(sensor__site_id__in=sites).exclude(peer=ip)
+
+    def top(rows, why):
+        return [{"ip": peer, "why": why, "hits": n} for peer, n in
+                rows.values("peer").annotate(n=Count("pk")).order_by("-n").values_list("peer", "n")[:RELATED_MAX]]
+
+    out = []
+    if digests:
+        out += top(others.filter(detail__credential__password_digest__in=list(digests)), "password")
+    if tool_fps:
+        out += top(others.filter(detail__stream__tool_fp__in=list(tool_fps)), "tool")
+    network = ipaddress.ip_network(f"{ip}/{24 if ':' not in ip else 48}", strict=False)
+    out += top(_in_network(others, network), "network")
+    if asn:
+        out += top(others.filter(peer__in=SourceProfile.objects.filter(profile__asn=asn).values("ip")), "asn")
+    seen = set()
+    unique = []
+    for row in out:
+        if (row["ip"], row["why"]) not in seen:
+            seen.add((row["ip"], row["why"]))
+            unique.append(row)
+    found = profiles(row["ip"] for row in unique)
+    return [{**row, "profile": found.get(row["ip"])} for row in unique]
+
+
+def _in_network(rows, network):
+    """Rows whose peer is inside `network` (Postgres inet containment)."""
+    column = f'"{Observation._meta.db_table}"."peer"'
+    return rows.extra(where=[f"{column} <<= %s::inet"], params=[str(network)])

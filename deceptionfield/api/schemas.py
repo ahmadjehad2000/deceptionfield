@@ -528,6 +528,144 @@ class SourceProfileOut(Schema):
     attribution: str  # The credit the location data requires, shown with it.
 
 
+class SourceRowOut(Schema):
+    peer: str
+    hits: int
+    incidents: int
+    clients: int  # Of the clients the reader may see.
+    first_seen: datetime
+    last_seen: datetime
+    severity: Literal[SEVERITIES] | None  # The highest of its incidents in the range.
+    profile: SourceProfileOut | None
+    spark: list[int]  # Hits per bucket (`bucket` of the page) across the range, oldest first.
+
+
+class SourcePageOut(Schema):
+    items: list[SourceRowOut]
+    more: bool
+    range: Literal["24h", "7d", "30d", "90d"]
+    bucket: Literal["hour", "day"]
+
+
+class SourcePointOut(Schema):
+    t: datetime
+    n: int
+
+
+class SourceClientOut(Schema):
+    client: str
+    client_name: str
+    hits: int
+    incidents: int
+    severity: Literal[SEVERITIES] | None
+    first_seen: datetime
+    last_seen: datetime
+
+
+class SourceActivityOut(Schema):
+    client: str
+    points: list[SourcePointOut]
+
+
+class SourceIncidentOut(Schema):
+    id: int
+    client: str
+    client_name: str
+    severity: Literal[SEVERITIES]
+    state: Literal[STATES]
+    opened: datetime
+    last_seen: datetime
+
+
+class SourceRuleOut(Schema):
+    rule: str
+    title: str
+    findings: int
+
+
+class SourceTechniqueOut(Schema):
+    technique: str
+    findings: int
+
+
+class SourceDecoyOut(Schema):
+    sensor: str
+    listener: str
+    protocol: str
+    hits: int
+
+
+class SourceUserOut(Schema):
+    username: str  # Chosen by the source: text to show.
+    tries: int
+
+
+class SourceMethodOut(Schema):
+    method: str
+    tries: int
+
+
+class SourceToolOut(Schema):
+    fingerprint: str
+    tool: str | None
+    hits: int
+
+
+class SourcePayloadOut(Schema):
+    sha256: str
+    kind: str
+    arch: str
+    size: int
+    url: str  # Chosen by the source: text to show, never a link.
+    fetched: datetime | None
+
+
+class SourceRelatedOut(Schema):
+    ip: str
+    why: Literal["password", "tool", "network", "asn"]
+    hits: int
+    profile: SourceProfileOut | None
+
+
+class SourceDetailOut(Schema):
+    ip: str
+    profile: SourceProfileOut | None
+    hits: int
+    first_seen: datetime | None
+    last_seen: datetime | None
+    clients: list[SourceClientOut]
+    range: Literal["24h", "7d", "30d", "90d"]
+    bucket: Literal["hour", "day"]
+    timeline: list[SourceActivityOut]  # Per client, every bucket of the range.
+    incidents: list[SourceIncidentOut]
+    rules: list[SourceRuleOut]
+    attack: list[SourceTechniqueOut]
+    decoys: list[SourceDecoyOut]
+    usernames: list[SourceUserOut]
+    methods: list[SourceMethodOut]
+    passwords: int  # How many different passwords it tried (by keyed digest); never the passwords.
+    tools: list[SourceToolOut]
+    payloads: list[SourcePayloadOut]
+    related: list[SourceRelatedOut]
+
+
+class EnrichSourceOut(Schema):
+    name: str  # geo, asn, ip2asn, or feed:<id>
+    detail: str
+    fetched: datetime | None
+    checked: datetime | None
+    error: str
+    entries: int | None
+
+
+class EnrichmentOut(Schema):
+    enabled: bool
+    ptr: Literal["tor", "off"]
+    attribution: str
+    sources: list[EnrichSourceOut]
+    profiles: int
+
+
 class IncidentOut(Schema):
     id: int
     client: str
