@@ -34,9 +34,14 @@ def _ensure_private(path: Path, text: str):
         _write_private(path, text)
 
 
-def init_layout(base: Path, hosts: list[str], operator_password: bool = True, fetch: bool = False) -> InitResult:
+def init_layout(base: Path, hosts: list[str], operator_password: bool = True, fetch: bool = False, ssh: bool = False,
+                capture: str | None = None) -> InitResult:
     """The host layout and its private files; `fetch` turns payload fetching on ([fetch] enabled, the samples
-    directory), for the compose profile `fetch` that install.sh starts."""
+    directory), for the compose profile `fetch` that install.sh starts. `ssh` points the sensor at the Cowrie
+    service of the compose profile `ssh` and its log; `capture` writes the organization's default capture level
+    (`standard` keeps no cleartext passwords or sessions; research, the default, needs no line)."""
+    if capture not in (None, "research", "standard"):
+        raise ValueError("capture must be research or standard")
     base = Path(base)
     manager, sensor, out = (base / name for name in ("manager", "sensor", "out"))
     password_file = manager / "operator.pass"
@@ -69,12 +74,19 @@ path = "/out/archive.ndjson"
 # Payloads research sessions ask for, fetched through the bundled Tor client (docs/payload-fetching.md).
 enabled = true
 egress = "tor"
-''' if fetch else ""))
+''' if fetch else "") + ('''[capture]
+# What protocol decoys keep (docs/research.md): no cleartext passwords, commands or sessions.
+default = "standard"
+''' if capture == "standard" else ""))
     _ensure_private(sensor / "sensor.toml", '''manager = "http://manager:18720"
 bind = "0.0.0.0"
 credential_file = "sensor.key"
 spool = "events.sqlite3"
-''')
+''' + ('''# The SSH decoy: sessions relayed to Cowrie, and what Cowrie logged of them (docs/research.md).
+cowrie_host = "cowrie"
+cowrie_port = 2222
+cowrie_log = "/cowrie-log/cowrie.json"
+''' if ssh else ""))
     return InitResult(manager, sensor, out, password_file, True)
 
 

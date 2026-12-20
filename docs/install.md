@@ -91,11 +91,26 @@ Set these environment variables before running the installer.
 | `DF_DEPLOY_URL` | this repository at `DF_REF` | Where the Compose files are downloaded from; set it to a mirror of `deploy/` on a network that cannot reach GitHub. |
 | `DF_VERIFY` | `auto` | Signature check of the published image: `auto` checks when cosign is installed, `1` refuses to install without the check, `0` never checks. |
 | `DF_COSIGN` | `cosign` | The cosign program to use. |
+| `DF_FETCH` | `1` | `1` runs the fetch worker and its Tor client (compose profile `fetch`) and turns `[fetch]` on; `0` leaves payload fetching off. See [Payload fetching](payload-fetching.md). |
+| `DF_PROFILE` | `default` | `research` also runs the SSH decoy (Cowrie, compose profile `ssh`), points the sensor at it and its log, and starts from a sample plan with an SSH listener on port 18722 (host port 19722, loopback). See [Research capture](research.md). |
+| `DF_CAPTURE` | `research` | `standard` writes `[capture] default = "standard"`: no decoy keeps cleartext passwords, commands or sessions. Each deployment can still be switched in the console. |
+| `DF_DEMO` | `0` | `1` adds two demo clients whose hits raise every rule (`deceptionfield demo`), to look around before deploying. Archive them to put them away. |
 | `COMPOSE_PROJECT_NAME` | `deceptionfield` | Compose project name, saved in `.env` and used for the containers and the database volume. |
 
 The result is saved in `$DF_HOME/.env`. Edit it and run `docker compose up -d` in that directory to apply a change.
 
 To expose the manager beyond the host, put your own TLS reverse proxy in front of it and set `secure_cookies = true` and `hosts` in `manager/manager.toml` ([configuration](configuration.md)).
+
+## Demo data
+
+`DF_DEMO=1` adds two demo clients during the install. On an install that has no clients yet and no observations, add them later with:
+
+```sh
+cd ~/deceptionfield
+docker compose run --rm manager --config /config/manager.toml demo
+```
+
+The demo switches the organization to `mssp` mode and creates "Northwind Dental (demo)" and "Acme Legal LLP (demo)". Each has a site, a decoy plan of protocol decoys, decoy hosts, a poison watch and a decoy file, and canary tokens of most kinds. It adds ten days of hits from documentation and private addresses that raise every rule, through the same paths real hits take. It sends nothing anywhere, because no destination is configured. Archive the two clients to put the demo away. It refuses a database that already holds clients or observations.
 
 ## Files and permissions
 

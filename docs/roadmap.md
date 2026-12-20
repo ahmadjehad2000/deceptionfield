@@ -20,10 +20,15 @@ Deceptionfield is a complete deception platform today, and every part of it is i
 - Honey AWS keys, Azure applications and GCP keys, read from the providers' own logs. See [Cloud tripwires](cloud-tripwires.md).
 - Honey Entra and Active Directory accounts. See [Identity tripwires](identity-tripwires.md).
 - Tripwires for AI agents: a decoy MCP tool server, a honey LLM API key, canary documents and a decoy agent card. See [AI-agent tripwires](ai-agent-tripwires.md).
+- Protocol decoys for SMB, Remote Desktop, LDAP, SQL Server, MySQL, Redis, Telnet, FTP, SNMP, VNC, Git and the Kubernetes API, with client fingerprints and challenge-responses tested against planted passwords and never stored. See [Protocol decoys](protocol-decoys.md).
+- Breadcrumbs: credential files on endpoints that lead to a protocol decoy and name the host they were read on. See [Breadcrumbs](breadcrumbs.md).
+- Decoy hosts claimed on the LAN by a Linux agent, and detection of LLMNR, NetBIOS and mDNS poisoners. See [Decoy hosts](decoy-hosts.md) and [Name poisoning detection](name-poisoning.md).
+- File tokens (Word, Excel, PDF, QR code, Windows folder, WireGuard, MySQL dump, kubeconfig, email) and web app traps for Python and Node applications. See [Canary tokens](canaries.md#file-tokens) and [Web app deception](web-deception.md).
+- Research capture, on by default: whole sessions through Cowrie, passwords encrypted for a limited time, payloads fetched through Tor and kept unrun, and a JSON lines or CSV export. See [Research capture](research.md).
 
 **One incident, delivered where you work**
 
-- Every rule has a severity and MITRE ATT&CK techniques, and findings from one source are grouped into one incident with a fixed playbook. The rules include `decoy-credential-tried` (high) for a sign-in tried on a decoy and `decoy-service-data` (low) for data sent to a decoy TCP service. See [Architecture](architecture.md#rules-and-incidents).
+- Every rule has a severity and MITRE ATT&CK techniques, and findings from one source are grouped into one incident with a fixed playbook. Thirty rules, from `decoy-service-data` (low) to `decoy-lateral-movement` and `breadcrumb-followed` (critical). See [Architecture](architecture.md#rules-and-incidents).
 - An evidence panel and API for every finding: what was touched, by whom, and what they sent. See [Finding evidence](api.md#finding-evidence).
 - Notices to webhook, Slack, Teams, email, PagerDuty, Opsgenie, syslog and Splunk, with per-client routing and an OCSF Detection Finding in every notice. See [Notifications and integrations](notifications.md).
 - One PSA ticket per incident in ConnectWise, Autotask or HaloPSA.
@@ -48,6 +53,9 @@ Deceptionfield is a complete deception platform today, and every part of it is i
 - **Agent updates.** Updating enrolled agents from the manager.
 - **macOS.** Open detection for decoy files, next to the drift detection there today.
 - **MCP.** The newest protocol revision, next to the revision supported today.
+- **Decoy hosts beyond Linux.** Claiming addresses from Windows and macOS agents, and IPv6.
+- **Coverage for the new surfaces.** Protocol decoys, decoy hosts, the poison watch and web app traps in the coverage score; today they are shown, not scored.
+- **Published SDK packages.** The web app trap middleware on PyPI and npm, next to the release archives.
 - **AI-assisted decoy planning.** Plans tailored to each client's environment.
 
 The order may change as design partners tell us what matters most to them.

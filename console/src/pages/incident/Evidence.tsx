@@ -37,7 +37,7 @@ const EXPLOIT: Record<string, string> = {
   "ftp-site-command": "An FTP SITE command",
 };
 const SCHEME: Record<string, string> = {
-  ntlmv1: "NTLMv1", ntlmv2: "NTLMv2", "mysql-native": "MySQL native password", "mysql-sha2": "MySQL caching SHA-2", vnc: "VNC DES challenge",
+  ntlmv1: "NTLMv1", ntlmv2: "NTLMv2", "mysql-native": "MySQL native password", "mysql-sha2": "MySQL caching SHA-2", vnc: "VNC DES",
 };
 const CLASS: Record<string, string> = { U: "upper case", l: "lower case", d: "digits", s: "symbols" };
 const AUTHORIZATION: Record<string, string> = {
@@ -127,7 +127,8 @@ export function factsOf(e: FindingEvidence): Fact[] {
       add("Client named itself", credential.client_name);
       add("Sent as", words(SIGN_IN, credential.method));
       if (credential.scheme) {
-        add("Password", `Answered a ${words(SCHEME, credential.scheme)} challenge. The response was tested against this client's planted passwords and not kept; its fingerprint is ${credential.response_fingerprint}`);
+        const scheme = words(SCHEME, credential.scheme);
+        add("Password", `Answered ${/^(NTLM|[AEIOU])/.test(scheme) ? "an" : "a"} ${scheme} challenge. The response was tested against this client's planted passwords and not kept; its fingerprint is ${credential.response_fingerprint}`);
       } else {
         add("Password", credential.password_length === null ? "None was sent"
           : `${credential.cleartext_held ? "Held encrypted for research; an administrator can reveal it" : "Not kept"}. It was ${count(credential.password_length, "byte")} long; a repeat of the same password has the fingerprint ${credential.password_digest}`);

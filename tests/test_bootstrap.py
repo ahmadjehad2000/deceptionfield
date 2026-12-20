@@ -1,4 +1,5 @@
 import sys
+from pathlib import Path
 import stat
 import tomllib
 
@@ -135,3 +136,23 @@ def test_fetch_turns_payload_fetching_on_with_a_samples_directory(tmp_path):
     plain = tmp_path / "plain"
     bootstrap.init_layout(plain, [])
     assert "fetch" not in tomllib.loads((plain / "manager" / "manager.toml").read_text())
+
+
+def test_the_research_profile_points_the_sensor_at_cowrie_and_standard_capture_is_written(tmp_path):
+    bootstrap.init_layout(tmp_path, [], ssh=True, capture="standard")
+    sensor = tomllib.loads((tmp_path / "sensor" / "sensor.toml").read_text())
+    assert (sensor["cowrie_host"], sensor["cowrie_port"], sensor["cowrie_log"]) == ("cowrie", 2222,
+                                                                                    "/cowrie-log/cowrie.json")
+    assert tomllib.loads((tmp_path / "manager" / "manager.toml").read_text())["capture"] == {"default": "standard"}
+    plain = tmp_path / "plain"
+    bootstrap.init_layout(plain, [], capture="research")
+    assert "capture" not in tomllib.loads((plain / "manager" / "manager.toml").read_text())
+    assert "cowrie_host" not in tomllib.loads((plain / "sensor" / "sensor.toml").read_text())
+    with pytest.raises(ValueError):
+        bootstrap.init_layout(tmp_path / "bad", [], capture="full")
+
+
+def test_the_research_sample_is_a_valid_plan_with_an_ssh_decoy():
+    from deceptionfield.services import parse_manifest
+    text = (Path(__file__).resolve().parent.parent / "examples" / "research.yaml").read_text()
+    assert [row["protocol"] for row in parse_manifest(text)["listeners"]] == ["http", "ssh"]

@@ -71,7 +71,9 @@ services:
   ingress:
     restart: unless-stopped
     image: nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a
-    ports: ["127.0.0.1:${DF_MANAGER_PORT:-19720}:18720","127.0.0.1:${DF_SENSOR_PORT:-19721}:18721"]
+    # The SSH decoy port is loopback until DF_SSH_PUBLISH says otherwise (<address>:22 to face a network).
+    ports: ["127.0.0.1:${DF_MANAGER_PORT:-19720}:18720","127.0.0.1:${DF_SENSOR_PORT:-19721}:18721",
+            "${DF_SSH_PUBLISH:-127.0.0.1:19722}:18722"]
     volumes: ["${DF_HOME}/ingress.conf:/etc/nginx/nginx.conf:ro"]
     depends_on: [manager,sensor]
     networks: [entry,wire]

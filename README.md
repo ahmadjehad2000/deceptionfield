@@ -6,8 +6,8 @@
 </p>
 
 <p align="center">
-  <strong>The open-source deception platform for MSSPs and security teams.</strong><br>
-  Plant decoys nobody should touch. The moment someone does, you get one clear incident: what happened, how serious it is and what to do next.
+  <strong>The open-source deception platform for MSSPs, security teams and researchers.</strong><br>
+  Fake SMB, RDP and LDAP servers on your network in one command. The first sign-in is an incident that names the account, the domain and the workstation that tried it.
 </p>
 
 <p align="center">
@@ -33,13 +33,27 @@ Deceptionfield gives you that signal without a vendor, a cloud account or a per-
 - **Built for service providers.** Tenancy, roles, routing, ticketing, client reports and usage metering are part of the core, not an add-on.
 - **Yours to run and extend.** Open source under AGPL-3.0, a documented REST API, an MCP server and standard formats (OCSF, MITRE ATT&CK).
 
+## Pick your path
+
+| You are | Start with | What you get |
+|---|---|---|
+| **A homelab or a researcher** | `DF_PROFILE=research` at install | An SSH honeypot (Cowrie) and protocol decoys that keep whole sessions: commands, passwords (encrypted) and the payloads intruders download, fetched through Tor and kept unrun. Export it all as JSON lines or STIX. See [Research capture](docs/research.md). |
+| **A security team** | The agent on a few servers, [protocol decoys](docs/protocol-decoys.md), [breadcrumbs](docs/breadcrumbs.md) on endpoints | Lateral movement caught at its first step: a planted credential used, a fake file server signed in to, a [poisoner](docs/name-poisoning.md) answering on the LAN, a [decoy host](docs/decoy-hosts.md) swept. One organization, no tenancy to set up. |
+| **An MSSP** | The setup wizard in `mssp` mode | Everything above for every client, with tenancy, roles, a client portal, PSA tickets, monthly reports and usage metering. |
+
+Not ready to deploy? `DF_DEMO=1` at install fills the console with two demo clients whose hits raise every rule.
+
 ## What it does
 
 | | |
 |---|---|
-| **Decoys on the network** | A sensor or the agent serves decoy documents over HTTP and HTTPS and TCP service banners, and records who asked and what they sent: the request, the user name of a sign-in tried (the password as a keyed fingerprint and a shape; with research capture, the default, its cleartext encrypted for a limited time) and the first bytes of a connection. A sign-in tried on a decoy raises the rule `decoy-credential-tried`, and data sent to a decoy TCP service raises `decoy-service-data`. An optional isolated SSH decoy (Cowrie) is included. |
+| **Decoys on the network** | A sensor or the agent serves decoy documents over HTTP and HTTPS, and [protocol decoys](docs/protocol-decoys.md) that speak SMB, Remote Desktop, LDAP, SQL Server, MySQL, Redis, Telnet, FTP, SNMP, VNC, Git and the Kubernetes API just far enough to read who signs in. A Windows domain account tried on a fake file server is `decoy-lateral-movement`, with its domain, workstation and the tool that sent it (impacket, NetExec, smbclient). A challenge-response is tested against your planted passwords and never stored. An isolated SSH decoy (Cowrie) keeps whole sessions. |
+| **Decoy hosts and poisoner detection** | A Linux agent claims [addresses no device has](docs/decoy-hosts.md) and answers on them: an ARP sweep or a port scan that reaches one is an incident. Every agent asks the LAN for [names that do not exist](docs/name-poisoning.md): an answer means Responder or another LLMNR, NetBIOS or mDNS poisoner. |
+| **Breadcrumbs** | [Credential files](docs/breadcrumbs.md) planted on endpoints (FileZilla, MySQL, SMB, Git, Redis), each copy with its own password, that point at a protocol decoy. Using one is critical, and the incident names the host it was read on. |
 | **Decoys on endpoints** | One Go agent for Windows, Linux and macOS places decoy files and reports the moment one is tampered with: changed, renamed or deleted on every platform, and opened on Windows and Linux, with the user and process behind it. Deploy it with a one-time token or through your RMM. |
-| **Canary tokens** | Links and DNS names you plant where no agent can go: a wiki page, a password vault entry, a config file. |
+| **Canary tokens** | Links, DNS names and [files](docs/canaries.md#file-tokens) you plant where no agent can go: Word, Excel and PDF documents that call home when opened, a QR code, a Windows folder, a WireGuard profile, a MySQL dump, a kubeconfig with its own decoy Kubernetes API, and an email address. |
+| **Web app traps** | A [middleware](docs/web-deception.md) for Python and Node puts decoy routes, a honey cookie and a hidden form field inside your own web application. A changed honey cookie is someone editing requests by hand. |
+| **Research capture and payloads** | On by default: commands, sessions and passwords (encrypted, 30 days, revealed only through an audited action). URLs an intruder tries to download are [fetched through Tor](docs/payload-fetching.md), hashed, typed and checked against URLhaus, never run. Switch any deployment to `standard`. |
 | **Cloud and identity tripwires** | Honey AWS keys, Azure applications, GCP service accounts, Entra users and Active Directory accounts. Use is read from the provider's own logs, or sent by a signed forwarder on a domain controller. Kerberoasting a honey account raises its own rule. |
 | **AI-agent tripwires** | A decoy MCP tool server, a honey LLM API key with its own endpoint, canary documents that tell an automated reader to call home, and a decoy agent card. They catch an intruder driving an agent, and an agent that follows instructions it found in what it read. |
 | **Incidents, not event streams** | Rules with severities and MITRE ATT&CK techniques group findings into incidents. Each incident explains itself from a fixed playbook: what happened, how bad, what to do next. |
@@ -51,6 +65,10 @@ Deceptionfield gives you that signal without a vendor, a cloud account or a per-
 | **Optional AI summaries** | Off by default. Point it at Ollama or any OpenAI-compatible server and switch it on per client. Client data is replaced by placeholders before it goes to a provider you do not run. Everything works with AI off. |
 
 ## See it
+
+**One sign-in on a fake file server, and you know who and from where.** impacket on workstation NWD-LT-0142 tried the domain account `j.morgan` on a decoy SMB server. The NTLM response was tested against the planted passwords and not kept. From `deceptionfield demo`.
+
+<a href="docs/screenshots/07-lateral-movement.png"><img src="docs/screenshots/07-lateral-movement.png" alt="The evidence of a critical lateral-movement finding: the user name, domain and workstation of an NTLM sign-in on a decoy SMB server, the client tool impacket, and the ATT&CK techniques" width="720"></a>
 
 **Every client, ranked by what needs attention.** The dashboard shows the worst open severity, open incidents, coverage and anything wrong with sensors, decoys or deliveries.
 
@@ -92,9 +110,10 @@ Deceptionfield gives you that signal without a vendor, a cloud account or a per-
 ```mermaid
 flowchart LR
   subgraph Client environments
-    A[Go agent<br>decoy files + listeners]
-    S[Docker sensor<br>HTTP / TCP / SSH decoys]
-    T[Canary tokens<br>links, DNS, honey credentials,<br>AI-agent lures]
+    A[Go agent<br>decoy files, protocol decoys,<br>decoy hosts, poison watch]
+    S[Docker sensor<br>HTTP / protocol / SSH decoys]
+    T[Canary tokens<br>links, DNS, files, honey credentials,<br>AI-agent lures]
+    WT[Web app middleware<br>decoy routes, honey cookie]
   end
   subgraph Your host
     I[Ingress] --> M[Manager<br>API, console, rules]
@@ -106,6 +125,7 @@ flowchart LR
   A -- events --> I
   S -- events --> I
   T -- hits --> I
+  WT -- signed reports --> I
   W --> N[Slack, Teams, email, PagerDuty,<br>Opsgenie, SIEM, PSA]
   M --> U[Console, client portal,<br>REST API, MCP]
 ```
@@ -119,6 +139,8 @@ You need Linux with Docker (Compose v2) and curl.
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.3/install.sh | sh
 ```
+
+Add `DF_DEMO=1` before `sh` to start with two demo clients, `DF_PROFILE=research` for the SSH honeypot, or `DF_CAPTURE=standard` to keep no cleartext passwords or sessions anywhere (`curl ... | DF_DEMO=1 sh`).
 
 The installer pulls the published image, starts PostgreSQL, the manager, a worker and a sensor in `~/deceptionfield`, bound to `127.0.0.1`, and prints a one-time setup code:
 
@@ -162,6 +184,7 @@ Deceptionfield delivers the full platform above today. Next on the list:
 
 - The newest MCP protocol revision, alongside the revision supported today.
 - AI-assisted decoy planning that tailors each client's plan to its environment.
+- Decoy hosts from Windows and macOS agents, and the new surfaces in the coverage score.
 
 Follow progress in [the roadmap](docs/roadmap.md).
 
@@ -175,8 +198,10 @@ Follow progress in [the roadmap](docs/roadmap.md).
 
 **Deploy decoys**
 
-- [Agent](docs/agent.md) · [Deploy with an RMM](docs/rmm.md) · [Canary tokens](docs/canaries.md)
-- [Cloud tripwires](docs/cloud-tripwires.md) · [Identity tripwires](docs/identity-tripwires.md) · [AI-agent tripwires](docs/ai-agent-tripwires.md)
+- [Agent](docs/agent.md) · [Deploy with an RMM](docs/rmm.md) · [Protocol decoys](docs/protocol-decoys.md) · [Breadcrumbs](docs/breadcrumbs.md)
+- [Decoy hosts](docs/decoy-hosts.md) · [Name poisoning detection](docs/name-poisoning.md) · [Web app deception](docs/web-deception.md)
+- [Canary tokens](docs/canaries.md) · [Cloud tripwires](docs/cloud-tripwires.md) · [Identity tripwires](docs/identity-tripwires.md) · [AI-agent tripwires](docs/ai-agent-tripwires.md)
+- [Research capture](docs/research.md) · [Payload fetching](docs/payload-fetching.md)
 
 **Operate it**
 

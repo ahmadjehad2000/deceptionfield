@@ -144,6 +144,7 @@ OTHER_STATE_WRITERS = {
     "canaries.py:move", "canarydns.py:__init__", "canarydns.py:_move", "canaryhttp.py:__init__",
     "canaryhttp.py:_move", "enrollment.py:_move", "incidents.py:move", "intelligence.py:dispatch",
     "fetcher.py:enqueue", "fetcher.py:claim", "fetcher.py:process",  # Fetch.state: the payload fetch queue.
+    "demo.py:_payload",  # The demo's one Fetch, made as the fetch worker leaves a retrieved one.
     "notify.py:notice_body",  # An unsaved copy of the incident, set to the notice's snapshot for its OCSF finding.
     "channels/__init__.py:probe_body",  # An unsaved Incident for a probe's OCSF finding.
     "psa.py:move_ticket",  # The one writer of a PsaTicket's state: any other ticket write shows up here too.

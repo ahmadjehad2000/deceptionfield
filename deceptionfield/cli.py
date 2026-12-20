@@ -250,6 +250,9 @@ def main():
     init.add_argument("--host", action="append", default=[])
     init.add_argument("--first-run", action="store_true", help="Do not create operator.pass; make the first administrator with a setup code")
     init.add_argument("--fetch", action="store_true", help="Turn on payload fetching through Tor ([fetch] enabled)")
+    init.add_argument("--ssh", action="store_true", help="Point the sensor at the Cowrie SSH decoy and its log")
+    init.add_argument("--capture", choices=["research", "standard"],
+                      help="The organization's capture level; research (the default) writes nothing")
     setup = commands.add_parser("setup")
     setup.add_argument("--sample", type=Path)
     setup.add_argument("--sensor-key-out", type=Path)
@@ -363,12 +366,14 @@ def main():
     bridge = commands.add_parser("mcp-stdio", help="Bridge MCP over stdio to a manager's /mcp endpoint")
     bridge.add_argument("--url", required=True, help="The manager's address, such as https://df.example.com")
     bridge.add_argument("--token-file", required=True, type=Path, help="A file holding one API token")
+    commands.add_parser("demo", help="Fill a fresh install with two demo clients whose hits raise every finding rule")
     token = commands.add_parser("issue-token")
     token.add_argument("--out",required=True,type=Path)
     args = parser.parse_args()
     if args.action == "init":
         from .bootstrap import init_layout
-        result = init_layout(args.base, args.host, operator_password=not args.first_run, fetch=args.fetch)
+        result = init_layout(args.base, args.host, operator_password=not args.first_run, fetch=args.fetch,
+                             ssh=args.ssh, capture=args.capture)
         print(("Created" if result.created else "Already initialised")
               + ("" if args.first_run else f" · operator password in {result.operator_password_file}"))
         return
@@ -432,6 +437,15 @@ def main():
     elif args.action == "cloud-worker":
         from . import cloud
         cloud.worker(args.once)
+    elif args.action == "demo":
+        from .demo import seed
+        try:
+            raised = seed()
+        except ValueError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            raise SystemExit(1) from None
+        print(f"Demo ready: {sum(raised.values())} findings of {len(raised)} rules for two demo clients. "
+              "Sign in to the console to look around; archive the clients to put the demo away.")
     elif args.action == "usage":
         run_usage_export(args)
     elif args.action == "research":

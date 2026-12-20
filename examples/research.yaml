@@ -1,0 +1,12 @@
+schema_version: 1
+site: north
+sensor: build
+assets:
+  inventory: |
+    Build server inventory
+    Backups: rsync to backup02 nightly, key in /root/.ssh/backup_ed25519
+listeners:
+  - {id: archive, protocol: http, port: 18721, peer_topology: intermediary}
+  - {id: shell, protocol: ssh, port: 18722, peer_topology: intermediary}
+placements:
+  - {id: inventory, listener: archive, asset: inventory, title: Build inventory, audience: restricted, owner: Platform engineering, path: /build-inventory}

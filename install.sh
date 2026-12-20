@@ -25,6 +25,15 @@ DF_COSIGN=${DF_COSIGN:-cosign}
 # [fetch] on; 0 leaves both off. See docs/payload-fetching.md.
 DF_FETCH=${DF_FETCH:-1}
 case $DF_FETCH in 0|1) ;; *) echo "deceptionfield: DF_FETCH must be 0 or 1" >&2; exit 1 ;; esac
+# DF_PROFILE=research adds the SSH decoy (Cowrie, compose profile ssh) and a sample plan that relays SSH to it,
+# for a honeypot that records whole sessions. DF_CAPTURE=standard makes every decoy keep no cleartext passwords
+# or sessions (docs/research.md). DF_DEMO=1 fills the new install with two demo clients (deceptionfield demo).
+DF_PROFILE=${DF_PROFILE:-default}
+case $DF_PROFILE in default|research) ;; *) echo "deceptionfield: DF_PROFILE must be default or research" >&2; exit 1 ;; esac
+DF_CAPTURE=${DF_CAPTURE:-research}
+case $DF_CAPTURE in research|standard) ;; *) echo "deceptionfield: DF_CAPTURE must be research or standard" >&2; exit 1 ;; esac
+DF_DEMO=${DF_DEMO:-0}
+case $DF_DEMO in 0|1) ;; *) echo "deceptionfield: DF_DEMO must be 0 or 1" >&2; exit 1 ;; esac
 SIGNER="^https://github\\.com/$REPO/\\.github/workflows/release\\.yml@refs/tags/v"
 ISSUER=https://token.actions.githubusercontent.com
 FILES="compose.yaml ingress.conf cowrie.cfg userdb.txt"
@@ -172,15 +181,20 @@ DF_MANAGER_PORT=$DF_MANAGER_PORT
 DF_SENSOR_PORT=$DF_SENSOR_PORT
 COMPOSE_PROJECT_NAME=$COMPOSE_PROJECT_NAME
 ENV
-if [ "$DF_FETCH" -eq 1 ]; then echo "COMPOSE_PROFILES=fetch" >> "$DF_HOME/.env"; fi
+profiles=
+if [ "$DF_FETCH" -eq 1 ]; then profiles=fetch; fi
+if [ "$DF_PROFILE" = research ]; then profiles=${profiles:+$profiles,}ssh; fi
+if [ -n "$profiles" ]; then echo "COMPOSE_PROFILES=$profiles" >> "$DF_HOME/.env"; fi
 fi
 
 # 5. Private files, created as the host user (never repeated once manager.toml exists)
 if [ "$init_done" -eq 0 ]; then
   echo "Creating configuration and secrets..."
-  fetch_flag=
-  if [ "$DF_FETCH" -eq 1 ]; then fetch_flag=--fetch; fi
-  docker run --rm --user "$(id -u):$(id -g)" -v "$DF_HOME:/data" "$IMAGE" init /data --first-run $fetch_flag
+  flags="--capture $DF_CAPTURE"
+  if [ "$DF_FETCH" -eq 1 ]; then flags="$flags --fetch"; fi
+  if [ "$DF_PROFILE" = research ]; then flags="$flags --ssh"; fi
+  # shellcheck disable=SC2086 # the flags are words of our own, split on purpose
+  docker run --rm --user "$(id -u):$(id -g)" -v "$DF_HOME:/data" "$IMAGE" init /data --first-run $flags
 fi
 
 # Hand the private directories to the container user (uid 10001) before anything runs as it.
@@ -191,8 +205,14 @@ docker run --rm --user 0 --entrypoint chown -v "$DF_HOME:/data" "$IMAGE" -R 1000
 echo "Starting the database..."
 compose up -d --wait postgres
 echo "Setting up the first site and sensor..."
+sample=workspace
+if [ "$DF_PROFILE" = research ]; then sample=research; fi
 compose run --rm --no-deps -v "$DF_HOME/sensor:/sensor" manager --config /config/manager.toml setup --first-run \
-  --sample /opt/app/examples/workspace.yaml --sensor-key-out /sensor/sensor.key </dev/null
+  --sample "/opt/app/examples/$sample.yaml" --sensor-key-out /sensor/sensor.key </dev/null
+if [ "$DF_DEMO" -eq 1 ]; then
+  echo "Adding the demo clients..."
+  compose run --rm --no-deps manager --config /config/manager.toml demo </dev/null || echo "deceptionfield: the demo was not added (see above); the install itself is complete."
+fi
 
 # 8. Everything else
 echo "Starting deceptionfield..."
