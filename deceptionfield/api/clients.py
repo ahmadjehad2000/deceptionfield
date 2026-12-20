@@ -94,6 +94,31 @@ def get_client(request, slug: str):
     return _out(_client(request.auth, slug))
 
 
+@router.get("/{slug}/checklist")
+def checklist(request, slug: str):
+    """What is left to set up for this client, for the "Finish setting up" list on its page: a saved plan, a
+    sensor or agent that reported, a planted canary token, alerts that reach someone, and (install-wide) a passed
+    reachability self-test. `done` is true when every item is; `link` is the console page that finishes an item."""
+    from ..models import CanaryToken, SelfTest, Sensor
+    client = _client(request.auth, slug)
+    now = timezone.now()
+    deliveries = health.delivery_health([client], now).get(client.slug, [])
+    test = SelfTest.objects.exclude(completed=None).order_by("-pk").first()
+    path = f"/clients/{client.slug}"
+    items = [
+        {"id": "plan", "label": "Choose the decoy plan", "done": client.plan is not None, "link": f"{path}/onboard?step=plan"},
+        {"id": "sensor", "label": "Deploy an agent or sensor", "link": f"{path}/onboard?step=kit",
+         "done": Sensor.objects.filter(site__client=client, retired=False, seen__isnull=False).exists()},
+        {"id": "token", "label": "Plant a canary token", "link": f"{path}#canary-tokens",
+         "done": CanaryToken.objects.filter(site__client=client, state="active").exists()},
+        {"id": "alerts", "label": "Route alerts to someone", "link": f"{path}/destinations",
+         "done": any(row["scope"] in ("org", "client") for row in deliveries)},
+        {"id": "reachability", "label": "Check that tokens are reachable from the internet",
+         "link": "/settings?tab=reachability", "done": bool(test and test.ok)},
+    ]
+    return {"items": items, "done": all(item["done"] for item in items)}
+
+
 @router.post("/{slug}/archive", response=ClientOut)
 def archive_client(request, slug: str):
     client = _client(request.auth, slug)

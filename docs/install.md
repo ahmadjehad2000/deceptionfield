@@ -142,7 +142,7 @@ rm manager.toml
 
 Then restart what reads the file: `docker compose --project-directory "$DF_HOME" restart manager worker` (and `sensor` after a sensor change).
 
-Take a backup of the state directories with a root container, which writes a tarball you own:
+The `backup` service already backs up the database and `manager/` every day into `backups/` (also uid 10001; each archive mode 0600): see [Backups](backups.md). For a one-off copy of every state directory, use a root container, which writes a tarball you own:
 
 ```sh
 docker run --rm --user 0 --entrypoint sh -v "$DF_HOME:/data:ro" -v "$PWD:/backup" "$IMAGE" \

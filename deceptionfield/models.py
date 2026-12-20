@@ -908,6 +908,23 @@ class SelfTest(models.Model):
     result = models.JSONField(default=list)
 
 
+class Heartbeat(models.Model):
+    """The last sign of life of one long-running service (upkeep.beat): at most one write a minute each."""
+    service = models.CharField(max_length=40, primary_key=True)
+    version = models.CharField(max_length=40, blank=True)
+    host = models.CharField(max_length=255, blank=True)
+    started = models.DateTimeField(default=timezone.now)
+    at = models.DateTimeField(default=timezone.now)
+
+
+class BackupRequest(models.Model):
+    """"Back up now" from the console: the backup service (deploy/backup.sh) polls for these and marks them done."""
+    actor = models.CharField(max_length=150)
+    requested = models.DateTimeField(default=timezone.now)
+    done = models.DateTimeField(null=True, blank=True)
+    ok = models.BooleanField(null=True)
+
+
 class PacketCapture(models.Model):
     """The packets of one observation's conversation that its agent captured and uploaded (packets.receive): kept
     as PCAP_DIR/<file>, the gzipped pcapng encrypted under the manager's secret, until PCAP_RETENTION_DAYS."""

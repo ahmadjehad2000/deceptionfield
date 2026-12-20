@@ -229,10 +229,12 @@ def minute(now):
     reports.tick(now, narrate=False)
 
 
-def worker(once=False, process=work):
+def worker(once=False, process=work, service="worker"):
     last_minute = None
     while True:
         try:
+            from . import upkeep
+            upkeep.beat(service)
             claimed = process()
             if process is work:  # The default worker also runs custom detections, playbook packs and self-tests.
                 from . import detections, packs, reachability

@@ -53,7 +53,7 @@ entry=
 if [ "$DF_TUNNEL" -eq 1 ]; then entry=tunnel; elif [ -n "$DF_PUBLIC_HOST" ]; then entry=caddy; fi
 SIGNER="^https://github\\.com/$REPO/\\.github/workflows/release\\.yml@refs/tags/v"
 ISSUER=https://token.actions.githubusercontent.com
-FILES="compose.yaml ingress.conf cowrie.cfg userdb.txt caddy/Caddyfile caddy/Caddyfile.console"
+FILES="compose.yaml ingress.conf cowrie.cfg userdb.txt backup.sh caddy/Caddyfile caddy/Caddyfile.console"
 
 die() { echo "deceptionfield: $*" >&2; exit 1; }
 
@@ -238,8 +238,10 @@ if [ "$init_done" -eq 0 ]; then
 fi
 
 # Hand the private directories to the container user (uid 10001) before anything runs as it.
-mkdir -p "$DF_HOME/samples" "$DF_HOME/enrich" "$DF_HOME/captures"
-docker run --rm --user 0 --entrypoint chown -v "$DF_HOME:/data" "$IMAGE" -R 10001:10001 /data/manager /data/sensor /data/out /data/samples /data/enrich /data/captures
+# backups belongs to the container user too: the manager reads its status; the backup service (root) writes 0600
+# archives, which hold the database and the manager's secrets.
+mkdir -p "$DF_HOME/samples" "$DF_HOME/enrich" "$DF_HOME/captures" "$DF_HOME/backups"
+docker run --rm --user 0 --entrypoint chown -v "$DF_HOME:/data" "$IMAGE" -R 10001:10001 /data/manager /data/sensor /data/out /data/samples /data/enrich /data/captures /data/backups
 
 # 6-7. Database, then migrate and seed (setup is idempotent)
 echo "Starting the database..."

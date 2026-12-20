@@ -68,11 +68,12 @@ afterEach(() => {
 const current = () => screen.getByRole("listitem", { current: "step" }).textContent;
 const type = (label: RegExp | string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-test("resumes at Mode when the admin exists and the organization name is still the default", async () => {
+test("resumes at Brand when the admin exists and the organization name is still the default", async () => {
   stub(status(true));
   renderSetup();
-  await screen.findByRole("radio", { name: /single organization/i });
-  expect(current()).toMatch(/Mode/);
+  await screen.findByLabelText(/display name/i);
+  expect(current()).toMatch(/Brand/);
+  expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Admin", "Brand", "Alert channel", "Finish"]);
 });
 
 test("resumes at Brand once the mode is set and the name is not the default", async () => {
@@ -179,9 +180,9 @@ test("a short password is refused before sending", async () => {
   expect(calls.some((c) => c.path === "/setup/admin")).toBe(false);
 });
 
-test("redeeming the code signs the session in and moves to Mode", async () => {
+test("redeeming the code signs the session in and moves to Brand", async () => {
   let created = false;
-  stub((c) => {
+  const calls = stub((c) => {
     if (c.path === "/setup" && c.method === "GET") return json(200, { complete: false, admin_created: created });
     if (c.path === "/setup/admin") {
       created = true;
@@ -196,27 +197,20 @@ test("redeeming the code signs the session in and moves to Mode", async () => {
   // The recovery codes are shown once before the wizard goes on.
   expect(await screen.findAllByText(/^abcde-fghi\d$/)).toHaveLength(10);
   fireEvent.click(screen.getByRole("button", { name: /i saved these codes/i }));
-  await screen.findByRole("radio", { name: /single organization/i });
-  expect(current()).toMatch(/Mode/);
-});
-
-test("a 401 when saving the mode sends the user to login", async () => {
-  const assign = vi.fn();
-  vi.stubGlobal("location", { ...window.location, pathname: "/app/setup", search: "", assign });
-  stub((c) => status(true)(c) ?? (c.path === "/org" && c.method === "PATCH" ? json(401, { detail: "Not authenticated" }) : undefined));
-  renderSetup();
-  fireEvent.click(await screen.findByRole("radio", { name: /mssp/i }));
-  fireEvent.click(screen.getByRole("button", { name: /next/i }));
-  await waitFor(() => expect(assign).toHaveBeenCalledWith("/login/?next=" + encodeURIComponent("/app/setup")));
-});
-
-test("Next on Mode saves the mode and continues to Brand", async () => {
-  const calls = stub((c) => status(true)(c) ?? (c.path === "/org" && c.method === "PATCH" ? json(200, { ...ORG, mode: "mssp" }) : undefined));
-  renderSetup();
-  fireEvent.click(await screen.findByRole("radio", { name: /mssp/i }));
-  fireEvent.click(screen.getByRole("button", { name: /next/i }));
   await screen.findByLabelText(/display name/i);
-  expect(calls.find((c) => c.method === "PATCH")?.body).toEqual({ mode: "mssp" });
+  expect(current()).toMatch(/Brand/);
+  expect(calls.find((c) => c.path === "/setup/admin")?.body.mode).toBe("single");
+  await waitFor(() => expect(document.activeElement?.textContent).toBe("Brand it"));
+});
+
+test("the mode is chosen on the admin step and sent with the account", async () => {
+  const calls = stub((c) => (c.path === "/setup/admin" ? json(201, { username: "boss", codes: CODES }) : status(false)(c)));
+  renderSetup();
+  await fillAdmin();
+  fireEvent.click(screen.getByRole("radio", { name: /mssp/i }));
+  await redeem();
+  await screen.findAllByText(/^abcde-fghi\d$/);
+  expect(calls.find((c) => c.path === "/setup/admin")?.body).toMatchObject({ username: "boss", mode: "mssp" });
 });
 
 async function toBrand() {
@@ -228,8 +222,6 @@ async function toBrand() {
   });
   const calls = (globalThis.fetch as any).mock;
   renderSetup();
-  fireEvent.click(await screen.findByRole("radio", { name: /single organization/i }));
-  fireEvent.click(screen.getByRole("button", { name: /next/i }));
   await screen.findByLabelText(/display name/i);
   return calls;
 }
@@ -240,7 +232,7 @@ test("Brand rejects a short hex colour before sending", async () => {
   type(/primary colour/i, "#12");
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
   expect(await screen.findByText(/#rrggbb/i)).toBeTruthy();
-  expect(mock.calls.filter((c: any[]) => c[1]?.method === "PATCH")).toHaveLength(1); // the Mode save only
+  expect(mock.calls.filter((c: any[]) => c[1]?.method === "PATCH")).toHaveLength(0);
 });
 
 test("Brand sends valid values and moves to the alert channel", async () => {
@@ -251,7 +243,7 @@ test("Brand sends valid values and moves to the alert channel", async () => {
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
   await screen.findByLabelText(/channel type/i);
   const patches = mock.calls.filter((c: any[]) => c[1]?.method === "PATCH").map((c: any[]) => JSON.parse(c[1].body));
-  expect(patches[1]).toEqual({ name: "Acme Security", branding: { display_name: "Acme Security", primary: "#112233", accent: "#AABBCC" } });
+  expect(patches[0]).toEqual({ name: "Acme Security", branding: { display_name: "Acme Security", primary: "#112233", accent: "#AABBCC" } });
 });
 
 test("Brand refuses a logo that is not a PNG", async () => {
@@ -404,7 +396,7 @@ test("while /me is still pending after redeeming, the page says it is signing in
   await screen.findByText(/signing you in/i);
   expect(screen.queryByRole("link", { name: /sign in/i })).toBeNull();
   release();
-  await screen.findByRole("radio", { name: /single organization/i });
+  await screen.findByLabelText(/display name/i);
   expect(screen.queryByRole("link", { name: /sign in/i })).toBeNull();
 });
 
@@ -489,12 +481,12 @@ test("a failed submit focuses the first invalid field", async () => {
 });
 
 test("moving to a new step focuses its heading", async () => {
-  stub((c) => status(true)(c) ?? (c.path === "/org" && c.method === "PATCH" ? json(200, ORG) : undefined));
+  stub((c) => status(true)(c) ?? (c.path === "/org" && c.method === "PATCH" ? json(200, { ...ORG, name: "Acme", branding: { display_name: "Acme" } }) : undefined));
   renderSetup();
-  fireEvent.click(await screen.findByRole("radio", { name: /mssp/i }));
+  type(await screen.findByLabelText(/display name/i).then(() => /display name/i), "Acme");
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
-  await screen.findByLabelText(/display name/i);
-  await waitFor(() => expect(document.activeElement?.textContent).toBe("Brand it"));
+  await waitFor(() => expect(current()).toMatch(/Alert/));
+  await waitFor(() => expect((document.activeElement as HTMLElement | null)?.tagName).toBe("H2"));
 });
 
 test("an invalid colour focuses the colour field", async () => {
@@ -516,7 +508,7 @@ test("a rejected logo does not block Next and says no logo is kept", async () =>
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
   await screen.findByLabelText(/channel type/i);
   const patches = mock.calls.filter((c: any[]) => c[1]?.method === "PATCH").map((c: any[]) => JSON.parse(c[1].body));
-  expect(patches[1].branding.logo).toBeUndefined();
+  expect(patches[0].branding.logo).toBeUndefined();
 });
 
 test("a rejected logo keeps the previous valid one and says so", async () => {
@@ -529,7 +521,7 @@ test("a rejected logo keeps the previous valid one and says so", async () => {
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
   await screen.findByLabelText(/channel type/i);
   const patches = mock.calls.filter((c: any[]) => c[1]?.method === "PATCH").map((c: any[]) => JSON.parse(c[1].body));
-  expect(patches[1].branding.logo).toMatch(/^data:image\/png;base64,/);
+  expect(patches[0].branding.logo).toMatch(/^data:image\/png;base64,/);
 });
 
 test("Remove logo and cancelling the file dialog clear the logo error", async () => {

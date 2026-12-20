@@ -31,7 +31,9 @@ services:
       DF_TRUSTED_PROXIES: ${DF_PUBLIC_PREFIX:-172.31.250}.2,${DF_PUBLIC_PREFIX:-172.31.250}.3
     # samples: payloads the fetch worker kept, for the audited download (read-only here).
     # captures: opt-in packet captures agents upload, kept encrypted (docs/packet-capture.md).
-    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/samples:/samples:ro","${DF_HOME}/captures:/captures"]
+    # backups: what the backup service wrote, for Settings, Health and backups (read-only here).
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/samples:/samples:ro","${DF_HOME}/captures:/captures",
+              "${DF_HOME}/backups:/backups:ro"]
     depends_on:
       postgres: {condition: service_healthy}
     networks: [database,wire,public]
@@ -96,6 +98,18 @@ services:
     volumes: ["${DF_HOME}/ingress.conf:/etc/nginx/nginx.conf:ro"]
     depends_on: [manager,sensor]
     networks: [entry,wire]
+  # Daily backups of the database and of manager/ (its configuration and secrets) into DF_HOME/backups, kept as
+  # Settings, Health and backups says; "Back up now" in the console; restore: docker compose run --rm backup restore FILE
+  backup:
+    restart: unless-stopped
+    image: postgres:16@sha256:820b1558a744efeda508506fd85bff573cec8b6941ff4790ef4884a526dd6e86
+    entrypoint: ["sh","/backup.sh"]
+    command: ["loop"]
+    secrets: [db]
+    volumes: ["${DF_HOME}/backup.sh:/backup.sh:ro","${DF_HOME}/backups:/backups","${DF_HOME}/manager:/data/manager:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [database]
   # The public entry point (profile "public"): automatic HTTPS for DF_PUBLIC_HOST from Let's Encrypt, serving the
   # token paths, agent sync and agent downloads (and the console with DF_PUBLIC_CONSOLE=1). docs/reachability.md.
   caddy:

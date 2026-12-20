@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from ..models import EnrichSource, Observation, SourceProfile
 from . import data, feeds, profile
-from .. import config
+from .. import config, upkeep
 
 log = logging.getLogger(__name__)
 
@@ -95,13 +95,15 @@ def worker(once=False, client=None, sleep=time.sleep):
         if once:
             return
         while True:
-            sleep(3600)
+            upkeep.beat("enrich-worker")
+            sleep(60)
     store = data.Store(settings.ENRICH_DIR)
     feed_ids = config.value("enrich.feeds")
     dataset = None
     refreshed = pruned = None
     while True:
         now = timezone.now()
+        upkeep.beat("enrich-worker")
         try:
             if refreshed is None or now - refreshed >= REFRESH_EVERY:
                 changed = data.refresh(store, now=now, client=client, geo=config.value("enrich.geo"), feed_ids=feed_ids)

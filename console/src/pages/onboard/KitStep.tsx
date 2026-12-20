@@ -45,7 +45,7 @@ function Downloads({ files }: { files: Record<string, string> }) {
   );
 }
 
-export function KitStep({ slug, kit, tryPath, onKit, onNext, onBack, onPlaced }: { slug: string; kit: Kit | null; tryPath: string | null; onKit: (k: Kit) => void; onNext: () => void; onBack: () => void; onPlaced: (p: Placed) => void }) {
+export function KitStep({ slug, kit, tryPath, onKit, onNext, onBack, onPlaced, onSkip }: { slug: string; kit: Kit | null; tryPath: string | null; onKit: (k: Kit) => void; onNext: () => void; onBack: () => void; onPlaced: (p: Placed) => void; onSkip?: () => void }) {
   const sensors = useLoad<Sensor[]>(`/sensors?client=${encodeURIComponent(slug)}`);
   const problemWith = (value: string) => {
     if (!/^[a-z][a-z0-9-]*$/.test(value)) return "Use lowercase letters, digits and hyphens, starting with a letter.";
@@ -179,6 +179,7 @@ export function KitStep({ slug, kit, tryPath, onKit, onNext, onBack, onPlaced }:
         <div className="actions">
           <button type="button" onClick={onBack}>Back</button>
           <button type="button" className="primary" onClick={() => setHow({ kind: draft })}>Continue</button>
+          {onSkip && <button type="button" className="link-button" onClick={onSkip}>Skip: deploy later from the client page</button>}
         </div>
       </div>
     );

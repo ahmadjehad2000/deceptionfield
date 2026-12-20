@@ -242,6 +242,8 @@ Roles: viewers read; analysts and operators dispose findings; engineers change p
 
 ## Backup
 
+The `backup` service takes a daily backup of the database and of `manager/` (configuration and secrets) into `DF_HOME/backups`, keeps 14 and takes one on demand. See [Backups](backups.md). The manual steps below remain for a one-off copy or an install without the service.
+
 With the ingress, sensor and worker stopped and PostgreSQL running:
 
 ```sh

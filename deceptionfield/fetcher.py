@@ -571,6 +571,8 @@ def worker(once=False):
     last = None
     while True:
         try:
+            from . import upkeep
+            upkeep.beat("fetch-worker")
             done = work() or ptr_work()
             minute = timezone.now().replace(second=0, microsecond=0)
             if minute != last:

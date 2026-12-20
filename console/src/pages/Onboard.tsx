@@ -12,9 +12,9 @@ import { clearTrip } from "./onboard/trip";
 import { TripStep } from "./onboard/TripStep";
 
 type StepId = "profile" | "plan" | "kit" | "trip" | "done";
+// Four steps: the profile and the plan it suggests share one (the plan opens under the saved profile).
 const STEPS: { id: StepId; label: string }[] = [
-  { id: "profile", label: "Profile" },
-  { id: "plan", label: "Plan" },
+  { id: "profile", label: "Profile and plan" },
   { id: "kit", label: "Kit" },
   { id: "trip", label: "Trip test" },
   { id: "done", label: "Done" },
@@ -123,9 +123,19 @@ function Wizard({ slug }: { slug: string | null }) {
       />
     );
   else if (step === "plan" && plan && slug)
-    body = <PlanStep slug={slug} plan={plan} template={template} onSaved={(saved) => { setPlan(saved); setStep("kit"); }} onBack={() => setStep("profile")} />;
+    body = (
+      <>
+        {profile && (
+          <p className="note">
+            {client?.name}: {profile.industry}, {profile.size} people{profile.environment.length > 0 && `, ${profile.environment.join(", ")}`}.{" "}
+            <button type="button" className="link-button" onClick={() => setStep("profile")}>Change the profile</button>
+          </p>
+        )}
+        <PlanStep slug={slug} plan={plan} template={template} onSaved={(saved) => { setPlan(saved); setStep("kit"); }} onBack={() => setStep("profile")} />
+      </>
+    );
   else if (step === "kit" && slug && client)
-    body = <KitStep slug={slug} kit={kit} tryPath={plan?.items.flatMap((i) => (i.surface === "network" && i.audience === "restricted" ? [i.path] : []))[0] ?? null} onKit={setKit} onPlaced={setPlaced} onNext={() => setStep("trip")} onBack={() => setStep("plan")} />;
+    body = <KitStep slug={slug} kit={kit} tryPath={plan?.items.flatMap((i) => (i.surface === "network" && i.audience === "restricted" ? [i.path] : []))[0] ?? null} onKit={setKit} onPlaced={setPlaced} onNext={() => setStep("trip")} onBack={() => setStep("plan")} onSkip={() => setStep("done")} />;
   else if (step === "trip" && slug)
     body = <TripStep
         slug={slug}
@@ -149,7 +159,7 @@ function Wizard({ slug }: { slug: string | null }) {
       <h1>{title}</h1>
       <ol className="steps" aria-label="Onboarding steps">
         {STEPS.map((s) => (
-          <li key={s.id} aria-current={s.id === step ? "step" : undefined}>{s.label}</li>
+          <li key={s.id} aria-current={s.id === (step === "plan" ? "profile" : step) ? "step" : undefined}>{s.label}</li>
         ))}
       </ol>
       <div key={step}>{body}</div>

@@ -16,7 +16,7 @@ function readAsDataUrl(file: File): Promise<string> {
   });
 }
 
-export function BrandStep({ org, save, onNext, onBack }: { org: Org; save: (patch: Record<string, unknown>) => Promise<string | null>; onNext: () => void; onBack: () => void }) {
+export function BrandStep({ org, save, onNext, onBack }: { org: Org; save: (patch: Record<string, unknown>) => Promise<string | null>; onNext: () => void; onBack?: () => void }) {
   const [name, setName] = useState(org.branding.display_name ?? (org.name === "Default organization" ? "" : org.name));
   const [primary, setPrimary] = useState(org.branding.primary ?? "");
   const [accent, setAccent] = useState(org.branding.accent ?? "");
@@ -112,7 +112,7 @@ export function BrandStep({ org, save, onNext, onBack }: { org: Org; save: (patc
       </div>
       {errors.form && <p role="alert" className="fail" tabIndex={-1} data-problem>{errors.form}</p>}
       <div className="actions">
-        <button type="button" onClick={onBack} disabled={busy}>Back</button>
+        {onBack && <button type="button" onClick={onBack} disabled={busy}>Back</button>}
         <button type="button" className="primary" onClick={next} disabled={busy}>Next</button>
       </div>
     </div>

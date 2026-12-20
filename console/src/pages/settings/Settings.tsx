@@ -7,6 +7,7 @@ import { useLoad } from "../../useLoad";
 import { AiProviderChoice } from "../AiSettings";
 import { People } from "./People";
 import { Reachability } from "./Reachability";
+import { Health } from "./Health";
 
 export type FieldSpec = { name: string; kind: string; required: boolean; default: unknown; choices: string[] };
 export type Form =
@@ -63,6 +64,7 @@ function SettingsPage() {
         {tab === "ai" && (
           <section aria-labelledby="ai-choice"><h2 id="ai-choice">Provider in use</h2><AiProviderChoice /></section>
         )}
+        {tab === "maintenance" && <Health />}
         {keys.filter((k) => k.tab === tab).length > 0 && (
           <dl className="setting-list">
             {keys.filter((k) => k.tab === tab).map((k) => <KeyRow key={k.key} view={k} reload={reload} />)}

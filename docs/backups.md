@@ -1,0 +1,45 @@
+# Backups, install health and diagnostics
+
+## Backups
+
+The `backup` service (on the `postgres:16` image, `deploy/backup.sh`) writes one archive a day to `DF_HOME/backups`:
+
+- `df-YYYYMMDDTHHMMSSZ.tar.gz`, holding `database.dump` (`pg_dump -Fc`) and `manager/`: the manager's configuration and its secrets (`manager.key`, the database password, any key files). Each archive is mode 0600. Anyone with one can read everything the install holds: copy them off the host, encrypted.
+- `status.json`: when the last backup ran, whether it worked, its file and size, or its error.
+
+**Settings, Health and backups** sets how many to keep (14 by default; older ones are deleted after each new one) and the hour, in UTC, at which the daily one runs (02:00 by default), shows the last backup and its error, lists the archives, and has **Back up now**: the service takes one within a minute.
+
+From the host:
+
+```sh
+cd ~/deceptionfield
+docker compose run --rm backup now          # one backup now
+docker compose logs backup                  # what it did
+```
+
+### Restore
+
+1. Stop everything but the database: `docker compose stop manager worker sensor ingress enrich-worker fetch-worker intel-worker ai-worker cloud-worker caddy tunnel` (the services you do not run are skipped).
+2. Wait two minutes: the restore refuses while a service has reported in that time or holds a connection.
+3. `docker compose run --rm backup restore df-20300101T020000Z.tar.gz`. The database is replaced by the backup's (`pg_restore --clean`). The backup's `manager/` is unpacked next to it in `backups/restore-.../manager`.
+4. On the same host, the manager's files have not changed and nothing else is needed. On a new host, install first, then copy that `manager/` over `DF_HOME/manager` (as root; it belongs to uid 10001) before starting.
+5. `docker compose up -d`, then run `migrate` if the backup is from an older version.
+
+Test a restore before you need it, on another host.
+
+## Install health
+
+**Settings, Health and backups** shows, for MSSP admins:
+
+| Part | From | A problem when |
+|---|---|---|
+| Services | each service's heartbeat, written at most once a minute | a service has not reported for three minutes, never reported, or runs another version than the manager (restart it). Optional services that never ran show as not started |
+| Database | the migrations Django has not applied | any is pending: run `migrate` |
+| Disks | free space of the volumes the manager sees (configuration, captures, samples, enrichment data, backups) | under 15% free (warning) or 5% (failure) |
+| Delivery queue | deliveries due and not sent | the oldest has waited more than five minutes |
+| Certificate | the last [reachability self-test](reachability.md#the-self-test) | it is not valid or expires within 14 days |
+| Backups | `status.json` | the last one failed, is more than a day old, or none exists yet |
+
+## Diagnostics
+
+**Download diagnostics** gives a zip to attach to a support request: versions, the health above, every setting as the console shows it (a secret only as set or not, a section's entries by name only), counts of clients, sensors, observations and incidents, and the manager process's last 200 warnings and errors. No password, key or token is in it. Other services' logs are not: add `docker compose logs --since 24h` if asked. Every download is in the audit log.

@@ -14,6 +14,7 @@ import { BreadcrumbsSection } from "./client/BreadcrumbsSection";
 import { CaptureSection } from "./client/CaptureSection";
 import { AiSection } from "./client/AiSection";
 import { CanariesSection } from "./client/CanariesSection";
+import { Checklist } from "./client/Checklist";
 import { ConnectorsSection } from "./client/Tripwires";
 import { ReportsSection } from "./client/Reports";
 import { Badge, IncidentStateBadge, SeverityBadge } from "../components/Badge";
@@ -134,6 +135,8 @@ function ClientPage({ slug }: { slug: string }) {
         <Link to={`${base}/incidents`}>All incidents</Link>
         {(me?.org_role || canAct) && <Link to={`${base}/destinations`}>Destinations and routing</Link>}
       </p>
+
+      {!c.archived && <Checklist slug={c.slug} canAct={canAct} />}
 
       <nav className="subnav" aria-label="On this page">
         {parts.filter(([, , shown]) => shown).map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}

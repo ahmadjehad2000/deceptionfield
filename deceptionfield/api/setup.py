@@ -1,5 +1,6 @@
 """First-run setup routes. Status and administrator creation are unauthenticated; both POSTs close for good."""
 from functools import wraps
+from typing import Literal
 
 from django.contrib.auth import login
 from django.http import JsonResponse
@@ -8,7 +9,7 @@ from ninja.errors import HttpError
 from ninja.decorators import decorate_view
 from pydantic import Field
 
-from .. import firstrun, mfa
+from .. import firstrun, mfa, tenancy
 from .common import service_errors
 
 router = Router(tags=["setup"])
@@ -27,6 +28,7 @@ class AdminIn(Schema):
     username: str = Field(min_length=1, max_length=150, pattern=TEXT)
     password: str = Field(min_length=12, max_length=128, pattern=TEXT)
     mfa_code: str = Field(min_length=6, max_length=12, pattern=TEXT)  # From the authenticator app (/setup/admin/app).
+    mode: Literal["single", "mssp"] | None = None  # How the install is used, chosen on the same page.
 
 
 class AdminOut(Schema):
@@ -81,6 +83,8 @@ def create_admin(request, body: AdminIn):
     with service_errors():
         user = firstrun.create_admin(body.code, body.username, body.password)
     mfa.add_totp(user, pending["secret"], step, "Authenticator app")
+    if body.mode:
+        tenancy.set_mode(user, body.mode)
     codes = mfa.new_recovery_codes(user)
     login(request, user)
     mfa.mark(request, "totp")

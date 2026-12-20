@@ -480,14 +480,14 @@ def main():
     elif args.action == "intel-worker":
         from .export import worker
         from .intelligence import dispatch
-        worker(args.once, dispatch)
+        worker(args.once, dispatch, service="intel-worker")
     elif args.action == "ai-worker":
         # Its own process: a provider may take a minute to answer, and the delivery worker's lease is 45 s.
         from django.utils import timezone
 
         from . import ai
         from .export import worker
-        worker(args.once, lambda: ai.tick(timezone.now()))
+        worker(args.once, lambda: ai.tick(timezone.now()), service="ai-worker")
     elif args.action == "cloud-worker":
         from . import cloud
         cloud.worker(args.once)

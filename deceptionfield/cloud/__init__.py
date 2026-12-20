@@ -491,6 +491,8 @@ def worker(once: bool = False) -> None:
 
     while True:
         try:
+            from .. import upkeep
+            upkeep.beat("cloud-worker")
             tick(timezone.now())
             busy = CloudConnector.objects.exclude(state="disabled").exists()
         except OperationalError:

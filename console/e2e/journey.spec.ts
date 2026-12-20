@@ -67,6 +67,8 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     await page.getByLabel("Username", { exact: true }).fill("founder");
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByLabel("Confirm password").fill(PASSWORD);
+    // The mode is chosen with the administrator: the wizard has four steps.
+    await page.getByRole("radio", { name: "As an MSSP, for several clients" }).check();
     await page.getByRole("button", { name: "Next: second factor" }).click();
     // Every account has a second factor: the wizard enrols an authenticator app as the administrator is made.
     const secret = (await page.locator("code.secret").textContent()) ?? "";
@@ -76,10 +78,6 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     recovery.push(...(await page.getByRole("list", { name: "Recovery codes" }).locator("code").allTextContents()));
     expect(recovery).toHaveLength(10);
     await page.getByRole("button", { name: "I saved these codes; continue" }).click();
-
-    await expect(page.getByRole("heading", { name: "How will you use it?" })).toBeVisible();
-    await page.getByRole("radio", { name: "MSSP (several clients)" }).check();
-    await page.getByRole("button", { name: "Next" }).click();
 
     await expect(page.getByRole("heading", { name: "Brand it" })).toBeVisible();
     await page.getByLabel("Display name").fill("Northwind Security");

@@ -3,7 +3,6 @@ import { AdminStep } from "./setup/AdminStep";
 import { AlertStep } from "./setup/AlertStep";
 import { BrandStep } from "./setup/BrandStep";
 import { FinishStep } from "./setup/FinishStep";
-import { ModeStep } from "./setup/ModeStep";
 import { usePageTitle } from "../title";
 import { LOGIN, STEPS, useSetup, type StepId } from "./setup/useSetup";
 
@@ -43,8 +42,7 @@ export function Setup() {
   const go = (id: StepId) => () => setStep(id);
   let body = <p role="status">Loading</p>;
   if (step === "admin") body = <AdminStep onDone={adminCreated} />;
-  else if (org && step === "mode") body = <ModeStep org={org} save={saveOrg} onNext={go("brand")} />;
-  else if (org && step === "brand") body = <BrandStep org={org} save={saveOrg} onNext={go("alert")} onBack={go("mode")} />;
+  else if (org && step === "brand") body = <BrandStep org={org} save={saveOrg} onNext={go("alert")} />;
   else if (org && step === "alert") body = <AlertStep org={org} save={saveOrg} onNext={go("finish")} onBack={go("brand")} />;
   else if (org && step === "finish") body = <FinishStep complete={complete} single={org.mode === "single"} onBack={go("alert")} onDone={(to) => navigate(to)} />;
 

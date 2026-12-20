@@ -34,6 +34,7 @@ export function AdminStep({ onDone }: { onDone: () => void }) {
   const [confirm, setConfirm] = useState("");
   const [app, setApp] = useState<App | null>(null);
   const [mfaCode, setMfaCode] = useState("");
+  const [mode, setMode] = useState<"single" | "mssp">("single");
   const [codes, setCodes] = useState<string[] | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const { busy, run } = useSaving();
@@ -71,7 +72,7 @@ export function AdminStep({ onDone }: { onDone: () => void }) {
     }
     await run(async () => {
       try {
-        const made = await api<{ codes: string[] }>("POST", "/setup/admin", { code: code.trim(), username: username.trim(), password, mfa_code: mfaCode.replace(/\s/g, "") });
+        const made = await api<{ codes: string[] }>("POST", "/setup/admin", { code: code.trim(), username: username.trim(), password, mfa_code: mfaCode.replace(/\s/g, ""), mode });
         setCodes(made.codes);
       } catch (error) {
         setErrors(route(error));
@@ -108,6 +109,16 @@ export function AdminStep({ onDone }: { onDone: () => void }) {
         <Field label="Confirm password" error={errors.confirm}>
           {(id) => <input id={id} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" aria-invalid={bad(errors.confirm)} />}
         </Field>
+        <fieldset>
+          <legend>How will you use it?</legend>
+          <label>
+            <input type="radio" name="mode" checked={mode === "single"} onChange={() => setMode("single")} /> For one organization
+          </label>
+          <label>
+            <input type="radio" name="mode" checked={mode === "mssp"} onChange={() => setMode("mssp")} /> As an MSSP, for several clients
+          </label>
+          <small className="muted">You can change this later in Settings.</small>
+        </fieldset>
         {app && (
           <fieldset className="mfa-setup">
             <legend>Your second factor</legend>

@@ -111,6 +111,13 @@ KEYS: dict[str, Key] = {k.key: k for k in (
              "forwards. The bundled entry points set this themselves"),
     Key("reachability.resolver", "reachability", "Resolver for the DNS token test", "text", "1.1.1.1",
         help="A public resolver the self-test asks for a name in the canary DNS zone", check=lambda v, _o: _ip(v)),
+    # Health and backups
+    Key("backups.keep", "maintenance", "Backups to keep", "int", 14, low=1, high=365,
+        help="The backup service keeps this many daily backups and deletes older ones"),
+    Key("backups.hour", "maintenance", "Backup hour (UTC)", "int", 2, low=0, high=23,
+        help="When the daily backup runs"),
+    Key("backups.dir", "maintenance", "Backups folder", "path", "/backups", attr="BACKUPS_DIR", editable=False,
+        help="DF_HOME/backups on the host: database dumps and the manager's configuration and secrets"),
     # Capture and research
     Key("capture.default", "capture", "What decoys keep", "choice", "research", ("capture", "default"),
         attr="CAPTURE_DEFAULT", choices=("research", "standard"),
@@ -170,9 +177,10 @@ SECTIONS: dict[str, dict] = {
     "destinations": {"tab": "destinations", "label": "Install-wide destinations (host only)", "named": True,
                      "editable": False},
 }
-TABS = (("organization", "Organization"), ("reachability", "Reachability"), ("signin", "Sign-in"), ("capture", "Capture and research"),
-        ("fetch", "Payload fetching"), ("enrich", "Enrichment"), ("ai", "AI"), ("cloud", "Cloud connectors"),
-        ("destinations", "Destinations"), ("intel", "Threat intel"), ("reports", "Reports"), ("agents", "Agents"))
+TABS = (("organization", "Organization"), ("reachability", "Reachability"), ("signin", "Sign-in"),
+        ("capture", "Capture and research"), ("fetch", "Payload fetching"), ("enrich", "Enrichment"), ("ai", "AI"), ("cloud", "Cloud connectors"),
+        ("destinations", "Destinations"), ("intel", "Threat intel"), ("reports", "Reports"), ("agents", "Agents"),
+        ("maintenance", "Health and backups"))
 
 
 # --- Reading -------------------------------------------------------------------------------------------------

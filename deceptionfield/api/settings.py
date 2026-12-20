@@ -259,3 +259,40 @@ def test_reachability(request):
     test = reachability.request(request.auth.get_username())
     audit.record(request.auth.get_username(), "reachability.test", client=None, target_type="selftest", target_id=str(test.pk))
     return Status(202, {"id": test.pk})
+
+
+@router.get("/settings/health")
+def get_health(request):
+    """Install health: each service's heartbeat (`ok`, `stale`, `missing`, or `off` for an optional service that
+    never ran), pending migrations, disks, the delivery queue's lag, the certificate as the last self-test saw it,
+    the backups, and `problems` worst first."""
+    _admin(request)
+    from .. import upkeep
+    return upkeep.status()
+
+
+@router.post("/settings/backups/now", response={202: dict})
+def backup_now(request):
+    """Ask the backup service for a backup now (one waits at a time). Audited (`backup.request`)."""
+    _admin(request)
+    from .. import audit, upkeep
+    waiting = upkeep.request_backup(request.auth.get_username())
+    audit.record(request.auth.get_username(), "backup.request", client=None, target_type="backup", target_id=str(waiting.pk))
+    return Status(202, {"id": waiting.pk})
+
+
+@router.get("/settings/diagnostics")
+def get_diagnostics(request):
+    """A zip for a support request: versions, health, settings without secret values, counts and the manager's
+    recent warnings. Audited (`diagnostics.download`)."""
+    _admin(request)
+    from django.http import HttpResponse
+    from django.utils import timezone
+
+    from .. import audit, upkeep
+    now = timezone.now()
+    audit.record(request.auth.get_username(), "diagnostics.download", client=None, target_type="install", target_id="diagnostics")
+    response = HttpResponse(upkeep.diagnostics(now), content_type="application/zip")
+    response["Content-Disposition"] = f'attachment; filename="deceptionfield-diagnostics-{now:%Y%m%dT%H%M%SZ}.zip"'
+    response["Cache-Control"] = "no-store"
+    return response

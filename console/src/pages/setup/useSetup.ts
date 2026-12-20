@@ -3,10 +3,9 @@ import { api, ApiError } from "../../api/client";
 import type { Org, SetupStatus } from "../../api/types";
 import { useSession } from "../../session";
 
-export type StepId = "admin" | "mode" | "brand" | "alert" | "finish";
+export type StepId = "admin" | "brand" | "alert" | "finish";
 export const STEPS: { id: StepId; label: string }[] = [
   { id: "admin", label: "Admin" },
-  { id: "mode", label: "Mode" },
   { id: "brand", label: "Brand" },
   { id: "alert", label: "Alert channel" },
   { id: "finish", label: "Finish" },
@@ -17,8 +16,7 @@ export const LOGIN = "/login/?next=" + encodeURIComponent("/app/setup");
 
 /** Where a reload should land, judged only from what the server has already stored. */
 function resumeStep(org: Org): StepId {
-  if (org.name === DEFAULT_ORG_NAME) return "mode";
-  if (!org.branding.display_name) return "brand";
+  if (org.name === DEFAULT_ORG_NAME || !org.branding.display_name) return "brand";
   return "alert";
 }
 
@@ -98,7 +96,7 @@ export function useSetup() {
 
   const adminCreated = useCallback(() => {
     setSetup((s) => (s ? { ...s, admin_created: true } : s));
-    setStep("mode");
+    setStep("brand");
     setSignin("waiting");
     session.reload();
   }, [session]);
