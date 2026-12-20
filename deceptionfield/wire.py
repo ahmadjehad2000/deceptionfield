@@ -4,7 +4,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from pydantic import AwareDatetime, Field, model_validator
 from typing import ClassVar, Literal
-from .contracts import Batch, Contract, Name, RuntimeProfile, Short
+from .contracts import PRIVILEGED_PORT, SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short
 from . import capture, deploykit, enrollment
 from .models import Sensor, RuntimeRevision
 from .services import digest, ingest
@@ -35,7 +35,7 @@ class AgentInfo(Contract):
     os: Literal["windows", "linux", "darwin"]
     arch: Literal["amd64", "arm64"]
     mode: Literal["network", "endpoint"]
-    capabilities: list[Name] = Field(max_length=16)
+    capabilities: list[Name] = Field(max_length=48)
 
 
 class _Stated(Contract):
@@ -70,7 +70,7 @@ class Enrol(Contract):
 class Report(Contract):
     agent: AgentInfo | None = None
     runtime: RuntimeStatus | None = None
-    contract: Literal[1,2,3] = 1
+    contract: Literal[1,2,3,4] = 1
     receipt_fault: bool = False
     oldest_pending: AwareDatetime | None = None
     backlog: int = Field(ge=0)
@@ -103,6 +103,29 @@ def without_files(manifest):
             "placements": placements,
             "exceptions": [row for row in manifest.get("exceptions", []) if row["placement"] in kept],
             "assets": {key: value for key, value in manifest["assets"].items() if key not in removed}}
+
+
+# A protocol decoy is served by an agent that says so; this one says it can bind a port below 1024.
+PRIVILEGED_PORTS = "privileged-ports"
+
+
+def for_capabilities(manifest, capabilities):
+    """The manifest without the protocol decoys an agent does not say it serves, and without the listeners below
+    port 1024 it does not say it can bind: an older agent is never sent what it would refuse. HTTP, TCP and SSH
+    listeners are left to the agent to refuse, as before."""
+    def served(row):
+        if row["protocol"] in SERVICE_PROTOCOLS and row["protocol"] not in capabilities:
+            return False
+        port = row.get("port")
+        return port is None or port >= PRIVILEGED_PORT or PRIVILEGED_PORTS in capabilities
+    kept = [row for row in manifest["listeners"] if served(row)]
+    if len(kept) == len(manifest["listeners"]):
+        return manifest
+    ids = {row["id"] for row in kept}
+    placements = [row for row in manifest["placements"] if row["listener"] in ids]
+    names = {row["id"] for row in placements}
+    return {**manifest, "listeners": kept, "placements": placements,
+            "exceptions": [row for row in manifest.get("exceptions", []) if row["placement"] in names]}
 
 
 @csrf_exempt
@@ -154,6 +177,8 @@ def wire(request, operation):
                                                        for p in manifest["placements"]]}
             if manifest and not report.file_decoy:
                 manifest = without_files(manifest)
+            if manifest and report.agent:
+                manifest = for_capabilities(manifest, set(report.agent.capabilities))
             if manifest:
                 # Topology is manager classification metadata, independent of adapter behavior.
                 manifest = {**manifest, "placements": [{k:v for k,v in row.items() if k != "distribution"}
@@ -164,6 +189,7 @@ def wire(request, operation):
             runtime = {"id": profile.pk, "profile": profile.profile} if profile else None
             return JsonResponse({"runtime_supported": True, "runtime": runtime, "manifest":manifest, "commissioning": True, "session_lineage": True,
                                  "detail": capture.VERSION,  # The newest contracts.Detail an event may carry.
+                                 "capture": sensor.capture_level,  # What its protocol decoys keep (settings).
                                  "revision":revision.pk if revision else None,"generation":sensor.generation,
                                  "reset_epoch":sensor.change_set.filter(operation="reset").count()})
     except ValueError:

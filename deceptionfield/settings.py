@@ -62,4 +62,13 @@ CSRF_COOKIE_SAMESITE = "Strict"
 # address of the request that shows it.
 CANARY_DNS_ZONE = canary_dns_zone(os.environ.get("DF_CANARY_DNS_ZONE"))
 CANARY_BASE_URL = os.environ.get("DF_CANARY_BASE_URL", "").strip() or None
+# What protocol decoys capture: `research` (the default) keeps cleartext passwords (encrypted), commands and file
+# hashes for RESEARCH_RETENTION_DAYS; `standard` keeps who signed in and the shape of what they tried. A sensor's
+# own setting (Sensor.capture) wins over this one.
+CAPTURE_DEFAULT = str(CONFIG.get("capture", {}).get("default", "research"))
+if CAPTURE_DEFAULT not in ("standard", "research"):
+    raise ValueError("[capture] default must be standard or research")
+RESEARCH_RETENTION_DAYS = int(CONFIG.get("research", {}).get("retention_days", 30))
+if not 1 <= RESEARCH_RETENTION_DAYS <= 3650:
+    raise ValueError("[research] retention_days must be 1 to 3650")
 

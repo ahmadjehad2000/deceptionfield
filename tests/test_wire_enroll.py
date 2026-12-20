@@ -117,10 +117,10 @@ def test_sync_with_agent_block_is_stored(admin):
     assert Sensor.objects.get(pk=body["sensor"]).report["agent"]["os"] == "linux"
 
 
-def test_agent_block_rejects_unknown_key_and_17_capabilities(admin):
+def test_agent_block_rejects_unknown_key_and_49_capabilities(admin):
     credential = enrol(token(admin)).json()["credential"]
     assert sync(credential, {**SYNC, "agent": {**AGENT, "extra": 1}}).status_code == 422
-    assert sync(credential, {**SYNC, "agent": {**AGENT, "capabilities": ["c"] * 17}}).status_code == 422
+    assert sync(credential, {**SYNC, "agent": {**AGENT, "capabilities": ["c"] * 49}}).status_code == 422
 
 
 def test_agent_contract_one_gets_no_ssh_listener(admin):

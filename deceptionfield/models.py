@@ -275,10 +275,20 @@ class Sensor(models.Model):
     # a revision with a file listener is applied, and never back: an operator's later rollback stands.
     endpoint_placement = models.CharField(max_length=8, choices=[("none", "None"), ("placed", "Placed")],
                                           default="none", db_default="none")
+    # What its protocol decoys capture; null follows the host's [capture] default (settings.CAPTURE_DEFAULT).
+    capture = models.CharField(max_length=8, null=True, blank=True)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(endpoint_placement__in=("none", "placed")),
-                                              name="sensor_endpoint_placement_state")]
+                                              name="sensor_endpoint_placement_state"),
+                       models.CheckConstraint(condition=models.Q(capture__isnull=True)
+                                              | models.Q(capture__in=("standard", "research")),
+                                              name="sensor_capture_level")]
+
+    @property
+    def capture_level(self):
+        from django.conf import settings
+        return self.capture or settings.CAPTURE_DEFAULT
 
 
 class SensorUsage(models.Model):

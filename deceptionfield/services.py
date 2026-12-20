@@ -7,8 +7,8 @@ import yaml
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Sum
-from . import capture
-from .contracts import CAPABILITIES, Manifest
+from . import capture, credentials
+from .contracts import CAPABILITIES, STREAM_PROTOCOLS, Manifest
 from .incidents import attach
 from .policy import detail_rule, finding_rule, matched_exception
 from .rules import RULES
@@ -171,9 +171,9 @@ def validate_event(event, revision):
     if listener["protocol"] == "file" and str(event.peer) not in ("127.0.0.1", "::1"):
         raise ValueError("A file event comes from the host itself")
     if event.detail:
-        # An HTTP request's detail on an HTTP listener, a connection's on a TCP or SSH listener's `connect`.
+        # An HTTP request's detail on an HTTP listener, a connection's on a stream listener's `connect`.
         wanted = "http" if listener["protocol"] in ("http", "https") else "stream" \
-            if listener["protocol"] in ("tcp", "ssh") and event.action == "connect" else None
+            if listener["protocol"] in STREAM_PROTOCOLS and event.action == "connect" else None
         if wanted is None or getattr(event.detail, wanted) is None:
             raise ValueError("Detail outside listener capabilities")
 
@@ -192,6 +192,33 @@ def digest_key():
     """The key a tried password's digest is stored under (capture.keyed): from the manager's secret, which is in
     no database row, export or backup of the database."""
     return hashlib.sha256(b"deceptionfield.password-digest:" + settings.SECRET_KEY.encode()).digest()
+
+
+def capture_cipher():
+    """The cipher a research sensor's cleartext password is stored under (credentials.fernet)."""
+    return credentials.fernet(settings.SECRET_KEY)
+
+
+def honey_passwords(client_id):
+    """(password, label) of the passwords planted for a client: honey identities' and breadcrumbs'. A sign-in
+    with one of them is matched (credentials.store)."""
+    from .models import CanaryToken
+    out = []
+    for token in CanaryToken.objects.filter(site__client_id=client_id, kind__in=("entra_user", "ad_user")).only(
+            "pk", "kind", "lure"):
+        if (token.lure or {}).get("password"):
+            out.append((token.lure["password"], f"honey:{token.kind}:{token.pk}"))
+    return out
+
+
+def stored_detail(sensor, detail):
+    """An event's detail as the observation keeps it: the credential handled by credentials.store under the
+    sensor's capture level, the rest scrubbed."""
+    if detail is None:
+        return None
+    stored = detail.stored()
+    honey = honey_passwords(sensor.site.client_id) if stored.get("credential") else ()
+    return credentials.store(stored, digest_key(), capture_cipher(), sensor.capture_level, honey)
 
 
 def finding_for(obs):
@@ -245,7 +272,7 @@ def ingest(sensor, events):
             exception=exception, enrichment=enrichment, peer_topology=topology or "unknown",
             lineage=event.lineage, lineage_until=event.lineage_until,
             actor=event.actor.model_dump(exclude_none=True) if event.actor else None,
-            detail=capture.keyed(event.detail.stored(), digest_key()) if event.detail else None,
+            detail=stored_detail(sensor, event.detail),
         )
     admit(sensor, candidates, {event.id: event.check_digest for event in events if event.check_digest})
     return [str(event.id) for event in events]

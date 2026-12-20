@@ -25,7 +25,7 @@ class ListenerForm(forms.Form):
     id = forms.CharField(label="Listener ID")
     # File listeners come from the plan for agents with file-decoy; they have no port to edit here.
     protocol = forms.ChoiceField(choices=[(p, p.upper()) for p in CAPABILITIES if p != "file"])
-    port = forms.IntegerField(min_value=1024, max_value=65535)
+    port = forms.IntegerField(min_value=1, max_value=65535)
     banner = forms.CharField(required=False, max_length=512)
     peer_topology = forms.ChoiceField(required=False, label="Source address topology", choices=[
         ("", "Use adapter default"), ("direct", "Direct"), ("intermediary", "Intermediary"), ("unknown", "Unknown")])

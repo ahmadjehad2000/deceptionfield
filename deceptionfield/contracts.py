@@ -12,11 +12,20 @@ NAME_PATTERN = r"^[a-z][a-z0-9-]{0,62}$"
 Name = Annotated[str, Field(pattern=NAME_PATTERN)]
 Short = Annotated[str, Field(min_length=1, max_length=120)]
 _HTTP = ["GET", "HEAD", *capture.REFUSED_METHODS]
+# Protocol decoys (0.2.4): each speaks enough of its protocol to read who is signing in, then refuses. One
+# connection is one `connect` event, sent when it ends, with what the client said in its detail.
+SERVICE_PROTOCOLS = ("smb", "rdp", "ldap", "mssql", "mysql", "redis", "telnet", "ftp", "snmp", "vnc", "git", "kube-api")
+PROTOCOLS = ("http", "https", "tcp", "ssh", "file", *SERVICE_PROTOCOLS)
+# Protocols whose connection carries a stream detail (contracts.StreamDetail).
+STREAM_PROTOCOLS = ("tcp", "ssh", *SERVICE_PROTOCOLS)
 CAPABILITIES = {"http": _HTTP, "https": _HTTP, "tcp": ["connect", "banner"],
-                "ssh": ["connect"], "file": ["read", "modify", "rename", "delete"]}
+                "ssh": ["connect"], "file": ["read", "modify", "rename", "delete"],
+                **{protocol: ["connect"] for protocol in SERVICE_PROTOCOLS}}
 PATH_PATTERN = r"^/[a-zA-Z0-9/_-]{0,96}$"
 RoutePath = Annotated[str, Field(pattern=PATH_PATTERN)]
-Port = Annotated[int, Field(ge=1024, le=65535)]
+# Below 1024 only on a sensor that can bind it: an agent says `privileged-ports` (wire.for_capabilities).
+Port = Annotated[int, Field(ge=1, le=65535)]
+PRIVILEGED_PORT = 1024
 # A plain name, never a separator or `..`, so a decoy file cannot leave its location.
 FILE_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$"
 FileLocation = Literal["documents", "shared"]
@@ -45,7 +54,7 @@ class Contract(BaseModel):
 
 class Listener(Contract):
     id: Name
-    protocol: Literal["http", "https", "tcp", "ssh", "file"]
+    protocol: Literal[PROTOCOLS]
     port: Port | None = None
     banner: str = Field(default="", max_length=512)
     peer_topology: Literal["direct", "intermediary", "unknown"] | None = None
@@ -166,8 +175,12 @@ class HttpDetail(Contract):
     redacted: bool = False
 
 
+Hex = Annotated[str, Field(pattern=r"^([a-f0-9]{2})*$")]
+Fingerprint = Annotated[str, Field(pattern=r"^[a-f0-9]{16}$")]
+
+
 class StreamDetail(Contract):
-    """What a TCP decoy kept of one connection."""
+    """What a TCP or protocol decoy kept of one connection."""
     bytes_in: Count
     bytes_out: Count
     duration_ms: int = Field(ge=0, le=3600000)
@@ -177,41 +190,111 @@ class StreamDetail(Contract):
     sha256: Sha256 | None = None
     redacted: bool = False
     client_version: _printable(capture.VERSION_MAX) | None = None  # An SSH client's version line.
+    # Version 2: the address the decoy was reached on (a decoy host's), what the protocol said about the client
+    # (dialects, requested protocols, a repository path, OIDs), and a fingerprint of how the client spoke.
+    local: IPv4Address | IPv6Address | None = None
+    facts: dict[Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")], _printable(capture.TEXT_MAX)] = Field(
+        default_factory=dict, max_length=capture.FACTS_MAX)
+    tool_fp: Fingerprint | None = None
+
+
+class Shape(Contract):
+    """What a tried password looks like, never what it is: its length, its classes of character and their order
+    (`U` upper, `l` lower, `d` digit, `s` anything else), cut to capture.MASK_MAX."""
+    length: int = Field(ge=0, le=8192)
+    classes: Annotated[str, Field(pattern=r"^U?l?d?s?$")]
+    mask: Annotated[str, Field(pattern=rf"^[Ulds]{{0,{capture.MASK_MAX}}}$")]
+
+
+class Challenge(Contract):
+    """A challenge-response a client answered with (NTLM, MySQL, VNC). The manager tests it against the honey and
+    breadcrumb passwords of the client at once and keeps only a keyed fingerprint of it: it never stores this."""
+    scheme: Literal[capture.CHALLENGE_SCHEMES]
+    challenge: Annotated[str, Field(pattern=r"^([a-f0-9]{2}){8,64}$")]
+    response: Annotated[str, Field(pattern=rf"^([a-f0-9]{{2}}){{8,{capture.RESPONSE_MAX}}}$")]
+
+
+class Ntlm(Contract):
+    """What an NTLM AUTHENTICATE message says of the client, not of its password."""
+    version: Literal["v1", "v2", "lm", "anonymous"]
+    flags: Annotated[str, Field(pattern=r"^[a-f0-9]{8}$")]
+    os: Annotated[str, Field(pattern=r"^\d{1,3}\.\d{1,3}\.\d{1,5}$")] | None = None
 
 
 class Credential(Contract):
-    """A sign-in tried on a decoy. The password itself has no field: only its length and a short digest."""
-    method: Literal["basic", "form", "json"]
+    """A sign-in tried on a decoy: the user name, the password's length, a short digest and its shape. Its
+    cleartext (`password`) only from a sensor the manager told to capture for research, and only where the
+    protocol sends it in clear; the manager encrypts it before it is stored. A challenge-response is only tested
+    and fingerprinted (Challenge)."""
+    method: Literal[capture.CREDENTIAL_METHODS]
     username: _printable(capture.USERNAME_MAX) = ""
     password_length: int | None = Field(default=None, ge=0, le=8192)
     password_digest: str | None = Field(default=None, pattern=r"^[a-f0-9]{8}$")
+    domain: _printable(capture.USERNAME_MAX) | None = None
+    workstation: _printable(capture.USERNAME_MAX) | None = None
+    client_name: _printable(capture.USERNAME_MAX) | None = None  # The application a client names (MSSQL, MySQL).
+    shape: Shape | None = None
+    password: _printable(capture.PASSWORD_KEPT_MAX) | None = None
+    challenge: Challenge | None = None
+    ntlm: Ntlm | None = None
 
     @model_validator(mode="after")
     def digest_with_length(self):
         if (self.password_length is None) != (self.password_digest is None):
             raise ValueError("a password's length and digest come together")
+        if self.password is not None and self.password_digest is None:
+            raise ValueError("a password comes with its length and digest")
         return self
 
 
+class SeenFile(Contract):
+    """A file a client sent or asked a decoy to fetch: its name and hashes, never its bytes."""
+    name: _printable(capture.TEXT_MAX)
+    size: Count
+    sha256: Sha256 | None = None
+
+
+class Session(Contract):
+    """What a client did in a decoy that kept it talking (a fake shell, Redis, MySQL, Cowrie): only from a sensor
+    the manager told to capture for research."""
+    commands: list[_printable(capture.COMMAND_MAX)] = Field(default_factory=list, max_length=capture.COMMANDS_MAX)
+    urls: list[_printable(capture.TEXT_MAX)] = Field(default_factory=list, max_length=capture.URLS_MAX)
+    files: list[SeenFile] = Field(default_factory=list, max_length=capture.FILES_MAX)
+    exploit: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,62}$")] | None = None
+    logged_in: bool = False
+
+
 class Detail(Contract):
-    """What a network decoy kept of a hit, version 1: an HTTP request (with the credential it carried, if any) or
-    a TCP connection. A sensor sends it only to a manager whose sync answer says `detail`."""
-    v: Literal[1]
+    """What a network decoy kept of a hit: an HTTP request (with the credential it carried, if any) or a
+    connection (with the sign-in and session it carried, if any). Version 2 adds the protocol decoys' fields; a
+    sensor sends it only to a manager whose sync answer says `detail` of at least its version."""
+    v: Literal[1, 2]
     http: HttpDetail | None = None
     stream: StreamDetail | None = None
     credential: Credential | None = None
+    session: Session | None = None
 
     @model_validator(mode="after")
     def one_kind(self):
-        if (self.http is None) == (self.stream is None) or (self.credential and not self.http):
+        if (self.http is None) == (self.stream is None) or (self.session and not self.stream):
             raise ValueError("a detail is one HTTP request or one TCP connection")
+        if self.v == 1 and (self.session or (self.credential and not self.http) or self._newer()):
+            raise ValueError("a version 1 detail has no protocol decoy fields")
         if len(self.model_dump_json(exclude_none=True, exclude_defaults=True)) > capture.DETAIL_MAX:
             raise ValueError("detail too large")
         return self
 
+    def _newer(self):
+        credential, stream = self.credential, self.stream
+        return bool((credential and (credential.method not in capture.HTTP_METHODS or credential.domain
+                                     or credential.workstation or credential.client_name or credential.shape
+                                     or credential.password is not None or credential.challenge or credential.ntlm))
+                    or (stream and (stream.local or stream.facts or stream.tool_fp)))
+
     def stored(self):
-        """The detail as the observation keeps it."""
-        return capture.scrub(self.model_dump(exclude_none=True, exclude_defaults=True))
+        """The detail as the observation keeps it, before the manager's own credential handling
+        (credentials.store): the cleartext and the challenge are still in it."""
+        return capture.scrub(self.model_dump(mode="json", exclude_none=True, exclude_defaults=True))
 
 
 class Event(Contract):

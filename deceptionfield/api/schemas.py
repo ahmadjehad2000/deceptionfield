@@ -148,7 +148,7 @@ class NamedValue(Schema):
 class EvidenceDecoy(Schema):
     """The decoy an agent saw touched, as the manifest revision of that moment describes it."""
     listener: str
-    protocol: str  # http, https, tcp, ssh or file; "" when the revision no longer says.
+    protocol: str  # contracts.PROTOCOLS: http, https, tcp, ssh, file or a protocol decoy; "" when the revision no longer says.
     port: int | None  # None for a decoy file.
     placement: str | None
     title: str | None

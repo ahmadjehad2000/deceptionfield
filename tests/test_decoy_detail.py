@@ -63,8 +63,14 @@ def test_the_wire_takes_an_old_agents_event_and_refuses_a_detail_outside_its_bou
         {**good, "http": {**good["http"], "query_names": ["q"] * (capture.QUERY_NAMES + 1)}},
         {**good, "credential": {**good["credential"], "username": "root\x00\x1b[2J"}},  # Not printable.
         {**good, "credential": {**good["credential"], "username": "u" * (capture.USERNAME_MAX + 1)}},
-        {**good, "credential": {**good["credential"], "password": PASSWORD}},  # There is no such field.
-        {**good, "v": 2},
+        {**good, "credential": {"method": "form", "username": "j.smith", "password": PASSWORD}},  # No digest with it.
+        {**good, "credential": {**good["credential"], "challenge": {"scheme": "ntlmv2", "challenge": "zz",
+                                                                     "response": "00" * 8}}},
+        {**good, "credential": {**good["credential"], "secret_enc": "x"}},  # The manager's own field.
+        {**good, "session": {"commands": ["id"]}},  # A session belongs to a connection.
+        {**good, "v": 3},
+        {"v": 1, "stream": capture.stream(b"x", 0, 0)["stream"],  # Version 1 knows no credential on a connection.
+         "credential": {"method": "ftp", "username": "root"}},
         {**good, "stream": capture.stream(b"x", 0, 0)["stream"]},  # One request or one connection, not both.
         capture.stream(b"hello", 0, 0),  # A connection's detail on an HTTP listener.
     ):

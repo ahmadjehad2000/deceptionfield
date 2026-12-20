@@ -8,10 +8,13 @@ Everything a client sends is hostile and may be someone's real secret:
 
 - text is reduced to printable ASCII (every other byte becomes `.`), so no control character, NUL or bidirectional
   mark is ever stored, and cut to a fixed length;
-- a password is never kept. A sensor sends the user name, the password's length and the first 8 hex digits of its
-  SHA-256. Those 32 bits with the length would still let whoever reads them test a guess, so the manager stores
-  them under a key of its own (`keyed`): repeats of one guess stay equal, and nothing stored, exported or shown
-  can be tested against a word list;
+- a password's cleartext is never kept as such. A sensor sends the user name, the password's length, the first
+  8 hex digits of its SHA-256 and its shape (`shape`). Those 32 bits with the length would still let whoever
+  reads them test a guess, so the manager stores them under a key of its own (`keyed`): repeats of one guess stay
+  equal, and nothing stored, exported or shown can be tested against a word list. A sensor the manager told to
+  capture for research also sends the cleartext of a password its protocol carries in clear; the manager
+  encrypts it at once (deceptionfield/credentials.py) and drops it after its retention. A challenge-response is
+  tested and fingerprinted there, and never stored;
 - an excerpt is redacted before it is cut (`redact`): values of password-like fields (in a form, a JSON object
   or a multipart form), `PASS`, `AUTH` and `LOGIN` lines, `Authorization` and `Cookie` headers. When anything was redacted the digest and the hex of the bytes are left
   out, because they would let the secret be guessed back.
@@ -23,7 +26,7 @@ import json
 import re
 from urllib.parse import parse_qsl, unquote_plus
 
-VERSION = 1
+VERSION = 2  # 2: protocol decoys (credential and session on a connection); a sensor may still send 1.
 # Bytes of events in one request to the manager, well inside the 512 KB it reads (settings.DATA_UPLOAD_MAX_MEMORY_SIZE):
 # a hundred events with full details are more than that.
 BATCH_BYTES = 256 * 1024
@@ -39,7 +42,23 @@ VERSION_MAX = 120  # An SSH client's version line.
 # Bytes of one detail as JSON. Above what the limits below add up to when every character is one JSON escapes
 # (a quote or a backslash, two bytes each): a client must not be able to make its own request unrecordable by
 # what it sends.
-DETAIL_MAX = 8192
+DETAIL_MAX = 65536
+DETAIL_V1_MAX = 8192  # What a version 1 detail adds up to; a sensor that sends only those stays well inside.
+FACTS_MAX = 16  # Facts a protocol decoy keeps of a connection.
+MASK_MAX = 64  # Characters of a password's shape.
+PASSWORD_KEPT_MAX = 120  # Characters of a cleartext password a research sensor sends.
+RESPONSE_MAX = 1024  # Bytes of a challenge-response.
+COMMANDS_MAX, COMMAND_MAX = 64, 256  # Commands of a session, and characters of one.
+URLS_MAX, FILES_MAX = 16, 16
+CAPTURE_LEVELS = ("standard", "research")
+HTTP_METHODS = ("basic", "form", "json")
+CREDENTIAL_METHODS = (*HTTP_METHODS, "ntlm", "ldap-simple", "sasl", "mysql", "mssql", "ftp", "telnet", "redis", "vnc",
+                      "snmp-community", "rdp-cookie", "bearer", "ssh")
+# Challenge-responses a manager can test against a password it knows (credentials.verify).
+CHALLENGE_SCHEMES = ("ntlmv1", "ntlmv2", "mysql-native", "mysql-sha2", "vnc")
+# Methods whose password crosses the wire in clear (or in a reversible form, MSSQL's), so a research sensor may
+# send it.
+CLEARTEXT_METHODS = (*HTTP_METHODS, "ldap-simple", "mssql", "ftp", "telnet", "redis", "snmp-community", "ssh")
 HEADERS = ("user-agent", "referer", "accept-language", "x-forwarded-for", "via", "content-type", "host")
 # Methods a decoy refuses with 405 but records; GET and HEAD are answered.
 REFUSED_METHODS = ("POST", "PUT", "PATCH", "DELETE")
@@ -84,11 +103,24 @@ def redact(data):
     return out, out != data
 
 
-def password(value):
-    """What a sensor sends of a password tried: its length in bytes and 8 hex digits of its SHA-256. The manager
-    stores the digest keyed (`keyed`)."""
+def shape(value):
+    """A password's shape: its length, its classes of character (`U` upper, `l` lower, `d` digit, `s` anything
+    else) and their order, cut to MASK_MAX."""
     raw = _raw(value)
-    return {"password_length": min(len(raw), 8192), "password_digest": hashlib.sha256(raw).hexdigest()[:8]}
+    mask = "".join("U" if 65 <= c <= 90 else "l" if 97 <= c <= 122 else "d" if 48 <= c <= 57 else "s" for c in raw)
+    return {"length": min(len(raw), 8192), "classes": "".join(c for c in "Ulds" if c in mask), "mask": mask[:MASK_MAX]}
+
+
+def password(value, research=False):
+    """What a sensor sends of a password tried: its length in bytes, 8 hex digits of its SHA-256 and its shape;
+    with `research`, its cleartext as well (printable, cut to PASSWORD_KEPT_MAX). The manager stores the digest
+    keyed (`keyed`) and the cleartext encrypted."""
+    raw = _raw(value)
+    out = {"password_length": min(len(raw), 8192), "password_digest": hashlib.sha256(raw).hexdigest()[:8],
+           "shape": shape(raw)}
+    if research:
+        out["password"] = printable(raw, PASSWORD_KEPT_MAX)
+    return out
 
 
 def keyed(detail, key):
@@ -110,16 +142,30 @@ def _first(pairs, names):
     return None
 
 
-def _credential(method, user, secret):
+def _credential(method, user, secret, research=False):
     if user is None and secret is None:
         return None
     out = {"method": method, "username": printable(_raw(user or ""), USERNAME_MAX)}
     if secret is not None:
-        out.update(password(secret))
+        out.update(password(secret, research))
     return out
 
 
-def basic(value):
+def credential(method, user, secret=None, research=False, **known):
+    """The credential of a protocol decoy's sign-in: `known` adds what the protocol said of the client (domain,
+    workstation, client_name, ntlm, challenge). The cleartext goes only with `research` and a method that carries
+    it in clear."""
+    out = _credential(method, user if user is not None else "", secret, research and method in CLEARTEXT_METHODS)
+    for name in ("domain", "workstation", "client_name"):
+        if known.get(name):
+            out[name] = printable(_raw(known[name]), USERNAME_MAX)
+    for name in ("ntlm", "challenge"):
+        if known.get(name):
+            out[name] = known[name]
+    return out
+
+
+def basic(value, research=False):
     """The credential of an `Authorization: Basic` value, or None when it is not one."""
     scheme, _, rest = value.strip().partition(" ")
     if scheme.lower() != "basic":
@@ -128,10 +174,10 @@ def basic(value):
         user, sep, secret = base64.b64decode(rest.strip(), validate=True).partition(b":")
     except ValueError:
         return None
-    return _credential("basic", user, secret if sep else None)
+    return _credential("basic", user, secret if sep else None, research)
 
 
-def posted(content_type, body):
+def posted(content_type, body, research=False):
     """The credential of a posted sign-in form or JSON object, by its field names; None when it carries none.
     A body that starts with `{` is read as JSON whatever its content type says."""
     kind = content_type.split(";")[0].strip().lower()
@@ -151,7 +197,7 @@ def posted(content_type, body):
         method = "form"
     else:
         return None
-    return _credential(method, _first(pairs, USER_FIELDS), _first(pairs, PASSWORD_FIELDS))
+    return _credential(method, _first(pairs, USER_FIELDS), _first(pairs, PASSWORD_FIELDS), research)
 
 
 def referer(value):
@@ -165,7 +211,7 @@ def referer(value):
     return scheme + sep + authority.rpartition("@")[2] + slash + path
 
 
-def http(head, body, matched):
+def http(head, body, matched, research=False):
     """The detail of one HTTP request: `head` is the request head as read (bytes), `body` what was read of the body
     (at most BODY_READ_MAX bytes), `matched` whether the path is a placement's. A placement's path is not kept:
     the placement names it, and a tokenised one ends in the bait token, which the manager holds only a digest of."""
@@ -196,12 +242,12 @@ def http(head, body, matched):
     if authorization:
         scheme = authorization.split(" ")[0].lower()
         out["auth"] = scheme if scheme in ("basic", "bearer") else "other"
-        credential = basic(authorization)
+        credential = basic(authorization, research)
     declared = headers.get("content-length", "")
     if declared.isascii() and declared.isdigit() and len(declared) <= 15:
         out["body_declared"] = int(declared)
     if body:
-        credential = credential or posted(headers.get("content-type", ""), body)
+        credential = credential or posted(headers.get("content-type", ""), body, research)
         clean, changed = redact(body)
         out.update(body_bytes=len(body), body_excerpt=printable(clean, EXCERPT_MAX))
         if changed:
@@ -214,7 +260,8 @@ def http(head, body, matched):
     return detail
 
 
-def stream(data, sent, seconds, truncated=False, client_version=None, received=None):
+def stream(data, sent, seconds, truncated=False, client_version=None, received=None, local=None, facts=None,
+           tool_fp=None):
     """The detail of one TCP connection: `data` is what the client sent first (at most STREAM_READ_MAX bytes),
     `sent` the bytes written to it. A proxied SSH connection keeps no bytes: only how many passed (`received`)
     and the client's version line, which SSH sends in clear."""
@@ -231,7 +278,37 @@ def stream(data, sent, seconds, truncated=False, client_version=None, received=N
             out.update(hex=data[:HEX_BYTES].hex(), sha256=hashlib.sha256(data).hexdigest())
     if client_version:
         out["client_version"] = printable(client_version, VERSION_MAX)
+    if local:
+        out["local"] = str(local)
+    if facts:
+        out["facts"] = {name: printable(_raw(str(value)), TEXT_MAX) for name, value in list(facts.items())[:FACTS_MAX]
+                        if value not in (None, "")}
+    if tool_fp:
+        out["tool_fp"] = tool_fp
     return {"v": VERSION, "stream": out}
+
+
+def fingerprint(*parts):
+    """A client fingerprint (JA3-like): 16 hex digits of the SHA-256 of how a client spoke, part by part. Equal
+    for every client built the same way, so it names a tool (credentials.TOOLS), never a person."""
+    return hashlib.sha256("|".join(str(part) for part in parts).encode()).hexdigest()[:16]
+
+
+def session(commands=(), urls=(), files=(), exploit=None, logged_in=False):
+    """A research session within its bounds; None when nothing happened."""
+    out = {}
+    if commands:
+        out["commands"] = [printable(_raw(c), COMMAND_MAX) for c in list(commands)[:COMMANDS_MAX]]
+    if urls:
+        out["urls"] = [printable(_raw(u), TEXT_MAX) for u in list(dict.fromkeys(urls))[:URLS_MAX]]
+    if files:
+        out["files"] = [{"name": printable(_raw(f["name"]), TEXT_MAX), "size": min(int(f["size"]), 2**53),
+                         **({"sha256": f["sha256"]} if f.get("sha256") else {})} for f in list(files)[:FILES_MAX]]
+    if exploit:
+        out["exploit"] = exploit
+    if logged_in:
+        out["logged_in"] = True
+    return out or None
 
 
 def scrub(detail):

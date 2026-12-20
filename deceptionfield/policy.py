@@ -29,9 +29,10 @@ def detail_rule(protocol, detail):
     """The rule a network observation raises on what the client sent (an observation's `detail`) when its outcome
     raises none: a sign-in tried on a decoy, or data sent to a decoy TCP service. A connection that sends nothing
     (a port scan) raises none, and neither does an SSH connection, which always sends its version."""
+    from .contracts import SERVICE_PROTOCOLS
     if detail.get("credential"):
         return "decoy-credential-tried"
-    if protocol == "tcp" and (detail.get("stream") or {}).get("bytes_in"):
+    if protocol in ("tcp", *SERVICE_PROTOCOLS) and (detail.get("stream") or {}).get("bytes_in"):
         return "decoy-service-data"
     return ""
 
