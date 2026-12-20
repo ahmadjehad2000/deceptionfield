@@ -8,7 +8,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Sum
 from . import capture, credentials
-from .contracts import CAPABILITIES, STREAM_PROTOCOLS, Manifest
+from .contracts import CAPABILITIES, HOST_PROTOCOLS, STREAM_PROTOCOLS, Manifest
 from .incidents import attach
 from .policy import detail_rule, finding_rule, matched_exception
 from .rules import RULES
@@ -29,6 +29,10 @@ def validate_manifest(data):
     for listener in manifest["listeners"]:
         if listener["peer_topology"] is None:
             del listener["peer_topology"]
+        # Only a decoy-host or poison-watch listener has these, so every other keeps its form and digest.
+        for key in ("addresses", "names"):
+            if not listener[key]:
+                del listener[key]
     for item in manifest["placements"]:
         # File fields only on file placements, so a network placement keeps its original form and digest.
         for key in ("distribution", "path", "file_name", "file_location"):
@@ -154,7 +158,8 @@ OUTCOMES = {"GET": {"served", "expired", "missing", "inactive", "interrupted"},
             "HEAD": {"headers sent", "expired", "missing", "inactive", "interrupted"},
             **{method: {"refused"} for method in capture.REFUSED_METHODS},  # Answered 405: a decoy takes no upload.
             "connect": {"accepted"}, "banner": {"written", "interrupted"},
-            "read": {"opened"}, "modify": {"drifted"}, "rename": {"drifted"}, "delete": {"drifted"}}
+            "read": {"opened"}, "modify": {"drifted"}, "rename": {"drifted"}, "delete": {"drifted"},
+            "probe": {"seen"}, "query": {"answered"}}
 
 
 def validate_event(event, revision):
@@ -172,8 +177,10 @@ def validate_event(event, revision):
         raise ValueError("A file event comes from the host itself")
     if event.detail:
         # An HTTP request's detail on an HTTP listener, a connection's on a stream listener's `connect`.
+        # A decoy host's probe and a poison watch's answer carry a stream detail of what was seen on the LAN.
         wanted = "http" if listener["protocol"] in ("http", "https") else "stream" \
-            if listener["protocol"] in STREAM_PROTOCOLS and event.action == "connect" else None
+            if (listener["protocol"] in STREAM_PROTOCOLS and event.action == "connect") \
+            or listener["protocol"] in HOST_PROTOCOLS else None
         if wanted is None or getattr(event.detail, wanted) is None:
             raise ValueError("Detail outside listener capabilities")
 
@@ -254,8 +261,10 @@ def sprayed(obs):
 def finding_for(obs):
     slug = finding_rule(obs.outcome, obs.audience, obs.exception)
     if not slug and obs.detail and not obs.exception:
-        listener = next((row for row in obs.revision.manifest.get("listeners", []) if row.get("id") == obs.listener), {})
-        slug = detail_rule(listener.get("protocol"), obs.detail)
+        listeners = obs.revision.manifest.get("listeners", [])
+        listener = next((row for row in listeners if row.get("id") == obs.listener), {})
+        decoys = {address for row in listeners for address in row.get("addresses", [])}
+        slug = detail_rule(listener.get("protocol"), obs.detail, decoys)
         if slug in ("decoy-credential-tried", "decoy-lateral-movement") and sprayed(obs):
             slug = "password-spray-detected"
     if not slug:

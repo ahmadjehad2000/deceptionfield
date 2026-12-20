@@ -63,6 +63,15 @@ type Engine struct {
 	// whether it told this agent to capture for research.
 	detailVersion atomic.Int32
 	research      atomic.Bool
+
+	// hosted are the host listeners (decoy hosts, the poison watch) by id;
+	// decoys the decoy host addresses they hold now.
+	hosted map[string]*hostedEntry
+	decoys decoyAddresses
+	// timing paces the host listeners; tests shorten it. poisonTest, set by
+	// tests, adjusts each poison watch before it starts.
+	timing     hostTiming
+	poisonTest func(*poisonWatch)
 }
 
 // SetDetail says whether the manager takes an event's detail, as its last
@@ -111,6 +120,8 @@ func New(bind string, sink func(wire.Event)) *Engine {
 		sink:    sink,
 		servers: map[string]*server{},
 		reached: map[string]time.Time{},
+		hosted:  map[string]*hostedEntry{},
+		timing:  defaultTiming,
 
 		headTimeout: readTimeout,
 		streamTime:  streamReadTime,
@@ -151,15 +162,24 @@ func (e *Engine) Reconcile(m *wire.Manifest, revision int) map[string]wire.State
 	}
 	// Stop removed listeners first so their ports are free for this pass.
 	for id, s := range e.servers {
-		if _, ok := wanted[id]; !ok {
+		if l, ok := wanted[id]; !ok || isHosted(l.Protocol) {
 			e.stop(s)
 			delete(e.servers, id)
+		}
+	}
+	for id, h := range e.hosted {
+		if l, ok := wanted[id]; !ok || l.Protocol != h.protocol {
+			e.stopHosted(id)
 		}
 	}
 	for _, id := range order {
 		l := wanted[id]
 		old := e.servers[id]
 		next := &plan{revision: revision, listener: l, manifest: m}
+		if isHosted(l.Protocol) {
+			states[id] = e.reconcileHosted(id, next)
+			continue
+		}
 		if old != nil && l.Port != nil && old.port == *l.Port && old.proto == l.Protocol {
 			old.plan.Store(next)
 			states[id] = ready(revision, *l.Port)
@@ -204,6 +224,9 @@ func (e *Engine) Close() {
 		for id, s := range e.servers {
 			e.stop(s)
 			delete(e.servers, id)
+		}
+		for id := range e.hosted {
+			e.stopHosted(id)
 		}
 		e.mu.Unlock()
 	})
@@ -338,7 +361,7 @@ func (e *Engine) handle(s *server, c net.Conn) {
 		}
 	}()
 	p := s.plan.Load()
-	h := hit{e: e, p: p, peer: peerIP(c.RemoteAddr())}
+	h := hit{e: e, p: p, peer: peerIP(c.RemoteAddr()), local: e.decoys.local(c.LocalAddr())}
 	switch p.listener.Protocol {
 	case "http":
 		serveHTTP(c, h)
@@ -407,11 +430,13 @@ func (e *Engine) packets(s *server, proto protocol) {
 	}
 }
 
-// hit carries what every event from one connection shares.
+// hit carries what every event from one connection shares. local is the
+// decoy host address the connection reached, if it reached one.
 type hit struct {
-	e    *Engine
-	p    *plan
-	peer string
+	e     *Engine
+	p     *plan
+	peer  string
+	local string
 }
 
 func (h hit) emit(placement *string, action, outcome string, detail *wire.Detail) {
@@ -419,6 +444,14 @@ func (h hit) emit(placement *string, action, outcome string, detail *wire.Detail
 }
 
 func (h hit) emitAt(at time.Time, placement *string, action, outcome string, detail *wire.Detail) {
+	if h.local != "" && detail != nil {
+		if detail.Stream != nil {
+			detail.Stream.Local = h.local
+		}
+		if detail.HTTP != nil {
+			detail.HTTP.Local = h.local
+		}
+	}
 	detail = finish(detail, int(h.e.detailVersion.Load()), h.e.research.Load())
 	h.e.sink(wire.Event{
 		Version:   1,

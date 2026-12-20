@@ -15,12 +15,18 @@ _HTTP = ["GET", "HEAD", *capture.REFUSED_METHODS]
 # Protocol decoys (0.2.4): each speaks enough of its protocol to read who is signing in, then refuses. One
 # connection is one `connect` event, sent when it ends, with what the client said in its detail.
 SERVICE_PROTOCOLS = ("smb", "rdp", "ldap", "mssql", "mysql", "redis", "telnet", "ftp", "snmp", "vnc", "git", "kube-api")
-PROTOCOLS = ("http", "https", "tcp", "ssh", "file", *SERVICE_PROTOCOLS)
+# Listeners the host serves rather than a socket, so with no port (0.2.4): addresses an agent claims on its LAN that
+# nothing legitimate uses (`decoy-host`), and names it asks the LAN for that nothing should answer (`poison-watch`).
+HOST_PROTOCOLS = ("decoy-host", "poison-watch")
+PROTOCOLS = ("http", "https", "tcp", "ssh", "file", *SERVICE_PROTOCOLS, *HOST_PROTOCOLS)
+PORTLESS = ("file", *HOST_PROTOCOLS)
 # Protocols whose connection carries a stream detail (contracts.StreamDetail).
 STREAM_PROTOCOLS = ("tcp", "ssh", *SERVICE_PROTOCOLS)
 CAPABILITIES = {"http": _HTTP, "https": _HTTP, "tcp": ["connect", "banner"],
                 "ssh": ["connect"], "file": ["read", "modify", "rename", "delete"],
-                **{protocol: ["connect"] for protocol in SERVICE_PROTOCOLS}}
+                **{protocol: ["connect"] for protocol in SERVICE_PROTOCOLS},
+                # Someone asked the LAN where a decoy address is (ARP); someone answered a bait name.
+                "decoy-host": ["probe"], "poison-watch": ["query"]}
 PATH_PATTERN = r"^/[a-zA-Z0-9/_-]{0,96}$"
 RoutePath = Annotated[str, Field(pattern=PATH_PATTERN)]
 # Below 1024 only on a sensor that can bind it: an agent says `privileged-ports` (wire.for_capabilities).
@@ -29,6 +35,24 @@ PRIVILEGED_PORT = 1024
 # A plain name, never a separator or `..`, so a decoy file cannot leave its location.
 FILE_NAME_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9 ._-]{0,79}$"
 FileLocation = Literal["documents", "shared"]
+# A bait name: a NetBIOS name (at most 15 characters), asked for as is over LLMNR and NBT-NS and as <name>.local
+# over mDNS.
+BaitName = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9-]{0,14}$")]
+DECOY_HOSTS_MAX = 16
+BAIT_NAMES_MAX = 8
+
+
+def _decoy_address(value):
+    """A private IPv4 address an agent may claim: never loopback, link-local, multicast, a network's first
+    address or a broadcast one."""
+    if not value.is_private or value.is_loopback or value.is_link_local or value.is_multicast \
+            or value.is_unspecified or value.packed[-1] in (0, 255):
+        raise ValueError("a decoy host address is a private IPv4 address that is not loopback, link-local, "
+                         "multicast, .0 or .255")
+    return value
+
+
+DecoyAddress = Annotated[IPv4Address, AfterValidator(_decoy_address)]
 
 
 # Names Windows reserves for devices, whatever the extension: such a file cannot be created or opened normally.
@@ -58,13 +82,20 @@ class Listener(Contract):
     port: Port | None = None
     banner: str = Field(default="", max_length=512)
     peer_topology: Literal["direct", "intermediary", "unknown"] | None = None
+    addresses: list[DecoyAddress] = Field(default_factory=list, max_length=DECOY_HOSTS_MAX)  # decoy-host only
+    names: list[BaitName] = Field(default_factory=list, max_length=BAIT_NAMES_MAX)  # poison-watch only
 
     @model_validator(mode="after")
     def port_for_network(self):
-        if (self.protocol == "file") != (self.port is None):
-            raise ValueError("a network listener needs a port and a file listener has none")
-        if self.protocol == "file" and self.banner:
-            raise ValueError("a file listener has no banner")
+        if (self.protocol in PORTLESS) != (self.port is None):
+            raise ValueError("a network listener needs a port; a file, decoy-host or poison-watch listener has none")
+        if self.protocol in PORTLESS and self.banner:
+            raise ValueError("a file, decoy-host or poison-watch listener has no banner")
+        if (self.protocol == "decoy-host") != bool(self.addresses) or len(set(self.addresses)) != len(self.addresses):
+            raise ValueError("a decoy-host listener, and only it, lists its addresses, each once")
+        if (self.protocol == "poison-watch") != bool(self.names) \
+                or len({name.casefold() for name in self.names}) != len(self.names):
+            raise ValueError("a poison-watch listener, and only it, lists its bait names, each once")
         return self
 
 
@@ -130,6 +161,8 @@ class Manifest(Contract):
         routes = {(p.listener, p.file_key if p.file_name else p.path) for p in self.placements}
         if len(protocols) != len(self.listeners) or len(set(ports)) != len(ports):
             raise ValueError("duplicate listener or port")
+        if any(list(protocols.values()).count(kind) > 1 for kind in HOST_PROTOCOLS):
+            raise ValueError("at most one decoy-host and one poison-watch listener")
         if len(ids) != len(self.placements) or len(routes) != len(self.placements):
             raise ValueError("duplicate placement, route or file")
         for p in self.placements:
@@ -173,6 +206,7 @@ class HttpDetail(Contract):
     body_sha256: Sha256 | None = None  # Of those bytes; absent when the excerpt was redacted.
     body_excerpt: _printable(capture.EXCERPT_MAX) = ""
     redacted: bool = False
+    local: IPv4Address | IPv6Address | None = None  # Version 2: the decoy host address the request came to.
 
 
 Hex = Annotated[str, Field(pattern=r"^([a-f0-9]{2})*$")]
@@ -289,7 +323,8 @@ class Detail(Contract):
         return bool((credential and (credential.method not in capture.HTTP_METHODS or credential.domain
                                      or credential.workstation or credential.client_name or credential.shape
                                      or credential.password is not None or credential.challenge or credential.ntlm))
-                    or (stream and (stream.local or stream.facts or stream.tool_fp)))
+                    or (stream and (stream.local or stream.facts or stream.tool_fp))
+                    or (self.http and self.http.local))
 
     def stored(self):
         """The detail as the observation keeps it, before the manager's own credential handling
@@ -310,9 +345,9 @@ class Event(Contract):
     lineage_until: AwareDatetime | None = None
     placement: Name | None = None
     action: Literal["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "connect", "banner", "read", "modify",
-                    "rename", "delete"]
+                    "rename", "delete", "probe", "query"]
     outcome: Literal["served", "headers sent", "expired", "missing", "interrupted", "accepted", "written", "inactive",
-                     "opened", "drifted", "refused"]
+                     "opened", "drifted", "refused", "seen", "answered"]
     actor: Actor | None = None
     detail: Detail | None = None
 

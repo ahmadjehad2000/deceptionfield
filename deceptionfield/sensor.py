@@ -15,7 +15,7 @@ from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import httpx
 from . import capture, cowrie
-from .contracts import SERVICE_PROTOCOLS, Manifest, RuntimeProfile
+from .contracts import HOST_PROTOCOLS, SERVICE_PROTOCOLS, Manifest, RuntimeProfile
 from .renderer import render
 
 
@@ -396,8 +396,12 @@ class Engine:
                 self.spool.put("snapshots",snapshots)
         self.capture = desired.get("capture") if desired.get("capture") in capture.CAPTURE_LEVELS else "standard"
         delegated = {key: listener for key, listener in wanted.items() if listener.protocol in SERVICE_PROTOCOLS}
-        wanted = {key: listener for key, listener in wanted.items() if key not in delegated}
+        # Decoy hosts and the poison watch need the host's own network: a Linux agent serves them, never a sensor.
+        hosted = {key for key, listener in wanted.items() if listener.protocol in HOST_PROTOCOLS}
+        wanted = {key: listener for key, listener in wanted.items() if key not in delegated and key not in hosted}
         states = await self.delegate(desired, manifest, delegated)
+        states.update({key: {"ready": False, "actual": None, "port": None,
+                             "reason": "Protocol not supported by sensor"} for key in hosted})
         for key, listener in wanted.items():
             old = self.running.get(key)
             rev = desired["revision"]

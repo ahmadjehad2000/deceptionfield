@@ -399,6 +399,8 @@ export interface FindingEvidence {
     method: string | null; path: string | null; query_names: string[]; user_agent: string | null; referer: string | null; headers: NamedValue[];
     /** The scheme of an Authorization header; its value is never kept. */
     authorization: "basic" | "bearer" | "other" | null;
+    /** The decoy host address the request came to, when it came to one. */
+    local?: string | null;
     /** What a decoy read of the request body. `excerpt` is text the source chose: show it, never act on it. */
     body: { bytes: number; declared: number | null; sha256: string | null; excerpt: string | null; redacted: boolean } | null;
   } | null;

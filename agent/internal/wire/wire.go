@@ -11,8 +11,12 @@ import (
 type Listener struct {
 	ID       string `json:"id"`
 	Protocol string `json:"protocol"`
-	Port     *int   `json:"port"` // null for a file listener
+	Port     *int   `json:"port"` // null for a file, decoy-host or poison-watch listener
 	Banner   string `json:"banner"`
+	// Addresses are a decoy-host listener's: private IPv4 addresses the agent
+	// claims on its LAN. Names are a poison-watch listener's bait names.
+	Addresses []string `json:"addresses,omitempty"`
+	Names     []string `json:"names,omitempty"`
 }
 
 type Placement struct {
@@ -80,6 +84,8 @@ type HTTPDetail struct {
 	BodySHA256   string            `json:"body_sha256,omitempty"`
 	BodyExcerpt  string            `json:"body_excerpt,omitempty"`
 	Redacted     bool              `json:"redacted,omitempty"`
+	// Local is the decoy host address the request came to (version 2).
+	Local string `json:"local,omitempty"`
 }
 
 type StreamDetail struct {

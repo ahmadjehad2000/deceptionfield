@@ -45,8 +45,13 @@ ACTIONS = {
                             "investigate it as compromised.",
     "block-source": "Block the source address at the network edge while you investigate.",
     "review-service-exposure": "Check that no real service of the same kind is reachable the way the decoy was, "
-                               "and that it requires authentication.",    "block-payload-indicators": "Block the payload's download URL and the addresses and domains it names at the "
+                               "and that it requires authentication.",
+    "block-payload-indicators": "Block the payload's download URL and the addresses and domains it names at the "
                                 "network edge and in DNS, and search your hosts for its hashes.",
+    "disable-name-fallback": "Turn off LLMNR and NetBIOS over TCP/IP on Windows hosts (Group Policy), and mDNS "
+                             "where nothing needs it: they let any host on the LAN answer for a name DNS lacks.",
+    "reset-recent-ntlm": "Treat the NTLM credentials of accounts that signed in from this LAN since the poisoner "
+                         "appeared as captured: reset them, starting with administrators and service accounts.",
 }
 
 
@@ -144,6 +149,20 @@ PLAYBOOKS = {
         "that points here.",
         ("identify-source", "check-authorised", "find-token-exposure", "review-source-activity",
          "check-other-decoys")),
+    "decoy-host-contacted": Playbook(
+        "Something looked for or connected to a decoy host: an address an agent claims on the LAN that no real "
+        "device has and nothing is configured to use. The evidence says which address and how it was reached.",
+        "Medium. Something is sweeping this network for hosts and services, which a compromised device does "
+        "before it moves on. Watch for what the same source does next.",
+        ("identify-source", "check-authorised", "review-source-activity", "check-other-decoys")),
+    "name-poisoning-detected": Playbook(
+        "An agent asked the LAN for a name that does not exist, over LLMNR, NetBIOS or mDNS, and a host answered "
+        "that it was that name. Only a poisoner (Responder, Inveigh, an attack framework) answers for any name: "
+        "it does so to receive the sign-ins of whoever believes it.",
+        "High. A host on this LAN is collecting NTLM hashes of every account whose lookup it answers. The agent "
+        "sent it nothing: the answer is the evidence.",
+        ("acknowledge", "identify-source", "isolate-host", "reset-recent-ntlm", "disable-name-fallback",
+         "escalate")),
     "decoy-service-data": Playbook(
         "A client connected to a decoy service and sent data to it. The decoy answered as the real service would "
         "and refused it: nothing was reached.",

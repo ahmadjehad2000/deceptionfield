@@ -20,7 +20,8 @@ const OUTCOME: Record<string, string> = {
   "signed-in": "A sign-in was attempted", "ticket-requested": "A Kerberos service ticket was requested", "tools-listed": "The tools were listed",
   "tool-called": "A tool was called", "llm-key-used": "A request reached the honey key's endpoint", "canary-followed": "The planted instruction was followed",
   "card-read": "The agent card was read", "task-sent": "A task was sent to the decoy agent", retrieved: "The fetch worker retrieved the file",
-  refused: "Refused: a decoy answers GET and HEAD only",
+  refused: "Refused: a decoy answers GET and HEAD only", seen: "Something asked the LAN where the decoy host is",
+  answered: "A host answered for a name that does not exist",
 };
 const SIGN_IN: Record<string, string> = {
   basic: "HTTP Basic authentication", form: "A posted sign-in form", json: "A posted JSON body", ntlm: "Windows (NTLM)",
@@ -48,7 +49,16 @@ const FILE_ACTION: Record<string, string> = { read: "Read", modify: "Modified", 
 const PROTOCOL: Record<string, string> = {
   http: "HTTP", https: "HTTPS", tcp: "TCP", ssh: "SSH", file: "File", smb: "SMB", rdp: "Remote Desktop", ldap: "LDAP",
   mssql: "SQL Server", mysql: "MySQL", redis: "Redis", telnet: "Telnet", ftp: "FTP", snmp: "SNMP", vnc: "VNC", git: "Git",
-  "kube-api": "Kubernetes API",
+  "kube-api": "Kubernetes API", "decoy-host": "Decoy host", "poison-watch": "Name poisoning watch",
+};
+// The facts a decoy host or the poison watch reports, in words.
+const HOST_FACT: Record<string, string> = {
+  via: "Seen as", mac: "Hardware address that asked", protocol: "Name protocol", name: "Bait name asked for",
+  answer: "Address the poisoner gave",
+};
+const HOST_VALUE: Record<string, string> = {
+  arp: "An ARP request for the decoy address: a sweep of the LAN looks for every address this way",
+  llmnr: "LLMNR", nbns: "NetBIOS name service", mdns: "mDNS",
 };
 const LOCATION: Record<string, string> = { documents: "Documents folder", shared: "Shared folder" };
 const AUDIENCE: Record<string, string> = { restricted: "Restricted", public: "Public" };
@@ -139,8 +149,12 @@ export function factsOf(e: FindingEvidence): Fact[] {
       add("Connection lasted", lasted(connection.duration_ms));
       add("Client version", connection.client_version, true);
       add("SHA-256 of what was read", connection.sha256, true);
-      add("Decoy address reached", connection.local, true);
-      for (const fact of connection.facts ?? []) add(`Protocol: ${fact.name.replace(/_/g, " ")}`, fact.value, true);
+      const hosted = decoy?.protocol === "decoy-host" || decoy?.protocol === "poison-watch";
+      add(decoy?.protocol === "poison-watch" ? "Asked from" : "Decoy address reached", connection.local, true);
+      for (const fact of connection.facts ?? []) {
+        if (hosted && HOST_FACT[fact.name]) add(HOST_FACT[fact.name], words(HOST_VALUE, fact.value), true);
+        else add(`Protocol: ${fact.name.replace(/_/g, " ")}`, fact.value, true);
+      }
       add("Client tool", connection.tool ?? (connection.tool_fingerprint ? `Unknown (fingerprint ${connection.tool_fingerprint})` : null));
     }
     if (session) {
@@ -219,6 +233,7 @@ export function factsOf(e: FindingEvidence): Fact[] {
     add("Referer", request.referer, true);
     for (const h of request.headers) add(`Header ${h.name}`, h.value, true);
     add("Authorization header", request.authorization && words(AUTHORIZATION, request.authorization));
+    add("Decoy address reached", request.local ?? null, true);
     if (request.body) {
       const { bytes, declared } = request.body;
       add("Request body", declared !== null && declared > bytes ? `${count(bytes, "byte")} read of ${declared.toLocaleString("en-US")} stated` : count(bytes, "byte"));

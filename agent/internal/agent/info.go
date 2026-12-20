@@ -17,8 +17,11 @@ const maxVersion = 120
 
 // Capabilities are what this agent serves on every OS: the listener
 // protocols, file-decoy (place, drift check, restore) and the protocol
-// decoys (listener.Protocols).
-var Capabilities = append([]string{"http", "tcp-banner", "file-decoy"}, listener.Protocols()...)
+// decoys (listener.Protocols), and the host listeners it can serve here
+// (listener.HostedProtocols: the poison watch, and decoy hosts on Linux as
+// root).
+var Capabilities = append(append([]string{"http", "tcp-banner", "file-decoy"}, listener.Protocols()...),
+	listener.HostedProtocols()...)
 
 // privilegedPorts is the capability to bind a port below 1024: root on Linux;
 // any process on Windows and macOS.

@@ -11,7 +11,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
 from pydantic import TypeAdapter
 
-from .contracts import CAPABILITIES, ExceptionRule, Listener, Name, Placement
+from .contracts import CAPABILITIES, PORTLESS, ExceptionRule, Listener, Name, Placement
 from .services import operations, parse_manifest
 from .views import allowed, page, role_of
 
@@ -23,8 +23,9 @@ class AssetForm(forms.Form):
 
 class ListenerForm(forms.Form):
     id = forms.CharField(label="Listener ID")
-    # File listeners come from the plan for agents with file-decoy; they have no port to edit here.
-    protocol = forms.ChoiceField(choices=[(p, p.upper()) for p in CAPABILITIES if p != "file"])
+    # File listeners come from the plan for agents with file-decoy; decoy-host and poison-watch listeners, which
+    # list addresses or names instead of a port, are imported as YAML. Neither has a port to edit here.
+    protocol = forms.ChoiceField(choices=[(p, p.upper()) for p in CAPABILITIES if p not in PORTLESS])
     port = forms.IntegerField(min_value=1, max_value=65535)
     banner = forms.CharField(required=False, max_length=512)
     peer_topology = forms.ChoiceField(required=False, label="Source address topology", choices=[

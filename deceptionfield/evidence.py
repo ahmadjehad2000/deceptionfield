@@ -106,7 +106,7 @@ def _decoy_request(obs, decoy):
             "query_names": _names(kept.get("query_names")), "user_agent": _text(headers.get("user-agent")) or None,
             "referer": _text(headers.get("referer")) or None,
             "headers": _pairs({name: value for name, value in headers.items() if name not in ("user-agent", "referer")}),
-            "authorization": _text(kept.get("auth")) or None, "body": body}
+            "authorization": _text(kept.get("auth")) or None, "body": body, "local": _text(kept.get("local")) or None}
 
 
 def _connection(obs):

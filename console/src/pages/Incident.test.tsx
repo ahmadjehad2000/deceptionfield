@@ -372,6 +372,25 @@ test("a domain sign-in on a protocol decoy shows the account, the tool and no pa
   expect([facts["Protocol: dialects"], facts["Attack"], facts["Commands"]]).toEqual(["0210,0311", "Pointing Redis at a rogue master", "id"]);
 });
 
+test("a poisoner's answer and a decoy host sweep are worded, not shown as protocol facts", () => {
+  const facts = (e: FindingEvidence) => Object.fromEntries(factsOf(e).map((f) => [f.term, f.text]));
+  const poisoned = facts({
+    ...PROBE, rule: "name-poisoning-detected", action: "query", outcome: "answered", decoy: { ...PROBE.decoy!, listener: "watch", protocol: "poison-watch", port: null },
+    connection: { ...PROBE.connection!, truncated: false, excerpt: null, hex: null, sha256: null, local: "10.20.4.5",
+      facts: [{ name: "protocol", value: "llmnr" }, { name: "name", value: "FS-BACKUP02" }, { name: "answer", value: "10.20.4.66" }] },
+  });
+  expect([poisoned["Service"], poisoned["Result"], poisoned["Name protocol"], poisoned["Bait name asked for"], poisoned["Address the poisoner gave"], poisoned["Asked from"]]).toEqual(
+    ["Name poisoning watch", "A host answered for a name that does not exist", "LLMNR", "FS-BACKUP02", "10.20.4.66", "10.20.4.5"]);
+  expect(Object.keys(poisoned).some((k) => k.startsWith("Protocol:"))).toBe(false);
+  const swept = facts({
+    ...PROBE, rule: "decoy-host-contacted", action: "probe", outcome: "seen", decoy: { ...PROBE.decoy!, listener: "hosts", protocol: "decoy-host", port: null },
+    connection: { ...PROBE.connection!, truncated: false, bytes_in: 28, excerpt: null, hex: null, sha256: null, local: "10.20.4.200",
+      facts: [{ name: "via", value: "arp" }, { name: "mac", value: "02:42:ac:11:00:07" }] },
+  });
+  expect([swept["Service"], swept["Decoy address reached"], swept["Hardware address that asked"]]).toEqual(["Decoy host", "10.20.4.200", "02:42:ac:11:00:07"]);
+  expect(swept["Seen as"]).toContain("ARP request");
+});
+
 test("an MSSP admin reveals a password held for research, and a client reader is not offered it", async () => {
   const HELD: FindingEvidence = { ...SIGN_IN, finding: 41, credential: { ...SIGN_IN.credential!, cleartext_held: true } };
   const reveal = (c: Call) => (c.method === "POST" && c.path === "/findings/41/reveal-password" ? json(200, { password: "Hunter2!" }) : c.path === "/findings/41/evidence" ? json(200, HELD) : undefined);

@@ -33,13 +33,17 @@ def matched_exception(rules, placement, peer, topology, observed):
 LATERAL_PROTOCOLS = ("smb", "rdp", "ldap", "mssql")
 
 
-def detail_rule(protocol, detail):
+def detail_rule(protocol, detail, decoys=()):
     """The rule a network observation raises on what the client sent (an observation's `detail`) when its outcome
-    raises none, most telling first: a known attack; a planted credential used (credentials.store matched it); a
-    Kubernetes API spoken to; a domain account signing in to a decoy server; any other sign-in; data sent to a
-    decoy service. A connection that sends nothing (a port scan) raises none, and neither does an SSH connection,
-    which always sends its version."""
+    raises none, most telling first: a bait name answered by a poisoner; a known attack; a planted credential used
+    (credentials.store matched it); a Kubernetes API spoken to; a domain account signing in to a decoy server; any
+    other sign-in; a decoy host asked for or reached; data sent to a decoy service. `decoys` are the decoy host
+    addresses of the observation's manifest: nothing legitimate reaches one, so a connection to it raises
+    decoy-host-contacted even when it sends nothing. Otherwise a connection that sends nothing (a port scan)
+    raises none, and neither does an SSH connection, which always sends its version."""
     from .contracts import SERVICE_PROTOCOLS
+    if protocol == "poison-watch":
+        return "name-poisoning-detected"
     credential = detail.get("credential") if isinstance(detail.get("credential"), dict) else {}
     if (detail.get("session") or {}).get("exploit"):
         return "decoy-exploit-attempt"
@@ -52,6 +56,9 @@ def detail_rule(protocol, detail):
         return "decoy-lateral-movement"
     if detail.get("credential"):
         return "decoy-credential-tried"
+    local = (detail.get("stream") or detail.get("http") or {}).get("local")
+    if protocol == "decoy-host" or (local and local in decoys):
+        return "decoy-host-contacted"
     if protocol in ("tcp", *SERVICE_PROTOCOLS) and (detail.get("stream") or {}).get("bytes_in"):
         return "decoy-service-data"
     return ""

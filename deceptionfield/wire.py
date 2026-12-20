@@ -4,7 +4,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from pydantic import AwareDatetime, Field, model_validator
 from typing import ClassVar, Literal
-from .contracts import PRIVILEGED_PORT, SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short
+from .contracts import HOST_PROTOCOLS, PRIVILEGED_PORT, SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short
 from . import capture, deploykit, enrollment
 from .models import Sensor, RuntimeRevision
 from .services import digest, ingest
@@ -111,10 +111,11 @@ PRIVILEGED_PORTS = "privileged-ports"
 
 def for_capabilities(manifest, capabilities):
     """The manifest without the protocol decoys an agent does not say it serves, and without the listeners below
-    port 1024 it does not say it can bind: an older agent is never sent what it would refuse. HTTP, TCP and SSH
-    listeners are left to the agent to refuse, as before."""
+    port 1024 it does not say it can bind: an older agent is never sent what it would refuse. A decoy-host or
+    poison-watch listener goes only to an agent that names it too. HTTP, TCP and SSH listeners are left to the
+    agent to refuse, as before."""
     def served(row):
-        if row["protocol"] in SERVICE_PROTOCOLS and row["protocol"] not in capabilities:
+        if row["protocol"] in (*SERVICE_PROTOCOLS, *HOST_PROTOCOLS) and row["protocol"] not in capabilities:
             return False
         port = row.get("port")
         return port is None or port >= PRIVILEGED_PORT or PRIVILEGED_PORTS in capabilities

@@ -39,6 +39,7 @@ On a Windows endpoint, Windows itself holds 445 (SMB) and usually 3389 (Remote D
 | `password-spray-detected` | high | The same password against at least five user names on the client's decoys in a day, or on decoys of at least three clients |
 | `decoy-credential-tried` | high | Any other sign-in |
 | `kube-api-probed` | medium | A request to a decoy Kubernetes API |
+| `decoy-host-contacted` | medium | A connection to a decoy on a [decoy host](decoy-hosts.md) address, even one that sends nothing |
 | `decoy-service-data` | low | A client that spoke to a decoy without signing in |
 
 ## What is kept of a password

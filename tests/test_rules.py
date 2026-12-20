@@ -54,6 +54,8 @@ def test_rule_values():
         "password-spray-detected": ("high", ("T1110.003",), "peer"),
         "breadcrumb-followed": ("critical", ("T1552.001", "T1021"), "peer"),
         "payload-retrieved": ("high", ("T1105",), "peer"),
+        "name-poisoning-detected": ("high", ("T1557.001",), "peer"),
+        "decoy-host-contacted": ("medium", ("T1046", "T1018"), "peer"),
         "kube-api-probed": ("medium", ("T1613",), "peer"),
         "doc-token-opened": ("high", ("T1213", "T1005"), "peer"),
         "k8s-honey-credential-used": ("critical", ("T1552.007", "T1078"), "peer"),

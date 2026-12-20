@@ -155,6 +155,9 @@ func finish(d *wire.Detail, version int, research bool) *wire.Detail {
 		d.Stream.Local, d.Stream.Facts, d.Stream.ToolFP = "", nil, ""
 		d.Credential = nil
 	}
+	if d.HTTP != nil {
+		d.HTTP.Local = ""
+	}
 	if c = d.Credential; c != nil {
 		if !map[string]bool{"basic": true, "form": true, "json": true}[c.Method] {
 			d.Credential = nil

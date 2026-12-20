@@ -143,7 +143,7 @@ def test_a_url_token_and_a_dns_token_show_the_request_and_the_lookup(tenants, se
     assert body["request"] == {"method": "GET", "path": "/report.pdf", "query_names": ["key"],
                                "user_agent": "curl/8.5", "referer": None,
                                "headers": [{"name": "X-Forwarded-For", "value": "198.51.100.4"}],
-                               "authorization": None, "body": None}
+                               "authorization": None, "body": None, "local": None}
     assert body["source"] == "203.0.113.9" and "Slack" in body["attribution"]
     assert body["attack"] == ["T1552", "T1213"]
     settings.CANARY_DNS_ZONE = "canary.test"

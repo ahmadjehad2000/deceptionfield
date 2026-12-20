@@ -68,6 +68,13 @@ RULES = {rule.slug: rule for rule in (
          "A client in a decoy asked it to download a file. The fetch worker retrieved it without revealing this "
          "network, and kept it unrun. The evidence names the URL, the file's hashes and type, and what it points "
          "at: what the intruder meant to run here.", "peer"),
+    Rule("name-poisoning-detected", "Name poisoning on the LAN", "high", ("T1557.001",),
+         "A host answered an LLMNR, NetBIOS or mDNS lookup for a name that does not exist. Only a poisoner does: "
+         "it answers for every name so that clients send it their sign-ins. The evidence names the protocol, the "
+         "bait name and the address it answered with.", "peer"),
+    Rule("decoy-host-contacted", "Decoy host contacted", "medium", ("T1046", "T1018"),
+         "Something asked the LAN for, or connected to, an address an agent claims as a decoy host. No real device "
+         "has that address, so whatever reached it was sweeping the network.", "peer"),
     Rule("kube-api-probed", "Decoy Kubernetes API probed", "medium", ("T1613",),
          "A client spoke to a decoy Kubernetes API server, which nothing legitimate is configured to use. The "
          "evidence lists what it asked for and whether it presented a token.", "peer"),

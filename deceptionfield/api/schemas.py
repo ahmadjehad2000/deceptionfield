@@ -196,6 +196,7 @@ class EvidenceRequest(Schema):
     headers: list[NamedValue]
     authorization: Literal["basic", "bearer", "other"] | None  # The scheme of an Authorization header; never its value.
     body: EvidenceBody | None  # A decoy listener's request only.
+    local: str | None = None  # The decoy host address a decoy listener's request came to, if it came to one.
 
 
 class EvidenceConnection(Schema):
