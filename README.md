@@ -235,7 +235,7 @@ Follow progress in [the roadmap](docs/roadmap.md).
 
 **Operate it**
 
-- [Console](docs/console.md) · [Monitoring](docs/monitoring.md) · [Notifications and integrations](docs/notifications.md)
+- [Console](docs/console.md) · [Signing in and second factors](docs/sign-in.md) · [Monitoring](docs/monitoring.md) · [Notifications and integrations](docs/notifications.md)
 - [Source enrichment](docs/enrichment.md) · [Sources](docs/sources.md) · [Insights](docs/insights.md)
 - [Custom detections](docs/detections.md) · [Playbook packs](docs/playbook-packs.md)
 - [Monthly client reports](docs/reports.md) · [Usage metering](docs/usage-metering.md)

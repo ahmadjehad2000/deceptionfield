@@ -2,6 +2,7 @@
 import hashlib
 import sys
 import threading
+import time
 from datetime import timedelta
 
 import pytest
@@ -9,7 +10,7 @@ from django.db import connection
 from django.test import Client as HttpClient
 from django.utils import timezone
 
-from deceptionfield import cli, firstrun, tenancy
+from deceptionfield import cli, firstrun, mfa, tenancy
 from deceptionfield.models import AuditEvent, Organization, OrgMembership
 
 from factories import SYSTEM
@@ -21,9 +22,13 @@ REFUSED = {"detail": "Setup code is not valid"}
 NOT_FOUND = {"detail": "Not found"}
 
 
-def redeem(http, code, username="root", password=PASSWORD):
-    return http.post(f"{API}/setup/admin", {"code": code, "username": username, "password": password},
-                     content_type="application/json")
+def redeem(http, code, username="root", password=PASSWORD, mfa_code=None):
+    """Redeem the code the way the wizard does: begin the authenticator app, then send its current code."""
+    if mfa_code is None:
+        app = http.post(f"{API}/setup/admin/app", {"username": "x"}, content_type="application/json")
+        mfa_code = mfa.totp(app.json()["secret"], int(time.time() // mfa.STEP)) if app.status_code == 200 else "000000"
+    return http.post(f"{API}/setup/admin", {"code": code, "username": username, "password": password,
+                                            "mfa_code": mfa_code}, content_type="application/json")
 
 
 def test_code_creates_one_admin_and_logs_in(django_user_model, caplog):
@@ -38,8 +43,9 @@ def test_code_creates_one_admin_and_logs_in(django_user_model, caplog):
 
     r = redeem(http, code)
     assert r.status_code == 201, r.content
-    assert r.json() == {"username": "root"}
+    assert r.json()["username"] == "root" and len(r.json()["codes"]) == 10
     user = django_user_model.objects.get()
+    assert user.mfa_devices.get().kind == "totp" and mfa.recovery_left(user) == 10
     assert user.check_password(PASSWORD)
     assert OrgMembership.objects.get(user=user).role == "mssp_admin"
     assert http.get(f"{API}/me").json()["org_role"] == "mssp_admin"
@@ -112,8 +118,8 @@ def test_bad_input_is_422_without_echo(django_user_model, field, value):
 def test_second_redeem_fails(django_user_model):
     code = firstrun.issue_code()
     assert redeem(HttpClient(), code).status_code == 201
-    r = redeem(HttpClient(), code, username="second")
-    assert (r.status_code, r.json()) == (400, REFUSED)
+    r = redeem(HttpClient(), code, username="second")  # Its app cannot even begin: 404 once an admin exists.
+    assert r.status_code == 400 and r.json()["detail"] in (REFUSED["detail"], "The authenticator app code does not match")
     assert django_user_model.objects.count() == 1
 
 
@@ -206,3 +212,20 @@ def test_status_reports_admin_created_and_complete():
     assert http.get(f"{API}/setup").json() == {"complete": False, "admin_created": True}
     assert http.post(f"{API}/setup/complete").status_code == 200
     assert http.get(f"{API}/setup").json() == {"complete": True, "admin_created": True}
+
+
+def test_admin_needs_the_authenticator_app_code(django_user_model):
+    """The first administrator enrols an authenticator app as it is created: no app code, no account."""
+    code = firstrun.issue_code()
+    http = HttpClient()
+    r = redeem(http, code, mfa_code="123456")  # No app begun in this session.
+    assert (r.status_code, r.json()) == (400, {"detail": "The authenticator app code does not match"})
+    app = http.post(f"{API}/setup/admin/app", {"username": "root"}, content_type="application/json").json()
+    assert app["uri"].startswith("otpauth://totp/") and app["qr"].startswith("data:image/svg+xml")
+    wrong = mfa.totp(app["secret"], int(time.time() // mfa.STEP) + 5)
+    assert redeem(http, code, mfa_code=wrong).status_code == 400
+    assert not django_user_model.objects.exists()
+    r = redeem(http, code, mfa_code=mfa.totp(app["secret"], int(time.time() // mfa.STEP)))
+    assert r.status_code == 201, r.content
+    assert http.get(f"{API}/me").status_code == 200  # Signed in, second factor given.
+    assert http.post(f"{API}/setup/admin/app", {"username": "y"}, content_type="application/json").status_code == 404

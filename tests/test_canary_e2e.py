@@ -53,8 +53,10 @@ def raised(manager, token_id):
         time.sleep(0.2)
 
 
-def session(url):
-    """A console session for the first administrator, for the HTML evidence page and the packet."""
+def session(manager):
+    """A console session for the first administrator, for the HTML evidence page and the packet: its password, then
+    one of its recovery codes as the second factor."""
+    url = manager["url"]
     jar = http.cookiejar.CookieJar()
     opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     opener.open(url + "/login/", timeout=15).read()
@@ -62,6 +64,10 @@ def session(url):
     form = urllib.parse.urlencode({"username": "founder", "password": PASSWORD, "csrfmiddlewaretoken": csrf})
     opener.open(urllib.request.Request(url + "/login/", data=form.encode(), headers={"Referer": url + "/login/"}),
                 timeout=15).read()
+    csrf = next(cookie.value for cookie in jar if cookie.name == "csrftoken")  # Signing in rotates it.
+    form = urllib.parse.urlencode({"code": manager["api"].recovery.pop(), "csrfmiddlewaretoken": csrf})
+    opener.open(urllib.request.Request(url + "/login/verify/", data=form.encode(),
+                                       headers={"Referer": url + "/login/verify/"}), timeout=15).read()
     return opener
 
 
@@ -107,7 +113,7 @@ def test_url_token_from_api_raises_finding(manager):
         (finding_id, SLUG, SITE)]
     detail = api.call("GET", f"/api/v1/findings/{finding_id}")
     assert detail["rule"] == RULE and detail["title"] == "Canary token triggered"
-    console = session(manager["url"])
+    console = session(manager)
     page = console.open(manager["url"] + detail["observation"]["source"], timeout=15).read().decode()
     assert "Finance wiki: payroll page" in page and "<dt>Path</dt><dd>/report.pdf</dd>" in page
     assert "<dt>Query names</dt><dd>session</dd>" in page and "127.0.0.1" in detail["attribution"]
@@ -147,7 +153,7 @@ def test_dns_query_raises_finding(manager, tmp_path):
         assert detail["rule"] == RULE and detail["site"] == SITE
         assert detail["observation"]["listener"] == "canary-dns" and "resolver" in detail["attribution"]
         assert "127.0.0.1" in detail["attribution"]
-        console = session(manager["url"])
+        console = session(manager)
         packet = json.loads(console.open(f"{manager['url']}/findings/{finding_id}/packet/", timeout=15).read())
         assert (packet["canary"]["label"], packet["canary"]["kind"]) == ("Printer config share", "dns")
         assert packet["canary"]["detail"]["qname"] == f"x.{token['trigger']}"

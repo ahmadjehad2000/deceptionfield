@@ -361,3 +361,12 @@ pre.hex { font-size: 0.78rem; line-height: 1.35; max-height: 18rem; overflow: au
 .entry legend { font-weight: 600; padding: 0 0.35rem; }
 .setting-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr)); gap: 0.6rem 1rem; }
 .setting-fields .field { margin: 0; }
+.qr { display: block; background: #fff; padding: 4px; border-radius: 4px; margin-block: 0.6rem; }
+.secret { overflow-wrap: anywhere; }
+.codes { columns: 2; font-family: var(--df-data, monospace); padding-inline-start: 1.4rem; }
+.codes-box { border: 1px solid var(--df-line); border-radius: 4px; padding: 0.6rem 1rem; margin-block: 0.8rem; }
+.add-factor { margin-block: 1rem; max-width: 32rem; }
+.mfa-setup { margin-block: 1rem; padding: 0.6rem 1rem; }
+a.account { text-decoration: none; }
+a.account:hover { text-decoration: underline; }
+.add-factor.inline-field label { white-space: nowrap; }

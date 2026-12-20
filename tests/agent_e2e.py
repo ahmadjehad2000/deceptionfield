@@ -2,13 +2,17 @@
 the test Postgres, started through console/e2e/support/manager.py (its launcher and its test-only overrides for
 the plan's listener port and the agent download directory), and the manager's HTTP API as the first administrator.
 """
+import base64
 import contextlib
 import ctypes
+import hashlib
+import hmac
 import http.cookiejar
 import importlib.util
 import json
 import os
 import secrets
+import struct
 import subprocess
 import sys
 import time
@@ -17,6 +21,15 @@ import urllib.request
 from pathlib import Path
 
 import pytest
+
+
+def totp(secret):
+    """The authenticator app's current code for `secret` (RFC 6238), as the setup wizard's admin enters it."""
+    mac = hmac.new(base64.b32decode(secret + "=" * (-len(secret) % 8)), struct.pack(">Q", int(time.time() // 30)),
+                   hashlib.sha1).digest()
+    offset = mac[-1] & 15
+    return str((struct.unpack(">I", mac[offset:offset + 4])[0] & 0x7FFFFFFF) % 1000000).zfill(6)
+
 
 REPO = Path(__file__).resolve().parents[1]
 PASSWORD = "correct horse battery staple"
@@ -62,7 +75,10 @@ class Api:
         jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
         self.headers = {}
-        self.call("POST", "/api/v1/setup/admin", {"code": code, "username": "founder", "password": PASSWORD})
+        secret = self.call("POST", "/api/v1/setup/admin/app", {"username": "founder"})["secret"]
+        # Its recovery codes stand in for the second factor when a test signs in to the console pages.
+        self.recovery = self.call("POST", "/api/v1/setup/admin", {"code": code, "username": "founder",
+                                                                  "password": PASSWORD, "mfa_code": totp(secret)})["codes"]
         csrf = next(cookie.value for cookie in jar if cookie.name == "csrftoken")
         self.headers = {"X-CSRFToken": csrf}
         token = self.call("POST", "/api/v1/me/tokens", {"name": "agent-e2e"})["token"]

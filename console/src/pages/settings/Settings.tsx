@@ -5,6 +5,7 @@ import { useSession } from "../../session";
 import { usePageTitle } from "../../title";
 import { useLoad } from "../../useLoad";
 import { AiProviderChoice } from "../AiSettings";
+import { People } from "./People";
 
 export type FieldSpec = { name: string; kind: string; required: boolean; default: unknown; choices: string[] };
 export type Form =
@@ -67,6 +68,7 @@ function SettingsPage() {
           </dl>
         )}
         {sections.filter((s) => s.tab === tab).map((s) => <SectionEditor key={s.name} view={s} reload={reload} />)}
+        {tab === "signin" && <People />}
       </div>
     </div>
   );

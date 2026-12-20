@@ -9,7 +9,7 @@ from django.shortcuts import redirect
 from requests import RequestException
 from joserfc.errors import JoseError
 
-from . import access, destconfig
+from . import access, destconfig, mfa
 from . import config as install
 
 
@@ -57,5 +57,6 @@ def callback(request):
     if not user or not has_access(user):
         raise PermissionDenied
     login(request,user)
+    mfa.mark(request, "sso")  # The identity provider asked for its own second factor.
     return redirect("home")
 

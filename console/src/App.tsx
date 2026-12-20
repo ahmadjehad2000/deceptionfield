@@ -1,3 +1,4 @@
+import { Account } from "./pages/account/Account";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { RequireSession } from "./components/RequireSession";
@@ -61,6 +62,7 @@ export function ConsoleRoutes() {
             <Route path="/clients/:slug/agents/:name" element={<AgentPage />} />
             <Route path="/incidents" element={<Incidents />} />
             <Route path="/incidents/:id" element={<Incident />} />
+            <Route path="/account" element={<Account />} />
             <Route path="/sources" element={<Sources />} />
             <Route path="/sources/:ip" element={<Source />} />
             <Route path="/detections" element={<Detections />} />

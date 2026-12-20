@@ -8,7 +8,7 @@ from django.views.decorators.csrf import csrf_exempt
 from ninja import NinjaAPI
 from ninja.errors import ValidationError
 
-from . import (audit, breadcrumbs, canaries, captures, settings, clients, destinations, detections, findings, fleet, incidents,
+from . import (account, audit, breadcrumbs, canaries, captures, settings, clients, destinations, detections, findings, fleet, incidents,
                invitations, me, insights, monitoring, onboarding, org, packs, payloads, reports, setup, sources, usage)
 from .auth import SessionAuth, TokenAuth
 from .common import FORBIDDEN
@@ -71,6 +71,7 @@ api.add_router("", packs.router)  # /packs[/...] and /incidents/{id}/packs[/...]
 api.add_router("", settings.router)  # /settings[/keys/{key}|/sections/{name}]
 api.add_router("", captures.router)  # /findings/{id}/captures, /captures/{id}[/transcript], /capture-setup/{os}
 api.add_router("/me", me.router)
+api.add_router("", account.router)  # /me/mfa[/...] and /users[/{username}/mfa/reset]
 api.add_router("/clients", clients.router)
 api.add_router("/findings", findings.router)
 api.add_router("/sensors", fleet.router)

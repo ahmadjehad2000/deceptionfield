@@ -13,11 +13,11 @@ export function csrfToken(): string {
 let redirecting = false;
 
 /** Sends the browser to sign in, then back to the page it is on. Once per page life, never from the login page. */
-export function goToLogin() {
+export function goToLogin(secondFactor = false) {
   if (redirecting || window.location.pathname.startsWith("/login")) return;
   redirecting = true;
   const path = window.location.pathname + window.location.search;
-  window.location.assign("/login/?next=" + encodeURIComponent(path));
+  window.location.assign((secondFactor ? "/login/verify/" : "/login/") + "?next=" + encodeURIComponent(path));
 }
 
 /** For tests: forget that a redirect was started. */
@@ -28,6 +28,7 @@ export function resetLoginRedirect() {
 // A 401 from these is an expected answer, not an ended session: the caller deals with it.
 const OPEN_CALLS = [
   { method: "POST", path: "/setup/admin" },
+  { method: "POST", path: "/setup/admin/app" },
   { method: "POST", path: "/invitations/accept" },
   { method: "GET", path: "/branding" },
   { method: "GET", path: "/setup" },
@@ -57,7 +58,9 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     // Not JSON (a proxy error page, say): keep the text.
   }
   if (!response.ok) {
-    if (response.status === 401 && !isOpenCall(method.toUpperCase(), path)) goToLogin();
+    // A password session without its second factor yet (mfa_required) finishes signing in on /login/verify/.
+    const secondFactor = !!data && typeof data === "object" && (data as { code?: unknown }).code === "mfa_required";
+    if (response.status === 401 && (secondFactor || !isOpenCall(method.toUpperCase(), path))) goToLogin(secondFactor);
     const detail = data && typeof data === "object" && "detail" in data ? (data as { detail: unknown }).detail : data;
     throw new ApiError(response.status, typeof detail === "string" || (detail && typeof detail === "object") ? detail : response.statusText || `HTTP ${response.status}`, data);
   }

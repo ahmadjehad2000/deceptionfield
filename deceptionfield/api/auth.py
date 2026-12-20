@@ -10,7 +10,7 @@ from django.utils import timezone
 from ninja.errors import AuthenticationError
 from ninja.security import HttpBearer, SessionAuth as NinjaSessionAuth
 
-from .. import access, audit
+from .. import access, audit, mfa
 from ..models import ApiToken
 
 PREFIX = "dft_"
@@ -90,4 +90,5 @@ class SessionAuth(NinjaSessionAuth):
 
     def authenticate(self, request, key):
         user = super().authenticate(request, key)
-        return user if user and user.is_active else None
+        # middleware.MfaGate answers first; this holds even where it is not installed.
+        return user if user and user.is_active and mfa.verified(request) else None

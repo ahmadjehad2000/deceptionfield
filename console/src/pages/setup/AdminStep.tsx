@@ -6,13 +6,17 @@ import { useSaving, useStepFocus } from "./stepKit";
 
 // Mirrors firstrun.INVALID_CODE: every refused code is this one message.
 const INVALID_CODE = "Setup code is not valid";
-type Errors = { code?: string; username?: string; password?: string; confirm?: string; form?: string };
+type Errors = { code?: string; username?: string; password?: string; confirm?: string; mfa?: string; form?: string };
+type App = { secret: string; uri: string; qr: string };
+// Mirrors api/setup.MFA_REFUSED.
+const MFA_REFUSED = "The authenticator app code does not match";
 
 /** Routes an API failure to a field: the code check has one fixed 400; other 400s are about the username; 422 names its field. */
 function route(error: unknown): Errors {
   const text = messageOf(error);
   if (error instanceof ApiError) {
     if (error.status === 400 && error.detail === INVALID_CODE) return { code: text };
+    if (error.status === 400 && error.detail === MFA_REFUSED) return { mfa: "That code does not match. Check the time on your phone and enter the newest code." };
     if (error.status === 400 && typeof error.detail === "string") return { username: text };
     if (error.status === 422 && Array.isArray(error.detail)) {
       const first = error.detail[0] as { loc?: unknown[]; msg?: string } | undefined;
@@ -28,6 +32,9 @@ export function AdminStep({ onDone }: { onDone: () => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [app, setApp] = useState<App | null>(null);
+  const [mfaCode, setMfaCode] = useState("");
+  const [codes, setCodes] = useState<string[] | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const { busy, run } = useSaving();
   const { heading, root, problem } = useStepFocus();
@@ -45,15 +52,43 @@ export function AdminStep({ onDone }: { onDone: () => void }) {
       setErrors(next);
       return problem();
     }
+    if (!app) {
+      // First the second factor: every account signs in with one (an authenticator app here; passkeys later).
+      await run(async () => {
+        try {
+          setApp(await api<App>("POST", "/setup/admin/app", { username: username.trim() }));
+          setErrors({});
+        } catch (error) {
+          setErrors(route(error));
+          problem();
+        }
+      });
+      return;
+    }
+    if (!/^\d{6}$/.test(mfaCode.replace(/\s/g, ""))) {
+      setErrors({ mfa: "Enter the 6-digit code your authenticator app shows." });
+      return problem();
+    }
     await run(async () => {
       try {
-        await api("POST", "/setup/admin", { code: code.trim(), username: username.trim(), password });
-        onDone();
+        const made = await api<{ codes: string[] }>("POST", "/setup/admin", { code: code.trim(), username: username.trim(), password, mfa_code: mfaCode.replace(/\s/g, "") });
+        setCodes(made.codes);
       } catch (error) {
         setErrors(route(error));
         problem();
       }
     });
+  }
+
+  if (codes) {
+    return (
+      <div ref={root}>
+        <h2 ref={heading} tabIndex={-1}>Save your recovery codes</h2>
+        <p>Each code signs you in once if you lose your phone. Keep them apart from it; they are shown only now.</p>
+        <ol className="codes" aria-label="Recovery codes">{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ol>
+        <button type="button" className="primary" onClick={onDone}>I saved these codes; continue</button>
+      </div>
+    );
   }
 
   return (
@@ -73,8 +108,19 @@ export function AdminStep({ onDone }: { onDone: () => void }) {
         <Field label="Confirm password" error={errors.confirm}>
           {(id) => <input id={id} type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="new-password" aria-invalid={bad(errors.confirm)} />}
         </Field>
+        {app && (
+          <fieldset className="mfa-setup">
+            <legend>Your second factor</legend>
+            <p className="muted">Every account signs in with a password and a second factor. Scan this with an authenticator app, then enter the code it shows. You can add passkeys later from your account page.</p>
+            <img className="qr" src={app.qr} width={200} height={200} alt="QR code of the secret for your authenticator app" />
+            <p>Or type the secret: <code className="secret">{app.secret}</code></p>
+            <Field label="Code from the app" error={errors.mfa}>
+              {(id) => <input id={id} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" aria-invalid={bad(errors.mfa)} />}
+            </Field>
+          </fieldset>
+        )}
         {errors.form && <p role="alert" className="fail" tabIndex={-1} data-problem>{errors.form}</p>}
-        <button type="submit" disabled={busy}>Redeem code</button>
+        <button type="submit" disabled={busy}>{app ? "Create the administrator" : "Next: second factor"}</button>
       </form>
     </div>
   );

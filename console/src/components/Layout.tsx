@@ -38,7 +38,7 @@ export function Layout() {
                 {me && seesUsage(me) && <NavLink to="/usage">Usage</NavLink>}
                 {me?.org_role === "mssp_admin" && <NavLink to="/settings">Settings</NavLink>}
               </nav>
-              <span className="account" title="Signed in as">{me?.username}</span>
+              <Link className="account" to="/account" title="Your account and second factors">{me?.username}</Link>
               <form className="signout" action="/logout/" method="post">
                 <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken()} />
                 <button type="submit">Sign out</button>

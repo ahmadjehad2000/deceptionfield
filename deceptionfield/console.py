@@ -1,11 +1,13 @@
 """The console shell: the built single-page app's index.html, served at /app/ for every path under it."""
 from django.conf import settings
+from django.contrib.auth import login as auth_login
 from django.contrib.auth.views import LoginView
 from django.http import HttpResponse
+from django.shortcuts import redirect
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET
 
-from . import firstrun
+from . import firstrun, mfa
 from .models import Organization
 from . import config
 
@@ -34,7 +36,7 @@ def shell(request, path=""):
 
 
 class SignIn(LoginView):
-    """The sign-in page. It carries the organization's display name, and on an installation that has no
+    """The sign-in page (the password; the second factor follows on /login/verify/). It carries the organization's display name, and on an installation that has no
     administrator yet it points at the setup wizard, since nobody can sign in there."""
     template_name = "login.html"
 
@@ -46,3 +48,17 @@ class SignIn(LoginView):
             "setup_pending": not firstrun.admin_created(),
             "display_name": branding.get("display_name") or "",
         }
+
+    def get(self, request, *args, **kwargs):
+        if request.user.is_authenticated and not mfa.verified(request):
+            return redirect(self._second_step())
+        return super().get(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        """The password is right: the session starts, gated until the second factor (mfa.py, middleware.MfaGate)."""
+        auth_login(self.request, form.get_user())
+        return redirect(self._second_step())
+
+    def _second_step(self):
+        from urllib.parse import urlencode
+        return "/login/verify/?" + urlencode({"next": self.get_success_url()})

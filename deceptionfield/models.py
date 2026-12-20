@@ -800,6 +800,40 @@ class ApiToken(models.Model):
     revoked = models.DateTimeField(null=True)
 
 
+class MfaDevice(models.Model):
+    """A local account's second factor (mfa.py): an authenticator app (TOTP, its secret encrypted under the
+    manager's secret) or a passkey (WebAuthn: its credential id and public key)."""
+    KINDS = (("totp", "Authenticator app"), ("passkey", "Passkey"))
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="mfa_devices")
+    kind = models.CharField(max_length=10, choices=KINDS)
+    name = models.CharField(max_length=80)
+    secret_enc = models.TextField(blank=True, default="")
+    last_step = models.BigIntegerField(default=0)  # TOTP: the newest time step used; an older or equal one is refused.
+    credential_id = models.CharField(max_length=1400, blank=True, default="")  # Passkey: base64url.
+    public_key = models.BinaryField(default=b"")
+    sign_count = models.BigIntegerField(default=0)
+    created = models.DateTimeField(default=timezone.now)
+    last_used = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["credential_id"], condition=~models.Q(credential_id=""),
+                                               name="mfa_passkey_unique")]
+
+
+class RecoveryCode(models.Model):
+    """One of a local account's ten single-use recovery codes; only its SHA-256 digest is stored."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="recovery_codes")
+    digest = models.CharField(max_length=64)
+    used = models.DateTimeField(null=True)
+
+
+class MfaState(models.Model):
+    """Failed second-factor attempts of one account, for the lockout."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
+    failures = models.PositiveIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True)
+
+
 class Payload(models.Model):
     """A file the fetch worker retrieved from a URL a client asked a research decoy to fetch (fetcher.py): its
     hashes and what its bytes say, never run, unpacked or rendered. The file itself is SAMPLES_DIR/<sha256>.bin.gz,

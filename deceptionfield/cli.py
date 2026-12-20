@@ -313,6 +313,7 @@ def main():
     commands.add_parser("sensor")
     commands.add_parser("check")
     commands.add_parser("setup-code", help="Print a one-time code for creating the first administrator")
+    commands.add_parser("mfa-reset", help="Clear an account's second factors; its next sign-in sets a new one").add_argument("username")
     legacy=commands.add_parser("legacy-import")
     legacy.add_argument("copy",type=Path)
     legacy.add_argument("site")
@@ -435,6 +436,16 @@ def main():
         return run_tenancy(args)
     if args.action in ("check","migrate"):
         call_command(args.action)
+    elif args.action == "mfa-reset":
+        from django.contrib.auth import get_user_model
+        from . import mfa
+        from .tenancy import SystemActor
+        user = get_user_model().objects.filter(username=args.username).first()
+        if user is None:
+            print(f"error: no account named {args.username}", file=sys.stderr)
+            raise SystemExit(1)
+        mfa.reset(SystemActor(f"cli:{getpass.getuser()}"), user)
+        print(f"{args.username}: second factors cleared; the next sign-in sets a new one")
     elif args.action == "setup-code":
         from .firstrun import issue_code
         try:

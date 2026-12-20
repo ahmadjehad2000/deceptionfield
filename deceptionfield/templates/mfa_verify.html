@@ -1,0 +1,12 @@
+{% extends "base.html" %}{% load static %}{% block heading %}{% endblock %}{% block content %}<section class="login panel">
+<h1>Second factor</h1>
+{% if error %}<p class="fail" role="alert">{{ error }}</p>{% endif %}
+{% if has_passkey %}<p data-passkey hidden><button type="button" class="primary" data-passkey-start data-purpose="authenticate">Use your passkey</button></p>
+<p class="fail" role="alert" data-passkey-error hidden></p>{% endif %}
+<form method="post">{% csrf_token %}
+<p><label for="code">{% if has_app %}Code from your authenticator app, or a recovery code{% else %}Recovery code{% endif %}</label>
+<input id="code" name="code" autocomplete="one-time-code" inputmode="text" autocapitalize="off" spellcheck="false" required autofocus></p>
+<input type="hidden" name="next" value="{{ next }}"><button{% if not has_passkey %} class="primary"{% endif %}>Continue</button></form>
+<p class="notice">Lost your phone or key? Use a recovery code, or ask an MSSP administrator to reset your second factor.</p>
+<form action="/logout/" method="post">{% csrf_token %}<button>Sign in as someone else</button></form></section>
+{% if has_passkey %}<script src="{% static 'rf/passkey.js' %}" data-next="{{ next }}" defer></script>{% endif %}{% endblock %}

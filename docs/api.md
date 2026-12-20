@@ -6,7 +6,7 @@ deceptionfield serves a versioned REST API under `/api/v1/`. The OpenAPI schema 
 
 There are two forms.
 
-- **Session**: the browser login. Unsafe methods (POST, PUT, PATCH, DELETE) must carry the CSRF token.
+- **Session**: the browser login, password and second factor (see [Signing in](sign-in.md)). Unsafe methods (POST, PUT, PATCH, DELETE) must carry the CSRF token. A session that has given its password but not yet its second factor gets 401 `{"detail": "A second factor is required", "code": "mfa_required"}` on every route.
 - **Bearer token**: `Authorization: Bearer dft_XXXXXXXX...`. CSRF does not apply.
 
 Tokens are shown once, when created. Only a SHA-256 digest is stored, so a lost token cannot be recovered; revoke it and make another. Expiry is 1 to 365 days, or never.
@@ -64,13 +64,23 @@ Paths are relative to `https://df.example.com`.
 | `GET /api/v1/me/tokens` | Your tokens: id, name, created, last_used, expires, revoked |
 | `POST /api/v1/me/tokens` | Session only. Body `{name, expires_days?}`. Returns `{id, token}` once |
 | `DELETE /api/v1/me/tokens/{token_id}` | Session only. Revokes your own token; repeating it is a no-op |
+| `GET /api/v1/me/mfa` | Your second factors (id, kind `totp` or `passkey`, name, created, last_used), recovery codes left, and how this session gave its factor (`sso` for single sign-on). See [Second factor](sign-in.md#second-factor) |
+| `POST /api/v1/me/mfa/app` | Session only. Begins an authenticator app: `{secret, uri, qr}` (an otpauth URI and its QR code as an SVG data URI), held in the session for 15 minutes |
+| `POST /api/v1/me/mfa/app/confirm` | Session only. Body `{code, name?}`: the app's current code adds it. 400 when it does not match. Audited (`mfa.add`) |
+| `POST /api/v1/me/mfa/passkey/options` | Session only. The options for `navigator.credentials.create()` (base64url), for 5 minutes |
+| `POST /api/v1/me/mfa/passkey` | Session only. Body `{credential, name?}`: the browser's answer, verified (origin, relying party, challenge). Audited |
+| `DELETE /api/v1/me/mfa/{factor_id}` | Session only. Removes one of your factors; 400 for your last one. Audited (`mfa.remove`) |
+| `POST /api/v1/me/mfa/recovery-codes` | Session only. Ten new recovery codes, returned once; the old ones stop working. Audited |
+| `GET /api/v1/users` | MSSP admin (404 otherwise). Everyone with a role: username, organization role, clients, number of second factors and passkeys, last sign-in, active |
+| `POST /api/v1/users/{username}/mfa/reset` | MSSP admin, session only. Clears that person's factors and recovery codes and ends their sessions; their next sign-in enrols a new one. 400 for your own account. Audited (`mfa.reset`) |
 
 ### First-run setup
 
 | Route | Notes |
 |---|---|
 | `GET /api/v1/setup` | No authentication. `{complete, admin_created}`: `admin_created` is true once an MSSP admin exists |
-| `POST /api/v1/setup/admin` | No authentication or CSRF token: the setup code is the secret. Body `{code, username, password}`; username 1 to 150 letters, digits and `.@+-_`, password 12 to 128, no control characters. Creates the first MSSP admin, logs the session in and returns 201 `{username}` |
+| `POST /api/v1/setup/admin/app` | No authentication. Body `{username}`. Begins the first administrator's authenticator app: `{secret, uri, qr}`, held in this browser's session. 404 once an administrator exists or setup is complete |
+| `POST /api/v1/setup/admin` | No authentication or CSRF token: the setup code is the secret. Body `{code, username, password, mfa_code}`; username 1 to 150 letters, digits and `.@+-_`, password 12 to 128, no control characters; `mfa_code` from the app begun above (400 `The authenticator app code does not match` before anything is created). Creates the first MSSP admin with that app as its second factor, logs the session in and returns 201 `{username, codes}` (ten recovery codes, shown once) |
 | `POST /api/v1/setup/complete` | MSSP admin. Closes setup and returns `{complete, admin_created}` |
 
 The code comes from `deceptionfield setup-code`; see [first-run setup](configuration.md#first-run-setup). It works once, for 24 hours, and only while there is no MSSP admin. Every refused code is the same 400 `Setup code is not valid`. With a valid code, the username follows the [invitation rules](#invitations): a name that is not available or uses other characters is a 400 that says so, and the code stays usable. Both `POST` routes return 404 once setup is complete.

@@ -1,0 +1,179 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { api, ApiError } from "../../api/client";
+import { useSession } from "../../session";
+import { usePageTitle } from "../../title";
+import { useLoad } from "../../useLoad";
+import { createPasskey, passkeysAvailable } from "../../passkey";
+
+type Factor = { id: number; kind: "totp" | "passkey"; name: string; created: string; last_used: string | null };
+type Factors = { factors: Factor[]; recovery_left: number; session: string | null };
+type App = { secret: string; uri: string; qr: string };
+
+const KIND: Record<Factor["kind"], string> = { totp: "Authenticator app", passkey: "Passkey" };
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Never");
+const problem = (e: unknown, fallback: string) => (e instanceof ApiError && typeof e.detail === "string" ? e.detail : fallback);
+
+/** The signed-in person's own account: their second factors and recovery codes. */
+export function Account() {
+  usePageTitle("Your account");
+  const { me } = useSession();
+  const { result, reload } = useLoad<Factors>("/me/mfa");
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  return (
+    <div className="account-page">
+      <h1 ref={heading} tabIndex={-1}>Your account</h1>
+      <p className="lede">Signed in as <strong>{me?.username}</strong>.</p>
+      <h2>Sign-in security</h2>
+      {result.state === "loading" && <p role="status">Loading</p>}
+      {result.state === "error" && <p role="alert" className="fail">Your second factors could not be loaded.</p>}
+      {result.state === "ready" && result.data.session === "sso" && (
+        <p className="muted">You signed in through your organization. Its identity provider asks for your second factor; nothing to set here.</p>
+      )}
+      {result.state === "ready" && result.data.session !== "sso" && <FactorList data={result.data} reload={reload} />}
+    </div>
+  );
+}
+
+function FactorList({ data, reload }: { data: Factors; reload: () => void }) {
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  async function remove(f: Factor) {
+    if (!window.confirm(`Remove ${f.name}? You will no longer sign in with it.`)) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("DELETE", `/me/mfa/${f.id}`);
+      reload();
+    } catch (e) {
+      setError(problem(e, "It could not be removed."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function newCodes() {
+    if (!window.confirm("Make ten new recovery codes? The ones you have stop working.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      setCodes((await api<{ codes: string[] }>("POST", "/me/mfa/recovery-codes")).codes);
+      reload();
+    } catch (e) {
+      setError(problem(e, "New codes could not be made."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <table className="table">
+        <caption className="visually-hidden">Your second factors</caption>
+        <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          {data.factors.map((f) => (
+            <tr key={f.id}>
+              <td>{f.name}</td><td>{KIND[f.kind]}</td><td>{when(f.created)}</td><td>{when(f.last_used)}</td>
+              <td>{data.factors.length > 1 && <button type="button" className="link" disabled={busy} onClick={() => remove(f)}>Remove</button>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {data.factors.length === 1 && <p className="muted small">Add a second one (a spare key, or another phone) before removing this one.</p>}
+      {error && <p role="alert" className="fail">{error}</p>}
+      <AddApp onAdded={reload} />
+      <AddPasskey onAdded={reload} />
+      <h3>Recovery codes</h3>
+      <p>{data.recovery_left} of 10 left. Each signs you in once if you lose your phone or key.</p>
+      <button type="button" disabled={busy} onClick={newCodes}>Make new recovery codes</button>
+      {codes && <Codes codes={codes} />}
+    </>
+  );
+}
+
+export function Codes({ codes }: { codes: string[] }) {
+  return (
+    <div className="codes-box" role="status">
+      <p>Keep these somewhere safe, apart from your phone or key. They are shown only now.</p>
+      <ol className="codes" aria-label="Recovery codes">{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ol>
+    </div>
+  );
+}
+
+function AddApp({ onAdded }: { onAdded: () => void }) {
+  const [app, setApp] = useState<App | null>(null);
+  const [code, setCode] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function begin() {
+    setError("");
+    try {
+      setApp(await api<App>("POST", "/me/mfa/app"));
+    } catch (e) {
+      setError(problem(e, "Could not start."));
+    }
+  }
+  async function confirm(event: FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      await api("POST", "/me/mfa/app/confirm", { code: code.trim(), name: name.trim() });
+      setApp(null);
+      setCode("");
+      setName("");
+      onAdded();
+    } catch (e) {
+      setError(problem(e, "That code does not match."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!app) return (
+    <p><button type="button" onClick={begin}>Add an authenticator app</button>{error && <span role="alert" className="fail small"> {error}</span>}</p>
+  );
+  return (
+    <form className="add-factor" onSubmit={confirm}>
+      <h3>Add an authenticator app</h3>
+      <img className="qr" src={app.qr} width={200} height={200} alt="QR code of the secret for your authenticator app" />
+      <p>Or type the secret: <code className="secret">{app.secret}</code></p>
+      <label htmlFor="app-code">Enter the 6-digit code it shows</label>
+      <input id="app-code" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code" inputMode="numeric" />
+      <label htmlFor="app-name">Name it (optional)</label>
+      <input id="app-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="My phone" />
+      {error && <p role="alert" className="fail">{error}</p>}
+      <p><button type="submit" className="primary" disabled={busy}>Add the app</button> <button type="button" className="link" onClick={() => setApp(null)}>Cancel</button></p>
+    </form>
+  );
+}
+
+function AddPasskey({ onAdded }: { onAdded: () => void }) {
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!passkeysAvailable()) return <p className="muted small">Passkeys need this console on HTTPS (or localhost).</p>;
+  async function add() {
+    setBusy(true);
+    setError("");
+    try {
+      const options = await api<Record<string, unknown>>("POST", "/me/mfa/passkey/options");
+      const credential = await createPasskey(options);
+      await api("POST", "/me/mfa/passkey", { credential, name: name.trim() });
+      setName("");
+      onAdded();
+    } catch (e) {
+      setError(e instanceof DOMException && e.name === "NotAllowedError" ? "The passkey request was cancelled or timed out." : problem(e, "The passkey could not be added."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="inline-field add-factor">
+      <label htmlFor="passkey-name">Passkey name (optional)</label>
+      <input id="passkey-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="My security key" />
+      <button type="button" disabled={busy} onClick={add}>Add a passkey</button>
+      {error && <p role="alert" className="fail small">{error}</p>}
+    </div>
+  );
+}

@@ -102,6 +102,24 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - The manager checks every packet is to or from the hit's source, enforces a daily quota, keeps the capture encrypted in `${DF_HOME}/captures` for 14 days (`[capture] pcap_retention_days`), and gives an MSSP admin a pcapng download and a reassembled transcript, both audited. Others see only that a capture exists.
 - Setup scripts for Linux, macOS and Windows, from the agent's **Setup** tab or the API, check the host and end with `deceptionfield-agent capture check`. The Windows script never installs Npcap silently: its free licence forbids it.
 
+**Settings in the console** ([docs](docs/configuration.md#settings-in-the-console))
+
+- A **Settings** page for MSSP admins edits everything the manager reads while it runs, by tab: public address and host names, single sign-on, capture and research, payload fetching, enrichment, AI providers, cloud connectors, destination profiles, threat-intel feeds, the report font, and the agent download base and sensor image.
+- A value set in `manager.toml` (or the environment) still wins. It is shown locked, with where it comes from. Only `secret_file` and `[postgres]` stay on the host.
+- Secrets typed in the console (API keys, client secrets, webhook URLs, CA certificates) are stored encrypted under `secret_file` and never shown again. Every change is audited.
+- A change reaches every manager and worker process within 10 seconds, without a restart.
+
+**A second factor for every account** ([docs](docs/sign-in.md))
+
+- Every local account signs in with a password and a second factor. There is no switch to turn this off. Single sign-on accounts use their identity provider's; API and MCP tokens are not affected.
+- **Second factors:**
+  - an authenticator app (TOTP);
+  - a passkey (WebAuthn, through the `webauthn` package);
+  - ten single-use recovery codes, shown once.
+- **Enrolment:** the setup wizard enrols the first administrator's app as the account is made; everyone else enrols at their first sign-in. Until the factor is given, a password session reaches only the sign-in pages: the API answers 401 `mfa_required`.
+- **Your account** (the username in the header) adds and removes factors and makes new recovery codes. **Settings, Sign-in** lists everyone's factors and lets an MSSP admin reset a lost one; `deceptionfield mfa-reset USERNAME` does the same on the host.
+- Ten wrong codes lock the second step for 15 minutes. A test walks every route with a password-only session and fails if any answers.
+
 **Trying it**
 
 - `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 30 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
@@ -145,22 +163,23 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
-2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs) and 0043 (packet capture).
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings) and 0045 (second factors).
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);
    - add `[fetch]` with `enabled = true` to `manager/manager.toml`;
    - add `COMPOSE_PROFILES=fetch` to `.env`, then `docker compose up -d`.
 5. Enrolled agents keep running and keep their decoys. To serve protocol decoys, decoy hosts and the poison watch, replace the agent binary with this release's. An agent says what it serves, and the manager waits for that.
-6. **Enrichment and packet capture need two new directories.** Create them and give them to the container user, then take the release's `deploy/compose.yaml` (the `enrich-worker` service and the `captures` volume):
+6. **Every account sets a second factor at its next sign-in**, the administrator included: have an authenticator app or a passkey ready. If an administrator is locked out, run `docker compose run --rm manager --config /config/manager.toml mfa-reset USERNAME` on the host.
+7. **Enrichment and packet capture need two new directories.** Create them and give them to the container user, then take the release's `deploy/compose.yaml` (the `enrich-worker` service and the `captures` volume):
 
    ```bash
    mkdir -p enrich captures && sudo chown 10001:10001 enrich captures
    ```
 
    The `enrich-worker` downloads its data on its first run, so profiles appear a few minutes after start. To keep enrichment off, set `[enrich] enabled = false`. Reverse DNS needs the `fetch` profile.
-7. Packet capture stays off for every agent until you turn it on. Agents need this release's binary to capture; run the setup script from the agent's **Setup** tab first.
-8. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
+8. Packet capture stays off for every agent until you turn it on. Agents need this release's binary to capture; run the setup script from the agent's **Setup** tab first.
+9. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
 
 ## 0.2.3
 

@@ -33,6 +33,22 @@ import django  # noqa: E402
 django.setup()
 
 
+def _with_second_factor(login):
+    """A test client's force_login stands for a finished sign-in, second factor included (mfa.py). Tests of the
+    second step itself sign in through /login/ or clear the session's mark."""
+    def wrapper(self, user, backend=None):
+        login(self, user, backend)
+        session = self.session
+        session["mfa"] = "test"
+        session.save()
+    return wrapper
+
+
+from django.test import Client  # noqa: E402
+
+Client.force_login = _with_second_factor(Client.force_login)
+
+
 @pytest.fixture(autouse=True)
 def _fresh_detections():
     """Custom detections are cached per process for 30 s (detections.active): a test's rolled-back rows must not

@@ -1,0 +1,154 @@
+"""Second factors in the console (mfa.py): each person manages their own under /me/mfa (changes need a session);
+an MSSP admin lists the organization's people and resets one's factors (anyone else gets 404)."""
+from datetime import datetime
+from typing import Any
+
+from django.contrib.auth import get_user_model
+from django.db.models import Count, Q
+from django.http import Http404
+from ninja import Router, Schema, Status
+from ninja.errors import HttpError
+from pydantic import Field
+
+from .. import access, mfa
+from ..models import ClientMembership, Membership, OrgMembership
+from .auth import SessionAuth
+
+router = Router(tags=["account"])
+TEXT = r"^[^\x00-\x1f\x7f]*$"
+
+
+class FactorOut(Schema):
+    id: int
+    kind: str
+    name: str
+    created: datetime
+    last_used: datetime | None
+
+
+class FactorsOut(Schema):
+    factors: list[FactorOut]
+    recovery_left: int
+    session: str | None  # How this session gave its second factor (sso: the identity provider); None for a token.
+
+
+class AppOut(Schema):
+    secret: str
+    uri: str
+    qr: str
+
+
+class AppConfirm(Schema):
+    code: str = Field(min_length=6, max_length=12, pattern=TEXT)
+    name: str = Field(default="", max_length=80, pattern=TEXT)
+
+
+class PasskeyIn(Schema):
+    credential: dict[str, Any]
+    name: str = Field(default="", max_length=80, pattern=TEXT)
+
+
+class CodesOut(Schema):
+    codes: list[str]
+
+
+class PersonOut(Schema):
+    username: str
+    org_role: str | None
+    clients: int
+    factors: int
+    passkeys: int
+    last_login: datetime | None
+    active: bool
+
+
+def _refused(error):
+    raise HttpError(400, str(error))
+
+
+@router.get("/me/mfa", response=FactorsOut)
+def my_factors(request):
+    return {"factors": mfa.factors(request.auth), "recovery_left": mfa.recovery_left(request.auth),
+            "session": request.session.get(mfa.SESSION_KEY)}
+
+
+@router.post("/me/mfa/app", response=AppOut, auth=[SessionAuth()])
+def begin_app(request):
+    """A new authenticator app secret and its QR code; confirmed by its first code."""
+    return mfa.begin_totp(request, request.auth.get_username())
+
+
+@router.post("/me/mfa/app/confirm", response={201: FactorOut}, auth=[SessionAuth()])
+def confirm_app(request, body: AppConfirm):
+    try:
+        device = mfa.confirm_totp(request, request.auth, body.code, body.name)
+    except mfa.MfaError as error:
+        _refused(error)
+    return Status(201, mfa.factor(device))
+
+
+@router.post("/me/mfa/passkey/options", auth=[SessionAuth()])
+def passkey_options(request):
+    """The options for navigator.credentials.create(), for a further passkey."""
+    return mfa.registration_options(request, request.auth)
+
+
+@router.post("/me/mfa/passkey", response={201: FactorOut}, auth=[SessionAuth()])
+def add_passkey(request, body: PasskeyIn):
+    try:
+        device = mfa.add_passkey(request, request.auth, body.credential, body.name)
+    except mfa.MfaError as error:
+        _refused(error)
+    return Status(201, mfa.factor(device))
+
+
+@router.post("/me/mfa/recovery-codes", response=CodesOut, auth=[SessionAuth()])
+def new_codes(request):
+    """Ten new recovery codes, shown once; the old ones stop working."""
+    return {"codes": mfa.new_recovery_codes(request.auth)}
+
+
+# After the fixed /me/mfa/... paths, which its pattern would otherwise take.
+@router.delete("/me/mfa/{factor_id}", response={204: None}, auth=[SessionAuth()])
+def remove_factor(request, factor_id: int):
+    try:
+        mfa.remove(request.auth, factor_id)
+    except LookupError:
+        raise Http404 from None
+    except mfa.MfaError as error:
+        _refused(error)
+    return Status(204, None)
+
+
+def _admin(request):
+    if not access.is_org_admin(request.auth):
+        raise Http404
+
+
+@router.get("/users", response=list[PersonOut])
+def people(request):
+    """Everyone with a role in the organization, its clients or sites, with how many second factors each has."""
+    _admin(request)
+    users = get_user_model().objects.filter(
+        Q(pk__in=OrgMembership.objects.values("user")) | Q(pk__in=ClientMembership.objects.values("user"))
+        | Q(pk__in=Membership.objects.values("user"))).annotate(
+        n_factors=Count("mfa_devices", distinct=True),
+        n_passkeys=Count("mfa_devices", filter=Q(mfa_devices__kind="passkey"), distinct=True)).order_by("username")
+    roles = dict(OrgMembership.objects.values_list("user_id", "role"))
+    return [{"username": u.get_username(), "org_role": roles.get(u.pk), "clients": len(access.client_roles(u)),
+             "factors": u.n_factors, "passkeys": u.n_passkeys, "last_login": u.last_login, "active": u.is_active}
+            for u in users]
+
+
+@router.post("/users/{username}/mfa/reset", response={204: None}, auth=[SessionAuth()])
+def reset_factors(request, username: str):
+    """Clear a person's second factors and recovery codes and end their sessions; their next sign-in enrols a new
+    one. Not for your own account: another MSSP admin, or `deceptionfield mfa-reset` on the host, does that."""
+    _admin(request)
+    user = get_user_model().objects.filter(username=username).first()
+    if user is None:
+        raise Http404
+    if user.pk == request.auth.pk:
+        raise HttpError(400, "Another MSSP admin resets your own second factor")
+    mfa.reset(request.auth, user)
+    return Status(204, None)

@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load static %}{% block heading %}{% endblock %}{% block content %}<section class="login panel mfa">
+<h1>Add a second factor</h1>
+<p>Every account signs in with a password and a second factor. Add one now: an authenticator app on your phone, or a passkey (a security key, or the one built into this device).</p>
+{% if error %}<p class="fail" role="alert">{{ error }}</p>{% endif %}
+<h2>Authenticator app</h2>
+<ol><li>Scan this code with an authenticator app (any that supports TOTP).
+<img class="qr" src="{{ app.qr }}" width="220" height="220" alt="QR code of the secret for your authenticator app"></li>
+<li>Or type the secret: <code class="secret">{{ app.secret }}</code></li>
+<li><form method="post">{% csrf_token %}
+<p><label for="code">Enter the 6-digit code it shows</label>
+<input id="code" name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9 ]{6,8}" required></p>
+<p><label for="name">Name it (optional)</label><input id="name" name="name" maxlength="80" placeholder="My phone"></p>
+<input type="hidden" name="next" value="{{ next }}"><button class="primary">Add the app</button></form></li></ol>
+<div data-passkey hidden><h2>Passkey</h2>
+<p><label for="passkey-name">Name it (optional)</label><input id="passkey-name" maxlength="80" placeholder="My security key"></p>
+<p><button type="button" data-passkey-start data-purpose="register">Add a passkey instead</button></p>
+<p class="fail" role="alert" data-passkey-error hidden></p></div>
+<ol class="codes" data-passkey-codes hidden aria-label="Recovery codes"></ol>
+<p data-passkey-continue hidden><a class="button primary" href="{{ next }}">I saved these codes; continue</a></p>
+</section><script src="{% static 'rf/passkey.js' %}" data-next="{{ next }}" defer></script>{% endblock %}

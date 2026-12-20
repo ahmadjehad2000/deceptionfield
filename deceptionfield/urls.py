@@ -2,7 +2,7 @@ from django.contrib.auth.views import LogoutView
 from django.urls import path, re_path
 from . import organization
 from . import views, monitoring, editor, runtime, destinations
-from . import commissioning, console, agentdownload, canaryhttp, mcp
+from . import commissioning, console, agentdownload, canaryhttp, mcp, signin
 from .wire import wire
 from .api import api, unmatched
 
@@ -10,7 +10,7 @@ urlpatterns = [
     path("api/v1/", unmatched),  # Ahead of the API root, which would raise an HTML 404.
     path("api/v1/", api.urls),
     re_path(r"^api/v1/", unmatched),
-    path("login/",console.SignIn.as_view()),path("logout/",LogoutView.as_view()),
+    path("login/",console.SignIn.as_view()),path("login/verify/",signin.verify),path("login/enrol/",signin.enrol),path("login/passkey/",signin.passkey),path("logout/",LogoutView.as_view()),
     path("organization/login/",organization.start),path("organization/callback/",organization.callback),
     path("agent/download/<str:name>", agentdownload.download),
     re_path(r"^mcp/?$", mcp.endpoint),  # MCP over streamable HTTP: bearer token only.

@@ -81,8 +81,15 @@ check "app_shell_200" sh -c 'curl -s -o /tmp/df-app.$$ -w "%{http_code}" "$1" | 
 asset=$(curl -s http://127.0.0.1:$MP/app/ | sed -n 's/.*src="\(\/static\/console\/assets\/[^"]*\.js\)".*/\1/p' | head -1)
 check "console_asset_200" test "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$MP$asset")" = 200
 jar=$(mktemp)
-out=$(curl -s -c "$jar" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
-  -d "{\"code\":\"$setup_code\",\"username\":\"first-admin\",\"password\":\"e2e-password-12345\"}" \
+# The first administrator enrols an authenticator app as it is made: begin it, then send its current code.
+secret=$(curl -s -c "$jar" -b "$jar" -H 'Content-Type: application/json' -d '{"username":"first-admin"}' \
+  http://127.0.0.1:$MP/api/v1/setup/admin/app | python3 -c 'import json,sys; print(json.load(sys.stdin)["secret"])')
+check "setup_admin_app_secret" test -n "$secret"
+totp=$(python3 -c 'import base64,hashlib,hmac,struct,sys,time
+k=base64.b32decode(sys.argv[1]+"="*(-len(sys.argv[1])%8)); m=hmac.new(k,struct.pack(">Q",int(time.time()//30)),hashlib.sha1).digest()
+o=m[-1]&15; print(str((struct.unpack(">I",m[o:o+4])[0]&0x7fffffff)%1000000).zfill(6))' "$secret")
+out=$(curl -s -c "$jar" -b "$jar" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' \
+  -d "{\"code\":\"$setup_code\",\"username\":\"first-admin\",\"password\":\"e2e-password-12345\",\"mfa_code\":\"$totp\"}" \
   http://127.0.0.1:$MP/api/v1/setup/admin)
 echo "setup/admin -> $out"
 check "setup_admin_201" test "$out" = 201

@@ -32,6 +32,7 @@ function stub(handler: Handler) {
     calls.push(call);
     const response = handler(call);
     if (response) return response;
+    if (call.path === "/setup/admin/app") return json(200, APP);
     if (call.path === "/me") return json(200, ME);
     if (call.path === "/org" && call.method === "GET") return json(200, ORG);
     if (call.path === "/branding") return json(200, { display_name: null, primary: null, accent: null, logo: null });
@@ -102,6 +103,17 @@ test("a completed setup leaves the wizard", async () => {
   await screen.findByText("dashboard");
 });
 
+const APP = { secret: "JBSWY3DPEHPK3PXP", uri: "otpauth://totp/x", qr: "data:image/svg+xml;base64,AA" };
+const CODES = Array.from({ length: 10 }, (_, i) => `abcde-fghi${i}`);
+
+/** The second half of the admin step: the authenticator app, then Create. */
+async function redeem() {
+  fireEvent.click(screen.getByRole("button", { name: /next: second factor/i }));
+  await screen.findByLabelText(/code from the app/i);
+  type(/code from the app/i, "123456");
+  fireEvent.click(screen.getByRole("button", { name: /create the administrator/i }));
+}
+
 async function fillAdmin(password = "correct horse battery", confirm = password) {
   await screen.findByLabelText(/setup code/i);
   type(/setup code/i, "ABCD-1234");
@@ -114,14 +126,14 @@ test("a wrong code shows the API detail beside the code field and keeps the othe
   stub((c) => status(false)(c) ?? (c.path === "/setup/admin" ? json(400, { detail: "Setup code is not valid" }) : undefined));
   renderSetup();
   await fillAdmin();
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  await redeem();
   const alert = await screen.findByText("Setup code is not valid");
   expect(alert.closest(".field")?.querySelector("input")?.id).toBe(screen.getByLabelText(/setup code/i).id);
   expect((screen.getByLabelText(/username/i) as HTMLInputElement).value).toBe("boss");
   expect((screen.getByLabelText(/^password/i) as HTMLInputElement).value).toBe("correct horse battery");
 });
 
-test("a double click on Redeem sends one request", async () => {
+test("a double click on Create sends one request", async () => {
   let release!: () => void;
   const gate = new Promise<void>((r) => (release = r));
   const calls = stub((c) => status(false)(c));
@@ -132,14 +144,17 @@ test("a double click on Redeem sends one request", async () => {
       if (url.endsWith("/setup/admin")) {
         calls.push({ method: "POST", path: "/setup/admin", body: JSON.parse(init!.body as string) });
         await gate;
-        return json(201, { username: "boss" });
+        return json(201, { username: "boss", codes: CODES });
       }
       return base(url, init);
     }),
   );
   renderSetup();
   await fillAdmin();
-  const button = screen.getByRole("button", { name: /redeem/i });
+  fireEvent.click(screen.getByRole("button", { name: /next: second factor/i }));
+  await screen.findByLabelText(/code from the app/i);
+  type(/code from the app/i, "123456");
+  const button = screen.getByRole("button", { name: /create the administrator/i });
   fireEvent.click(button);
   fireEvent.click(button);
   release();
@@ -150,7 +165,7 @@ test("a password mismatch blocks the request and says so", async () => {
   const calls = stub(status(false));
   renderSetup();
   await fillAdmin("correct horse battery", "something else entirely");
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  fireEvent.click(screen.getByRole("button", { name: /next: second factor/i }));
   expect(await screen.findByText(/do not match/i)).toBeTruthy();
   expect(calls.some((c) => c.path === "/setup/admin")).toBe(false);
 });
@@ -159,7 +174,7 @@ test("a short password is refused before sending", async () => {
   const calls = stub(status(false));
   renderSetup();
   await fillAdmin("short", "short");
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  fireEvent.click(screen.getByRole("button", { name: /next: second factor/i }));
   expect(await screen.findByText(/at least 12/i)).toBeTruthy();
   expect(calls.some((c) => c.path === "/setup/admin")).toBe(false);
 });
@@ -170,14 +185,17 @@ test("redeeming the code signs the session in and moves to Mode", async () => {
     if (c.path === "/setup" && c.method === "GET") return json(200, { complete: false, admin_created: created });
     if (c.path === "/setup/admin") {
       created = true;
-      return json(201, { username: "boss" });
+      return json(201, { username: "boss", codes: CODES });
     }
     if (c.path === "/me" && !created) return json(401, { detail: "no" });
     return undefined;
   });
   renderSetup();
   await fillAdmin();
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  await redeem();
+  // The recovery codes are shown once before the wizard goes on.
+  expect(await screen.findAllByText(/^abcde-fghi\d$/)).toHaveLength(10);
+  fireEvent.click(screen.getByRole("button", { name: /i saved these codes/i }));
   await screen.findByRole("radio", { name: /single organization/i });
   expect(current()).toMatch(/Mode/);
 });
@@ -364,9 +382,10 @@ test("while /me is still pending after redeeming, the page says it is signing in
       const path = url.replace("/api/v1", "");
       const method = init?.method ?? "GET";
       if (path === "/setup" && method === "GET") return json(200, { complete: false, admin_created: created });
+      if (path === "/setup/admin/app") return json(200, APP);
       if (path === "/setup/admin") {
         created = true;
-        return json(201, { username: "boss" });
+        return json(201, { username: "boss", codes: CODES });
       }
       if (path === "/me") {
         if (!created) return json(401, { detail: "no" });
@@ -380,7 +399,8 @@ test("while /me is still pending after redeeming, the page says it is signing in
   );
   renderSetup();
   await fillAdmin();
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  await redeem();
+  fireEvent.click(await screen.findByRole("button", { name: /i saved these codes/i }));
   await screen.findByText(/signing you in/i);
   expect(screen.queryByRole("link", { name: /sign in/i })).toBeNull();
   release();
@@ -437,7 +457,7 @@ test("a taken username is shown beside the username field, not the code field", 
   stub((c) => status(false)(c) ?? (c.path === "/setup/admin" ? json(400, { detail: "Username is not available" }) : undefined));
   renderSetup();
   await fillAdmin();
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  await redeem();
   const text = await screen.findByText("Username is not available");
   expect(text.closest(".field")?.querySelector("input")?.id).toBe(screen.getByLabelText(/username/i).id);
 });
@@ -446,7 +466,7 @@ test("a 422 names its field", async () => {
   stub((c) => status(false)(c) ?? (c.path === "/setup/admin" ? json(422, { detail: [{ type: "string_pattern_mismatch", loc: ["body", "body", "password"], msg: "String should match pattern" }] }) : undefined));
   renderSetup();
   await fillAdmin();
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  await redeem();
   const text = await screen.findByText("String should match pattern");
   expect(text.closest(".field")?.querySelector("input")?.id).toBe(screen.getByLabelText(/^password/i).id);
 });
@@ -455,7 +475,7 @@ test("an unexpected failure is a form-level alert", async () => {
   stub((c) => status(false)(c) ?? (c.path === "/setup/admin" ? json(500, { detail: "Server error" }) : undefined));
   renderSetup();
   await fillAdmin();
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  await redeem();
   const alert = await screen.findByText("Server error");
   expect(alert.closest(".field")).toBeNull();
 });
@@ -464,7 +484,7 @@ test("a failed submit focuses the first invalid field", async () => {
   stub(status(false));
   renderSetup();
   await fillAdmin("correct horse battery", "something else entirely");
-  fireEvent.click(screen.getByRole("button", { name: /redeem/i }));
+  fireEvent.click(screen.getByRole("button", { name: /next: second factor/i }));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/confirm password/i)));
 });
 

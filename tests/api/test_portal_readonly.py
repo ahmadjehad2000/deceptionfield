@@ -33,6 +33,13 @@ SELF_SERVICE = {
     ("DELETE", "/me/tokens/{token_id}"): "revokes your own API token",
     ("POST", "/invitations/accept"): "redeems an invitation token; the token is the authority, not your role",
     ("POST", "/setup/admin"): "first-run only and unauthenticated; the setup code is the authority",
+    ("POST", "/setup/admin/app"): "first-run only and unauthenticated: begins the first admin's authenticator app",
+    ("POST", "/me/mfa/app"): "begins your own authenticator app",
+    ("POST", "/me/mfa/app/confirm"): "adds your own authenticator app",
+    ("POST", "/me/mfa/passkey/options"): "begins your own passkey",
+    ("POST", "/me/mfa/passkey"): "adds your own passkey",
+    ("DELETE", "/me/mfa/{factor_id}"): "removes one of your own second factors, never the last",
+    ("POST", "/me/mfa/recovery-codes"): "replaces your own recovery codes",
 }
 
 DETECTION = "id: portal-test\ntitle: A test detection\nseverity: low\nwhy: Only a test.\nmatch:\n  action: auth\n"
@@ -114,6 +121,7 @@ def world(tenants, monkeypatch):
         targets[client]["detection"] = "no-such-detection"  # Organization only: a viewer is refused first.
         targets[client].update(capture_id=999999, os="linux")  # A viewer gets 404 for both.
         targets[client]["key"] = "fetch.enabled"  # Settings: MSSP admin only.
+        targets[client]["factor_id"] = 999999  # Your own second factors only.
         targets[client]["sha256"] = "0" * 64  # A payload no one holds: a client viewer is refused before that.
         # A source only this client's sensor saw: another client's reader gets 404 for it.
         targets[client]["ip"] = make_finding(tenants.sensors[site], peer=f"10.9.9.{1 + (client == 'b')}").evidence.peer

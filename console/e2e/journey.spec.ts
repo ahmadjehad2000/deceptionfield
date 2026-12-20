@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,29 @@ const PASSWORD = "correct horse battery staple";
 
 // The second test signs in as the administrator the first one creates.
 test.describe.configure({ mode: "serial" });
+
+// The administrator's recovery codes, from the setup wizard: each later sign-in spends one as its second factor.
+const recovery: string[] = [];
+
+/** The authenticator app's current code for a base32 secret (RFC 6238: SHA-1, 30 s, 6 digits). */
+function totp(secret: string): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let bits = "";
+  for (const ch of secret.toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, "0");
+  const key = Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)));
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
+  const mac = createHmac("sha1", key).update(counter).digest();
+  const offset = mac[mac.length - 1] & 15;
+  return String((mac.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+/** The second step of signing in, with one of the recovery codes. */
+async function secondFactor(page: import("@playwright/test").Page) {
+  await expect(page.getByRole("heading", { name: "Second factor" })).toBeVisible();
+  await page.getByLabel(/recovery code/).fill(recovery.shift() ?? "");
+  await page.getByRole("button", { name: "Continue" }).click();
+}
 
 // Stops the agent and waits for it to exit: it flushes its spool on the way out, so removing its state directory
 // while it is still running races with that write (ENOTEMPTY). A hung agent is killed after ten seconds.
@@ -43,7 +67,15 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     await page.getByLabel("Username", { exact: true }).fill("founder");
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByLabel("Confirm password").fill(PASSWORD);
-    await page.getByRole("button", { name: "Redeem code" }).click();
+    await page.getByRole("button", { name: "Next: second factor" }).click();
+    // Every account has a second factor: the wizard enrols an authenticator app as the administrator is made.
+    const secret = (await page.locator("code.secret").textContent()) ?? "";
+    await page.getByLabel("Code from the app").fill(totp(secret));
+    await page.getByRole("button", { name: "Create the administrator" }).click();
+    await expect(page.getByRole("heading", { name: "Save your recovery codes" })).toBeVisible();
+    recovery.push(...(await page.getByRole("list", { name: "Recovery codes" }).locator("code").allTextContents()));
+    expect(recovery).toHaveLength(10);
+    await page.getByRole("button", { name: "I saved these codes; continue" }).click();
 
     await expect(page.getByRole("heading", { name: "How will you use it?" })).toBeVisible();
     await page.getByRole("radio", { name: "MSSP (several clients)" }).check();
@@ -131,6 +163,7 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     await page.getByLabel("Username").fill("founder");
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
+    await secondFactor(page);
     await expect(page).toHaveURL(/\/app\/$/);
     await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Acme Dental", exact: true })).toBeVisible();
@@ -155,6 +188,7 @@ test("an MSSP adds a client and enrols an agent with the generated command", asy
     await page.getByLabel("Username").fill("founder");
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
+    await secondFactor(page);
     await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
 
     await page.goto("/app/clients/new");
