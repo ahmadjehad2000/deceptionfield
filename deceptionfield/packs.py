@@ -262,6 +262,8 @@ def perform(action, pack, row, incident, now, dry):
     if do == "tag":
         return ("would" if dry else "done"), ", ".join(action.tags), None
     if do == "add-note":
+        if not dry:  # In the incident's history, by the pack.
+            incidents.note(ACTOR + pack.id, incident, action.text)
         return ("would" if dry else "done"), action.text, None
     if do == "auto-acknowledge":
         if incident.state != "open" or incident.severity != "low":

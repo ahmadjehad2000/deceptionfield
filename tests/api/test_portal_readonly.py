@@ -18,7 +18,7 @@ from deceptionfield.api.auth import issue_token
 from deceptionfield.models import (AiCall, ApiToken, AuditEvent, CanaryToken, Change, Client, ClientMembership, ClientReport,
                                    ClientRouting, CloudConnector,
                                    Delivery, DestinationRevision, EnrollmentToken, Finding, Incident, IncidentMove,
-                                   IncidentSummary,
+                                   IncidentSummary, IncidentNote, ExpectedSource,
                                    Invitation, Membership, Organization, OrgMembership, Review, Revision, Sensor, Site)
 
 from factories import SYSTEM, make_finding
@@ -56,6 +56,9 @@ BODIES = {
     ("POST", "/clients/{slug}/enrollment-tokens"): {"site": "{site}"},
     ("POST", "/clients/{slug}/canaries"): {"site": "{site}", "kind": "url", "label": "planted"},
     ("POST", "/incidents/{incident_id}/resolve"): {"reason": "benign"},
+    ("POST", "/incidents/{incident_id}/assign"): {"username": "me"},
+    ("POST", "/incidents/{incident_id}/notes"): {"text": "A note"},
+    ("POST", "/incidents/{incident_id}/expected"): {"scope": "site", "duration": "7d", "reason": "Scanner"},
     ("PATCH", "/org"): {"name": "Renamed", "mode": "single"},
     ("POST", "/destinations"): {"scope": "client", "client": "{slug}", "name": "new-chat", "profile": "chat",
                                 "options": {}, "enabled": True, "previous": 0},
@@ -77,12 +80,12 @@ BODIES = {
 QUERY = {"since": "2026-01-01T00:00:00Z", "from": "2026-11", "to": "2026-12"}  # Required query parameters.
 
 # Everything a write could add to, and the fields a write could change in place.
-COUNTED = (Client, Site, Sensor, Revision, Change, ClientMembership, OrgMembership, Membership, Invitation,
+COUNTED = (IncidentNote, ExpectedSource, Client, Site, Sensor, Revision, Change, ClientMembership, OrgMembership, Membership, Invitation,
            EnrollmentToken, CanaryToken, Incident, IncidentMove, Finding, Review, Delivery, DestinationRevision,
            ClientRouting, ClientReport, AuditEvent, ApiToken, AiCall, IncidentSummary, CloudConnector, get_user_model())
 FIELDS = ((Organization, ("name", "mode", "branding", "alert_channel", "setup_completed", "ai_provider")),
           (Client, ("name", "archived", "profile", "plan", "quota", "ai")), (Sensor, ("retired", "credential", "desired_id", "capture")),
-          (Incident, ("state", "resolution")), (Finding, ("disposition",)), (CanaryToken, ("state",)),
+          (Incident, ("state", "resolution", "assignee_id")), (ExpectedSource, ("withdrawn",)), (Finding, ("disposition",)), (CanaryToken, ("state",)),
           (EnrollmentToken, ("state", "uses")), (Invitation, ("accepted",)), (ClientMembership, ("user_id", "role")),
           (ApiToken, ("revoked",)), (Delivery, ("state",)), (ClientReport, ("state", "requested_by")),
           (CloudConnector, ("state", "cursor", "checked")))
@@ -122,6 +125,8 @@ def world(tenants, monkeypatch):
         targets[client].update(capture_id=999999, os="linux")  # A viewer gets 404 for both.
         targets[client]["key"] = "fetch.enabled"  # Settings: MSSP admin only.
         targets[client]["factor_id"] = 999999  # Your own second factors only.
+        targets[client]["expected_id"] = ExpectedSource.objects.create(
+            client_id=client, address="198.51.100.7", reason="scanner", created_by="boss").pk
         targets[client]["sha256"] = "0" * 64  # A payload no one holds: a client viewer is refused before that.
         # A source only this client's sensor saw: another client's reader gets 404 for it.
         targets[client]["ip"] = make_finding(tenants.sensors[site], peer=f"10.9.9.{1 + (client == 'b')}").evidence.peer

@@ -9,13 +9,14 @@ from django.utils import timezone
 from ninja import Query, Router, Status
 from ninja.errors import HttpError
 
-from .. import access, ai, canaries, evidence, incidents, playbooks, sources
+from .. import access, ai, canaries, evidence, incidents, insights, playbooks, sources
 from ..ai import Unavailable, summaries
-from ..models import CanaryHit, Finding, Incident, IncidentSummary, Site
+from ..models import CanaryHit, ExpectedSource, Finding, Incident, IncidentSummary, Site
 from ..rules import SEVERITIES, rank, techniques
 from ..states import STATES
 from .common import decode_ranked_cursor, encode_ranked_cursor, forbid
-from .schemas import ExplanationOut, IncidentDetail, IncidentOut, IncidentPage, ResolveIn
+from .schemas import (AssignIn, ExpectedSourceOut, ExpectIn, ExplanationOut, IncidentDetail, IncidentNoteOut, IncidentOut,
+                      IncidentPage, NoteIn, ResolveIn)
 
 router = Router(tags=["incidents"])
 _RANK = Case(*(When(severity=s, then=Value(i)) for i, s in enumerate(SEVERITIES)), output_field=IntegerField())
@@ -30,7 +31,7 @@ def _findings_of(**where):
 
 
 def _counted(rows):
-    return rows.select_related("client").annotate(finding_count=_findings_of(), open_count=_findings_of(disposition="open"))
+    return rows.select_related("client", "assignee").annotate(finding_count=_findings_of(), open_count=_findings_of(disposition="open"))
 
 
 def _visible(user, grants=None):
@@ -47,10 +48,17 @@ def _out(incident, profiles=None):
             "state": incident.state, "resolution": incident.resolution, "severity": incident.severity,
             "opened": incident.opened, "last_seen": incident.last_seen, "acknowledged_at": incident.acknowledged_at,
             "resolved_at": incident.resolved_at, "reopened": incident.reopened,
-            "findings": incident.finding_count, "open_findings": incident.open_count}
+            "findings": incident.finding_count, "open_findings": incident.open_count,
+            "assignee": incident.assignee.get_username() if incident.assignee_id else None}
 
 
-def _page(rows, state, severity, cursor, limit):
+def _page(rows, state, severity, cursor, limit, assignee=None, user=None):
+    if assignee == "me":
+        rows = rows.filter(assignee=user)
+    elif assignee == "none":
+        rows = rows.filter(assignee__isnull=True)
+    elif assignee:
+        rows = rows.filter(assignee__username=assignee)
     if state:
         rows = rows.filter(state__in=state)
     if severity:
@@ -69,32 +77,33 @@ def _page(rows, state, severity, cursor, limit):
 
 
 States = Query(None, description="Repeat to match any of several states; all states when absent.")
+Assignee = Query(None, max_length=150, description="`me`, `none` (unassigned) or a username.")
 
 
 @router.get("/clients/{slug}/incidents", response=IncidentPage)
 def client_incidents(request, slug: str, state: list[Literal[STATES]] | None = States,
                      severity: Literal[SEVERITIES] | None = None, cursor: str | None = None,
-                     limit: int = Query(50, ge=1, le=100)):
+                     limit: int = Query(50, ge=1, le=100), assignee: str | None = Assignee):
     grants = access.site_roles(request.auth)
     rows = _visible(request.auth, grants).filter(client_id=slug)
     if not Site.objects.filter(client_id=slug, pk__in=list(grants)).exists():
         raise Http404  # No visible site of this client.
-    return _page(rows, state, severity, cursor, limit)
+    return _page(rows, state, severity, cursor, limit, assignee, request.auth)
 
 
 @router.get("/incidents", response=IncidentPage)
 def list_incidents(request, client: str | None = None, state: list[Literal[STATES]] | None = States,
                    severity: Literal[SEVERITIES] | None = None, cursor: str | None = None,
-                   limit: int = Query(50, ge=1, le=100)):
-    return listing(request.auth, client, state, severity, cursor, limit)
+                   limit: int = Query(50, ge=1, le=100), assignee: str | None = Assignee):
+    return listing(request.auth, client, state, severity, cursor, limit, assignee)
 
 
-def listing(user, client=None, state=None, severity=None, cursor=None, limit=50):
+def listing(user, client=None, state=None, severity=None, cursor=None, limit=50, assignee=None):
     """A page of the incidents `user` can see, across clients or of one; the REST list and the MCP tool."""
     rows = _visible(user)
     if client:
         rows = rows.filter(client_id=client)
-    return _page(rows, state, severity, cursor, limit)
+    return _page(rows, state, severity, cursor, limit, assignee, user)
 
 
 def _found(user, incident_id):
@@ -133,7 +142,15 @@ def detail(user, incident_id):
                  "evidence": f"/api/v1/findings/{f.pk}/evidence", "packet": f"/findings/{f.pk}/packet/"}
                 for f in findings]
     moves = list(incident.moves.order_by("at", "pk").values("at", "actor", "event", "state", "reason"))
-    return {**_out(incident), "attack": attack, "timeline": timeline, "moves": moves, "can_act": can_act}
+    notes = list(incident.notes.order_by("created", "pk").values("id", "kind", "author", "text", "created"))
+    return {**_out(incident), "attack": attack, "attack_names": {t: insights.technique(t)[0] for t in attack},
+            "timeline": timeline, "moves": moves, "notes": notes, "can_act": can_act,
+            "can_expect": can_act and _expects_for_client(user, incident.client_id)}
+
+
+def _expects_for_client(user, client_id):
+    """Whether `user` may mark a source as expected on every site of a client: a client admin or an MSSP role."""
+    return access.client_roles(user).get(client_id) in ("client_admin", "mssp_analyst", "mssp_admin")
 
 
 def act(user, incident_id, event, reason=""):
@@ -190,3 +207,110 @@ def request_summary(request, incident_id: int):
     except Unavailable as refused:
         raise HttpError(409, refused.reason) from None
     return Status(201 if created else 200, explanation(incident, can_act))
+
+
+def _acting(user, incident_id):
+    incident, can_act = find(user, incident_id)
+    if not can_act:
+        forbid()
+    return incident
+
+
+def _can_act_on(user, site_id):
+    return access.acts_on(access.site_role_sets(user).get(site_id, set()))
+
+
+def assignees(incident):
+    """Everyone who can act on the incident's site: the people it can be given to."""
+    from django.contrib.auth import get_user_model
+    from ..models import ClientMembership, Membership, OrgMembership
+    users = get_user_model().objects.filter(is_active=True).filter(
+        Q(pk__in=Membership.objects.filter(site=incident.site_id).values("user"))
+        | Q(pk__in=ClientMembership.objects.filter(client=incident.client_id).values("user"))
+        | Q(pk__in=OrgMembership.objects.filter(organization=incident.client.organization_id).values("user")))
+    return sorted(u.get_username() for u in users if _can_act_on(u, incident.site_id))
+
+
+@router.get("/incidents/{incident_id}/assignees", response=list[str])
+def list_assignees(request, incident_id: int):
+    """The usernames the incident can be assigned to: everyone with an acting role on its site."""
+    return assignees(_acting(request.auth, incident_id))
+
+
+@router.post("/incidents/{incident_id}/assign", response=IncidentOut)
+def assign_incident(request, incident_id: int, body: AssignIn):
+    """Give the incident to someone who can act on its site (`me` for yourself), or to nobody (null). Audited and
+    a line in its history. 422 for anyone else."""
+    incident = _acting(request.auth, incident_id)
+    user = None
+    if body.username:
+        from django.contrib.auth import get_user_model
+        name = request.auth.get_username() if body.username == "me" else body.username
+        user = get_user_model().objects.filter(username=name, is_active=True).first()
+        if user is None or not _can_act_on(user, incident.site_id):
+            raise HttpError(422, "That person cannot act on this incident's site")
+    incidents.assign(request.auth.get_username(), incident_id, user)
+    return _out(_counted(Incident.objects.filter(pk=incident_id)).get())
+
+
+@router.post("/incidents/{incident_id}/notes", response={201: IncidentNoteOut})
+def add_note(request, incident_id: int, body: NoteIn):
+    """A note in the incident's history, for the next analyst and the handoff packet. Readers of the incident see
+    it; an acting role writes it. Audited."""
+    incident = _acting(request.auth, incident_id)
+    try:
+        row = incidents.note(request.auth.get_username(), incident, body.text)
+    except ValueError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return Status(201, {"id": row.pk, "kind": row.kind, "author": row.author, "text": row.text, "created": row.created})
+
+
+@router.post("/incidents/{incident_id}/expected", response={201: ExpectedSourceOut})
+def mark_expected(request, incident_id: int, body: ExpectIn):
+    """Mark the incident's source address as expected on its site (an acting role) or on every site of its client
+    (a client admin or an MSSP role), for 24 h, 7 d, 30 d or until withdrawn, and resolve the incident as
+    `expected`. Its later observations there raise no finding. 422 for a source that is not a network address."""
+    incident = _acting(request.auth, incident_id)
+    if body.scope == "client" and not _expects_for_client(request.auth, incident.client_id):
+        forbid()
+    try:
+        row = incidents.expect(request.auth.get_username(), incident_id, body.scope, body.duration, body.reason)
+    except ValueError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return Status(201, _expected_out(row))
+
+
+def _expected_out(row):
+    now = timezone.now()
+    return {"id": row.pk, "address": row.address, "site": row.site_id, "reason": row.reason, "until": row.until,
+            "created_by": row.created_by, "created": row.created, "incident": row.incident_id,
+            "active": row.withdrawn is None and (row.until is None or row.until > now)}
+
+
+@router.get("/clients/{slug}/expected-sources", response=list[ExpectedSourceOut])
+def expected_sources(request, slug: str):
+    """The client's expected sources, active first, then the newest. Any reader of one of its sites; a site
+    reader sees the marks of their sites and the client-wide ones."""
+    sites = [s for s in access.site_roles(request.auth) if Site.objects.filter(pk=s, client_id=slug).exists()]
+    if not sites:
+        raise Http404
+    rows = ExpectedSource.objects.filter(client_id=slug).filter(Q(site__isnull=True) | Q(site_id__in=sites))
+    out = [_expected_out(r) for r in rows.order_by("-created", "-pk")[:200]]
+    return sorted(out, key=lambda r: not r["active"])
+
+
+@router.delete("/expected-sources/{expected_id}", response={204: None})
+def withdraw_expected(request, expected_id: int):
+    """Withdraw a mark: the address raises findings again. Who could make it can withdraw it. Audited."""
+    row = ExpectedSource.objects.select_related("client").filter(pk=expected_id).first()
+    roles = access.site_role_sets(request.auth)
+    visible = row is not None and (row.site_id in roles if row.site_id else
+                                   Site.objects.filter(client_id=row.client_id, pk__in=list(roles)).exists())
+    if not visible:
+        raise Http404
+    allowed = (_can_act_on(request.auth, row.site_id) if row.site_id
+               else _expects_for_client(request.auth, row.client_id))
+    if not allowed:
+        forbid()
+    incidents.withdraw_expected(request.auth.get_username(), row)
+    return Status(204, None)

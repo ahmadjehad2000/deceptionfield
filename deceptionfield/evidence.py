@@ -17,6 +17,12 @@ from .models import CanaryHit, Payload
 from .rules import lookup
 from .services import placement
 
+
+def _technique_name(tid):
+    from .insights import technique  # Here, not at the top: evidence loads early and insights is heavy.
+    return technique(tid)[0]
+
+
 TEXT_MAX = 512  # Characters of any one text; ingest already cuts shorter (256, or 80 for a tool argument).
 ITEMS_MAX = 32  # Entries of any one list.
 FAMILIES = ("network", "endpoint", "token", "cloud", "identity", "ai")
@@ -276,6 +282,7 @@ def of(finding, labels):
         "source_topology": obs.peer_topology,
         "attribution": intelligence.attribution(obs, canaries.evidence(obs) if hit else None),
         "attack": list(rule.attack) if rule else [], "references": list(rule.references) if rule else [],
+        "attack_names": {t: _technique_name(t) for t in (rule.attack if rule else ())},
         "decoy": decoy,
         "actor": _actor(obs) if family == "endpoint" and obs.actor else None,
         "token": token_block(hit, labels) if hit else None,

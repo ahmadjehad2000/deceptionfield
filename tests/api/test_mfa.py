@@ -1,4 +1,5 @@
 """Second factor for every local account (mfa.py, signin.py, middleware.MfaGate, api/account.py)."""
+import base64
 import re
 import time
 
@@ -53,7 +54,7 @@ def enrol_app(http=None, username="ana"):
 # --- TOTP -------------------------------------------------------------------------------------------------------
 
 def test_totp_matches_rfc_6238_vectors():
-    secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # base32("12345678901234567890"), the RFC's SHA-1 key.
+    secret = base64.b32encode(b"12345678901234567890").decode()  # The RFC's SHA-1 key.
     for at, code in ((59, "94287082"), (1111111109, "07081804"), (1234567890, "89005924"), (2000000000, "69279037")):
         assert mfa.totp(secret, at // 30, digits=8) == code
 

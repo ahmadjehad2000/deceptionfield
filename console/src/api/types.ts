@@ -341,6 +341,8 @@ export interface Incident {
   reopened: number;
   findings: number;
   open_findings: number;
+  /** Who works on it, or null. */
+  assignee?: string | null;
   /** What open data says of a network source; null until the enrich worker profiled it, and for a host source. */
   source_profile?: SourceProfile | null;
 }
@@ -510,6 +512,8 @@ export interface FindingEvidence {
   source_topology: string;
   attribution: string;
   attack: string[];
+  /** Each technique id's name. */
+  attack_names?: Record<string, string>;
   references: string[];
   decoy: {
     listener: string; protocol: string; port: number | null; placement: string | null; title: string | null; owner: string | null;
@@ -581,8 +585,34 @@ export interface IncidentMove {
   reason: string;
 }
 
+export interface IncidentNote {
+  id: number;
+  kind: "note" | "assignment" | "expected";
+  author: string;
+  text: string;
+  created: string;
+}
+
+export interface ExpectedSource {
+  id: number;
+  address: string;
+  /** Null: every site of the client. */
+  site: string | null;
+  reason: string;
+  /** Null: until withdrawn. */
+  until: string | null;
+  created_by: string;
+  created: string;
+  incident: number | null;
+  active: boolean;
+}
+
 export interface IncidentDetail extends Incident {
   attack: string[];
+  /** Each technique id's name. */
+  attack_names: Record<string, string>;
+  notes: IncidentNote[];
+  can_expect: boolean;
   timeline: IncidentFinding[];
   moves: IncidentMove[];
   can_act: boolean;

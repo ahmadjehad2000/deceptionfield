@@ -22,18 +22,22 @@ they happen they add no lock order: after a move's findings, inside `attach`'s l
 """
 from __future__ import annotations
 
+from datetime import timedelta
+from ipaddress import ip_address
+
 from django.db import transaction
-from django.db.models import Min
+from django.db.models import Min, Q
 from django.utils import timezone
 
 from . import audit, notify
 from .ai import summaries
-from .models import Finding, Incident, IncidentMove, Observation, Review, Site
+from .models import ExpectedSource, Finding, Incident, IncidentMove, IncidentNote, Observation, Review, Site
 from .rules import JOIN_WINDOW, REOPEN_WINDOW, Rule, highest, lookup, rank
 from .states import EVENTS, RESOLVE_REASONS, SOURCE_KINDS, STATES, source_user
 
 __all__ = ["STATES", "EVENTS", "RESOLVE_REASONS", "SOURCE_KINDS", "FINDING_TRANSITIONS", "INCIDENT_TRANSITIONS",
-           "move_finding", "source_of", "move", "act", "attach", "lock_incidents", "prune"]
+           "move_finding", "source_of", "move", "act", "attach", "lock_incidents", "prune", "assign", "note", "expect",
+           "withdraw_expected", "expected_exception", "EXPECTED_FOR"]
 
 FINDING_TRANSITIONS = {
     ("open", "acknowledge"): "acknowledged",
@@ -115,6 +119,103 @@ def act(actor: str, incident_id: int, event: str, reason: str = "") -> Incident:
         incident = Incident.objects.select_for_update().get(pk=incident_id)
         move(incident, event, actor, reason)
     return incident
+
+
+def note(actor: str, incident: Incident, text: str, kind: str = "note") -> IncidentNote:
+    """Add a line to an incident's history: a note (at most 4000 characters), an assignment or an expected source."""
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("Write the note first")
+    if len(text) > 4000:
+        raise ValueError("A note is at most 4000 characters")
+    row = IncidentNote.objects.create(incident=incident, kind=kind, author=actor, text=text)
+    if kind == "note":
+        audit.record(actor, "incident.note", client=incident.client, target_type="incident", target_id=incident.pk,
+                     detail={"incident": incident.pk, "note": row.pk})
+    return row
+
+
+def assign(actor: str, incident_id: int, user) -> Incident:
+    """Give an incident to `user` (who the caller checked can act on its site), or to nobody (None). Audited, and
+    a line in its history."""
+    with transaction.atomic():
+        incident = Incident.objects.select_for_update().get(pk=incident_id)
+        if incident.assignee_id == (user.pk if user else None):
+            return incident
+        incident.assignee = user
+        incident.save(update_fields=["assignee"])
+        name = user.get_username() if user else ""
+        audit.record(actor, "incident.assign", client=incident.client, target_type="incident", target_id=incident.pk,
+                     detail={"incident": incident.pk, "assignee": name})
+        note(actor, incident, f"Assigned to {name}" if user else "Unassigned", kind="assignment")
+    return incident
+
+
+# How long a source stays expected, as the incident page offers it; None is until withdrawn.
+EXPECTED_FOR = {"24h": timedelta(hours=24), "7d": timedelta(days=7), "30d": timedelta(days=30), "permanent": None}
+
+
+def expect(actor: str, incident_id: int, scope: str, duration: str, reason: str) -> ExpectedSource:
+    """Mark an incident's source address as expected on its site or on every site of its client, for `duration`
+    (EXPECTED_FOR), and resolve the incident as `expected`. Its later observations there raise no finding until the
+    mark ends or is withdrawn. Only a network source (a peer address) can be expected. Audited."""
+    reason = (reason or "").strip()
+    if not reason:
+        raise ValueError("Say why this source is expected")
+    if len(reason) > 200:
+        raise ValueError("A reason is at most 200 characters")
+    if scope not in ("site", "client") or duration not in EXPECTED_FOR:
+        raise ValueError("Choose where and for how long")
+    now = timezone.now()
+    with transaction.atomic():
+        incident = Incident.objects.select_for_update().get(pk=incident_id)
+        if incident.source_kind != "peer":
+            raise ValueError("Only a network source can be marked as expected")
+        if not incident.findings.exclude(evidence__peer_topology="intermediary").exists():
+            # Through a proxy the address is the proxy's: marking it would silence everyone behind it.
+            raise ValueError("This source reached the decoys through a proxy, so its address is the proxy's. "
+                             "Add an automation exception to the deployment instead.")
+        span = EXPECTED_FOR[duration]
+        row = ExpectedSource.objects.create(
+            client=incident.client, site=incident.site if scope == "site" else None, address=incident.source,
+            reason=reason, until=now + span if span else None, created_by=actor, created=now, incident=incident)
+        audit.record(actor, "expected-source.add", client=incident.client, target_type="expected-source",
+                     target_id=row.pk, detail={"incident": incident.pk, "address": incident.source, "scope": scope,
+                                               "duration": duration, "reason": reason})
+        where = f"site {incident.site_id}" if scope == "site" else f"every site of {incident.client.name}"
+        until = "until withdrawn" if span is None else f"for {duration}"
+        note(actor, incident, f"{incident.source} marked as expected on {where} {until}: {reason}", kind="expected")
+        if incident.state != "resolved":
+            move(incident, "resolve", actor, "expected")
+    return row
+
+
+def withdraw_expected(actor: str, row: ExpectedSource) -> None:
+    if row.withdrawn is not None:
+        return
+    row.withdrawn = timezone.now()
+    row.save(update_fields=["withdrawn"])
+    audit.record(actor, "expected-source.withdraw", client=row.client, target_type="expected-source",
+                 target_id=row.pk, detail={"address": row.address})
+
+
+def expected_exception(site: Site, peer: str, observed, rows=None) -> str:
+    """The exception an observation from `peer` at `observed` on `site` carries while its client expects it, or ""
+    (see ExpectedSource). `rows`: the active marks of the site's client, when the caller already holds them."""
+    if rows is None:
+        rows = expected_rows(site)
+    address = ip_address(peer)
+    for row in rows:
+        if ip_address(row.address) == address and (row.site_id in (None, site.pk)) and row.created <= observed \
+                and (row.until is None or observed < row.until):
+            return f"expected source {row.pk}"
+    return ""
+
+
+def expected_rows(site: Site) -> list[ExpectedSource]:
+    now = timezone.now()
+    return list(ExpectedSource.objects.filter(client_id=site.client_id, withdrawn__isnull=True).filter(
+        Q(until__isnull=True) | Q(until__gt=now - timedelta(days=1))))  # A day back: events arrive late.
 
 
 def attach(site: Site, findings: list[Finding]) -> None:

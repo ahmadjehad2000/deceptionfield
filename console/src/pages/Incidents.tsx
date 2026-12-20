@@ -17,10 +17,13 @@ const STATES: IncidentState[] = ["open", "acknowledged", "resolved"];
 const SEVERITIES: Severity[] = ["low", "medium", "high", "critical"];
 
 
-function query(client: string | undefined, states: IncidentState[], severity: Severity | "", cursor?: string) {
+type Mine = "" | "me" | "none";
+
+function query(client: string | undefined, states: IncidentState[], severity: Severity | "", cursor?: string, assignee: Mine = "") {
   const q = new URLSearchParams();
   for (const s of states) q.append("state", s);
   if (severity) q.set("severity", severity);
+  if (assignee) q.set("assignee", assignee);
   if (cursor) q.set("cursor", cursor);
   const prefix = client ? `/clients/${encodeURIComponent(client)}/incidents` : "/incidents";
   return `${prefix}?${q.toString()}`;
@@ -32,8 +35,9 @@ type Loaded = { state: "loading" } | { state: "error"; message: string } | { sta
 export function IncidentList({ client }: { client?: string }) {
   const [states, setStates] = useState<IncidentState[]>(["open", "acknowledged"]);
   const [severity, setSeverity] = useState<Severity | "">("");
+  const [assignee, setAssignee] = useState<Mine>("");
   const [result, setResult] = useState<Loaded>({ state: "loading" });
-  const path = query(client, states, severity);
+  const path = query(client, states, severity, undefined, assignee);
   const latest = useRef(path);
   latest.current = path;
 
@@ -55,7 +59,7 @@ export function IncidentList({ client }: { client?: string }) {
     const { items, next } = result;
     setResult({ ...result, more: "loading" });
     try {
-      const page = await api<IncidentPage>("GET", query(client, states, severity, next));
+      const page = await api<IncidentPage>("GET", query(client, states, severity, next, assignee));
       if (latest.current === path) setResult({ state: "ready", items: [...items, ...page.items.filter((n) => !items.some((o) => o.id === n.id))], next: page.next_cursor, more: "idle" });
     } catch {
       if (latest.current === path) setResult({ state: "ready", items, next, more: "failed" });
@@ -83,6 +87,14 @@ export function IncidentList({ client }: { client?: string }) {
             {SEVERITIES.map((s) => <option key={s} value={s}>{SEVERITY[s]}</option>)}
           </select>
         </div>
+        <div className="field">
+          <label htmlFor="incident-assignee">Assigned</label>
+          <select id="incident-assignee" value={assignee} onChange={(e) => setAssignee(e.target.value as Mine)}>
+            <option value="">Anyone</option>
+            <option value="me">To me</option>
+            <option value="none">To nobody</option>
+          </select>
+        </div>
       </div>
 
       {result.state === "loading" && <p role="status">Loading</p>}
@@ -95,7 +107,7 @@ export function IncidentList({ client }: { client?: string }) {
                 <tr>
                   <th>Incident</th><th>Severity</th><th>State</th>
                   {showClient && <th>Client</th>}
-                  <th>Site</th><th>Source</th><th className="num">Findings</th><th>Last seen</th>
+                  <th>Site</th><th>Source</th><th className="num">Findings</th><th>Assigned to</th><th>Last seen</th>
                 </tr>
               </thead>
               <tbody>
@@ -108,6 +120,7 @@ export function IncidentList({ client }: { client?: string }) {
                     <td>{siteName(i.site, i.client)}</td>
                     <td><span className="source-cell">{i.source_kind === "peer" ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} /></span></td>
                     <td className="num">{i.findings}</td>
+                    <td>{i.assignee ?? <span className="muted">Nobody</span>}</td>
                     <td className="fit"><Time at={i.last_seen} /></td>
                   </tr>
                 ))}
@@ -117,7 +130,7 @@ export function IncidentList({ client }: { client?: string }) {
             {result.next && <button type="button" disabled={result.more === "loading"} onClick={loadMore}>{result.more === "loading" ? "Loading" : "Load more"}</button>}
           </>
         ) : (
-          <Empty>{states.length ? (states.includes("resolved") && !severity ? "No incidents yet." : "No incidents match these filters.") : "Choose at least one state to see incidents."}</Empty>
+          <Empty>{states.length ? (states.includes("resolved") && !severity && !assignee ? "No incidents yet." : "No incidents match these filters.") : "Choose at least one state to see incidents."}</Empty>
         ))}
     </div>
   );

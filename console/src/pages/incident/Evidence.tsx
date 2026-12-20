@@ -1,3 +1,4 @@
+import { techniqueLabel } from "./Workflow";
 import { useState, type ReactNode } from "react";
 import { api, ApiError } from "../../api/client";
 import type { CanaryForm, EvidenceToken, FindingEvidence, LogProvider } from "../../api/types";
@@ -364,7 +365,7 @@ export function EvidencePanel({ finding, incident, packet, canReveal = false }: 
         <p className="muted">{e.attribution}</p>
         {(e.attack.length > 0 || e.references.length > 0) && (
           <ul className="chips" aria-label={`Techniques for finding ${finding}`}>
-            {e.attack.map((t) => <li key={t}><a href={attackUrl(t)} rel="noopener noreferrer">{t}</a></li>)}
+            {e.attack.map((t) => <li key={t}><a href={attackUrl(t)} rel="noopener noreferrer">{techniqueLabel(t, e.attack_names)}</a></li>)}
             {e.references.map((t) => <li key={t}><a href={atlasUrl(t)} rel="noopener noreferrer">{t}</a></li>)}
           </ul>
         )}

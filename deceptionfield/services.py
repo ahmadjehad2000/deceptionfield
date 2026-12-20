@@ -9,7 +9,7 @@ from django.db import transaction
 from django.db.models import Sum
 from . import capture, credentials
 from .contracts import CAPABILITIES, HOST_PROTOCOLS, STREAM_PROTOCOLS, Manifest
-from .incidents import attach
+from .incidents import attach, expected_exception, expected_rows
 from .policy import detail_rule, finding_rule, matched_exception
 from .rules import RULES
 from .models import Change, Client, Commission, Delivery, Finding, Observation, Revision, Sensor, SensorUsage, Site
@@ -288,6 +288,7 @@ def ingest(sensor, events):
     revisions = sensor.revision_set.in_bulk({rev for event in events
                                             for rev in (event.revision, event.transport_revision) if rev})
     exceptions = {}
+    expected = None
     provider, peers = peer_list(sensor.site_id)
     candidates = {}
     for event in events:
@@ -309,6 +310,10 @@ def ingest(sensor, events):
             raise ValueError("Unknown transport revision or listener")
         topology = listener.get("peer_topology")
         exception = matched_exception(exceptions[revision.pk], event.placement, event.peer, topology, event.observed)
+        if not exception and topology in (None, "direct"):  # A source the client marked as expected (incidents.expect).
+            if expected is None:
+                expected = expected_rows(sensor.site)
+            exception = expected_exception(sensor.site, peer, event.observed, expected) if expected else ""
         enrichment = ("match" if peer in peers else "no match") if provider == "enabled" else provider
         candidates[event.id] = Observation(
             sensor=sensor, event_id=event.id, revision=revision, transport_revision=transport, observed=event.observed,

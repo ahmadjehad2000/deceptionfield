@@ -120,6 +120,13 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **Your account** (the username in the header) adds and removes factors and makes new recovery codes. **Settings, Sign-in** lists everyone's factors and lets an MSSP admin reset a lost one; `deceptionfield mfa-reset USERNAME` does the same on the host.
 - Ten wrong codes lock the second step for 15 minutes. A test walks every route with a password-only session and fails if any answers.
 
+**Working incidents as a team** ([docs](docs/console.md#incidents))
+
+- **Assignment:** give an incident to anyone who can act on its site, or take it. The lists show the assignee and filter by it (to me, to nobody).
+- **Notes:** notes on the incident, for the next analyst and the handoff packet. Playbook packs' notes land there too.
+- **Mark source as expected:** from an incident, for a scanner or an audit, on its site or the whole client, for 24 h, 7 d, 30 d or until withdrawn. The incident resolves as Expected, and the address raises no finding there until the mark ends. The client page lists and withdraws marks.
+- ATT&CK chips show each technique's name. The client list has a search box and severity and "something to look at" filters.
+
 **Trying it**
 
 - `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 30 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
@@ -163,7 +170,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
-2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings) and 0045 (second factors).
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors) and 0046 (assignment, notes, expected sources).
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);

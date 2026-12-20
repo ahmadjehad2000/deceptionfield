@@ -12,7 +12,7 @@ from factories import BASE, make_finding
 pytestmark = pytest.mark.django_db
 API = "/api/v1"
 OUT = {"id", "client", "client_name", "site", "source_kind", "source", "source_user", "source_profile", "state", "resolution", "severity", "opened",
-       "last_seen", "acknowledged_at", "resolved_at", "reopened", "findings", "open_findings"}
+       "last_seen", "acknowledged_at", "resolved_at", "reopened", "findings", "open_findings", "assignee"}
 
 
 def login(user):
@@ -123,7 +123,7 @@ def test_detail_timeline_attack_and_links(tenants):
     incident = incident_of(first)
     assert incident_of(late) == incident and incident_of(drift) != incident
     body = login(tenants.users["viewer_a"]).get(f"{API}/incidents/{incident.pk}").json()
-    assert set(body) == OUT | {"attack", "timeline", "moves", "can_act"}
+    assert set(body) == OUT | {"attack", "attack_names", "timeline", "moves", "notes", "can_act", "can_expect"}
     assert body["attack"] == ["T1083", "T1213"] and body["can_act"] is False and body["moves"] == []
     assert [row["id"] for row in body["timeline"]] == [late.pk, first.pk]  # Observed ascending.
     row = body["timeline"][1]

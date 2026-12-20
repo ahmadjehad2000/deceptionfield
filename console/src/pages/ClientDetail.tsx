@@ -1,3 +1,4 @@
+import { ExpectedSection } from "./client/ExpectedSection";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -96,6 +97,7 @@ function ClientPage({ slug }: { slug: string }) {
     ["sensors", "Sensors", true],
     ["agents", canAct ? "Agents and tokens" : "Agents", true],
     ["capture", "What decoys capture", true],
+    ["expected-sources", "Expected sources", true],
     ["breadcrumbs", "Breadcrumbs", canAct],
     ["canary-tokens", "Canary tokens", canAct],
     ["cloud-connectors", "Cloud connectors", seesConnectors],
@@ -194,6 +196,8 @@ function ClientPage({ slug }: { slug: string }) {
       {canAct && <BreadcrumbsSection slug={c.slug} canAct={canAct && !c.archived} />}
 
       <CaptureSection slug={c.slug} canSwitch={isOrgAdmin && !c.archived} sensors={sensors.result} reloadSensors={sensors.reload} />
+
+      <ExpectedSection slug={c.slug} canWithdraw={!me?.portal} />
 
       <CanariesSection slug={c.slug} canAct={canAct} sites={sites.result.state === "ready" ? sites.result.data.map((s) => s.name) : []} connectors={connectors.result.state === "ready" ? connectors.result.data : null} />
 

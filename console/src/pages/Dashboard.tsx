@@ -68,6 +68,48 @@ function OverviewTable({ rows, portal }: { rows: OverviewRow[]; portal: boolean 
   );
 }
 
+const SEVERITY_ORDER = ["low", "medium", "high", "critical"];
+const issues = (r: OverviewRow) =>
+  r.open_incidents > 0 ||
+  [[r.sensors, SENSOR_ATTENTION], [r.decoys, DECOY_ATTENTION], [r.deliveries, DELIVERY_ATTENTION]].some(([counts, states]) =>
+    (states as readonly string[]).some((state) => ((counts as Record<string, number>)[state] ?? 0) > 0));
+
+/** Search and narrow the ranked clients; the order stays the server's. */
+function ClientFilter({ rows, portal }: { rows: OverviewRow[]; portal: boolean }) {
+  const [text, setText] = useState("");
+  const [severity, setSeverity] = useState("");
+  const [onlyIssues, setOnlyIssues] = useState(false);
+  const needle = text.trim().toLowerCase();
+  const shown = rows.filter((r) =>
+    (!needle || r.name.toLowerCase().includes(needle) || r.slug.includes(needle)) &&
+    (!severity || (r.worst_severity !== null && SEVERITY_ORDER.indexOf(r.worst_severity) >= SEVERITY_ORDER.indexOf(severity))) &&
+    (!onlyIssues || issues(r)));
+  return (
+    <>
+      {rows.length > 1 && (
+        <div className="filters">
+          <div className="field">
+            <label htmlFor="client-search">Search clients</label>
+            <input id="client-search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name" />
+          </div>
+          <div className="field">
+            <label htmlFor="client-severity">Worst open severity</label>
+            <select id="client-severity" value={severity} onChange={(e) => setSeverity(e.target.value)}>
+              <option value="">Any</option>
+              <option value="medium">Medium or worse</option>
+              <option value="high">High or worse</option>
+              <option value="critical">Critical</option>
+            </select>
+          </div>
+          <label className="check"><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> Only with something to look at</label>
+        </div>
+      )}
+      {shown.length ? <OverviewTable rows={shown} portal={portal} /> : <Empty>No client matches.</Empty>}
+      {shown.length !== rows.length && <p className="muted small" role="status">{shown.length} of {rows.length} clients shown.</p>}
+    </>
+  );
+}
+
 function Home() {
   const { me, org } = useSession();
   const isAdmin = me?.org_role === "mssp_admin";
@@ -132,7 +174,7 @@ function Home() {
         </section>
         <section>
           <h2>Clients needing attention</h2>
-          <OverviewTable rows={ranked} portal={portal} />
+          <ClientFilter rows={ranked} portal={portal} />
         </section>
       </>
     );

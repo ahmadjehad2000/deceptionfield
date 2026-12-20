@@ -345,6 +345,7 @@ class FindingEvidence(Schema):
     source_topology: str
     attribution: str  # What that address does and does not establish.
     attack: list[str]
+    attack_names: dict[str, str] = Field(default_factory=dict)  # Each technique's name (bundled ATT&CK data).
     references: list[str]  # MITRE ATLAS technique ids of a rule about an AI agent.
     decoy: EvidenceDecoy | None
     actor: EvidenceActor | None
@@ -885,6 +886,7 @@ class IncidentOut(Schema):
     findings: int
     open_findings: int
     source_profile: SourceProfileOut | None = None  # A network source's profile, once the enrich worker made one.
+    assignee: str | None = None  # Who works on it (POST /incidents/{id}/assign), or nobody.
 
 
 class IncidentPage(Schema):
@@ -915,11 +917,48 @@ class IncidentMoveOut(Schema):
     reason: str
 
 
+class IncidentNoteOut(Schema):
+    id: int
+    kind: Literal["note", "assignment", "expected"]
+    author: str
+    text: str
+    created: datetime
+
+
 class IncidentDetail(IncidentOut):
     attack: list[str]  # The sorted union of the findings' rules' ATT&CK techniques.
+    attack_names: dict[str, str]  # Each technique's name, from the bundled ATT&CK data.
     timeline: list[IncidentFindingOut]  # Observed ascending.
     moves: list[IncidentMoveOut]
+    notes: list[IncidentNoteOut]  # Created ascending.
     can_act: bool  # The caller may acknowledge and resolve: site analyst or operator.
+    can_expect: bool  # The caller may also mark the source as expected on every site of the client.
+
+
+class AssignIn(Schema):
+    username: str | None = Field(default=None, max_length=150)  # None: nobody.
+
+
+class NoteIn(Schema):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ExpectIn(Schema):
+    scope: Literal["site", "client"] = "site"
+    duration: Literal["24h", "7d", "30d", "permanent"] = "7d"
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class ExpectedSourceOut(Schema):
+    id: int
+    address: str
+    site: str | None  # None: every site of the client.
+    reason: str
+    until: datetime | None  # None: until withdrawn.
+    created_by: str
+    created: datetime
+    incident: int | None
+    active: bool
 
 
 class ResolveIn(Schema):

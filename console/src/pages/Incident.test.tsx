@@ -11,6 +11,9 @@ const DETAIL: IncidentDetail = {
   id: 12, client: "acme", client_name: "Acme Dental", site: "acme-hq", source_kind: "peer", source: "203.0.113.9", source_user: "", state: "open", resolution: "", severity: "high",
   opened: "2030-01-01T00:00:00Z", last_seen: "2030-01-01T01:00:00Z", acknowledged_at: null, resolved_at: null, reopened: 1, findings: 2, open_findings: 2,
   attack: ["T1021.002", "T1083"],
+  attack_names: { "T1021.002": "SMB/Windows Admin Shares", T1083: "File and Directory Discovery" },
+  notes: [{ id: 1, kind: "note", author: "kim", text: "Called the client.", created: "2030-01-01T03:00:00Z" }],
+  can_expect: true,
   timeline: [
     { id: 41, rule: "r", title: "Share touched", severity: "medium", disposition: "open", resolution: "", observed: "2030-01-01T00:00:00Z", sensor: "s1", canary: false, token: null, evidence: "/api/v1/findings/41/evidence", packet: "/findings/41/packet/" },
     { id: 42, rule: "r2", title: "Login probe", severity: "high", disposition: "open", resolution: "", observed: "2030-01-01T01:00:00Z", sensor: "canary-0f3a", canary: true, token: { kind: "mcp_server", label: "mcp.json on the build host", identifier: null, repeats: 0, preview: null }, evidence: "/api/v1/findings/42/evidence", packet: "/findings/42/packet/" },
@@ -101,9 +104,10 @@ test("renders the header, ATT&CK links, the timeline with closed evidence and th
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "INC-12" })));
   expect(screen.getByText("Once")).toBeTruthy();
   expect(screen.getByText("203.0.113.9")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "T1021.002" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1021/002/");
-  expect(screen.getByRole("link", { name: "T1083" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1083/");
-  expect(screen.getByRole("link", { name: "T1083" }).getAttribute("rel")).toBe("noopener noreferrer");
+  // Each technique is named beside its id.
+  expect(screen.getByRole("link", { name: "T1021.002 SMB/Windows Admin Shares" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1021/002/");
+  expect(screen.getByRole("link", { name: "T1083 File and Directory Discovery" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1083/");
+  expect(screen.getByRole("link", { name: "T1083 File and Directory Discovery" }).getAttribute("rel")).toBe("noopener noreferrer");
   // Evidence opens in place: no finding links to another page, and nothing is fetched until one is opened.
   expect(screen.getByRole("button", { name: "Evidence for finding 41" }).getAttribute("aria-expanded")).toBe("false");
   expect(screen.queryByRole("region", { name: /Evidence for finding/ })).toBeNull();
@@ -424,4 +428,37 @@ test("a retrieved payload says what it is, what it points at and what the lookup
   expect([facts["Result"], facts["Downloaded from"], facts["It points at"]]).toEqual(["The fetch worker retrieved the file", "http://45.95.147.12/x.sh", "evil-c2.xyz\n185.220.101.4"]);
   expect(facts["File"]).toBe("Linux executable (ELF) for x86-64, 2,048 bytes. Kept unrun");
   expect([facts["URLhaus"], facts["VirusTotal"]]).toEqual(["Known: Mirai, first seen 2026-12-01", "41 of 70 engines flag it (x.sh)"]);
+});
+
+test("an analyst takes the incident, adds a note and marks the source as expected", async () => {
+  let detail: IncidentDetail = { ...DETAIL, notes: [] };
+  const calls = stub(serve(() => detail, (c) => {
+    if (c.path === "/incidents/12/assignees") return json(200, ["boss", "kim"]);
+    if (c.path === "/incidents/12/assign") {
+      detail = { ...detail, assignee: "boss", notes: [{ id: 1, kind: "assignment", author: "boss", text: "Assigned to boss", created: "2030-01-01T03:00:00Z" }] };
+      return json(200, detail);
+    }
+    if (c.path === "/incidents/12/notes") {
+      detail = { ...detail, notes: [...detail.notes, { id: 2, kind: "note", author: "boss", text: c.body.text, created: "2030-01-01T03:01:00Z" }] };
+      return json(201, detail.notes[1]);
+    }
+    if (c.path === "/incidents/12/expected") return json(201, { id: 5 });
+    return undefined;
+  }));
+  renderPage();
+  await screen.findByRole("heading", { name: "INC-12" });
+  fireEvent.click(await screen.findByRole("button", { name: "Take it" }));
+  expect(await screen.findByText("Assigned to boss")).toBeTruthy();
+  expect(calls.find((c) => c.path === "/incidents/12/assign")?.body).toEqual({ username: "me" });
+  fireEvent.change(screen.getByLabelText("Add a note"), { target: { value: "Called the client: not theirs." } });
+  fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+  expect(await screen.findByText("Called the client: not theirs.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Mark source as expected" }));
+  fireEvent.change(screen.getByLabelText("Where"), { target: { value: "client" } });
+  fireEvent.change(screen.getByLabelText("For"), { target: { value: "30d" } });
+  fireEvent.click(screen.getByRole("button", { name: "Mark as expected" }));
+  expect(await screen.findByText("Say why this source is expected.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Quarterly scan" } });
+  fireEvent.click(screen.getByRole("button", { name: "Mark as expected" }));
+  await waitFor(() => expect(calls.find((c) => c.path === "/incidents/12/expected")?.body).toEqual({ scope: "client", duration: "30d", reason: "Quarterly scan" }));
 });

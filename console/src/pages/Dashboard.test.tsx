@@ -119,3 +119,21 @@ test("an admin can still list archived clients and restore one after confirming"
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Restore" }));
   await screen.findByText("No archived clients.");
 });
+
+test("the client list can be searched and narrowed without changing its order", async () => {
+  stub((c) => (c.path === "/monitoring/overview" ? json(200, OVERVIEW) : undefined));
+  renderDashboard();
+  const names = () => within(screen.getByRole("table")).getAllByRole("row").slice(1).map((r) => within(r).getAllByRole("link")[0].textContent);
+  await screen.findByRole("table");
+  fireEvent.change(screen.getByLabelText("Search clients"), { target: { value: "ac" } });
+  expect(names()).toEqual(["Acme Co"]);
+  fireEvent.change(screen.getByLabelText("Search clients"), { target: { value: "" } });
+  fireEvent.change(screen.getByLabelText("Worst open severity"), { target: { value: "high" } });
+  expect(names()).toEqual(["Zeta Ltd"]);
+  fireEvent.change(screen.getByLabelText("Worst open severity"), { target: { value: "" } });
+  fireEvent.click(screen.getByLabelText(/only with something to look at/i));
+  expect(names()).toEqual(["Zeta Ltd", "Acme Co"]);
+  expect(screen.getByRole("status").textContent).toBe("2 of 3 clients shown.");
+  fireEvent.change(screen.getByLabelText("Search clients"), { target: { value: "nobody" } });
+  expect(screen.getByText("No client matches.")).toBeTruthy();
+});

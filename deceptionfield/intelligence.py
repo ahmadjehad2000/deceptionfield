@@ -85,6 +85,9 @@ def handoff(finding):
     data["assessment"] = assessment(obs)
     data["session_lineage"] = str(obs.lineage) if obs.lineage else None
     data["canary"] = canary
+    # The incident's history beyond its moves: notes, assignments and sources marked as expected.
+    data["notes"] = [{"at": n.created.isoformat(), "author": n.author, "kind": n.kind, "text": n.text}
+                     for n in finding.incident.notes.order_by("created", "pk")] if finding.incident_id else []
     return data
 
 

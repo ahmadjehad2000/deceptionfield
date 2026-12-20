@@ -8,6 +8,7 @@ import { ACTIONS, actionReducer, REASONS, type ActionEvent, type ActionState, ty
 import { attackUrl, EvidencePanel, SeenBy } from "./incident/Evidence";
 import { ExplanationPanel } from "./incident/Explanation";
 import { PacksPanel } from "./incident/Packs";
+import { Assignee, MarkExpected, Notes, techniqueLabel } from "./incident/Workflow";
 import { IncidentStateBadge, SeverityBadge } from "../components/Badge";
 import { useHashScroll } from "../hash";
 import { RESOLVE_REASON, siteName, sourceOf } from "../labels";
@@ -97,9 +98,11 @@ function IncidentPage({ id }: { id: string }) {
         <div><dt>Last seen</dt><dd><Time at={i.last_seen} /></dd></div>
         <div><dt>Findings</dt><dd>{i.findings}</dd></div>
         <div><dt>Reopened</dt><dd>{i.reopened === 0 ? "Never" : i.reopened === 1 ? "Once" : `${i.reopened} times`}</dd></div>
+        <div><dt>Assigned to</dt><dd><Assignee incident={i} reload={reload} /></dd></div>
       </dl>
 
       {i.can_act && <Actions incident={i} state={action} dispatch={dispatch} reload={reload} seen={result} />}
+      {i.can_act && i.source_kind === "peer" && <div className="expected-action"><MarkExpected incident={i} reload={reload} /></div>}
 
       <ExplanationPanel incident={i.id} stamp={`${i.state}/${i.findings}/${i.last_seen}`} portal={me?.portal ?? false} />
 
@@ -129,11 +132,13 @@ function IncidentPage({ id }: { id: string }) {
       <section>
         <h2>ATT&amp;CK techniques</h2>
         {i.attack.length ? (
-          <ul className="chips">{i.attack.map((t) => <li key={t}><a href={attackUrl(t)} rel="noopener noreferrer">{t}</a></li>)}</ul>
+          <ul className="chips">{i.attack.map((t) => <li key={t}><a href={attackUrl(t)} rel="noopener noreferrer">{techniqueLabel(t, i.attack_names)}</a></li>)}</ul>
         ) : (
           <p className="muted">No techniques are mapped to this incident.</p>
         )}
       </section>
+
+      <Notes incident={i} reload={reload} />
 
       <section>
         <h2>Activity</h2>

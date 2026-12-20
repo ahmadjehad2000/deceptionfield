@@ -445,6 +445,9 @@ class Incident(models.Model):
     reopened = models.PositiveIntegerField(default=0)
     created = models.DateTimeField(default=timezone.now)
     uid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)  # Names it outside this install (PSA marker).
+    # Who works on it (incidents.assign): someone who can act on its site, or nobody.
+    assignee = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="+")
 
     class Meta:
         constraints = [
@@ -496,6 +499,40 @@ class IncidentSummary(models.Model):
                                    name="incidentsummary_reason_matches_state"),
         ]
         indexes = [models.Index(fields=["state", "updated"], name="df_summary_queue")]
+
+
+class IncidentNote(models.Model):
+    """A line in an incident's history that is not a state move (incidents.note): an analyst's note, a playbook
+    pack's note, an assignment, or a source marked as expected."""
+    KINDS = ("note", "assignment", "expected")
+    incident = models.ForeignKey(Incident, on_delete=models.CASCADE, related_name="notes")
+    kind = models.CharField(max_length=12, default="note")
+    author = models.CharField(max_length=150)
+    text = models.TextField(max_length=4000)
+    created = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(kind__in=("note", "assignment", "expected")),
+                                              name="incidentnote_kind")]
+        indexes = [models.Index(fields=["incident", "created"], name="df_incidentnote_incident")]
+
+
+class ExpectedSource(models.Model):
+    """An address a client expects to touch its decoys (a vulnerability scanner, an admin's audit): while it is
+    active, an observation from it on the client's (or one site's) decoys is stored with this as its exception and
+    raises no finding, as a deployment's automation exception does. Marked from an incident (incidents.expect)."""
+    client = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="expected_sources")
+    site = models.ForeignKey(Site, null=True, blank=True, on_delete=models.CASCADE)  # Null: every site of the client.
+    address = models.GenericIPAddressField()
+    reason = models.CharField(max_length=200)
+    until = models.DateTimeField(null=True, blank=True)  # Null: until withdrawn.
+    created_by = models.CharField(max_length=150)
+    created = models.DateTimeField(default=timezone.now)
+    withdrawn = models.DateTimeField(null=True, blank=True)
+    incident = models.ForeignKey(Incident, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+
+    class Meta:
+        indexes = [models.Index(fields=["client", "address"], name="df_expected_client_address")]
 
 
 class IncidentMove(models.Model):
