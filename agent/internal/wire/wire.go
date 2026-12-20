@@ -17,6 +17,9 @@ type Listener struct {
 	// claims on its LAN. Names are a poison-watch listener's bait names.
 	Addresses []string `json:"addresses,omitempty"`
 	Names     []string `json:"names,omitempty"`
+	// Tarpit holds a tcp or http listener's connections instead of answering
+	// them (listener/tarpit.go).
+	Tarpit bool `json:"tarpit,omitempty"`
 }
 
 type Placement struct {
@@ -229,6 +232,9 @@ type Report struct {
 	// Update is how the agent's last self-update ended. Sent only to a manager
 	// whose last sync answer took it (Desired.Updates).
 	Update *UpdateStatus `json:"update,omitempty"`
+	// Persona is who the decoys say they are (listener.Persona.Summary).
+	// Sent only to a manager whose last sync answer carried a persona.
+	Persona map[string]string `json:"persona,omitempty"`
 }
 
 // UpdateStatus is the outcome of the agent's last self-update
@@ -314,6 +320,16 @@ type Desired struct {
 	// AgentUpdate is set when the manager bundles a newer agent and updates
 	// are not paused for this client; nil otherwise.
 	AgentUpdate *AgentUpdate `json:"agent_update,omitempty"`
+	// Persona seeds who this agent's decoys say they are; nil from a manager
+	// older than personas, when the agent seeds one from its credential.
+	Persona *PersonaSeed `json:"persona,omitempty"`
+}
+
+// PersonaSeed is the manager's persona for one agent: a seed the manager
+// derives with its secret, and the client's NetBIOS domain.
+type PersonaSeed struct {
+	Seed   string `json:"seed"`
+	Domain string `json:"domain,omitempty"`
 }
 
 // PacketCapture is the manager's packet capture settings for one agent.

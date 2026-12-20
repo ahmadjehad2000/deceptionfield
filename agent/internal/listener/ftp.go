@@ -22,7 +22,7 @@ func serveFTP(cv *conv, h hit) *wire.Detail {
 	}
 	banner := h.p.listener.Banner
 	if banner == "" || !strings.HasPrefix(banner, "220") {
-		banner = "220 (vsFTPd 3.0.5)\r\n"
+		banner = "220 " + cv.persona().FTP + "\r\n"
 	}
 	if cv.write([]byte(banner)) != nil {
 		return finish()

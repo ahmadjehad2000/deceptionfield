@@ -6,7 +6,9 @@
 package listener
 
 import (
+	"context"
 	"crypto/rand"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log"
@@ -15,6 +17,7 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -66,6 +69,8 @@ type Engine struct {
 	// uploads is where files written to the SMB decoy go (SetUploads).
 	uploads atomic.Pointer[func(event string, files []Upload)]
 	replier atomic.Pointer[replierBox] // writes decoy replies (replies.go); nil for none
+	persona atomic.Pointer[Persona]    // who the decoys say they are (persona.go)
+	tarpits atomic.Int32               // connections held by tarpit listeners (tarpit.go)
 
 	// hosted are the host listeners (decoy hosts, the poison watch) by id;
 	// decoys the decoy host addresses they hold now.
@@ -75,6 +80,32 @@ type Engine struct {
 	// tests, adjusts each poison watch before it starts.
 	timing     hostTiming
 	poisonTest func(*poisonWatch)
+}
+
+// SetPersona sets who the decoys say they are. Connections already open keep
+// the persona they started with; nil keeps the current one.
+func (e *Engine) SetPersona(p *Persona) {
+	if p != nil {
+		e.persona.Store(p)
+	}
+}
+
+// Persona is the persona the decoys use now.
+func (e *Engine) Persona() *Persona { return e.who() }
+
+// who is the persona of a new connection. An engine starts with one drawn
+// from a random seed, so even before its first sync no two agents match.
+func (e *Engine) who() *Persona {
+	if p := e.persona.Load(); p != nil {
+		return p
+	}
+	var b [8]byte
+	rand.Read(b[:])
+	p := NewPersona(binary.BigEndian.Uint64(b[:]), "", time.Now())
+	if e.persona.CompareAndSwap(nil, p) {
+		return p
+	}
+	return e.persona.Load()
 }
 
 // SetDetail says whether the manager takes an event's detail, as its last
@@ -276,8 +307,19 @@ func (e *Engine) start(id string, p *plan) (*server, string) {
 	}
 	s.plan.Store(p)
 	address := net.JoinHostPort(e.bind, strconv.Itoa(port))
+	// The socket answers with the TTL of the host the decoy claims to be: 128
+	// for the Windows protocols, 64 otherwise (persona.go). The SYN-ACK and
+	// every connection accepted take it from the listening socket.
+	ttl := e.who().ttlFor(l.Protocol)
+	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		return c.Control(func(fd uintptr) { setTTL(fd, ttl) })
+	}}
+	// Plain TCP, as the servers the decoys claim to be speak: Go's default
+	// Multipath TCP would offer MP_CAPABLE, which no Windows server and few
+	// Linux services do, and it refuses the TTL.
+	lc.SetMultipathTCP(false)
 	if isProto && proto.packet != nil {
-		pc, err := net.ListenPacket("udp", address)
+		pc, err := lc.ListenPacket(context.Background(), "udp", address)
 		if err != nil {
 			return nil, reasonBind
 		}
@@ -285,7 +327,7 @@ func (e *Engine) start(id string, p *plan) (*server, string) {
 		go e.packets(s, proto)
 		return s, ""
 	}
-	ln, err := net.Listen("tcp", address)
+	ln, err := lc.Listen(context.Background(), "tcp", address)
 	if err != nil {
 		return nil, reasonBind
 	}
@@ -378,11 +420,14 @@ func (e *Engine) handle(s *server, c net.Conn) {
 		}
 	}()
 	p := s.plan.Load()
-	h := hit{e: e, p: p, peer: peerIP(c.RemoteAddr()), local: e.decoys.local(c.LocalAddr())}
+	h := hit{e: e, p: p, peer: peerIP(c.RemoteAddr()), local: e.decoys.local(c.LocalAddr()), quit: s.quit}
 	switch p.listener.Protocol {
 	case "http":
 		serveHTTP(c, h)
 	case "tcp":
+		if p.listener.Tarpit && tarpitTCP(c, h) {
+			return
+		}
 		serveTCP(c, h)
 	default:
 		if proto, ok := protocols[p.listener.Protocol]; ok && proto.stream != nil {
@@ -437,7 +482,7 @@ func (e *Engine) packets(s *server, proto protocol) {
 			}()
 			p := s.plan.Load()
 			reply := func(b []byte) { s.pc.WriteTo(b, addr) }
-			if d := proto.packet(data, addr, reply); d != nil {
+			if d := proto.packet(data, addr, reply, e.who()); d != nil {
 				if a, ok := s.pc.LocalAddr().(*net.UDPAddr); ok && d.Stream != nil {
 					d.Stream.Local = ipString(a.IP)
 				}
@@ -454,6 +499,7 @@ type hit struct {
 	p     *plan
 	peer  string
 	local string
+	quit  <-chan struct{} // closed when the listener stops; nil when it never does (tests)
 }
 
 func (h hit) emit(placement *string, action, outcome string, detail *wire.Detail) {

@@ -41,7 +41,7 @@ var errLimit = errors.New("protocol decoy limit")
 // protocol is how one protocol decoy is served: a stream, or packets (UDP).
 type protocol struct {
 	stream func(cv *conv, h hit) *wire.Detail
-	packet func(data []byte, peer net.Addr, reply func([]byte)) *wire.Detail
+	packet func(data []byte, peer net.Addr, reply func([]byte), p *Persona) *wire.Detail
 }
 
 // protocols are the protocol decoys this agent serves; their names are agent
@@ -111,6 +111,8 @@ type conv struct {
 	local    net.Addr
 	uploads  []Upload // files a client wrote (SMB research), sent after the event
 	replies  replyState
+	p        *Persona // who the decoy says it is; fixed for the connection
+	greeted  bool     // the first write has waited its jitter
 }
 
 func newConv(c net.Conn, research bool) *conv {
@@ -166,7 +168,23 @@ func (cv *conv) line(max int) (string, error) {
 	return string(out), nil
 }
 
+// persona is who the decoy says it is: its engine's, as the connection
+// started.
+func (cv *conv) persona() *Persona {
+	if cv.p == nil {
+		cv.p = fallbackPersona
+	}
+	return cv.p
+}
+
+// fallbackPersona serves a conversation made without an engine (tests).
+var fallbackPersona = NewPersona(SeedFrom("fallback"), "", time.Now())
+
 func (cv *conv) write(b []byte) error {
+	if !cv.greeted {
+		cv.greeted = true
+		greetWait()
+	}
 	n, err := cv.c.Write(b)
 	if !cv.raw {
 		cv.out += n
@@ -201,6 +219,7 @@ func ipString(ip net.IP) string {
 
 func serveProtocol(c net.Conn, h hit, p protocol) {
 	cv := newConv(c, h.e.research.Load())
+	cv.p = h.e.who()
 	d := p.stream(cv, h)
 	id := h.emitAt(cv.start, nil, "connect", "accepted", d)
 	if sink := h.e.uploads.Load(); sink != nil && len(cv.uploads) > 0 {
@@ -209,47 +228,48 @@ func serveProtocol(c net.Conn, h hit, p protocol) {
 }
 
 var (
-	certOnce sync.Once
-	certTLS  tls.Certificate
-	certErr  error
+	certMu sync.Mutex
+	certs  = map[string]tls.Certificate{}
 )
 
 // serverTLS is the TLS configuration of the decoys that need one (RDP with
-// NLA, the Kubernetes API): a self-signed certificate made once per run.
-func serverTLS() (*tls.Config, error) {
-	certOnce.Do(func() {
+// NLA, the Kubernetes API): a self-signed certificate for host, made once per
+// host name and run. Its dates are back-dated by a random 1 to 300 days, as a
+// certificate in use for a while would be; Windows renews an RDP certificate
+// every six months, so it is valid for 180 days.
+func serverTLS(host string) (*tls.Config, error) {
+	certMu.Lock()
+	defer certMu.Unlock()
+	cert, ok := certs[host]
+	if !ok {
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
-			certErr = err
-			return
+			return nil, err
 		}
 		serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
-		template := x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: decoyHost},
-			NotBefore: time.Now().Add(-24 * time.Hour), NotAfter: time.Now().Add(2 * 365 * 24 * time.Hour),
+		age, _ := rand.Int(rand.Reader, big.NewInt(150*24))
+		from := time.Now().Add(-time.Duration(age.Int64()+24) * time.Hour).Truncate(time.Second)
+		template := x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: host},
+			NotBefore: from, NotAfter: from.Add(180 * 24 * time.Hour),
 			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-			DNSNames: []string{decoyHost}}
+			DNSNames: []string{host}}
 		der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
 		if err != nil {
-			certErr = err
-			return
+			return nil, err
 		}
-		certTLS = tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
-	})
-	if certErr != nil {
-		return nil, certErr
+		cert = tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+		if len(certs) >= 16 {
+			clear(certs)
+		}
+		certs[host] = cert
 	}
-	return &tls.Config{Certificates: []tls.Certificate{certTLS}, MinVersion: tls.VersionTLS10}, nil
+	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS10}, nil
 }
 
-// decoyHost and decoyDomain are the names a decoy gives itself, unless its
-// listener's banner names another host ("HOST" or "DOMAIN\HOST").
-const (
-	decoyHost   = "FS01"
-	decoyDomain = "CORP"
-)
-
-func names(banner string) (domain, host string) {
-	domain, host = decoyDomain, decoyHost
+// names are the domain and host a decoy gives itself: its persona's, unless
+// its listener's banner names another host ("HOST" or "DOMAIN\HOST").
+func names(banner string, p *Persona) (domain, host string) {
+	domain, host = p.Domain, p.Host
 	for i := 0; i < len(banner); i++ {
 		if banner[i] == '\\' {
 			if i > 0 {

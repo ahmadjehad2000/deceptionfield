@@ -14,6 +14,7 @@ import { BreadcrumbsSection } from "./client/BreadcrumbsSection";
 import { CaptureSection } from "./client/CaptureSection";
 import { AiSection } from "./client/AiSection";
 import { LlmReplies } from "./client/LlmReplies";
+import { PersonaSection } from "./client/Persona";
 import { CanariesSection } from "./client/CanariesSection";
 import { Checklist } from "./client/Checklist";
 import { ConnectorsSection } from "./client/Tripwires";
@@ -211,6 +212,7 @@ function ClientPage({ slug }: { slug: string }) {
 
       <AiSection slug={c.slug} state={c.ai ?? "off"} offered={aiOffered} canEdit={canAct && !c.archived} />
       <LlmReplies slug={c.slug} canAct={canAct && !c.archived} />
+      <PersonaSection slug={c.slug} canAct={canAct && !c.archived} />
 
       <section id="members">
         <h2>Members and invitations</h2>

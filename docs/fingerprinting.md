@@ -1,0 +1,74 @@
+# Fingerprint resistance
+
+A decoy that answers the way every other copy of it answers is found once and then everywhere: a scanner that has seen one Deceptionfield deployment should not be able to pick out the next by a version string, a host name or a fixed date. Deceptionfield gives each sensor its own identity, checks every decoy against known honeypot tells in its test suite, and can hold a scanner in a tarpit.
+
+## Personas
+
+Each sensor's decoys claim one consistent host, its **persona**, drawn from a seed:
+
+| What | Drawn from |
+|---|---|
+| OS | Ubuntu 22.04, Ubuntu 24.04, Debian 12 or Rocky Linux 9, with a kernel, `uname -v`, `/etc/issue` and message of the day of that release |
+| Service versions | OpenSSH, nginx or Apache, MySQL (MariaDB on Debian), PostgreSQL, Redis, memcached, vsftpd, Postfix and Dovecot greetings, all of that release's own packages |
+| Other products | MongoDB, Elasticsearch, Docker, Kubernetes, Asterisk, ComfyUI and the GPU it reports, the model the OpenAI-compatible decoy serves, a printer model and its location, an Android device |
+| Windows | The build the NTLM decoys (SMB, RDP, LDAP, SQL Server) claim (Server 2016, 2019 or 2022) and the SQL Server version |
+| Names | A NetBIOS domain and host name for the Windows decoys, a Linux host name, an Elasticsearch node and cluster, a Docker daemon id, the shell's admin account |
+| State | An uptime, the last sign-in and the private address it came from, process ids, counters, the date models were pulled |
+
+The versions are real releases, chosen to agree with one another: an Ubuntu 22.04 persona never claims PostgreSQL 16. They are plausible, not necessarily the latest patch level. A release's commit and build date are the same for every persona that claims it, as they are for real installs.
+
+**Seeds.** The manager sends each sensor a seed in every sync answer. It is keyed with the manager's secret, the client's persona seed and the sensor, so it differs per sensor and cannot be worked out from outside. An agent whose manager sends none (an older manager) seeds one from its own credential, and an agent that has not synced yet uses a random one: no two agents answer alike in any case.
+
+**Domain.** The NetBIOS domain is the client's own, made from the first word of its name (`Acme Hospital` gives `ACME`), unless an admin sets one. A listener's `banner` (`DOMAIN\HOST` or `HOST`) still names the host of that one decoy.
+
+**In the console.** The client page's **Decoy identity** shows the domain, and for each sensor what its decoys drew (as the sensor reported it). The MSSP admin and the client's admins can set the domain, go back to the one made from the name, or **Draw new identities** for every sensor; each change is in the audit log as `client.persona`. Sensors take the change at their next sync. API: `GET` and `PUT /api/v1/clients/{slug}/persona` with `{"domain": "CORP"}` or `{"reroll": true}`.
+
+**Connections already open keep the persona they started with.** A persona changes only when its seed or domain does, so the last sign-in it claims stays put between syncs.
+
+## Network behaviour
+
+- **TTL.** The SMB, RDP, LDAP and SQL Server decoys answer with TTL 128, as Windows does; every other decoy with 64. It is set on the listening socket, so the SYN-ACK carries it. A host that serves both families shows both; the TCP stack's other traits are still the agent's OS's.
+- **No Multipath TCP.** Decoy listeners are plain TCP. Go's default would offer Multipath TCP, which no Windows server and few Linux services do, and the kernel then refuses the TTL.
+- **Timing.** A connection's first answer waits 3 to 28 ms at random, so a decoy does not answer every handshake in the same few microseconds.
+- **TLS.** The RDP decoy's self-signed certificate names the persona's host and domain, as a Windows host's does; the Kubernetes decoy's names `kube-apiserver`. Each is made per name and run, and back-dated by 1 to 150 days, valid for 180 days as Windows makes an RDP certificate.
+
+## Decoy files
+
+A decoy file is dated 20 to 400 days back, fixed per path and content so a restored copy keeps its date. On Linux and macOS, when the agent runs as root, it takes its folder's owner and group. On Windows it inherits the folder's ACL as it is written.
+
+## SSH (Cowrie)
+
+The Docker sensor's SSH decoy is Cowrie. Its stock host name and its `ssh -V`, which disagrees with its own banner, are known tells. `install.sh` runs `deploy/cowrie-persona.sh`, which writes `cowrie.env` in the install directory once: a host name, a Debian 12 kernel and build string, and an OpenSSH build whose banner and `ssh -V` agree. Compose hands them to Cowrie as its `COWRIE_<SECTION>_<OPTION>` overrides. The choices are all Debian 12, because Cowrie's file system is its own Debian tree, which Deceptionfield does not change: `ls /home` and the files Cowrie serves are Cowrie's.
+
+An install from before 0.2.4 has no `cowrie.env` until you write it: `sh "$DF_HOME/cowrie-persona.sh" "$DF_HOME/cowrie.env"` (after downloading the script from the release's `deploy/`), then `docker compose up -d cowrie`.
+
+## Tarpits
+
+A `tcp` or `http` listener with `tarpit: true` holds a connection instead of answering it, to cost a scanner time:
+
+```yaml
+listeners:
+  - {id: ssh-pit, protocol: tcp, port: 2222, banner: "SSH-2.0-OpenSSH_9.2p1\r\n", tarpit: true}
+  - {id: web-pit, protocol: http, port: 8080, tarpit: true}
+```
+
+- **tcp**: endlessh-style, a random line every 10 seconds before the version line, which never comes. The hit is recorded when the connection comes, with what the client sent first and the fact `tarpit: held`.
+- **http**: the request is recorded and answered with its status line, then one header every 10 seconds and never the end of the headers.
+- An agent holds at most 64 connections at once, each for at most 30 minutes; past that a connection is answered as usual. A stopped listener lets go of its connections at once.
+- Off by default. Only agents hold tarpits (capability `tarpit`); the Docker sensor and older agents serve the listener as usual.
+
+## The fingerprint suite
+
+`tests/fingerprint/tells.json` lists strings that mark a decoy as a honeypot, each with where it comes from: stock values of Cowrie and Kippo, product names no real service sends, and the fixed values Deceptionfield's own decoys used before personas. Then:
+
+- `agent/internal/listener/fingerprint_test.go` starts every protocol decoy under five personas, probes each, and fails when an answer holds a tell, or when a decoy answers alike under every persona. A decoy whose answer carries no identity of the host (VNC's version line, vsftpd's greeting, an MQTT acknowledgement) is listed with the reason, and its answers are still checked for tells. The NTLM, SQL Server, Kubernetes and SIP identities have tests of their own.
+- The same file checks that personas are deterministic, never mix releases, and that fewer than 1% of 1,000 share every name and version with another.
+- `tests/test_fingerprinting.py` checks the deploy files and Cowrie's identity.
+
+The suite tests against tells that are known. It is not a third-party fingerprinting tool, and a determined attacker can still tell an emulated service from the real one by what it cannot do.
+
+## Limits
+
+- The kernel's own replies on a decoy host's address (ARP, ICMP) and the TCP stack's options are the agent's OS's.
+- A persona's versions are not patched as time goes on; a persona drawn today claims the same versions next year.
+- Cowrie's file tree and its emulated commands are Cowrie's.

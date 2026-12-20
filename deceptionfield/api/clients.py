@@ -11,7 +11,7 @@ from .. import access, agentupdate, config, health, tenancy
 from ..ai import config as ai_config
 from ..models import Client, ClientMembership, Finding, Incident, Organization, Site
 from .common import forbid, service_errors
-from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, LlmRepliesIn, LlmRepliesOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteOut
+from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, LlmRepliesIn, LlmRepliesOut, PersonaIn, PersonaOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteOut
 
 router = Router(tags=["clients"])
 ADMIN = ("client_admin", "mssp_admin")
@@ -168,6 +168,28 @@ def set_llm_replies(request, slug: str, body: LlmRepliesIn):
     _admin_client(request.auth, slug)
     with service_errors():
         return replies.status(tenancy.set_llm_replies(request.auth, slug, body.on))
+
+
+def _persona(client):
+    from .. import persona
+    from ..models import Sensor
+    sensors = Sensor.objects.filter(site__client=client).order_by("name")
+    return {"domain": persona.domain_of(client), "domain_set": bool(client.persona_domain),
+            "sensors": [{"sensor": row.name, "persona": persona.reported(row)} for row in sensors]}
+
+
+@router.get("/{slug}/persona", response=PersonaOut)
+def get_persona(request, slug: str):
+    return _persona(_client(request.auth, slug))
+
+
+@router.put("/{slug}/persona", response=PersonaOut)
+def set_persona(request, slug: str, body: PersonaIn):
+    """Set the NetBIOS domain this client's decoys claim, or draw new personas: the MSSP admin or the client's
+    admin."""
+    _admin_client(request.auth, slug)
+    with service_errors():
+        return _persona(tenancy.set_persona(request.auth, slug, body.domain, body.reroll))
 
 
 @router.get("/{slug}/agent-updates", response=AgentUpdatesOut)

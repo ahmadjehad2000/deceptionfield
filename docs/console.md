@@ -138,6 +138,7 @@ Every incident page explains the incident from a fixed playbook: what happened, 
 
 - **Settings, AI** (MSSP admins) adds or edits provider profiles and chooses the one in use, or none.
 - The client page has an **AI summaries** switch for administrators once a provider is chosen. Others see the state in words.
+- **Decoy identity** on the client page: the Windows domain the client's decoys claim, **Draw new identities**, and for each sensor the OS, names and versions its decoys drew ([Fingerprint resistance](fingerprinting.md)).
 - **Decoy replies** on the client page: whether the client's research decoys answer with the self-hosted model ([Decoy replies](llm-replies.md)), its switch for administrators, and why not when they do not. The onboarding wizard's Profile step sets it too (on by default). Settings, AI sets the mode, the provider and the daily budget.
 - The onboarding plan step can show a reason beside each item. The order comes from the template; AI ranking is not built.
 

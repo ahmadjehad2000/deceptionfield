@@ -81,7 +81,11 @@ func telnetLine(cv *conv, opts *[]string) (string, error) {
 }
 
 func serveTelnet(cv *conv, h hit) *wire.Detail {
-	_, host := names(h.p.listener.Banner)
+	p := cv.persona()
+	host := p.Linux
+	if h.p.listener.Banner != "" {
+		_, host = names(h.p.listener.Banner, p)
+	}
 	var opts []string
 	var cred *wire.Credential
 	var s session
@@ -93,7 +97,7 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 	if cv.write([]byte{iac, will, 1, iac, will, 3, iac, do, 24, iac, do, 31}) != nil {
 		return finish()
 	}
-	cv.write([]byte("\r\nUbuntu 22.04.4 LTS\r\n" + strings.ToLower(host) + " login: "))
+	cv.write([]byte("\r\n" + p.Issue + "\r\n" + strings.ToLower(host) + " login: "))
 	for attempt := 0; attempt < 3; attempt++ {
 		if cv.round() != nil {
 			return finish()
@@ -111,12 +115,12 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 		cred = protoCredential("telnet", user, []byte(pass))
 		if cv.research {
 			s.loggedIn = true
-			sh := newShell(host, &s)
+			sh := newShell(host, &s, p)
 			sh.reply = func(command string) (string, bool) {
-				return cv.reply(h.e, "shell", command, map[string]string{"host": sh.host, "os": "Ubuntu 22.04.4 LTS",
-					"kernel": "5.15.0-105-generic", "user": sh.user, "cwd": sh.cwd})
+				return cv.reply(h.e, "shell", command, map[string]string{"host": sh.host, "os": p.OS,
+					"kernel": p.Kernel, "user": sh.user, "cwd": sh.cwd})
 			}
-			cv.write([]byte("\r\nWelcome to Ubuntu 22.04.4 LTS (GNU/Linux 5.15.0-105-generic x86_64)\r\n\r\nLast login: Mon Dec  9 08:12:44 2024 from 10.0.0.5\r\n"))
+			cv.write([]byte("\r\n" + p.motdFor(strings.ToLower(host)) + p.lastLogin() + "\r\n"))
 			for cv.round() == nil {
 				if cv.write([]byte(sh.prompt())) != nil {
 					return finish()

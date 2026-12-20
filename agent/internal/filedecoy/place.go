@@ -629,6 +629,9 @@ func (m *Manager) put(f *file) (fs.FileMode, error) {
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
+	if err == nil {
+		age(name, dir, f.path, f.sum[:])
+	}
 	if err == nil && m.prepare != nil {
 		m.prepare(name, id)
 	}

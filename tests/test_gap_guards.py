@@ -153,3 +153,33 @@ def test_decoy_replies_stay_self_hosted_and_cover_every_surface(monkeypatch, set
     console = root / "console" / "src" / "pages"
     assert "/llm-replies" in (console / "onboard" / "ProfileStep.tsx").read_text("utf-8")
     assert "LlmReplies" in (console / "ClientDetail.tsx").read_text("utf-8")
+
+
+def test_decoys_resist_fingerprinting():
+    """Personas reach every decoy, no decoy source holds a former fixed value or a known tell, the fingerprint suite
+    runs, Cowrie gets its own identity, tarpits exist and decoy listeners stay plain TCP."""
+    import json
+    import re
+    from pathlib import Path
+
+    from deceptionfield import persona, wire
+    from deceptionfield.contracts import SERVICE_PROTOCOLS, Listener
+    root = Path(__file__).resolve().parents[1]
+    listener = root / "agent" / "internal" / "listener"
+    source = {p.name: p.read_text("utf-8") for p in listener.glob("*.go") if not p.name.endswith("_test.go")}
+    tells = json.loads((root / "tests" / "fingerprint" / "tells.json").read_text("utf-8"))
+    for tell in tells["former"] + [t for t in tells["honeypots"] if not t.get("case_insensitive")]:
+        for name, text in source.items():
+            assert tell["text"].rstrip("\r") not in text, f"{name} holds {tell['text']!r}: {tell['source']}"
+    suite = (listener / "fingerprint_test.go").read_text("utf-8")
+    assert "func TestNoDecoyGivesItselfAwayUnderAnyPersona" in suite
+    listed = set(re.findall(r'"([a-z0-9-]+)":\s', suite.split("func fingerprintProbes", 1)[1].split("func probeOnce", 1)[0]))
+    assert set(SERVICE_PROTOCOLS) <= listed, f"neither probed nor excused: {set(SERVICE_PROTOCOLS) - listed}"
+    assert "lc.SetMultipathTCP(false)" in source["engine.go"]
+    assert "persona" in __import__("inspect").getsource(wire.wire) and "persona" in wire.Report.model_fields
+    summary = re.search(r"func \(p \*Persona\) Summary\(\)[^{]*\{(.*?)\n\}", source["persona.go"], re.S).group(1)
+    assert set(re.findall(r'"([a-z_]+)":', summary)) == set(persona.SUMMARY_KEYS)
+    compose = (root / "deploy" / "compose.yaml").read_text("utf-8")
+    assert '${DF_HOME}/cowrie.env' in compose and (root / "deploy" / "cowrie-persona.sh").is_file()
+    assert Listener(id="pit", protocol="tcp", port=2222, tarpit=True).tarpit
+    assert "PersonaSection" in (root / "console" / "src" / "pages" / "ClientDetail.tsx").read_text("utf-8")

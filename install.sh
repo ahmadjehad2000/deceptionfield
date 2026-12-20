@@ -53,7 +53,7 @@ entry=
 if [ "$DF_TUNNEL" -eq 1 ]; then entry=tunnel; elif [ -n "$DF_PUBLIC_HOST" ]; then entry=caddy; fi
 SIGNER="^https://github\\.com/$REPO/\\.github/workflows/release\\.yml@refs/tags/v"
 ISSUER=https://token.actions.githubusercontent.com
-FILES="compose.yaml ingress.conf cowrie.cfg userdb.txt backup.sh caddy/Caddyfile caddy/Caddyfile.console"
+FILES="compose.yaml ingress.conf cowrie.cfg cowrie-persona.sh userdb.txt backup.sh caddy/Caddyfile caddy/Caddyfile.console"
 
 die() { echo "deceptionfield: $*" >&2; exit 1; }
 
@@ -195,6 +195,8 @@ for f in $FILES; do
   chmod 644 "$tmp"
   mv "$tmp" "$DF_HOME/$f"
 done
+# Cowrie's own host name, kernel and OpenSSH build for this install; an existing one is kept.
+sh "$DF_HOME/cowrie-persona.sh" "$DF_HOME/cowrie.env" || die "Could not write $DF_HOME/cowrie.env"
 if [ "$resume" -eq 0 ] || [ ! -f "$DF_HOME/.env" ]; then
 cat > "$DF_HOME/.env" <<ENV
 DF_HOME=$DF_HOME

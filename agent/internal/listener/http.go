@@ -78,9 +78,21 @@ func serveHTTP(c net.Conn, h hit) {
 	if item == nil && method == "GET" {
 		var rs replyState
 		if page, ok := rs.ask(h.e.replierFor(h.e.research.Load()), "http", "GET "+printable([]byte(target), textMax),
-			map[string]string{"server": "nginx/1.24.0", "host": printable([]byte(headerValues(head)["host"]), 120)}); ok {
+			map[string]string{"server": h.e.who().HTTPServer, "host": printable([]byte(headerValues(head)["host"]), 120)}); ok {
 			status, body, ctype, generated = "200 OK", page, "text/html; charset=utf-8", true
 		}
+	}
+	d := httpDetail(head, target, payload, item != nil)
+	if generated && d != nil && d.HTTP != nil {
+		d.HTTP.Generated = true
+	}
+	// A tarpit records the request at once, then answers its status line and
+	// one header a tick, never the end of the headers (tarpit.go).
+	if h.p.listener.Tarpit && h.e.takeTarpit() {
+		defer h.e.giveTarpit()
+		h.emit(placement, method, outcome, d)
+		drip(c, "HTTP/1.1 "+status+"\r\nContent-Type: "+ctype+"\r\n", tarpitHeader, h.quit)
+		return
 	}
 	out := "HTTP/1.1 " + status + "\r\nContent-Type: " + ctype + "\r\nContent-Length: " +
 		strconv.Itoa(len(body)) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
@@ -89,10 +101,6 @@ func serveHTTP(c net.Conn, h hit) {
 	}
 	if _, err := c.Write([]byte(out)); err != nil {
 		outcome = "interrupted"
-	}
-	d := httpDetail(head, target, payload, item != nil)
-	if generated && d != nil && d.HTTP != nil {
-		d.HTTP.Generated = true
 	}
 	h.emit(placement, method, outcome, d)
 }

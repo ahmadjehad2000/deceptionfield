@@ -30,7 +30,7 @@ func TestRealClients(t *testing.T) {
 		cmd := exec.Command("psql", "-h", "127.0.0.1", "-p", port(addr), "-U", "admin", "-d", "prod", "-w", "-c", "select version();")
 		cmd.Env = append(os.Environ(), "PGPASSWORD=Hunter2!", "PGSSLMODE=prefer", "PGCONNECT_TIMEOUT=3")
 		out, _ := cmd.CombinedOutput()
-		if !strings.Contains(string(out), "PostgreSQL 15.6") {
+		if !strings.Contains(string(out), " on x86_64-") || !strings.Contains(string(out), "PostgreSQL 1") {
 			t.Errorf("psql: %s", out)
 		}
 		if p := rec.next(t).Detail.Credential.Password; p == nil || *p != "Hunter2!" {

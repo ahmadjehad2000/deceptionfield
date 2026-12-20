@@ -226,7 +226,7 @@ func mqttIDFamily(id string) string {
 // the owner's expense. Every request gets the answer a PBX gives; a digest
 // sign-in names its user, and a call to an outside number is toll fraud.
 
-func serveSIP(data []byte, peer net.Addr, reply func([]byte)) *wire.Detail {
+func serveSIP(data []byte, peer net.Addr, reply func([]byte), p *Persona) *wire.Detail {
 	text := string(data)
 	head, _, _ := strings.Cut(text, "\r\n\r\n")
 	lines := strings.Split(head, "\r\n")
@@ -305,8 +305,8 @@ func serveSIP(data []byte, peer net.Addr, reply func([]byte)) *wire.Detail {
 	if !strings.Contains(to, "tag=") {
 		to += ";tag=as" + newUUID()[:8]
 	}
-	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %s\r\nServer: Asterisk PBX 18.20.0\r\n%sContent-Length: 0\r\n\r\n",
-		hdr["from"], to, hdr["call-id"], hdr["cseq"], extra)
+	fmt.Fprintf(&b, "From: %s\r\nTo: %s\r\nCall-ID: %s\r\nCSeq: %s\r\nServer: Asterisk PBX %s\r\n%sContent-Length: 0\r\n\r\n",
+		hdr["from"], to, hdr["call-id"], hdr["cseq"], p.Asterisk, extra)
 	reply([]byte(b.String()))
 	return &wire.Detail{V: detailV2, Stream: &wire.StreamDetail{BytesIn: len(data), BytesOut: b.Len(), Facts: facts(f...),
 		ToolFP: fingerprint("sip", uaFamily(ua))}, Credential: cred, Session: s}
@@ -397,7 +397,7 @@ func serveADB(cv *conv, h hit) *wire.Detail {
 			if cv.research {
 				s.loggedIn = true
 				out = adbPacket(adbCNXN, 0x01000001, 256<<10,
-					[]byte("device::ro.product.name=sabrina_prod_stable;ro.product.model=Chromecast;ro.product.device=sabrina;features=shell_v2,cmd,stat_v2\x00"))
+					[]byte("device::"+cv.persona().ADB+"features=shell_v2,cmd,stat_v2\x00"))
 			} else {
 				token := make([]byte, 20)
 				rand.Read(token)

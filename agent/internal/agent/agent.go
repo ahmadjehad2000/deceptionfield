@@ -208,6 +208,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, started: time.Now(),
 		capture: slices.health, updates: updates, crumbs: crumbs.New(cfg.Dir, nil, crumbs.SystemRegistry())}
 	defer s.watcher.Close()
+	s.applyPersona(nil, credential) // until the manager sends its own
 	// The drift check runs on its own clock, so a failing manager does not
 	// delay it; it has stopped before run returns and the caller closes sp.
 	checkCtx, stopCheck := context.WithCancel(ctx)
@@ -230,6 +231,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	} else if ok {
 		engine.SetDetail(d.Detail >= 1)
 		engine.SetCapture(d.Detail, d.Capture)
+		s.applyPersona(d.Persona, credential)
 		s.serve(plan(d))
 		slices.apply(d.PacketCapture, d.Manifest)
 		saved, _ = json.Marshal(d)
@@ -289,6 +291,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			}
 			sh.detail = d.Detail >= 1
 			s.health = d.Health
+			s.applyPersona(d.Persona, credential)
 			s.serve(plan(d))
 			slices.apply(d.PacketCapture, d.Manifest)
 			slices.ship(ctx, client, credential)
@@ -351,6 +354,27 @@ type surfaces struct {
 	// takes it.
 	updates      *updater
 	reportUpdate bool
+
+	// persona is the seed of the persona the engine has; reportPersona is
+	// set once the manager sends one, which is when it takes the summary.
+	persona       wire.PersonaSeed
+	reportPersona bool
+}
+
+// applyPersona gives the engine the manager's persona, or one seeded from the
+// credential when the manager sends none. It is drawn again only when the
+// seed or the domain changes, so the last sign-in it claims stays put.
+func (s *surfaces) applyPersona(sent *wire.PersonaSeed, credential string) {
+	seed := wire.PersonaSeed{Seed: "credential:" + credential}
+	if sent != nil && sent.Seed != "" {
+		seed = *sent
+	}
+	s.reportPersona = sent != nil
+	if seed == s.persona && s.engine.Persona() != nil {
+		return
+	}
+	s.persona = seed
+	s.engine.SetPersona(listener.NewPersona(listener.SeedFrom(seed.Seed), seed.Domain, time.Now()))
 }
 
 // serve applies m at revision; a nil m stops everything and removes the
@@ -421,6 +445,9 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	}
 	if s.reportUpdate && s.updates != nil {
 		r.Update = s.updates.status()
+	}
+	if s.reportPersona {
+		r.Persona = s.engine.Persona().Summary()
 	}
 	return r
 }

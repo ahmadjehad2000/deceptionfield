@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -16,8 +17,11 @@ import (
 // line on standard input and writes, one per line on standard output, each
 // plan's listener states and every event. It exits when standard input ends.
 //
-// A plan: {"manifest": {...}, "revision": 7, "detail": 2, "capture": "research"}
-// Out:    {"states": {"smb": {...}}} and {"event": {...}}
+// A plan: {"manifest": {...}, "revision": 7, "detail": 2, "capture": "research",
+//
+//	"persona": {"seed": "...", "domain": "ACME"}}
+//
+// Out: {"states": {"smb": {...}}, "persona": {...}} and {"event": {...}}
 func decoys(args []string) error {
 	fs := flags("decoys")
 	bind := fs.String("bind", "0.0.0.0", "address to bind the decoys on")
@@ -33,14 +37,16 @@ func decoys(args []string) error {
 	}
 	engine := listener.New(*bind, func(ev wire.Event) { write(map[string]any{"event": ev}) })
 	defer engine.Close()
+	var seeded wire.PersonaSeed
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 64<<10), 1<<20)
 	for in.Scan() {
 		var plan struct {
-			Manifest *wire.Manifest `json:"manifest"`
-			Revision int            `json:"revision"`
-			Detail   int            `json:"detail"`
-			Capture  string         `json:"capture"`
+			Manifest *wire.Manifest    `json:"manifest"`
+			Revision int               `json:"revision"`
+			Detail   int               `json:"detail"`
+			Capture  string            `json:"capture"`
+			Persona  *wire.PersonaSeed `json:"persona"`
 		}
 		if err := json.Unmarshal(in.Bytes(), &plan); err != nil {
 			fmt.Fprintln(os.Stderr, "decoys: plan outside contract")
@@ -48,7 +54,11 @@ func decoys(args []string) error {
 		}
 		engine.SetDetail(plan.Detail >= 1)
 		engine.SetCapture(plan.Detail, plan.Capture)
-		write(map[string]any{"states": engine.Reconcile(plan.Manifest, plan.Revision)})
+		if plan.Persona != nil && plan.Persona.Seed != "" && *plan.Persona != seeded {
+			seeded = *plan.Persona
+			engine.SetPersona(listener.NewPersona(listener.SeedFrom(seeded.Seed), seeded.Domain, time.Now()))
+		}
+		write(map[string]any{"states": engine.Reconcile(plan.Manifest, plan.Revision), "persona": engine.Persona().Summary()})
 	}
 	return in.Err()
 }

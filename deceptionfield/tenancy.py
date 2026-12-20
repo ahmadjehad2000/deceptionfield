@@ -222,6 +222,30 @@ def set_agent_updates(actor, slug, on: bool):
     return client
 
 
+def set_persona(actor, slug, domain: str | None, reroll: bool):
+    """Set the NetBIOS domain the client's decoys claim (`domain`; "" makes one from the name, None keeps it), and
+    with `reroll` give its sensors new personas. The MSSP admin or the client's admin; audited. Sensors take the
+    change at their next sync."""
+    from . import persona
+    with transaction.atomic():
+        _organization()
+        _authorized_client(actor, slug)
+        client = _locked_client(slug)
+        changed = []
+        if domain is not None and persona.netbios(domain) != client.persona_domain:
+            client.persona_domain = persona.netbios(domain)
+            changed.append("persona_domain")
+        if reroll:
+            client.persona_seed = persona.new_seed()
+            changed.append("persona_seed")
+        if not changed:
+            return client
+        client.save(update_fields=changed)
+        audit.record(_label(actor), "client.persona", client=client, target_type="client", target_id=slug,
+                     detail={"domain": client.persona_domain, "reroll": reroll})
+    return client
+
+
 def set_llm_replies(actor, slug, on: bool):
     """Let (`on`) or stop this client's decoys answering with the self-hosted model (replies.py). The MSSP admin
     or the client's admin; audited. Setting the value it already has changes and audits nothing."""

@@ -48,13 +48,14 @@ type ntlmState struct {
 	clientVersion  string
 	challenge      [8]byte
 	domain, host   string
+	build          uint16 // the Windows build claimed
 	spnego         bool
 }
 
-func newNTLM(banner string) *ntlmState {
-	s := &ntlmState{}
+func newNTLM(banner string, p *Persona) *ntlmState {
+	s := &ntlmState{build: p.WinBuild}
 	rand.Read(s.challenge[:])
-	s.domain, s.host = names(banner)
+	s.domain, s.host = names(banner, p)
 	return s
 }
 
@@ -114,7 +115,9 @@ func (s *ntlmState) challengeMessage() []byte {
 	msg = binary.LittleEndian.AppendUint16(msg, uint16(len(info)))
 	msg = binary.LittleEndian.AppendUint16(msg, uint16(len(info)))
 	msg = binary.LittleEndian.AppendUint32(msg, uint32(head+len(target)))
-	msg = append(msg, 10, 0, 0x7c, 0x4f, 0, 0, 0, 15) // Windows 10 / Server 2019, build 20348, NTLM revision 15
+	msg = append(msg, 10, 0) // Windows 10 and Server 2016 onwards
+	msg = binary.LittleEndian.AppendUint16(msg, s.build)
+	msg = append(msg, 0, 0, 0, 15) // NTLM revision 15
 	msg = append(msg, target...)
 	return append(msg, info...)
 }

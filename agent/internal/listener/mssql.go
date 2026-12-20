@@ -54,8 +54,8 @@ func tdsPacket(kind byte, body []byte) []byte {
 
 // preloginReply answers the options the client sent, in its order, as SQL
 // Server does: version, encryption (not supported), instance, thread id, MARS.
-func preloginReply(asked []byte) []byte {
-	values := map[byte][]byte{0: {15, 0, 0x07, 0xd0, 0, 0}, 1: {2}, 2: {0}, 3: {}, 4: {0}, 6: {0}}
+func preloginReply(asked []byte, p *Persona) []byte {
+	values := map[byte][]byte{0: {byte(p.MSSQL[0]), byte(p.MSSQL[1]), byte(p.MSSQL[2] >> 8), byte(p.MSSQL[2]), 0, 0}, 1: {2}, 2: {0}, 3: {}, 4: {0}, 6: {0}}
 	var ids []byte
 	for _, id := range asked {
 		if _, ok := values[id]; ok {
@@ -137,8 +137,8 @@ func tdsPassword(b []byte, at int) []byte {
 }
 
 func serveMSSQL(cv *conv, h hit) *wire.Detail {
-	_, host := names(h.p.listener.Banner)
-	ntlm := newNTLM(h.p.listener.Banner)
+	_, host := names(h.p.listener.Banner, cv.persona())
+	ntlm := newNTLM(h.p.listener.Banner, cv.persona())
 	f := map[string]string{}
 	var cred *wire.Credential
 	tool := ""
@@ -175,7 +175,7 @@ func serveMSSQL(cv *conv, h hit) *wire.Detail {
 					}
 				}
 			}
-			if cv.write(preloginReply(asked)) != nil {
+			if cv.write(preloginReply(asked, cv.persona())) != nil {
 				return finish()
 			}
 		case tdsLogin7:

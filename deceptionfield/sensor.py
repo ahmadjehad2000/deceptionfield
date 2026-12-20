@@ -143,18 +143,21 @@ class Decoys:
             except ValueError:
                 continue
             if "states" in message:
+                if isinstance(message.get("persona"), dict):
+                    self.engine.persona_summary = message["persona"]
                 await self.states.put(message["states"])
             elif isinstance(message.get("event"), dict):
                 event = message["event"]
                 self.engine.reached[event.get("listener")] = now()
                 self.engine.spool.append(event)
 
-    async def plan(self, manifest, revision, detail, level):
+    async def plan(self, manifest, revision, detail, level, persona=None):
         """Serve `manifest` (protocol decoy listeners only) and return their states; None when the engine did
         not answer."""
         if not self.proc or self.proc.returncode is not None:
             await self.start(self.engine.config.get("bind", "127.0.0.1"))
-        line = json.dumps({"manifest": manifest, "revision": revision, "detail": detail, "capture": level})
+        line = json.dumps({"manifest": manifest, "revision": revision, "detail": detail, "capture": level,
+                           "persona": persona})
         try:
             self.proc.stdin.write(line.encode() + b"\n")
             await self.proc.stdin.drain()
@@ -194,6 +197,8 @@ class Engine:
         self.detail = False
         # What the manager told this sensor to capture (the install default, Sensor.capture).
         self.capture = "standard"
+        # Who the protocol decoys say they are: the manager's seed, and what the Go engine drew from it.
+        self.persona, self.persona_summary = None, None
         self.decoys = None
         # Cowrie's JSON log, when the sensor can read it: what an SSH client did past the encryption.
         self.cowrie = cowrie.Log(base/config["cowrie_log"]) if config.get("cowrie_log") else None
@@ -395,6 +400,7 @@ class Engine:
             with self.spool.db:
                 self.spool.put("snapshots",snapshots)
         self.capture = desired.get("capture") if desired.get("capture") in capture.CAPTURE_LEVELS else "standard"
+        self.persona = desired.get("persona") if isinstance(desired.get("persona"), dict) else None
         delegated = {key: listener for key, listener in wanted.items() if listener.protocol in SERVICE_PROTOCOLS}
         # Decoy hosts and the poison watch need the host's own network: a Linux agent serves them, never a sensor.
         hosted = {key for key, listener in wanted.items() if listener.protocol in HOST_PROTOCOLS}
@@ -444,7 +450,7 @@ class Engine:
         plan = {**manifest.model_dump(mode="json", exclude_none=True), "listeners": [
             listener.model_dump(mode="json", exclude_none=True) for listener in listeners.values()],
             "placements": [], "assets": {}, "exceptions": []}
-        states = await self.decoys.plan(plan, desired["revision"], desired.get("detail", 0), self.capture)
+        states = await self.decoys.plan(plan, desired["revision"], desired.get("detail", 0), self.capture, self.persona)
         if states is None:
             return {key: {"ready": False, "actual": None, "port": None, "reason": "Bind or TLS setup failed"}
                     for key in listeners}
@@ -502,6 +508,8 @@ class Engine:
                     auth = {"Authorization":"Bearer "+token}
                     report = dict(**self.spool.report(),listeners=self.states,reached=self.reached,renderer=self.last_render,
                                   contract=3 if getattr(self, "commissioning", False) else 2)
+                    if self.persona and self.persona_summary:
+                        report["persona"] = self.persona_summary
                     if report["contract"] == 3:
                         report["receipt_fault"] = self.spool.get("receipt_fault", False)
                         first = self.spool.db.execute("SELECT body FROM pending ORDER BY rowid LIMIT 1").fetchone()

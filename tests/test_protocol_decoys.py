@@ -95,3 +95,24 @@ def test_without_an_engine_the_sensor_says_the_protocol_is_not_supported(tmp_pat
 
     assert asyncio.run(run()) == {"smb": {"ready": False, "actual": None, "port": None,
                                           "reason": "Protocol not supported by sensor"}}
+
+
+def test_the_sensor_passes_its_persona_to_the_engine_and_reports_what_it_drew(engine_binary, tmp_path):
+    port = free_port()
+    manifest = {"schema_version": 1, "site": "north", "sensor": "build", "assets": {}, "placements": [],
+                "listeners": [{"id": "ftp", "protocol": "ftp", "port": port}]}
+
+    async def run(seed):
+        engine = sensor_module.Engine({"spool": f"{seed}.db", "decoy_engine": str(engine_binary)}, tmp_path)
+        await engine.reconcile({"manifest": manifest, "revision": 1, "detail": 2, "capture": "standard",
+                                "persona": {"seed": seed, "domain": "ACME"}})
+        try:
+            greeting = await talk(port, b"QUIT\r\n")
+        finally:
+            await engine.decoys.close()
+        return engine.persona_summary, greeting
+
+    first, greeting = asyncio.run(run("seed-one"))
+    assert first["domain"] == "ACME" and greeting.startswith(b"220 (vsFTPd 3.0.")
+    assert asyncio.run(run("seed-one"))[0] == first  # The same seed draws the same persona.
+    assert any(asyncio.run(run(f"seed-{n}"))[0] != first for n in range(2, 6))

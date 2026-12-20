@@ -31,7 +31,7 @@ def validate_manifest(data):
         if listener["peer_topology"] is None:
             del listener["peer_topology"]
         # Only a decoy-host or poison-watch listener has these, so every other keeps its form and digest.
-        for key in ("addresses", "names"):
+        for key in ("addresses", "names", "tarpit"):
             if not listener[key]:
                 del listener[key]
     for item in manifest["placements"]:

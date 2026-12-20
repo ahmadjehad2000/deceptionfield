@@ -31,6 +31,11 @@ class Organization(models.Model):
     setup_code_expires = models.DateTimeField(null=True)
 
 
+def _persona_seed():
+    from .persona import new_seed
+    return new_seed()
+
+
 class Client(models.Model):
     slug = models.SlugField(primary_key=True)
     organization = models.ForeignKey(Organization, on_delete=models.PROTECT)
@@ -47,6 +52,10 @@ class Client(models.Model):
     # Whether this client's agents follow the manager's version (agentupdate.py); off pauses updates.
     agent_updates = models.BooleanField(default=True)
     llm_replies = models.BooleanField(default=True)  # Decoys may answer with the self-hosted model (replies.py).
+    # Seeds the persona of each of the client's sensors (persona.py); a reroll replaces it.
+    persona_seed = models.CharField(max_length=16, default=_persona_seed)
+    # The NetBIOS domain its decoys claim; empty derives one from the name.
+    persona_domain = models.CharField(max_length=15, blank=True, default="")
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(ai__in=AI_STATES), name="client_ai_state")]

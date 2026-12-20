@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
@@ -61,7 +62,15 @@ func bulk(values ...string) string {
 	return b.String()
 }
 
-const redisInfo = "# Server\r\nredis_version:7.2.4\r\nredis_mode:standalone\r\nos:Linux 5.15.0-105-generic x86_64\r\narch_bits:64\r\ntcp_port:6379\r\nuptime_in_days:41\r\n# Clients\r\nconnected_clients:3\r\n# Memory\r\nused_memory_human:2.41M\r\n# Persistence\r\nrdb_last_save_time:1734600000\r\n# Replication\r\nrole:master\r\nconnected_slaves:0\r\n# Keyspace\r\ndb0:keys=4,expires=1,avg_ttl=0\r\n"
+// redisInfo is INFO of the persona's server.
+func redisInfo(p *Persona) string {
+	return fmt.Sprintf("# Server\r\nredis_version:%s\r\nredis_mode:standalone\r\nos:Linux %s x86_64\r\narch_bits:64\r\n"+
+		"process_id:%d\r\ntcp_port:6379\r\nuptime_in_seconds:%d\r\nuptime_in_days:%d\r\n# Clients\r\nconnected_clients:%d\r\n"+
+		"# Memory\r\nused_memory_human:%d.%02dM\r\n# Persistence\r\nrdb_last_save_time:%d\r\n# Replication\r\nrole:master\r\n"+
+		"connected_slaves:0\r\n# Keyspace\r\ndb0:keys=4,expires=1,avg_ttl=0\r\n", p.Redis, p.Kernel, p.PIDs[1]-120,
+		p.UptimeDays*86400+int(p.Seed%86400), p.UptimeDays, 2+int(p.Seed%5), 1+int(p.Seed%7), int(p.Seed>>16%100),
+		time.Now().Add(-time.Duration(p.Seed%3600)*time.Second).Unix())
+}
 
 func serveRedis(cv *conv, h hit) *wire.Detail {
 	var cred *wire.Credential
@@ -108,7 +117,7 @@ func serveRedis(cv *conv, h hit) *wire.Detail {
 		}
 		if cv.research {
 			s.command(strings.Join(args, " "))
-			reply = redisResearch(verb, args, &s)
+			reply = redisResearch(verb, args, &s, cv.persona())
 		}
 		if cv.write([]byte(reply)) != nil {
 			return finish()
@@ -125,7 +134,7 @@ func first3(v []string) []string {
 
 // redisResearch answers as an unprotected server would, and records what the
 // classic attacks give away. Nothing is ever written or fetched.
-func redisResearch(verb string, args []string, s *session) string {
+func redisResearch(verb string, args []string, s *session, p *Persona) string {
 	arg := func(i int) string {
 		if i < len(args) {
 			return args[i]
@@ -139,7 +148,7 @@ func redisResearch(verb string, args []string, s *session) string {
 	case "PING":
 		return "+PONG\r\n"
 	case "INFO":
-		return bulk(redisInfo)
+		return bulk(redisInfo(p))
 	case "DBSIZE":
 		return ":4\r\n"
 	case "KEYS", "SCAN":

@@ -97,7 +97,8 @@ func serveRDP(cv *conv, h hit) *wire.Detail {
 	if cv.write(rdpConfirm(rdpProtocolHybrid, 0)) != nil {
 		return finish()
 	}
-	config, err := serverTLS()
+	domain, host := names(h.p.listener.Banner, cv.persona())
+	config, err := serverTLS(host + "." + strings.ToLower(domain) + ".local")
 	if err != nil {
 		return finish()
 	}
@@ -107,7 +108,7 @@ func serveRDP(cv *conv, h hit) *wire.Detail {
 	}
 	f["tls"] = tlsVersionName(server.ConnectionState().Version)
 	cv.swapRaw(server)
-	ntlm := newNTLM(h.p.listener.Banner)
+	ntlm := newNTLM(h.p.listener.Banner, cv.persona())
 	for i := 0; i < 3; i++ {
 		if cv.round() != nil {
 			break

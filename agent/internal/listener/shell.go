@@ -18,22 +18,28 @@ type fakeShell struct {
 	host, user, cwd string
 	files           map[string]string
 	s               *session
+	p               *Persona
 	// reply asks the manager's model for the output of a command the shell
 	// does not know; nil without one (replies.go).
 	reply func(command string) (string, bool)
 }
 
-func newShell(host string, s *session) *fakeShell {
+// newShell seeds the file system from the persona, so no two deployments
+// hold the same files, addresses or account names.
+func newShell(host string, s *session, p *Persona) *fakeShell {
 	host = strings.ToLower(host)
-	return &fakeShell{host: host, user: "root", cwd: "/root", s: s, files: map[string]string{
+	admin := p.Admin
+	return &fakeShell{host: host, user: "root", cwd: "/root", s: s, p: p, files: map[string]string{
 		"/root/.bash_history": "ls\nsystemctl status nginx\nmysql -u app -p\n",
-		"/root/notes.txt":     "backup server: 10.0.0.12\nrotate keys before audit\n",
+		"/root/notes.txt":     "backup server: " + p.lan(12+int(p.Seed%40)) + "\nrotate keys before audit\n",
 		"/etc/hostname":       host + "\n",
-		"/etc/passwd":         "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\nwww-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nmysql:x:112:117:MySQL Server,,,:/nonexistent:/bin/false\nops:x:1000:1000:ops,,,:/home/ops:/bin/bash\n",
-		"/etc/os-release":     "PRETTY_NAME=\"Ubuntu 22.04.4 LTS\"\nNAME=\"Ubuntu\"\nVERSION_ID=\"22.04\"\nID=ubuntu\n",
-		"/var/www/html/.env":  "APP_ENV=production\nDB_HOST=10.0.0.21\nDB_USER=app\n",
-		"/home/ops/deploy.sh": "#!/bin/sh\nrsync -a build/ web01:/var/www/html/\n",
-		"/proc/cpuinfo":       "processor\t: 0\nmodel name\t: Intel(R) Xeon(R) CPU E5-2680 v4 @ 2.40GHz\n",
+		"/etc/passwd": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n" +
+			"www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nmysql:x:112:117:MySQL Server,,,:/nonexistent:/bin/false\n" +
+			admin + ":x:1000:1000:" + admin + ",,,:/home/" + admin + ":/bin/bash\n",
+		"/etc/os-release":               "PRETTY_NAME=\"" + p.OS + "\"\nID=" + p.OSID + "\nVERSION_ID=\"" + p.OSVersion + "\"\n",
+		"/var/www/html/.env":            "APP_ENV=production\nDB_HOST=" + p.lan(21+int(p.Seed>>8%30)) + "\nDB_USER=app\n",
+		"/home/" + admin + "/deploy.sh": "#!/bin/sh\nrsync -a build/ " + p.Linux + ":/var/www/html/\n",
+		"/proc/cpuinfo":                 "processor\t: 0\nmodel name\t: " + p.CPU + "\n",
 	}}
 }
 
@@ -110,13 +116,18 @@ func (sh *fakeShell) one(args []string) (string, bool) {
 		return sh.host + "\r\n", false
 	case "uname":
 		if arg(1) == "-a" {
-			return "Linux " + sh.host + " 5.15.0-105-generic #115-Ubuntu SMP Mon Apr 15 09:52:04 UTC 2024 x86_64 x86_64 x86_64 GNU/Linux\r\n", false
+			return "Linux " + sh.host + " " + sh.p.Kernel + " " + sh.p.KernelBuild + " x86_64 x86_64 x86_64 GNU/Linux\r\n", false
 		}
 		return "Linux\r\n", false
 	case "w", "uptime":
-		return time.Now().UTC().Format("15:04:05") + " up 41 days,  3:12,  1 user,  load average: 0.08, 0.03, 0.01\r\n", false
+		up := time.Since(sh.p.LastLogin.AddDate(0, 0, -sh.p.UptimeDays))
+		return fmt.Sprintf("%s up %d days, %2d:%02d,  1 user,  load average: 0.%02d, 0.%02d, 0.%02d\r\n",
+			time.Now().UTC().Format("15:04:05"), int(up.Hours())/24, int(up.Hours())%24, int(up.Minutes())%60,
+			3+time.Now().Second()%20, 2+time.Now().Second()%9, 1+time.Now().Second()%5), false
 	case "ps":
-		return "    PID TTY          TIME CMD\r\n      1 ?        00:00:09 systemd\r\n    812 ?        00:01:44 nginx\r\n    944 ?        00:07:12 mysqld\r\n   2210 pts/0    00:00:00 bash\r\n", false
+		return fmt.Sprintf("    PID TTY          TIME CMD\r\n      1 ?        00:00:%02d systemd\r\n%7d ?        00:%02d:%02d nginx\r\n%7d ?        00:%02d:%02d mysqld\r\n%7d pts/0    00:00:00 bash\r\n",
+			5+sh.p.UptimeDays%50, sh.p.PIDs[0], sh.p.UptimeDays%60, sh.p.PIDs[0]%60, sh.p.PIDs[1], sh.p.UptimeDays/3%60,
+			sh.p.PIDs[1]%60, sh.p.PIDs[2]), false
 	case "cd":
 		target := sh.abs(arg(1))
 		if len(sh.list(target)) == 0 && target != "/" {

@@ -84,7 +84,7 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 	}
 	s.loggedIn = true
 	out := []byte{'R', 0, 0, 0, 8, 0, 0, 0, 0} // AuthenticationOk
-	for _, kv := range [][2]string{{"server_version", "15.6 (Ubuntu 15.6-0ubuntu0.23.10.1)"}, {"server_encoding", "UTF8"},
+	for _, kv := range [][2]string{{"server_version", cv.persona().pgVersion()}, {"server_encoding", "UTF8"},
 		{"client_encoding", "UTF8"}, {"DateStyle", "ISO, MDY"}, {"integer_datetimes", "on"}, {"is_superuser", "on"},
 		{"session_authorization", params["user"]}, {"standard_conforming_strings", "on"}, {"TimeZone", "Etc/UTC"}} {
 		out = append(out, pgMessage('S', []byte(kv[0]+"\x00"+kv[1]+"\x00"))...)
@@ -117,7 +117,7 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 			strings.Contains(low, "lo_import") || strings.Contains(low, "lo_export") || strings.Contains(low, "pg_read_binary_file")):
 			s.exploit = "postgres-file-access"
 		}
-		if cv.write(pgAnswer(low)) != nil {
+		if cv.write(pgAnswer(low, cv.persona())) != nil {
 			return finish()
 		}
 	}
@@ -150,12 +150,12 @@ func pgError(severity, code, message string) []byte {
 
 // pgAnswer answers a simple query: one text row for version(), current_user
 // and the like, a command tag otherwise.
-func pgAnswer(low string) []byte {
+func pgAnswer(low string, p *Persona) []byte {
 	var out []byte
 	value := ""
 	switch {
 	case strings.Contains(low, "version()"):
-		value = "PostgreSQL 15.6 (Ubuntu 15.6-0ubuntu0.23.10.1) on x86_64-pc-linux-gnu, compiled by gcc (Ubuntu 13.2.0-4ubuntu3) 13.2.0, 64-bit"
+		value = p.PostgresLong
 	case strings.Contains(low, "current_user") || strings.Contains(low, "session_user"):
 		value = "postgres"
 	case strings.Contains(low, "current_database"):
@@ -295,10 +295,11 @@ func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credenti
 			bsonBool("ismaster", true), bsonBool("isWritablePrimary", true), bsonInt32("maxBsonObjectSize", 16777216),
 			bsonInt32("maxMessageSizeBytes", 48000000), bsonInt32("maxWriteBatchSize", 100000),
 			bsonDate("localTime", time.Now()), bsonInt32("logicalSessionTimeoutMinutes", 30),
-			bsonInt32("connectionId", 412), bsonInt32("minWireVersion", 0), bsonInt32("maxWireVersion", 17),
+			bsonInt32("connectionId", int32(40+cv.persona().Seed%9000)), bsonInt32("minWireVersion", 0),
+			bsonInt32("maxWireVersion", mongoWire(cv.persona().Mongo)),
 			bsonBool("readOnly", false), bsonDouble("ok", 1))
 	case "buildinfo":
-		return bsonDoc(bsonString("version", "6.0.12"), bsonString("gitVersion", "21e6e8e11a45dfbdb7ca6cf95fa8c5f859e2b118"),
+		return bsonDoc(bsonString("version", cv.persona().Mongo), bsonString("gitVersion", cv.persona().MongoGit),
 			bsonInt32("bits", 64), bsonInt32("maxBsonObjectSize", 16777216), bsonDouble("ok", 1))
 	case "ping":
 		return bsonDoc(bsonDouble("ok", 1))
@@ -561,9 +562,9 @@ func serveMemcached(cv *conv, h hit) *wire.Detail {
 		reply := "CLIENT_ERROR unauthenticated\r\n"
 		switch verb {
 		case "version":
-			reply = "VERSION 1.6.21\r\n"
+			reply = "VERSION " + cv.persona().Memcached + "\r\n"
 		case "stats":
-			reply = "STAT pid 1123\r\nSTAT uptime 3628112\r\nSTAT version 1.6.21\r\nSTAT libevent 2.1.12-stable\r\nSTAT pointer_size 64\r\nSTAT curr_connections 14\r\nSTAT total_connections 908211\r\nSTAT cmd_get 88213412\r\nSTAT cmd_set 9123345\r\nSTAT get_hits 79012211\r\nSTAT bytes 412398112\r\nSTAT curr_items 381220\r\nSTAT limit_maxbytes 1073741824\r\nSTAT threads 4\r\nEND\r\n"
+			reply = memcachedStats(cv.persona())
 		case "quit":
 			return finish()
 		}
@@ -601,4 +602,25 @@ func serveMemcached(cv *conv, h hit) *wire.Detail {
 		}
 	}
 	return finish()
+}
+
+// mongoWire is the newest wire version of a MongoDB release.
+func mongoWire(version string) int32 {
+	if strings.HasPrefix(version, "7.") {
+		return 21
+	}
+	return 17
+}
+
+// memcachedStats is "stats" of the persona's memcached: counters that grow
+// with its uptime, so no two deployments and no two asks answer alike.
+func memcachedStats(p *Persona) string {
+	up := int64(p.UptimeDays)*86400 + int64(p.Seed%86400) + int64(time.Since(p.LastLogin).Seconds())
+	rate := int64(20 + p.Seed%300) // gets per second
+	gets := up * rate
+	return fmt.Sprintf("STAT pid %d\r\nSTAT uptime %d\r\nSTAT time %d\r\nSTAT version %s\r\nSTAT libevent 2.1.12-stable\r\n"+
+		"STAT pointer_size 64\r\nSTAT curr_connections %d\r\nSTAT total_connections %d\r\nSTAT cmd_get %d\r\nSTAT cmd_set %d\r\n"+
+		"STAT get_hits %d\r\nSTAT bytes %d\r\nSTAT curr_items %d\r\nSTAT limit_maxbytes 1073741824\r\nSTAT threads 4\r\nEND\r\n",
+		p.PIDs[0]+300, up, time.Now().Unix(), p.Memcached, 8+p.Seed%30, up/4+int64(p.Seed%1000), gets, gets/9,
+		gets*88/100, 200000000+int64(p.Seed%400000000), 100000+int64(p.Seed%500000))
 }

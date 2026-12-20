@@ -117,7 +117,7 @@ func smb1Dialects(msg []byte) []string {
 }
 
 func serveSMB(cv *conv, h hit) *wire.Detail {
-	ntlm := newNTLM(h.p.listener.Banner)
+	ntlm := newNTLM(h.p.listener.Banner, cv.persona())
 	guid := make([]byte, 16)
 	rand.Read(guid)
 	var session uint64

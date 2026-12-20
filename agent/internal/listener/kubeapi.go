@@ -15,7 +15,7 @@ import (
 // manager match a planted service-account token.
 
 func serveKubeAPI(cv *conv, h hit) *wire.Detail {
-	config, err := serverTLS()
+	config, err := serverTLS("kube-apiserver")
 	if err != nil {
 		return cv.detail(nil, "")
 	}
@@ -72,7 +72,7 @@ func serveKubeAPI(cv *conv, h hit) *wire.Detail {
 		if bearer != "" && cred == nil {
 			cred = protoCredential("bearer", "", []byte(bearer))
 		}
-		status, body := kubeAnswer(path, bearer != "")
+		status, body := kubeAnswer(path, bearer != "", cv.persona(), cv.local.String())
 		reply := fmt.Sprintf("HTTP/1.1 %s\r\nAudit-Id: %s\r\nCache-Control: no-cache, private\r\nContent-Type: application/json\r\nX-Kubernetes-Pf-Flowschema-Uid: 7c8a2d4e-1f3b-4c5d-9e6f-0a1b2c3d4e5f\r\nContent-Length: %d\r\n\r\n%s",
 			status, newUUID(), len(body), body)
 		if cv.writeRaw([]byte(reply)) != nil {
@@ -82,14 +82,17 @@ func serveKubeAPI(cv *conv, h hit) *wire.Detail {
 	return finish()
 }
 
-func kubeAnswer(path string, bearer bool) (string, string) {
+func kubeAnswer(path string, bearer bool, p *Persona, local string) (string, string) {
 	switch path {
 	case "/version":
-		return "200 OK", `{"major":"1","minor":"29","gitVersion":"v1.29.4","gitCommit":"55019c83b0fd51ef4ced8c29eec2c4847f896e74","gitTreeState":"clean","buildDate":"2024-04-16T15:03:30Z","goVersion":"go1.21.9","compiler":"gc","platform":"linux/amd64"}`
+		build := kubeBuilds[p.Kube]
+		minor := strings.Split(p.Kube, ".")[1]
+		return "200 OK", fmt.Sprintf(`{"major":"1","minor":"%s","gitVersion":"%s","gitCommit":"%s","gitTreeState":"clean","buildDate":"%s","goVersion":"%s","compiler":"gc","platform":"linux/amd64"}`,
+			minor, p.Kube, p.KubeCommit, build[1], build[0])
 	case "/healthz", "/livez", "/readyz":
 		return "200 OK", "ok"
 	case "/api":
-		return "200 OK", `{"kind":"APIVersions","versions":["v1"],"serverAddressByClientCIDRs":[{"clientCIDR":"0.0.0.0/0","serverAddress":"10.0.0.10:6443"}]}`
+		return "200 OK", fmt.Sprintf(`{"kind":"APIVersions","versions":["v1"],"serverAddressByClientCIDRs":[{"clientCIDR":"0.0.0.0/0","serverAddress":"%s"}]}`, local)
 	case "/apis":
 		return "200 OK", `{"kind":"APIGroupList","apiVersion":"v1","groups":[{"name":"apps","versions":[{"groupVersion":"apps/v1","version":"v1"}],"preferredVersion":{"groupVersion":"apps/v1","version":"v1"}}]}`
 	}
@@ -103,4 +106,13 @@ func kubeAnswer(path string, bearer bool) (string, string) {
 func uaFamily(ua string) string {
 	name, _, _ := bytes.Cut([]byte(ua), []byte("/"))
 	return string(name)
+}
+
+// kubeBuilds are the Go version and build date of each Kubernetes release a
+// persona may claim.
+var kubeBuilds = map[string][2]string{
+	"v1.28.12": {"go1.22.5", "2024-07-16T22:09:41Z"},
+	"v1.29.7":  {"go1.22.5", "2024-07-16T22:02:35Z"},
+	"v1.30.4":  {"go1.22.5", "2024-08-14T19:21:25Z"},
+	"v1.31.1":  {"go1.22.6", "2024-09-11T21:22:08Z"},
 }

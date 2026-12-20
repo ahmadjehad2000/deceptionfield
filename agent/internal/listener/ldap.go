@@ -62,8 +62,8 @@ func rootDSE(id []byte, domain, host string) []byte {
 const ldapNeedsBind = "000004DC: LdapErr: DSID-0C090A5C, comment: In order to perform this operation a successful bind must be completed on the connection., data 0, v4563"
 
 func serveLDAP(cv *conv, h hit) *wire.Detail {
-	domain, host := names(h.p.listener.Banner)
-	ntlm := newNTLM(h.p.listener.Banner)
+	domain, host := names(h.p.listener.Banner, cv.persona())
+	ntlm := newNTLM(h.p.listener.Banner, cv.persona())
 	var cred *wire.Credential
 	var ops []string
 	f := map[string]string{}

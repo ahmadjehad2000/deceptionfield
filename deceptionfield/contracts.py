@@ -95,6 +95,10 @@ class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+TARPIT = "tarpit"  # The capability of an agent that holds tarpit connections.
+TARPIT_PROTOCOLS = ("tcp", "http")
+
+
 class Listener(Contract):
     id: Name
     protocol: Literal[PROTOCOLS]
@@ -103,6 +107,8 @@ class Listener(Contract):
     peer_topology: Literal["direct", "intermediary", "unknown"] | None = None
     addresses: list[DecoyAddress] = Field(default_factory=list, max_length=DECOY_HOSTS_MAX)  # decoy-host only
     names: list[BaitName] = Field(default_factory=list, max_length=BAIT_NAMES_MAX)  # poison-watch only
+    # Hold a connection instead of answering it (docs/fingerprinting.md): tcp and http listeners, served by an agent.
+    tarpit: bool = False
 
     @model_validator(mode="after")
     def port_for_network(self):
@@ -115,6 +121,8 @@ class Listener(Contract):
         if (self.protocol == "poison-watch") != bool(self.names) \
                 or len({name.casefold() for name in self.names}) != len(self.names):
             raise ValueError("a poison-watch listener, and only it, lists its bait names, each once")
+        if self.tarpit and self.protocol not in TARPIT_PROTOCOLS:
+            raise ValueError("only a tcp or http listener can be a tarpit")
         return self
 
 

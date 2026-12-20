@@ -84,6 +84,23 @@ class LlmRepliesOut(Schema):
     reason: str  # Why replies are not written; "" when they are.
 
 
+class PersonaIn(Schema):
+    # The NetBIOS domain the decoys claim; "" goes back to one made from the client's name. Omit to keep it.
+    domain: str | None = Field(default=None, pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9-]{0,14}$")
+    reroll: bool = False  # Draw new personas for every sensor of the client.
+
+
+class SensorPersonaOut(Schema):
+    sensor: str
+    persona: dict[str, str] | None  # What the sensor reported it drew; None before it reports one.
+
+
+class PersonaOut(Schema):
+    domain: str  # The NetBIOS domain the decoys claim; "" lets each agent pick one.
+    domain_set: bool  # Whether an admin set it, rather than it being made from the client's name.
+    sensors: list[SensorPersonaOut]
+
+
 class AgentUpdatesOut(Schema):
     on: bool  # This client's switch.
     everywhere: bool  # The `agents.auto_update` setting; off stops updates for every client.

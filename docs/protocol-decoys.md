@@ -50,7 +50,7 @@ The [agent](agent.md) serves them on Windows, Linux and macOS, and the Docker se
 
 A prompt always records the model and the prompt's length. Its text is kept only with research capture, as the session's commands (redacted as every command is); without it nothing of what was asked is kept. The decoys never run a model.
 
-Add one to a sensor's plan as a listener with that protocol, for example `{"id": "files", "protocol": "smb", "port": 445}`. A listener's `banner` names the host the decoy claims to be (`FS01`) or its domain and host (`CORP\FS01`).
+Add one to a sensor's plan as a listener with that protocol, for example `{"id": "files", "protocol": "smb", "port": 445}`. A listener's `banner` names the host the decoy claims to be (`FS01`) or its domain and host (`CORP\FS01`); without one, the decoy claims its [persona](fingerprinting.md#personas)'s.
 
 ## Ports
 
@@ -88,4 +88,6 @@ Each decoy writes a fingerprint of how the client spoke (`tool_fingerprint`: 16 
 
 ## Seen by nmap
 
-`nmap -sV` identifies the decoys as the services they claim to be: the SMB decoy negotiates SMB 3.0.2, the LDAP decoy answers a rootDSE as a domain controller, the MySQL decoy greets as MySQL 8.0.36, the Redis decoy refuses as Redis 7.2 does. A scan that only connects raises nothing; a probe that sends data raises `decoy-service-data`.
+`nmap -sV` identifies the decoys as the services they claim to be: the SMB decoy negotiates SMB 3.0.2, the LDAP decoy answers a rootDSE as a domain controller, the MySQL decoy greets with its persona's MySQL version, the Redis decoy refuses as Redis does. A scan that only connects raises nothing; a probe that sends data raises `decoy-service-data`.
+
+Each sensor's decoys claim their own OS, versions and names (their persona), so no two deployments answer alike, and `tarpit: true` holds a tcp or http listener's connections instead: see [Fingerprint resistance](fingerprinting.md).

@@ -1,10 +1,13 @@
 package listener
 
 import (
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
@@ -16,7 +19,22 @@ import (
 // answers as an open 7.17 cluster: indices are listed and searches return a
 // few documents, which is what data thieves and ransom bots look for.
 
-const esRoot = `{"name":"es-data-02","cluster_name":"prod-search","cluster_uuid":"q8Xl3m2wR1uZkC4bYt7sVA","version":{"number":"7.17.18","build_flavor":"default","build_type":"deb","build_hash":"8682172c2130b9a411b1bd5ff37c9792367de6b0","build_date":"2024-02-02T12:04:59.691750271Z","build_snapshot":false,"lucene_version":"8.11.1","minimum_wire_compatibility_version":"6.8.0","minimum_index_compatibility_version":"6.0.0-beta1"},"tagline":"You Know, for Search"}`
+// esBuilds are the Lucene version and the oldest wire and index versions of
+// each Elasticsearch release a persona may claim.
+var esBuilds = map[string][3]string{
+	"7.17.18": {"8.11.1", "6.8.0", "6.0.0-beta1"}, "7.17.22": {"8.11.3", "6.8.0", "6.0.0-beta1"},
+	"8.11.4": {"9.8.0", "7.17.0", "7.0.0"}, "8.13.4": {"9.10.0", "7.17.0", "7.0.0"}, "8.15.2": {"9.11.1", "7.17.0", "7.0.0"},
+}
+
+// esRoot is GET / of the persona's node.
+func esRoot(p *Persona) string {
+	b := esBuilds[p.Elastic]
+	return fmt.Sprintf(`{"name":"%s","cluster_name":"%s","cluster_uuid":"%s","version":{"number":"%s","build_flavor":"default",`+
+		`"build_type":"deb","build_hash":"%s","build_date":"%s","build_snapshot":false,"lucene_version":"%s",`+
+		`"minimum_wire_compatibility_version":"%s","minimum_index_compatibility_version":"%s"},"tagline":"You Know, for Search"}`,
+		p.ESNode, p.ESCluster, base64.RawURLEncoding.EncodeToString([]byte(p.ESUUID))[:22], p.Elastic,
+		versionHash("elasticsearch", p.Elastic), releaseDate(p.Elastic), b[0], b[1], b[2])
+}
 
 func serveElasticsearch(cv *conv, h hit) *wire.Detail {
 	return serveWeb(cv, "elasticsearch", "", func(r *webRequest, w *webState) webReply {
@@ -49,12 +67,12 @@ func serveElasticsearch(cv *conv, h hit) *wire.Detail {
 		}
 		switch {
 		case r.path == "/":
-			reply.body = esRoot
+			reply.body = esRoot(cv.persona())
 		case strings.HasPrefix(r.path, "/_cat/indices"):
 			reply.ctype = "text/plain; charset=UTF-8"
 			reply.body = "green open customers  Xk3pQ9 1 1 48211 0 38.2mb 19.1mb\ngreen open orders     a8Lw2r 1 1 913284 12 402mb 201mb\ngreen open audit-2024 Pq4Zs1 1 1 2210931 0 1.1gb 571mb\n"
 		case strings.HasPrefix(r.path, "/_cluster/health"):
-			reply.body = `{"cluster_name":"prod-search","status":"green","timed_out":false,"number_of_nodes":3,"number_of_data_nodes":3,"active_primary_shards":3,"active_shards":6}`
+			reply.body = `{"cluster_name":"` + cv.persona().ESCluster + `","status":"green","timed_out":false,"number_of_nodes":3,"number_of_data_nodes":3,"active_primary_shards":3,"active_shards":6}`
 		case strings.Contains(r.path, "_search"):
 			reply.body = `{"took":3,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"hits":{"total":{"value":48211,"relation":"eq"},"max_score":1.0,"hits":[{"_index":"customers","_id":"1","_score":1.0,"_source":{"name":"J. Haddad","email":"j.haddad@example.com","tier":"gold"}}]}}`
 		case r.method == "PUT" || r.method == "POST" || r.method == "DELETE":
@@ -83,7 +101,7 @@ func query(r *webRequest) string {
 const dockerVersion = `{"Platform":{"Name":"Docker Engine - Community"},"Version":"24.0.7","ApiVersion":"1.43","MinAPIVersion":"1.12","GitCommit":"311b9ff","GoVersion":"go1.20.10","Os":"linux","Arch":"amd64","KernelVersion":"5.15.0-91-generic","BuildTime":"2023-10-26T09:07:41.000000000+00:00"}`
 
 func serveDockerAPI(cv *conv, h hit) *wire.Detail {
-	return serveWeb(cv, "docker-api", "Docker/24.0.7 (linux)", func(r *webRequest, w *webState) webReply {
+	return serveWeb(cv, "docker-api", "Docker/"+cv.persona().Docker+" (linux)", func(r *webRequest, w *webState) webReply {
 		path := dockerPath(r.path)
 		headers := []string{"Api-Version: 1.43", "Docker-Experimental: false", "Ostype: linux"}
 		switch path {
@@ -101,11 +119,15 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 		reply := webReply{status: 200, ctype: "application/json", headers: headers}
 		switch {
 		case path == "/info":
-			reply.body = `{"ID":"7TRN:IPZB:QYBB:VPBQ:UWYJ:KHYE:QTZW:QEJV:F3MT:OMIE:4ACD:2LYS","Containers":4,"ContainersRunning":3,"Images":11,"Driver":"overlay2","OperatingSystem":"Ubuntu 22.04.3 LTS","OSType":"linux","Architecture":"x86_64","NCPU":8,"MemTotal":33539756032,"Name":"build-03","ServerVersion":"24.0.7"}`
+			p := cv.persona()
+			reply.body = fmt.Sprintf(`{"ID":"%s","Containers":4,"ContainersRunning":3,"Images":%d,"Driver":"overlay2","OperatingSystem":"%s","OSType":"linux","Architecture":"x86_64","NCPU":%d,"MemTotal":%d,"KernelVersion":"%s","Name":"%s","ServerVersion":"%s"}`,
+				dockerID(p.DockerID), 6+p.Seed%20, p.OS, 4<<(p.Seed%3), (16<<(p.Seed%3))*1024*1024*1024-int(p.Seed%400)*1024*1024, p.Kernel, p.DockerName, p.Docker)
 		case path == "/containers/json":
-			reply.body = `[{"Id":"4f1c2a9be0d1","Names":["/ci-runner"],"Image":"gitlab/gitlab-runner:v16.6.1","State":"running","Status":"Up 12 days"},{"Id":"9a77d3e10c2f","Names":["/registry"],"Image":"registry:2","State":"running","Status":"Up 41 days"}]`
+			p := cv.persona()
+			reply.body = fmt.Sprintf(`[{"Id":"%s","Names":["/ci-runner"],"Image":"gitlab/gitlab-runner:v16.6.1","State":"running","Status":"Up %d days"},{"Id":"%s","Names":["/registry"],"Image":"registry:2","State":"running","Status":"Up %d days"}]`,
+				strings.ToLower(p.DockerID[:12]), 1+p.UptimeDays/4, strings.ToLower(p.DockerID[12:24]), p.UptimeDays)
 		case path == "/images/json":
-			reply.body = `[{"Id":"sha256:4f1c2a9be0d1","RepoTags":["gitlab/gitlab-runner:v16.6.1"],"Size":712340211},{"Id":"sha256:9a77d3e10c2f","RepoTags":["registry:2"],"Size":25402135}]`
+			reply.body = `[{"Id":"sha256:` + strings.ToLower(cv.persona().DockerID[24:36]) + `","RepoTags":["gitlab/gitlab-runner:v16.6.1"],"Size":712340211},{"Id":"sha256:` + strings.ToLower(cv.persona().DockerID[36:48]) + `","RepoTags":["registry:2"],"Size":25402135}]`
 		case path == "/containers/create":
 			var spec struct {
 				Image      string
@@ -280,7 +302,10 @@ func contentText(v any) string {
 	return ""
 }
 
-const ollamaTags = `{"models":[{"name":"llama3.1:8b","model":"llama3.1:8b","modified_at":"2024-11-02T10:12:44.2121Z","size":4920753328,"digest":"42182419e9508c30c4b1fe55015f06b65f4ca4b9e28a744be55008d21998a093","details":{"format":"gguf","family":"llama","parameter_size":"8.0B","quantization_level":"Q4_K_M"}},{"name":"qwen2.5-coder:7b","model":"qwen2.5-coder:7b","modified_at":"2024-11-20T08:01:09.8812Z","size":4683087332,"digest":"2b0496514337a3d5901f1d253d01726c890b721e891335a56d6e08cedf3e2cb0","details":{"format":"gguf","family":"qwen2","parameter_size":"7.6B","quantization_level":"Q4_K_M"}}]}`
+// ollamaTags lists the models, pulled when the persona says.
+func ollamaTags(p *Persona) string {
+	return fmt.Sprintf(`{"models":[{"name":"llama3.1:8b","model":"llama3.1:8b","modified_at":"%s","size":4920753328,"digest":"42182419e9508c30c4b1fe55015f06b65f4ca4b9e28a744be55008d21998a093","details":{"format":"gguf","family":"llama","parameter_size":"8.0B","quantization_level":"Q4_K_M"}},{"name":"qwen2.5-coder:7b","model":"qwen2.5-coder:7b","modified_at":"%s","size":4683087332,"digest":"2b0496514337a3d5901f1d253d01726c890b721e891335a56d6e08cedf3e2cb0","details":{"format":"gguf","family":"qwen2","parameter_size":"7.6B","quantization_level":"Q4_K_M"}}]}`, p.Pulled.Format(time.RFC3339Nano), p.Pulled.Add(18*24*time.Hour+3*time.Hour).Format(time.RFC3339Nano))
+}
 
 func serveOllama(cv *conv, h hit) *wire.Detail {
 	return serveWeb(cv, "ollama", "", func(r *webRequest, w *webState) webReply {
@@ -290,7 +315,7 @@ func serveOllama(cv *conv, h hit) *wire.Detail {
 		case "/api/version":
 			return jsonReply(200, `{"version":"0.4.7"}`)
 		case "/api/tags":
-			return jsonReply(200, ollamaTags)
+			return jsonReply(200, ollamaTags(cv.persona()))
 		case "/api/ps":
 			return jsonReply(200, `{"models":[]}`)
 		case "/api/generate", "/api/chat":
@@ -300,9 +325,9 @@ func serveOllama(cv *conv, h hit) *wire.Detail {
 			}
 			answer := jsonString(w.complete(cv, h, p))
 			if r.path == "/api/chat" {
-				return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"2024-12-01T10:00:00Z","message":{"role":"assistant","content":%s},"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), answer))
+				return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","message":{"role":"assistant","content":%s},"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), answer))
 			}
-			return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"2024-12-01T10:00:00Z","response":%s,"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), answer))
+			return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","response":%s,"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), answer))
 		case "/api/pull", "/api/push", "/api/create", "/api/delete", "/api/copy":
 			var b struct{ Name, Model, From string }
 			json.Unmarshal(r.body, &b)
@@ -337,7 +362,10 @@ func jsonSafe(s string) string {
 	return strings.Trim(string(b), `"`)
 }
 
-const openAIModels = `{"object":"list","data":[{"id":"meta-llama/Meta-Llama-3.1-8B-Instruct","object":"model","created":1733000000,"owned_by":"vllm","root":"meta-llama/Meta-Llama-3.1-8B-Instruct","parent":null,"max_model_len":32768}]}`
+func openAIModels(p *Persona) string {
+	return fmt.Sprintf(`{"object":"list","data":[{"id":"%[1]s","object":"model","created":%[2]d,"owned_by":"vllm","root":"%[1]s","parent":null,"max_model_len":%[3]d}]}`,
+		p.Served, time.Now().Unix(), p.ServedLen)
+}
 
 func serveOpenAIAPI(cv *conv, h hit) *wire.Detail {
 	return serveWeb(cv, "openai-api", "uvicorn", func(r *webRequest, w *webState) webReply {
@@ -355,16 +383,16 @@ func serveOpenAIAPI(cv *conv, h hit) *wire.Detail {
 		}
 		switch r.path {
 		case "/v1/models":
-			return jsonReply(200, openAIModels)
+			return jsonReply(200, openAIModels(cv.persona()))
 		case "/v1/chat/completions":
 			p := w.prompt(cv, r.body)
-			return jsonReply(200, fmt.Sprintf(`{"id":"chatcmpl-%s","object":"chat.completion","created":1733000000,"model":"%s","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), jsonString(w.complete(cv, h, p))))
+			return jsonReply(200, fmt.Sprintf(`{"id":"chatcmpl-%s","object":"chat.completion","created":`+strconv.FormatInt(time.Now().Unix(), 10)+`,"model":"%s","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), jsonString(w.complete(cv, h, p))))
 		case "/v1/completions":
 			p := w.prompt(cv, r.body)
-			return jsonReply(200, fmt.Sprintf(`{"id":"cmpl-%s","object":"text_completion","created":1733000000,"model":"%s","choices":[{"index":0,"text":%s,"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), jsonString(w.complete(cv, h, p))))
+			return jsonReply(200, fmt.Sprintf(`{"id":"cmpl-%s","object":"text_completion","created":`+strconv.FormatInt(time.Now().Unix(), 10)+`,"model":"%s","choices":[{"index":0,"text":%s,"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), jsonString(w.complete(cv, h, p))))
 		case "/v1/embeddings":
 			w.fact("embeddings", "yes")
-			return jsonReply(200, `{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.0123,-0.0456,0.0789]}],"model":"meta-llama/Meta-Llama-3.1-8B-Instruct"}`)
+			return jsonReply(200, `{"object":"list","data":[{"object":"embedding","index":0,"embedding":[0.0123,-0.0456,0.0789]}],"model":"`+cv.persona().Served+`"}`)
 		}
 		return jsonReply(404, `{"detail":"Not Found"}`)
 	})
@@ -376,7 +404,9 @@ func serveComfyUI(cv *conv, h hit) *wire.Detail {
 		case "/":
 			return webReply{status: 200, ctype: "text/html", body: "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>ComfyUI</title><link rel=\"stylesheet\" href=\"./style.css\"></head><body class=\"litegraph\"><div id=\"vue-app\"></div><script type=\"module\" src=\"./assets/index.js\"></script></body></html>"}
 		case "/system_stats":
-			return jsonReply(200, `{"system":{"os":"posix","python_version":"3.11.9","embedded_python":false,"comfyui_version":"0.3.10"},"devices":[{"name":"cuda:0 NVIDIA GeForce RTX 4090 : cudaMallocAsync","type":"cuda","index":0,"vram_total":25386352640,"vram_free":23154229248}]}`)
+			p := cv.persona()
+			return jsonReply(200, fmt.Sprintf(`{"system":{"os":"posix","python_version":"%s","embedded_python":false,"comfyui_version":"%s"},"devices":[{"name":"cuda:0 %s : cudaMallocAsync","type":"cuda","index":0,"vram_total":%d,"vram_free":%d}]}`,
+				p.Python, p.Comfy, p.GPU, p.VRAM, p.VRAM-int64(1+time.Now().Second()%7)*301989888))
 		case "/queue":
 			return jsonReply(200, `{"queue_running":[],"queue_pending":[]}`)
 		case "/history", "/object_info", "/embeddings", "/extensions":
@@ -526,7 +556,7 @@ func serveIPP(cv *conv, h hit) *wire.Detail {
 		if (op == 0x0002 || op == 0x0005 || op == 0x0006) && !cv.research {
 			status = 0x0401 // client-error-forbidden
 		}
-		return webReply{status: 200, ctype: "application/ipp", body: string(ippResponse(r.body[0], r.body[1], status, r.body[4:8], op))}
+		return webReply{status: 200, ctype: "application/ipp", body: string(ippResponse(r.body[0], r.body[1], status, r.body[4:8], op, cv.persona()))}
 	})
 }
 
@@ -567,7 +597,7 @@ func ippAttributes(b []byte) (map[string]string, int) {
 	return out, 0
 }
 
-func ippResponse(major, minor byte, status uint16, requestID []byte, op uint16) []byte {
+func ippResponse(major, minor byte, status uint16, requestID []byte, op uint16, p *Persona) []byte {
 	out := []byte{major, minor}
 	out = binary.BigEndian.AppendUint16(out, status)
 	out = append(out, requestID...)
@@ -584,10 +614,10 @@ func ippResponse(major, minor byte, status uint16, requestID []byte, op uint16) 
 	if status == 0 && op == 0x000B {
 		out = append(out, 0x04)
 		attr(0x45, "printer-uri-supported", "ipp://localhost:631/ipp/print")
-		attr(0x42, "printer-name", "HP-LaserJet-M507-3F")
-		attr(0x41, "printer-make-and-model", "HP LaserJet Enterprise M507")
-		attr(0x41, "printer-location", "3rd floor, finance")
-		attr(0x41, "printer-info", "HP LaserJet Enterprise M507")
+		attr(0x42, "printer-name", p.Printer[0])
+		attr(0x41, "printer-make-and-model", p.Printer[1])
+		attr(0x41, "printer-location", p.Printer[2])
+		attr(0x41, "printer-info", p.Printer[1])
 		out = append(out, 0x23)
 		out = binary.BigEndian.AppendUint16(out, uint16(len("printer-state")))
 		out = append(out, "printer-state"...)

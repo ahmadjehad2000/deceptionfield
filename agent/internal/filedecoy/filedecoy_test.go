@@ -997,3 +997,31 @@ func TestWireKeepsAReasonOnlyWhenUnavailable(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestADecoyFileLooksSavedLongAgoAndKeepsItsDate(t *testing.T) {
+	r := newRig(t)
+	r.place(t, placement("p1", "Payroll Q3.txt", "documents"))
+	path := filepath.Join(r.docs, "Payroll Q3.txt")
+	fi, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	age := time.Since(fi.ModTime())
+	if age < 19*24*time.Hour || age > 402*24*time.Hour {
+		t.Fatalf("dated %v ago", age)
+	}
+	// Removed and restored, it carries the same date.
+	os.Remove(path)
+	r.m.Check()
+	again, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !again.ModTime().Equal(fi.ModTime()) {
+		t.Fatalf("restored as %v, was %v", again.ModTime(), fi.ModTime())
+	}
+	other := agedTime(filepath.Join(r.docs, "keys.txt"), []byte("x"), time.Now())
+	if other.Equal(fi.ModTime()) {
+		t.Fatal("two decoys share a date")
+	}
+}

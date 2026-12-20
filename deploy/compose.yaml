@@ -213,6 +213,8 @@ services:
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
     logging: {driver: none}
+    # This install's host name, kernel and OpenSSH build (cowrie-persona.sh, docs/fingerprinting.md).
+    env_file: [{path: "${DF_HOME}/cowrie.env", required: false}]
     volumes:
       - ${DF_HOME}/cowrie.cfg:/cowrie/cowrie-git/etc/cowrie.cfg:ro
       - ${DF_HOME}/userdb.txt:/cowrie/cowrie-git/etc/userdb.txt:ro

@@ -18,8 +18,6 @@ import (
 // ER_ACCESS_DENIED. With research capture the sign-in is accepted and a few
 // queries are answered, so a scanner shows its next step.
 
-const mysqlVersion = "8.0.36"
-
 func readMySQL(cv *conv) (byte, []byte, error) {
 	if err := cv.round(); err != nil {
 		return 0, nil, err
@@ -37,10 +35,10 @@ func mysqlPacket(seq byte, body []byte) []byte {
 	return append([]byte{byte(n), byte(n >> 8), byte(n >> 16), seq}, body...)
 }
 
-func mysqlHandshake(nonce []byte) []byte {
+func mysqlHandshake(nonce []byte, p *Persona) []byte {
 	b := []byte{10}
-	b = append(b, mysqlVersion+"\x00"...)
-	b = binary.LittleEndian.AppendUint32(b, 42)
+	b = append(b, p.MySQL+"\x00"...)
+	b = binary.LittleEndian.AppendUint32(b, uint32(8+p.Seed%90000)) // the connection id
 	b = append(b, nonce[:8]...)
 	b = append(b, 0)
 	caps := uint32(0xdfffffff) &^ (1 << 11) // everything but SSL
@@ -168,7 +166,7 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 		d.Credential, d.Session = cred, s.wire()
 		return d
 	}
-	if cv.write(mysqlPacket(0, mysqlHandshake(nonce))) != nil {
+	if cv.write(mysqlPacket(0, mysqlHandshake(nonce, cv.persona()))) != nil {
 		return finish()
 	}
 	_, body, err := readMySQL(cv)
@@ -218,7 +216,7 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 			if strings.Contains(strings.ToLower(query), "into outfile") || strings.Contains(strings.ToLower(query), "load_file") {
 				s.exploit = "mysql-file-access"
 			}
-			if cv.write(mysqlAnswer(query)) != nil {
+			if cv.write(mysqlAnswer(query, cv.persona())) != nil {
 				return finish()
 			}
 		case 0x0e: // COM_PING
@@ -235,11 +233,11 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 
 // mysqlAnswer answers a query the way an unremarkable server would: a few
 // read-only queries get rows, everything else is denied.
-func mysqlAnswer(query string) []byte {
+func mysqlAnswer(query string, p *Persona) []byte {
 	q := strings.ToLower(strings.TrimSpace(strings.TrimRight(query, "; ")))
 	switch {
 	case strings.Contains(q, "@@version") || strings.Contains(q, "version()"):
-		return mysqlRows("@@version", mysqlVersion)
+		return mysqlRows("@@version", p.MySQL)
 	case q == "show databases":
 		return mysqlRows("Database", "information_schema", "mysql", "performance_schema", "sys", "crm", "billing")
 	case strings.HasPrefix(q, "select user()") || strings.HasPrefix(q, "select current_user"):

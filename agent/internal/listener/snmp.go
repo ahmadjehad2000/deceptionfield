@@ -13,7 +13,7 @@ import (
 // nothing, as an agent does to a wrong community. A v3 request names its
 // version only.
 
-func serveSNMP(data []byte, peer net.Addr, reply func([]byte)) *wire.Detail {
+func serveSNMP(data []byte, peer net.Addr, reply func([]byte), _ *Persona) *wire.Detail {
 	start := time.Now()
 	msg, _, err := readTLV(data)
 	if err != nil || msg.tag != 0x30 {

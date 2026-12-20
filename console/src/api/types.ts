@@ -920,6 +920,13 @@ export type SensorStatus = {
 };
 
 /** Whether a client's decoys answer with the self-hosted model (GET/PUT /clients/{slug}/llm-replies). */
+/** Who a client's decoys say they are (GET/PUT /clients/{slug}/persona). */
+export interface Persona {
+  domain: string;
+  domain_set: boolean;
+  sensors: { sensor: string; persona: Record<string, string> | null }[];
+}
+
 export interface LlmReplies {
   on: boolean;
   active: boolean;

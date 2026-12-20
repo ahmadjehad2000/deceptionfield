@@ -22,6 +22,14 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - Every parser has a Go fuzz target, and a test fails if a protocol lacks its listener, fuzz target, documentation, console name or rule.
 - Ports from 1. A port below 1024 goes only to an agent that can bind it (`privileged-ports`: root on Linux; Windows and macOS). An older agent is sent only the decoys it says it serves.
 
+**Fingerprint resistance** ([docs](docs/fingerprinting.md))
+
+- **Every sensor's decoys claim their own identity**: an OS, the versions of its services (from one real release, so they agree), Windows and Linux host names, a domain, an uptime and a last sign-in. Before, every deployment answered with the same versions, names, ids and dates, so one seen was every one found. The seed comes from the manager, keyed with its secret, per sensor; the domain from the client's name unless an admin sets one. The client page shows what each sensor drew and can draw new identities.
+- Windows decoys (SMB, RDP, LDAP, SQL Server) answer with TTL 128, others with 64; decoy listeners are plain TCP rather than Go's default Multipath TCP; a connection's first answer waits a few milliseconds at random; certificates and decoy files are back-dated.
+- Cowrie gets its own host name, kernel and OpenSSH build per install (`deploy/cowrie-persona.sh`), replacing its stock ones, which are known tells.
+- **Tarpits**: `tarpit: true` on a tcp or http listener holds scanners, endlessh-style, up to 64 at a time.
+- A fingerprint suite probes every decoy under several personas and fails on a known honeypot tell or on a decoy that answers alike everywhere (`tests/fingerprint/tells.json`).
+
 **Decoy replies by a self-hosted model** ([docs](docs/llm-replies.md))
 
 - With a self-hosted AI provider set, decoys on research deployments ask the manager to write what their script cannot: Telnet's shell for unknown commands, the HTTP decoy for unknown pages, POP3 message bodies and the AI decoys' completions. On by default once such a provider is set; a hosted provider is never used for it.
@@ -208,7 +216,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
-2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests), 0049 (agent update switch, health history, report recipients), 0050 (SMB upload parts) and 0051 (decoy replies).
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests), 0049 (agent update switch, health history, report recipients), 0050 (SMB upload parts), 0051 (decoy replies) and 0052 (decoy personas).
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);
@@ -234,6 +242,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 11. Packet capture stays off for every agent until you turn it on. Agents need this release's binary to capture; run the setup script from the agent's **Setup** tab first.
 12. **Agents update themselves from this release on**, but only agents of this release do: replace 0.2.3 agents by hand once (step 5). To hold them at their version, turn off **Settings, Agents, Update agents automatically** before upgrading the manager, or pause it per client.
 13. Email tokens need `DF_CANARY_DNS_ZONE`, an MX record and `COMPOSE_PROFILES` with `email`; the web app trap needs the manager reachable from the application at its public URL.
+14. **Give Cowrie its own identity.** Take `cowrie-persona.sh` and `compose.yaml` from the release's `deploy/` into `DF_HOME`, then run `sh cowrie-persona.sh cowrie.env` there and `docker compose up -d cowrie`. Until then Cowrie answers with its stock host name and versions. Agents and the Docker sensor's other decoys take their identities from the manager at their next sync; each sensor's decoys then claim new versions and names, which a client's own monitoring of the decoys may notice once.
 
 ## 0.2.3
 

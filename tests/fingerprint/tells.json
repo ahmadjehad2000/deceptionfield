@@ -1,0 +1,30 @@
+{
+  "about": "Strings that mark a decoy as a honeypot (docs/fingerprinting.md). The agent's fingerprint suite (agent/internal/listener/fingerprint_test.go) probes every decoy under several personas and fails when an answer contains one; tests/test_fingerprint.py checks the deploy files. Add a tell here when one is found; every entry says where it comes from.",
+  "honeypots": [
+    {"text": "svr04", "source": "Cowrie's stock host name (cowrie.cfg.dist, [honeypot] hostname, checked in Cowrie 3.1.8)"},
+    {"text": "OpenSSH_7.9p1, OpenSSL 1.1.1a  20 Nov 2018", "source": "Cowrie's stock `ssh -V` ([shell] ssh_version, Cowrie 3.1.8), which disagrees with its own 9.2p1 banner"},
+    {"text": "SSH-2.0-OpenSSH_6.0p1 Debian-4+deb7u2", "source": "the SSH version of older Cowrie releases' stock configuration"},
+    {"text": "SSH-2.0-OpenSSH_5.1p1 Debian-5", "source": "Kippo's stock SSH version"},
+    {"text": "cowrie", "source": "a product name no real service would send", "case_insensitive": true},
+    {"text": "kippo", "source": "a product name no real service would send", "case_insensitive": true},
+    {"text": "opencanary", "source": "a product name no real service would send", "case_insensitive": true},
+    {"text": "dionaea", "source": "a product name no real service would send", "case_insensitive": true},
+    {"text": "honeypot", "source": "a word no real service would send", "case_insensitive": true},
+    {"text": "deceptionfield", "source": "our own name", "case_insensitive": true}
+  ],
+  "former": [
+    {"text": "7TRN:IPZB:QYBB:VPBQ", "source": "the Docker decoy's fixed daemon id before personas"},
+    {"text": "4Xk2Lm1QpZz9", "source": "the SMTP decoy's fixed queue id"},
+    {"text": "Mon Dec  9 08:12:44 2024", "source": "the Telnet shell's fixed last sign-in"},
+    {"text": "q8Xl3m2wR1uZkC4bYt7sVA", "source": "the Elasticsearch decoy's fixed cluster uuid"},
+    {"text": "21e6e8e11a45dfbdb7ca6cf95fa8c5f859e2b118", "source": "the MongoDB decoy's fixed git version"},
+    {"text": "55019c83b0fd51ef4ced8c29eec2c4847f896e74", "source": "the Kubernetes decoy's fixed commit"},
+    {"text": "15.6-0ubuntu0.23.10.1", "source": "the PostgreSQL decoy's fixed version, of an Ubuntu release no persona has"},
+    {"text": "1733000000", "source": "the OpenAI-compatible decoy's fixed creation time"},
+    {"text": "2024-12-01T10:00:00Z", "source": "the Ollama decoy's fixed creation time"},
+    {"text": "STAT pid 1123\r", "source": "memcached's fixed process id"},
+    {"text": "uptime_in_days:41\r", "source": "Redis's fixed uptime"},
+    {"text": "3rd floor, finance", "source": "the printer's fixed location"},
+    {"text": "10.0.0.5\r", "source": "the Telnet shell's fixed last sign-in address"}
+  ]
+}

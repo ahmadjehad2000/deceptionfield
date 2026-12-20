@@ -11,8 +11,8 @@ from pydantic import AwareDatetime, Field, model_validator
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
-                        SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short)
-from . import agentupdate, capture, deploykit, enrollment, uploads
+                        SERVICE_PROTOCOLS, TARPIT, Batch, Contract, Name, RuntimeProfile, Short)
+from . import agentupdate, capture, deploykit, enrollment, persona, uploads
 from . import packets as pcap
 from .models import Sensor, RuntimeRevision
 from .services import digest, ingest
@@ -145,6 +145,9 @@ class Report(Contract):
     watch: WatchState | None = None
     health: Health | None = None
     update: UpdateStatus | None = None
+    # What the decoys drew from the persona seed (persona.py), for the console.
+    persona: dict[Annotated[str, Field(pattern=r"^[a-z_]{1,16}$")], Annotated[str, Field(max_length=120)]] | None = Field(
+        default=None, max_length=12)
 
     @property
     def file_decoy(self):
@@ -208,7 +211,10 @@ def for_capabilities(manifest, capabilities):
             return True
         return PROFILE_EDIT in capabilities and (row.get("edit") not in REGISTRY_EDITS
                                                   or PROFILE_REGISTRY in capabilities)
-    kept = [v4_only(row) for row in manifest["listeners"] if served(row)]
+    def held(row):
+        """A tarpit goes only to an agent that holds one; any other serves the listener as usual."""
+        return row if TARPIT in capabilities or not row.get("tarpit") else {k: v for k, v in row.items() if k != "tarpit"}
+    kept = [v4_only(held(row)) for row in manifest["listeners"] if served(row)]
     kept = [row for row in kept if row is not None]
     if kept == manifest["listeners"] and all(placed(row) for row in manifest["placements"]):
         return manifest
@@ -277,6 +283,10 @@ def wire(request, operation):
                 manifest = without_files(manifest)
             if manifest and report.agent:
                 manifest = for_capabilities(manifest, set(report.agent.capabilities))
+            elif manifest:
+                # The Docker sensor serves tcp and http itself and holds no tarpit.
+                manifest = {**manifest, "listeners": [{k: v for k, v in row.items() if k != "tarpit"}
+                                                      for row in manifest["listeners"]]}
             if manifest:
                 # Topology is manager classification metadata, independent of adapter behavior.
                 manifest = {**manifest, "placements": [{k:v for k,v in row.items() if k != "distribution"}
@@ -290,6 +300,7 @@ def wire(request, operation):
                                  "health": True,  # The report may carry Health.
                                  "updates": True,  # The report may carry UpdateStatus.
                                  "uploads": True,  # Files written to the SMB decoy go to /wire/uploads/.
+                                 "persona": persona.seed_for(sensor),  # Who its decoys say they are.
                                  # Decoys may ask the self-hosted model for replies (replies.py).
                                  **({"replies": True} if _replies_on(sensor) else {}),
                                  # A newer bundled agent for this OS and architecture (agentupdate.py).

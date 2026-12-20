@@ -1,6 +1,7 @@
 package listener
 
 import (
+	"crypto/rand"
 	"encoding/base64"
 	"fmt"
 	"strings"
@@ -16,7 +17,12 @@ import (
 // the sender, recipients and URLs are recorded, and a recipient outside the
 // server's own domain is an open-relay attempt.
 
-const smtpDomain = "mail.corp.local"
+// mailNames are the mail server's host name and the domain it accepts mail
+// for: the persona's.
+func mailNames(p *Persona) (host, domain string) {
+	domain = strings.ToLower(p.Domain) + ".local"
+	return "mail." + domain, domain
+}
 
 func serveSMTP(cv *conv, h hit) *wire.Detail {
 	var cred *wire.Credential
@@ -28,7 +34,8 @@ func serveSMTP(cv *conv, h hit) *wire.Detail {
 		d.Credential, d.Session = cred, s.wire()
 		return d
 	}
-	if cv.write([]byte("220 "+smtpDomain+" ESMTP Postfix (Ubuntu)\r\n")) != nil {
+	smtpDomain, mailDomain := mailNames(cv.persona())
+	if cv.write([]byte("220 "+smtpDomain+" "+cv.persona().SMTP+"\r\n")) != nil {
 		return finish()
 	}
 	for cv.round() == nil {
@@ -98,8 +105,8 @@ func serveSMTP(cv *conv, h hit) *wire.Detail {
 			}
 		case "RCPT":
 			to := strings.ToLower(arg)
-			outside := strings.Contains(to, "@") && !strings.Contains(to, "@"+strings.TrimPrefix(smtpDomain, "mail.")) &&
-				!strings.Contains(to, "@"+smtpDomain)
+			outside := strings.Contains(to, "@") && !strings.HasSuffix(strings.Trim(to, "<> "), "@"+mailDomain) &&
+				!strings.HasSuffix(strings.Trim(to, "<> "), "@"+smtpDomain)
 			if cv.research {
 				s.command("RCPT " + arg)
 				reply = "250 2.1.5 Ok\r\n"
@@ -137,7 +144,7 @@ func serveSMTP(cv *conv, h hit) *wire.Detail {
 				}
 			}
 			s.command(fmt.Sprintf("DATA %d bytes, subject %s", size, printable([]byte(subject), 120)))
-			reply = "250 2.0.0 Ok: queued as 4Xk2Lm1QpZz9\r\n"
+			reply = "250 2.0.0 Ok: queued as " + postfixQueueID() + "\r\n"
 		case "RSET", "NOOP":
 			reply = "250 2.0.0 Ok\r\n"
 		case "VRFY":
@@ -171,7 +178,7 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 		d.Credential, d.Session = cred, s.wire()
 		return d
 	}
-	if cv.write([]byte("+OK Dovecot (Ubuntu) ready.\r\n")) != nil {
+	if cv.write([]byte("+OK "+cv.persona().POP3+"\r\n")) != nil {
 		return finish()
 	}
 	messages := []string{
@@ -265,4 +272,15 @@ func popBody(m string) string {
 		out += "\r\n"
 	}
 	return out
+}
+
+// postfixQueueID is a long Postfix queue id: 12 characters of its alphabet.
+func postfixQueueID() string {
+	const alphabet = "0123456789BCDFGHJKLMNPQRSTVWXYZbcdfghjklmnpqrstvwxyz"
+	b := make([]byte, 12)
+	rand.Read(b)
+	for i := range b {
+		b[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(b)
 }

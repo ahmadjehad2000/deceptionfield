@@ -121,7 +121,8 @@ func TestAQuietLANAndANameInDNSRaiseNothing(t *testing.T) {
 	}
 	defer quiet.Close()
 	e, rec := start(t, poisonManifest("FS-BACKUP02", "intranet"), 1, watch(quiet.LocalAddr().(*net.UDPAddr), "intranet"))
-	quiet.SetReadDeadline(time.Now().Add(2 * time.Second))
+	// A deadline, not a wait: under a loaded test run the first question can take seconds.
+	quiet.SetReadDeadline(time.Now().Add(10 * time.Second))
 	buf := make([]byte, 1500)
 	var asked []string
 	for len(asked) < 3 {
