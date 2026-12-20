@@ -240,6 +240,31 @@ def run_report(args):
     print(out)
 
 
+def run_detections(args):
+    """`detections validate|sync|export DIR`: exit 1 naming the file and line of the first invalid detection."""
+    from . import detections
+    if not args.directory.is_dir() and args.sub != "export":
+        print(f"error: {args.directory} is not a folder", file=sys.stderr)
+        raise SystemExit(1)
+    if args.sub == "validate":
+        problems = detections.validate_files(args.directory)
+        for path, error in problems:
+            print(f"{path}:{error.line or 1}: {error}", file=sys.stderr)
+        count = len(detections.files(args.directory))
+        print(f"{count - len(problems)} of {count} detections valid")
+        if problems:
+            raise SystemExit(1)
+    elif args.sub == "sync":
+        try:
+            counts = detections.sync(args.directory, f"cli:{getpass.getuser()}", prune=args.prune)
+        except detections.Invalid as error:
+            print(f"error: {error}" + (f" (line {error.line})" if error.line else ""), file=sys.stderr)
+            raise SystemExit(1) from None
+        print(", ".join(f"{n} {what}" for what, n in counts.items()))
+    else:
+        print(f"{detections.export(args.directory)} detections written to {args.directory}")
+
+
 def main():
     parser = argparse.ArgumentParser(prog="deceptionfield")
     parser.add_argument("--config", type=Path)
@@ -361,6 +386,14 @@ def main():
     research_export.add_argument("--passwords", action="store_true",
                                  help="Include the decrypted cleartext passwords of research captures")
     research_export.add_argument("--out", type=Path)
+    detections_cmd = commands.add_parser("detections", help="Custom detections as YAML files (docs/detections.md)")
+    detections_sub = detections_cmd.add_subparsers(dest="sub", required=True)
+    detections_sub.add_parser("validate", help="Check a folder of detections; needs no config (for CI)").add_argument(
+        "directory", type=Path)
+    detections_sync = detections_sub.add_parser("sync", help="Make the file-managed detections those of a folder")
+    detections_sync.add_argument("directory", type=Path)
+    detections_sync.add_argument("--prune", action="store_true", help="Remove file-managed detections with no file")
+    detections_sub.add_parser("export", help="Write every detection to a folder").add_argument("directory", type=Path)
     report = commands.add_parser("report", help="Render one client's monthly report now, as a PDF file")
     report.add_argument("--client", required=True, type=_slug)
     report.add_argument("--month", required=True, metavar="YYYY-MM")
@@ -382,6 +415,8 @@ def main():
     if args.action == "mcp-stdio":  # A client of the manager: it needs no config and never loads Django.
         from .mcpstdio import main as bridge_main
         raise SystemExit(bridge_main(args.url, args.token_file))
+    if args.action == "detections" and args.sub == "validate":  # For CI: no config, no database.
+        return run_detections(args)
     if args.config is None:
         parser.error("--config is required")
     path = args.config.resolve(strict=True)
@@ -457,6 +492,8 @@ def main():
         run_research_export(args)
     elif args.action == "report":
         run_report(args)
+    elif args.action == "detections":
+        run_detections(args)
     elif args.action == "verify":
         from .export import verify
         found=verify(args.destination,args.sensor,args.event_id)

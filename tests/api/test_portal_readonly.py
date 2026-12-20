@@ -35,6 +35,7 @@ SELF_SERVICE = {
     ("POST", "/setup/admin"): "first-run only and unauthenticated; the setup code is the authority",
 }
 
+DETECTION = "id: portal-test\ntitle: A test detection\nseverity: low\nwhy: Only a test.\nmatch:\n  action: auth\n"
 # A body that passes validation, so the answer is the permission check's and not a 422. {site} is the target's site.
 BODIES = {
     ("POST", "/clients"): {"slug": "new", "name": "New"},
@@ -55,6 +56,11 @@ BODIES = {
     ("POST", "/clients/{slug}/reports"): {"month": "2026-01", "regenerate": True},
     ("PUT", "/sensors/{name}/capture"): {"capture": "standard"},
     ("POST", "/clients/{slug}/breadcrumbs"): {"kind": "mysql", "target": "db01.corp.internal"},
+    ("POST", "/detections"): {"yaml": DETECTION},
+    ("PUT", "/detections/{detection}"): {"yaml": DETECTION},
+    ("PUT", "/detections/{detection}/enabled"): {"enabled": False},
+    ("POST", "/detections/validate"): {"yaml": DETECTION},
+    ("POST", "/detections/test"): {"yaml": DETECTION, "days": 7},
 }
 QUERY = {"since": "2026-01-01T00:00:00Z", "from": "2026-11", "to": "2026-12"}  # Required query parameters.
 
@@ -99,6 +105,7 @@ def world(tenants, monkeypatch):
             config={"type": "slack", "url_file": "secrets/chat", "options": {}}, options={})
         targets[client]["destination_id"] = destination.pk
         targets[client]["item_id"] = "bc-000000000000"  # No such breadcrumb: a viewer is refused before that.
+        targets[client]["detection"] = "no-such-detection"  # Organization only: a viewer is refused first.
         targets[client]["sha256"] = "0" * 64  # A payload no one holds: a client viewer is refused before that.
         # A source only this client's sensor saw: another client's reader gets 404 for it.
         targets[client]["ip"] = make_finding(tenants.sensors[site], peer=f"10.9.9.{1 + (client == 'b')}").evidence.peer

@@ -1,0 +1,10 @@
+# A decoy file opened by a script interpreter rather than by a person's application.
+id: script-opened-a-decoy-file
+title: Script opened a decoy file
+severity: high
+attack: [T1059.001, T1005]
+why: >-
+  A decoy file was opened by PowerShell, Python or a Windows script host. People open these files with an editor
+  or Office; a script reading them is collecting files.
+match:
+  actor.process|endswith: [powershell.exe, pwsh.exe, pwsh, python.exe, python3, wscript.exe, cscript.exe]

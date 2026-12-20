@@ -861,3 +861,30 @@ class EnrichSource(models.Model):
     error = models.CharField(max_length=200, blank=True)
     entries = models.PositiveIntegerField(null=True)
     detail = models.CharField(max_length=200, blank=True)  # The DB-IP file, or the feed title
+
+
+class Detection(models.Model):
+    """A custom detection: its YAML as written and the spec it parsed to (detections.py). `source` says where it
+    is edited: the console, or files synced with `deceptionfield detections sync` (read-only in the console)."""
+    slug = models.SlugField(max_length=49, unique=True)  # The YAML's id; the finding rule is "custom-<slug>".
+    yaml = models.TextField()
+    spec = models.JSONField(default=dict)  # detections.Spec, by alias
+    enabled = models.BooleanField(default=True)
+    source = models.CharField(max_length=8, default="console")
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.CharField(max_length=150, blank=True)
+    created = models.DateTimeField(default=timezone.now)
+    updated = models.DateTimeField(auto_now=True)
+    strikes = models.PositiveSmallIntegerField(default=0)  # Regular expressions that ran out of time.
+    problem = models.CharField(max_length=200, blank=True)  # Why the worker turned it off.
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(source__in=("console", "file")),
+                                              name="detection_source")]
+
+
+class DetectionCursor(models.Model):
+    """Where the worker's evaluation of custom detections has reached: the last observation read, by ingest time
+    and id. One row (pk 1)."""
+    ingested = models.DateTimeField(null=True)
+    observation = models.BigIntegerField(default=0)

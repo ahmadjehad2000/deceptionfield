@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from . import access, sources
 from .models import Finding, Incident, Observation, SourceProfile
-from .rules import RULES, SEVERITIES
+from .rules import SEVERITIES, lookup, title
 
 CACHE_SECONDS = 60
 TOP = 10
@@ -72,7 +72,7 @@ def _build(user, sites, range_, client, now):
     span = sources.RANGES[range_]
     since, before = now - span, now - span * 2
     unit = sources._bucket(range_)
-    seen = Observation.objects.filter(sensor__site_id__in=sites)
+    seen = Observation.objects.filter(sensor__site_id__in=sites).exclude(provenance="detection")
     current, previous = seen.filter(observed__gte=since), seen.filter(observed__gte=before, observed__lt=since)
     incidents = Incident.objects.filter(site_id__in=sites)
     opened_now = incidents.filter(opened__gte=since)
@@ -113,12 +113,12 @@ def _build(user, sites, range_, client, now):
     techniques = Counter()
     incidents_by_tactic = defaultdict(set)
     for rule_slug, incident_id in findings.values_list("rule", "incident_id"):
-        rule = RULES.get(rule_slug)
+        rule = lookup(rule_slug)
         for tid in rule.attack if rule else ():
             for tactic in technique(tid)[1]:
                 incidents_by_tactic[tactic].add(incident_id)
     for slug, n in rules.items():
-        rule = RULES.get(slug)
+        rule = lookup(slug)
         for tid in rule.attack if rule else ():
             techniques[tid] += n
     heat = [{"technique": tid, "name": technique(tid)[0], "tactics": technique(tid)[1], "findings": n}
@@ -169,7 +169,7 @@ def _build(user, sites, range_, client, now):
         "top_decoys": [{"sensor": s, "listener": listener, "protocol": protocols.get((s, listener), ""), "hits": n}
                        for (s, listener), n in decoys.most_common(TOP)],
         "top_usernames": [{"username": name, "tries": n} for name, n in users.most_common(TOP)],
-        "rules": [{"rule": slug, "title": RULES[slug].title if slug in RULES else slug, "findings": n}
+        "rules": [{"rule": slug, "title": title(slug, slug), "findings": n}
                   for slug, n in rules.most_common(TOP)],
         "tactics": attack()["tactics"], "attack": heat, "funnel": funnel,
         "week": week, "time_zone": "UTC",
@@ -186,7 +186,7 @@ def _build(user, sites, range_, client, now):
 
 def campaigns(sites, since):
     """What reached two or more clients in the range: sources, and passwords (by keyed digest, never shown)."""
-    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since)
+    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since).exclude(provenance="detection")
     shared = (rows.values("peer").annotate(clients=Count("sensor__site__client_id", distinct=True), hits=Count("pk"))
               .filter(clients__gte=2).order_by("-clients", "-hits")[:TOP])
     found = sources.profiles(row["peer"] for row in shared)

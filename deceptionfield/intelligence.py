@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from . import canaries, tripwires
 from .models import IntelApproval, Observation
-from .rules import RULES
+from .rules import lookup
 from .services import placement
 
 MEDIA = "application/taxii+json;version=2.1"
@@ -67,7 +67,7 @@ def handoff(finding):
     obs = finding.evidence
     canary = canaries.evidence(obs)
     item = placement(obs.revision, obs.placement)
-    rule = RULES.get(finding.rule)  # Rows from before 3A may name a rule that no longer exists.
+    rule = lookup(finding.rule)  # Rows from before 3A may name a rule that no longer exists.
     data = {"schema": "deceptionfield.handoff/1", "finding": f"DF-{finding.pk}", "incident": f"INC-{finding.incident_id}",
             "disposition": finding.disposition,
             "severity": finding.severity, "attack": list(rule.attack) if rule else [],

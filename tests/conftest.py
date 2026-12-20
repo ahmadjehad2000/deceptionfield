@@ -33,6 +33,16 @@ import django  # noqa: E402
 django.setup()
 
 
+@pytest.fixture(autouse=True)
+def _fresh_detections():
+    """Custom detections are cached per process for 30 s (detections.active): a test's rolled-back rows must not
+    reach the next test."""
+    from deceptionfield import detections
+    detections.forget()
+    yield
+    detections.forget()
+
+
 @pytest.fixture
 def df_config(tmp_path) -> Path:
     return write_config(tmp_path)

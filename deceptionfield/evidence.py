@@ -14,7 +14,7 @@ caller was (the honey principal itself, its account and the role it came through
 """
 from . import aitraps, breadcrumbs, canaries, credentials, intelligence, onboarding, tripwires
 from .models import CanaryHit, Payload
-from .rules import RULES
+from .rules import lookup
 from .services import placement
 
 TEXT_MAX = 512  # Characters of any one text; ingest already cuts shorter (256, or 80 for a tool argument).
@@ -255,7 +255,7 @@ def of(finding, labels):
     """The evidence of `finding` (with `evidence__sensor` and `evidence__revision` loaded) for a reader who may
     (`labels`) or may not know how a token is configured."""
     obs = finding.evidence
-    rule = RULES.get(finding.rule)  # A row from before rules were fixed may name one that no longer exists.
+    rule = lookup(finding.rule)  # A row from before rules were fixed may name one that no longer exists.
     hit = None
     if obs.provenance == canaries.PROVENANCE:
         hit = CanaryHit.objects.select_related("token").filter(observation=obs).first()

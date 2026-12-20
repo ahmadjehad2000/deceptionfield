@@ -274,3 +274,24 @@ main > section:first-child, .wizard > section:first-child { margin-top: 0; }
 .top-n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
 .viz-link { font-size: 0.8125rem; }
 .insights { transition: opacity 120ms; }
+/* Custom detections: the YAML editor with line numbers, and the field reference beside it. */
+.small { font-size: 0.8125rem; }
+.rule-ref { border-bottom: 1px solid var(--df-line); padding: 0.45rem 0; }
+.rule-ref summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
+.rule-ref pre { margin-top: 0.6rem; }
+.detection-layout { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; gap: 2rem; align-items: start; margin-top: 1rem; }
+.detection-layout > div > label { display: block; font-weight: 600; margin-bottom: 0.35rem; }
+@media (max-width: 1100px) { .detection-layout { grid-template-columns: minmax(0, 1fr); } }
+.code-editor { display: grid; grid-template-columns: auto minmax(0, 1fr); border: 1px solid var(--df-control); border-radius: 4px; background: var(--df-canvas); overflow: hidden; }
+.code-editor.has-error { border-color: var(--df-critical); }
+.code-editor .gutter { margin: 0; padding: 0.35rem 0.5rem 0.35rem 0.75rem; overflow: hidden; color: var(--df-muted); background: var(--df-surface); border-right: 1px solid var(--df-line); font-family: var(--df-data); font-size: 0.875rem; line-height: 1.5; text-align: right; user-select: none; max-height: 33rem; }
+.code-editor .gutter .bad { color: var(--df-critical); font-weight: 700; }
+.code-editor textarea { width: 100%; max-width: none; min-height: 33rem; max-height: 33rem; border: 0; border-radius: 0; resize: none; white-space: pre; overflow: auto; tab-size: 2; }
+.code-editor textarea:focus-visible { outline: 2px solid var(--df-accent); outline-offset: -2px; }
+.inline-field { display: inline-flex; align-items: center; gap: 0.5rem; }
+.inline-field label { margin: 0; }
+.detection-reference { position: sticky; top: 1rem; max-height: calc(100vh - 2rem); overflow: auto; padding: 0.75rem 1rem; background: var(--df-surface); border: 1px solid var(--df-line); border-radius: 4px; font-size: 0.875rem; }
+.detection-reference h2 { font-size: 1rem; margin: 0.25rem 0 0.5rem; }
+.detection-reference dl { margin: 0 0 0.75rem; }
+.detection-reference dt { font-weight: 600; margin-top: 0.5rem; }
+.detection-reference dd { margin: 0.1rem 0 0; color: var(--df-muted); }

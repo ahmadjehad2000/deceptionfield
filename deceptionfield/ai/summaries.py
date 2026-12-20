@@ -39,7 +39,7 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from .. import playbooks
-from ..rules import RULES
+from ..rules import techniques, title
 from . import NO_PROVIDER, NOT_CONFIGURED, OFF, REFUSALS, AiRequest, Failed, Unavailable, ask, status
 from .providers import FAILURES
 
@@ -191,7 +191,7 @@ def incident_input(incident) -> dict:
     for finding in reversed(findings):
         obs, hit = finding.evidence, hits.get(finding.evidence_id)
         actor = obs.actor if isinstance(obs.actor, dict) else {}
-        row = {"rule": finding.rule, "rule_title": RULES[finding.rule].title if finding.rule in RULES else "",
+        row = {"rule": finding.rule, "rule_title": title(finding.rule),
                "severity": finding.severity, "state": finding.disposition, "observed": obs.observed.isoformat(),
                "sensor": obs.sensor_id, "listener": obs.listener, "placement": obs.placement, "peer": obs.peer,
                "action": obs.action, "outcome": obs.outcome, "audience": obs.audience, "topology": obs.peer_topology}
@@ -213,7 +213,7 @@ def incident_input(incident) -> dict:
                      "severity": incident.severity, "opened": incident.opened.isoformat(),
                      "last_seen": incident.last_seen.isoformat(), "findings": incident.findings.count()},
         "findings": rows,
-        "attack": sorted({technique for f in findings if f.rule in RULES for technique in RULES[f.rule].attack}),
+        "attack": sorted(techniques(f.rule for f in findings)),
         "playbook": {"what": book["what"], "how_bad": book["how_bad"],
                      "playbook_actions": [action["key"] for action in book["actions"]]},
     }

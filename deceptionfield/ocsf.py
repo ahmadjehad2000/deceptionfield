@@ -18,7 +18,7 @@ from datetime import datetime
 from importlib import metadata
 from typing import TYPE_CHECKING
 
-from .rules import RULES
+from .rules import lookup, techniques
 from .states import source_user
 
 if TYPE_CHECKING:
@@ -40,8 +40,7 @@ except metadata.PackageNotFoundError:  # Run from a source tree that was never i
 
 
 def _attacks(rules: list[str]) -> list[dict]:
-    techniques = dict.fromkeys(uid for slug in rules if slug in RULES for uid in RULES[slug].attack)
-    return [{"technique": {"uid": uid}, "version": ATTACK_VERSION} for uid in techniques]
+    return [{"technique": {"uid": uid}, "version": ATTACK_VERSION} for uid in techniques(rules)]
 
 
 def endpoint_profile(profile: dict | None) -> dict:
@@ -72,7 +71,7 @@ def finding(incident: Incident, *, activity: str, at: datetime, rules: Iterable[
             observation: Observation | None = None, untitled: str = "", username: str = "",
             llm_model: str = "", source_profile: dict | None = None) -> dict:
     """The incident as a Detection Finding at `at`: its state and severity as given, its rules' titles and
-    techniques (in `rules` order, each once; a slug that is not in RULES adds none), and its source, taken from
+    techniques (in `rules` order, each once; a slug that rules.lookup does not know adds none), and its source, taken from
     `observation` when there is one. With no known rule the title is `untitled`, else UNTITLED. ValueError for an
     activity not in ACTIVITY_ID. `username` (default: the one in `observation`'s detail) and `llm_model` are what
     a network source tried or asked for, if it did. `source_profile` (sources.out, when the enrich worker has
@@ -80,7 +79,7 @@ def finding(incident: Incident, *, activity: str, at: datetime, rules: Iterable[
     if activity not in ACTIVITY_ID:
         raise ValueError(f"Unknown OCSF activity {activity!r}")
     rules = list(dict.fromkeys(rules))
-    titles = [RULES[slug].title for slug in rules if slug in RULES]
+    titles = [rule.title for slug in rules if (rule := lookup(slug))]
     activity_id = ACTIVITY_ID[activity]
     attacks = _attacks(rules)
     document = {

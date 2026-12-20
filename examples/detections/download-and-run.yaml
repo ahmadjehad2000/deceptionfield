@@ -1,0 +1,10 @@
+# A research session that downloads a script and pipes it into a shell.
+id: download-and-run
+title: Download piped into a shell on a decoy
+severity: high
+attack: [T1105, T1059.004]
+why: >-
+  In a research session the client fetched something with wget or curl and ran it through a shell: the first
+  step of installing a miner or a bot.
+match:
+  session.commands|re: '(wget|curl)[^|]*\|\s*(ba)?sh'

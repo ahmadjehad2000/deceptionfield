@@ -137,6 +137,29 @@ RULES = {rule.slug: rule for rule in (
 )}
 
 
+CUSTOM = "custom-"  # The prefix of a custom detection's rule (detections.py); no built-in slug has it.
+
+
+def lookup(slug: str) -> Rule | None:
+    """The rule of a finding's slug: a built-in one, or a stored custom detection's (enabled or not); None for a
+    slug neither knows (a row from before rules were fixed, or a deleted detection's)."""
+    rule = RULES.get(slug)
+    if rule is None and slug and slug.startswith(CUSTOM):
+        from .detections import custom_rules
+        rule = custom_rules().get(slug)
+    return rule
+
+
+def techniques(slugs: Iterable[str]) -> list[str]:
+    """The ATT&CK techniques of `slugs`' rules, each once, in order."""
+    return list(dict.fromkeys(t for slug in slugs if (rule := lookup(slug)) for t in rule.attack))
+
+
+def title(slug: str, default: str = "") -> str:
+    rule = lookup(slug)
+    return rule.title if rule else default
+
+
 def rank(severity: str) -> int:
     return SEVERITIES.index(severity)
 

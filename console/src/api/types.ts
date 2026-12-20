@@ -789,3 +789,21 @@ export interface UsageRow {
   /** False while any day of the month is still open: the figures can still rise. */
   complete: boolean;
 }
+
+// Custom detections (docs/detections.md).
+export type Detection = {
+  slug: string; rule: string; title: string; severity: Severity; attack: string[]; enabled: boolean;
+  source: "console" | "file"; version: number; created_by: string; created: string; updated: string;
+  problem: string; findings: number; last_finding: string | null; yaml: string;
+};
+export type BuiltinRule = { rule: string; title: string; severity: Severity; attack: string[]; yaml: string };
+export type Detections = {
+  items: Detection[]; builtin: BuiltinRule[]; fields: { name: string; about: string }[]; modifiers: string[]; can_edit: boolean;
+};
+export type DetectionInvalid = { detail: string; line: number | null };
+export type DetectionValid = { rule: string; title: string; severity: Severity; fields: string[] };
+export type BacktestHit = {
+  observation: number; observed: string; client: string; site: string; sensor: string; peer: string;
+  action: string; outcome: string; listener: string;
+};
+export type Backtest = { scanned: number; matched: number; fired: number; complete: boolean; hits: BacktestHit[] };

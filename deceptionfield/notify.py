@@ -30,7 +30,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from . import ocsf
-from .rules import RULES, SEVERITIES, rank
+from .rules import SEVERITIES, lookup, rank
 
 if TYPE_CHECKING:
     from .models import Delivery, Incident
@@ -154,7 +154,7 @@ def snapshot(incident: Incident) -> dict:
 
 def _rule_order(slug: str) -> tuple[int, str]:
     """Most severe rule first; a slug from before 3A (not in RULES) last."""
-    rule = RULES.get(slug)
+    rule = lookup(slug)
     return (-rank(rule.severity) if rule else 1, slug)
 
 

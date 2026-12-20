@@ -7,6 +7,8 @@ import { Destination } from "./pages/Destination";
 import { Destinations } from "./pages/Destinations";
 import { ClientMonitoring } from "./pages/ClientMonitoring";
 import { Source } from "./pages/Source";
+import { Detections } from "./pages/detections/Detections";
+import { DetectionEditor } from "./pages/detections/Editor";
 import { Sources } from "./pages/Sources";
 import { Incident } from "./pages/Incident";
 import { Incidents } from "./pages/Incidents";
@@ -57,6 +59,9 @@ export function ConsoleRoutes() {
             <Route path="/incidents/:id" element={<Incident />} />
             <Route path="/sources" element={<Sources />} />
             <Route path="/sources/:ip" element={<Source />} />
+            <Route path="/detections" element={<Detections />} />
+            <Route path="/detections/new" element={<DetectionEditor />} />
+            <Route path="/detections/:slug" element={<DetectionEditor />} />
             <Route path="/clients/:slug" element={<ClientHome />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

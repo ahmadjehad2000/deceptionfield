@@ -29,7 +29,7 @@ from django.utils import timezone
 from . import audit, notify
 from .ai import summaries
 from .models import Finding, Incident, IncidentMove, Observation, Review, Site
-from .rules import JOIN_WINDOW, REOPEN_WINDOW, RULES, Rule, highest, rank
+from .rules import JOIN_WINDOW, REOPEN_WINDOW, Rule, highest, lookup, rank
 from .states import EVENTS, RESOLVE_REASONS, SOURCE_KINDS, STATES, source_user
 
 __all__ = ["STATES", "EVENTS", "RESOLVE_REASONS", "SOURCE_KINDS", "FINDING_TRANSITIONS", "INCIDENT_TRANSITIONS",
@@ -70,7 +70,7 @@ def move_finding(finding: Finding, event: str, actor: str, reason: str = "") -> 
 def source_of(obs: Observation, rule: Rule | None) -> tuple[str, str, str]:
     """(source_kind, source, source_user) of a finding: the socket peer, or the sensor's host and the local user.
 
-    A rule that is not in RULES (a row from before 3A) groups by peer."""
+    A rule that rules.lookup does not know (a row from before 3A) groups by peer."""
     if rule is None or rule.group_by == "peer":
         return "peer", obs.peer, ""
     return "host", obs.sensor_id, source_user(obs.actor)
@@ -129,7 +129,7 @@ def attach(site: Site, findings: list[Finding]) -> None:
     before = {}  # Incident id -> its severity before this attach; absent for incidents this attach opened.
     for finding in sorted(findings, key=lambda f: (f.evidence.observed, str(f.evidence.event_id))):
         obs = finding.evidence
-        key = source_of(obs, RULES.get(finding.rule))
+        key = source_of(obs, lookup(finding.rule))
         if key not in current:
             kind, source, user = key
             current[key] = (Incident.objects.select_for_update()

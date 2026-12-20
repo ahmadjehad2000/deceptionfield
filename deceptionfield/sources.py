@@ -18,7 +18,7 @@ from . import access
 from . import credentials as credentials_module
 from .enrich.data import ATTRIBUTION
 from .models import Fetch, Finding, Incident, Observation, Sensor, Site, SourceProfile
-from .rules import RULES, rank
+from .rules import lookup, rank, title
 
 PTR_STATES = {"none": "off", "wanted": "pending", "done": "done", "failed": "failed"}
 
@@ -131,7 +131,7 @@ def listing(user, range_="7d", client=None, country=None, asn=None, listed=None,
     now = now or timezone.now()
     since = _since(range_, now)
     sites = visible_sites(user, client)
-    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since)
+    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since).exclude(provenance="detection")
     rows = _profiled(rows, country, asn, listed, category)
     if q:
         rows = rows.annotate(address=_host(F("peer"))).filter(address__startswith=q.strip())
@@ -153,7 +153,7 @@ def listing(user, range_="7d", client=None, country=None, asn=None, listed=None,
             severities[source] = severity
     unit = _bucket(range_)
     sparks = {}
-    for peer, at, n in (Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since, peer__in=peers)
+    for peer, at, n in (Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since, peer__in=peers).exclude(provenance="detection")
                         .annotate(at=_trunc(range_)).values("peer", "at").annotate(n=Count("pk"))
                         .values_list("peer", "at", "n")):
         sparks.setdefault(peer, []).append((at, n))
@@ -170,7 +170,7 @@ def detail(user, address, range_="30d", now=None):
     if ip is None:
         return None
     sites = visible_sites(user)
-    seen = Observation.objects.filter(sensor__site_id__in=sites, peer=ip)
+    seen = Observation.objects.filter(sensor__site_id__in=sites, peer=ip).exclude(provenance="detection")
     incidents = list(Incident.objects.filter(site_id__in=sites, source_kind="peer", source=ip)
                      .select_related("client").order_by("-last_seen")[:LIST_MAX])
     totals = seen.aggregate(hits=Count("pk"), first_seen=Min("observed"), last_seen=Max("observed"))
@@ -204,7 +204,7 @@ def detail(user, address, range_="30d", now=None):
     rules = Counter(Finding.objects.filter(incident__in=[i.pk for i in incidents]).values_list("rule", flat=True))
     techniques = Counter()
     for slug, n in rules.items():
-        rule = RULES.get(slug)
+        rule = lookup(slug)
         for technique in (rule.attack if rule else ()):
             techniques[technique] += n
 
@@ -228,7 +228,7 @@ def detail(user, address, range_="30d", now=None):
         "range": range_, "bucket": unit, "timeline": timeline,
         "incidents": [{"id": i.pk, "client": i.client_id, "client_name": i.client.name, "severity": i.severity,
                        "state": i.state, "opened": i.opened, "last_seen": i.last_seen} for i in incidents],
-        "rules": [{"rule": slug, "title": RULES[slug].title if slug in RULES else slug, "findings": n}
+        "rules": [{"rule": slug, "title": title(slug, slug), "findings": n}
                   for slug, n in rules.most_common()],
         "attack": [{"technique": t, "findings": n} for t, n in techniques.most_common()],
         "decoys": [{"sensor": sensor, "listener": listener, "protocol": protocols.get((sensor, listener), ""),
@@ -255,7 +255,7 @@ def _protocols(sensors):
 def related(sites, ip, digests, tool_fps, asn):
     """Other sources that share something with `ip` at the same sites: a password (by keyed digest), a client
     tool fingerprint, a /24 (IPv4) or /48 (IPv6) network, or an autonomous system."""
-    others = Observation.objects.filter(sensor__site_id__in=sites).exclude(peer=ip)
+    others = Observation.objects.filter(sensor__site_id__in=sites).exclude(peer=ip).exclude(provenance="detection")
 
     def top(rows, why):
         return [{"ip": peer, "why": why, "hits": n} for peer, n in

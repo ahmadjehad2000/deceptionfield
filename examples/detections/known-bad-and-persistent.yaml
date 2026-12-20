@@ -1,0 +1,11 @@
+# A source an open blocklist already lists that keeps at it: twenty hits within the hour.
+id: known-bad-and-persistent
+title: Listed source keeps probing decoys
+severity: low
+attack: [T1595]
+why: >-
+  An open blocklist lists this source, and it hit the decoys at least twenty times within an hour. Useful for
+  blocking at the edge; on its own it is not an intrusion.
+match:
+  source.listed: true
+threshold: {count: 20, within: 1h, by: peer}

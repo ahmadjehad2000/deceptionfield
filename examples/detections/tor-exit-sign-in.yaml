@@ -1,0 +1,10 @@
+# A sign-in to a web decoy from a Tor exit.
+id: tor-exit-sign-in
+title: Sign-in to a web decoy from Tor
+severity: medium
+attack: [T1110, T1090.003]
+why: A client on a Tor exit tried to sign in to a web decoy. Tor hides who is behind it, which is the point.
+match:
+  protocol|in: [http, https]
+  credential.method|in: [basic, form]
+  source.category: tor-exit

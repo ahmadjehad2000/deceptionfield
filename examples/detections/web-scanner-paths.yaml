@@ -1,0 +1,12 @@
+# Requests for the files and admin pages web scanners look for.
+id: web-scanner-paths
+title: Web scanner looked for secrets and admin pages
+severity: medium
+attack: [T1595.003, T1552.001]
+why: >-
+  A client asked a web decoy for a path scanners try: an environment file, a Git folder, a WordPress sign-in or a
+  database admin page, from an address outside the network.
+match:
+  http.path|re: '^/(\.env|\.git/|wp-login\.php|phpmyadmin|server-status|actuator/env)'
+not:
+  source.internal: true    # An internal host doing this is worse: leave it to its own detection.

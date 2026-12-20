@@ -269,7 +269,7 @@ def finding_for(obs):
             slug = "password-spray-detected"
     if not slug:
         return None
-    rule = RULES[slug]
+    rule = RULES[slug]  # Built-in: policy and detail_rule return only RULES slugs.
     return Finding(evidence=obs, rule=rule.slug, title=rule.title, reason=rule.why, severity=rule.severity)
 
 
@@ -319,11 +319,12 @@ def ingest(sensor, events):
     return [str(event.id) for event in events]
 
 
-def admit(sensor, candidates, checks=None):
+def admit(sensor, candidates, checks=None, finding=finding_for):
     """Store new observations of one sensor, keyed by event id, with their findings and deliveries; returns them.
 
     Runs inside the caller's transaction. Already stored event ids are dropped; ValueError over a quota.
-    `checks` maps an event id to the commissioning check digest it carried."""
+    `checks` maps an event id to the commissioning check digest it carried. `finding` gives a stored
+    observation's finding or None: the built-in rules (finding_for), or a custom detection's (detections.fire)."""
     checks = checks or {}
     # Admission and deduplication share the site lock with imports and retention.
     site = Site.objects.select_for_update().get(pk=sensor.site_id)
@@ -346,7 +347,7 @@ def admit(sensor, candidates, checks=None):
             Commission.objects.filter(digest=checks[obs.event_id], revision_id=obs.revision_id,
                                       placement=obs.placement, issued__lte=obs.observed, expires__gt=obs.observed,
                                       evidence__isnull=True).update(evidence=obs)
-    record_findings(site, [finding for obs in saved if (finding := finding_for(obs))])
+    record_findings(site, [found for obs in saved if (found := finding(obs))])
     from .fetcher import enqueue
     enqueue(saved)  # The URLs a research session asked for, when [fetch] enabled.
     from .targets import targets

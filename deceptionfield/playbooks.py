@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .rules import RULES, rank
+from .rules import lookup, rank
 
 # Every action a playbook or a summary may name, with the sentence shown for it.
 ACTIONS = {
@@ -263,7 +263,7 @@ def rules_of(incident) -> list[str]:
     """The incident's rule slugs: the most severe first, then by first finding; each once."""
     rows = incident.findings.order_by("evidence__observed", "pk").values_list("rule", "severity")
     seen = dict.fromkeys(rule for rule, _ in sorted(rows, key=lambda row: -rank(row[1])
-                                                    if row[0] in RULES else 1))
+                                                    if lookup(row[0]) else 1))
     return list(seen)
 
 

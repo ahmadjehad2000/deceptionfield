@@ -1,5 +1,6 @@
 export class ApiError extends Error {
-  constructor(public status: number, public detail: unknown) {
+  // `body`: the whole JSON answer, for errors that carry more than `detail` (a detection's `line`).
+  constructor(public status: number, public detail: unknown, public body?: unknown) {
     super(typeof detail === "string" ? detail : `Request failed (${status})`);
   }
 }
@@ -58,7 +59,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
   if (!response.ok) {
     if (response.status === 401 && !isOpenCall(method.toUpperCase(), path)) goToLogin();
     const detail = data && typeof data === "object" && "detail" in data ? (data as { detail: unknown }).detail : data;
-    throw new ApiError(response.status, typeof detail === "string" || (detail && typeof detail === "object") ? detail : response.statusText || `HTTP ${response.status}`);
+    throw new ApiError(response.status, typeof detail === "string" || (detail && typeof detail === "object") ? detail : response.statusText || `HTTP ${response.status}`, data);
   }
   return data as T;
 }

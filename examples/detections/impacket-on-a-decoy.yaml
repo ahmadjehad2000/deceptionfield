@@ -1,0 +1,10 @@
+# The client fingerprint of an Impacket tool on any decoy.
+id: impacket-on-a-decoy
+title: Impacket used against a decoy
+severity: high
+attack: [T1021.002, T1047]
+why: >-
+  The client's handshake matches an Impacket tool (smbclient.py, secretsdump, mssqlclient, wmiexec). Impacket is
+  what an intruder or a red team uses to move between Windows hosts.
+match:
+  tool|contains: impacket

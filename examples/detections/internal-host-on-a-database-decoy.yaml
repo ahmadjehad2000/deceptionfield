@@ -1,0 +1,11 @@
+# One of the client's own hosts connecting to a database decoy: lateral movement rather than internet noise.
+id: internal-host-on-a-database-decoy
+title: Internal host reached a database decoy
+severity: critical
+attack: [T1210, T1046]
+why: >-
+  An internal address spoke to a SQL Server, MySQL or Redis decoy. No application is configured to use the decoy,
+  so a host inside the network is exploring it.
+match:
+  protocol|in: [mssql, mysql, redis]
+  source.internal: true

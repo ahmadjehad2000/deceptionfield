@@ -1,0 +1,12 @@
+# Several admin-style accounts tried against an SMB decoy by one source within ten minutes.
+id: smb-admin-spray
+title: Admin accounts sprayed at an SMB decoy
+severity: high
+attack: [T1021.002, T1110.003]
+why: >-
+  One source tried at least three sign-ins with administrator-style accounts against an SMB decoy within ten
+  minutes. Nothing legitimate signs in to a decoy; this is a spray or a tool walking a list of admin accounts.
+match:
+  protocol: smb
+  credential.user|in: [administrator, admin, root, sa, backup, svc_backup]
+threshold: {count: 3, within: 10m, by: peer}

@@ -12,7 +12,7 @@ from ninja.errors import HttpError
 from .. import access, ai, canaries, evidence, incidents, playbooks, sources
 from ..ai import Unavailable, summaries
 from ..models import CanaryHit, Finding, Incident, IncidentSummary, Site
-from ..rules import RULES, SEVERITIES, rank
+from ..rules import SEVERITIES, rank, techniques
 from ..states import STATES
 from .common import decode_ranked_cursor, encode_ranked_cursor, forbid
 from .schemas import ExplanationOut, IncidentDetail, IncidentOut, IncidentPage, ResolveIn
@@ -125,7 +125,7 @@ def detail(user, incident_id):
     findings = list(incident.findings.select_related("evidence__sensor").order_by("evidence__observed", "pk"))
     hits = {hit.observation_id: hit for hit in CanaryHit.objects.select_related("token").filter(
         observation_id__in=[f.evidence_id for f in findings])}
-    attack = sorted({technique for f in findings if f.rule in RULES for technique in RULES[f.rule].attack})
+    attack = sorted(techniques(f.rule for f in findings))
     timeline = [{"id": f.pk, "rule": f.rule, "title": f.title, "severity": f.severity, "disposition": f.disposition,
                  "resolution": f.resolution, "observed": f.evidence.observed, "sensor": f.evidence.sensor_id,
                  "canary": f.evidence.sensor.group == canaries.SENSOR_GROUP,
