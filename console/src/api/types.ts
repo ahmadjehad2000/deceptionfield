@@ -406,6 +406,37 @@ export interface SourceDetail {
   related: { ip: string; why: "password" | "tool" | "network" | "asn"; hits: number; profile: SourceProfile | null }[];
 }
 
+export interface Delta {
+  value: number | null;
+  previous: number | null;
+}
+
+/** GET /insights: what the decoys saw over a range, each figure against the range before. */
+export interface Insights {
+  range: SourceRange;
+  bucket: "hour" | "day";
+  since: string;
+  now: string;
+  kpis: { hits: Delta; incidents: Delta; serious: Delta; unresolved: number; sources: Delta; clients: Delta; decoys: number; mtta: Delta; mttr: Delta };
+  timeline: { t: string; hits: number; incidents: number; low: number; medium: number; high: number; critical: number }[];
+  top_sources: SourceRow[];
+  top_decoys: { sensor: string; listener: string; protocol: string; hits: number }[];
+  top_usernames: { username: string; tries: number }[];
+  rules: { rule: string; title: string; findings: number }[];
+  tactics: { id: string; short: string; name: string }[];
+  attack: { technique: string; name: string; tactics: string[]; findings: number }[];
+  funnel: { stage: string; label: string; incidents: number }[];
+  /** Seven rows, Monday first, of 24 hourly hit counts in `time_zone`. */
+  week: number[][];
+  time_zone: string;
+  countries: { country: string; name: string; hits: number }[];
+  sources: { total: number; public: number; internal: number; unprofiled: number; unlisted: number; returning: number; new: number; kinds: Record<string, number> };
+  campaigns: {
+    sources: { ip: string; clients: number; hits: number; profile: SourceProfile | null }[];
+    passwords: { label: string; clients: number; sources: number; tries: number; usernames: string[] }[];
+  } | null;
+}
+
 export interface IncidentPage {
   items: Incident[];
   next_cursor: string | null;

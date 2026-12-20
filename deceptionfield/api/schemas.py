@@ -649,6 +649,110 @@ class SourceDetailOut(Schema):
     related: list[SourceRelatedOut]
 
 
+class DeltaOut(Schema):
+    value: int | None
+    previous: int | None  # The same figure for the range before.
+
+
+class InsightKpisOut(Schema):
+    hits: DeltaOut
+    incidents: DeltaOut  # Opened in the range.
+    serious: DeltaOut  # Of those, high or critical.
+    unresolved: int  # Now, whatever the range.
+    sources: DeltaOut
+    clients: DeltaOut  # With an incident opened in the range.
+    decoys: int  # Touched in the range.
+    mtta: DeltaOut  # Mean seconds from opened to acknowledged, of the incidents opened in the range.
+    mttr: DeltaOut  # Mean seconds from opened to resolved.
+
+
+class InsightPointOut(Schema):
+    t: datetime
+    hits: int
+    incidents: int  # Opened in this bucket.
+    low: int  # Findings by severity.
+    medium: int
+    high: int
+    critical: int
+
+
+class InsightTacticOut(Schema):
+    id: str
+    short: str
+    name: str
+
+
+class InsightTechniqueOut(Schema):
+    technique: str
+    name: str
+    tactics: list[str]
+    findings: int
+
+
+class InsightStageOut(Schema):
+    stage: str
+    label: str
+    incidents: int
+
+
+class InsightCountryOut(Schema):
+    country: str
+    name: str
+    hits: int
+
+
+class InsightSourcesOut(Schema):
+    total: int
+    public: int
+    internal: int
+    unprofiled: int
+    unlisted: int  # Public sources on no blocklist.
+    returning: int  # Seen before the range.
+    new: int
+    kinds: dict[str, int]
+
+
+class CampaignSourceOut(Schema):
+    ip: str
+    clients: int
+    hits: int
+    profile: SourceProfileOut | None
+
+
+class CampaignPasswordOut(Schema):
+    label: str  # "Password 1": the password and its digest are never shown.
+    clients: int
+    sources: int
+    tries: int
+    usernames: list[str]
+
+
+class CampaignsOut(Schema):
+    sources: list[CampaignSourceOut]
+    passwords: list[CampaignPasswordOut]
+
+
+class InsightsOut(Schema):
+    range: Literal["24h", "7d", "30d", "90d"]
+    bucket: Literal["hour", "day"]
+    since: datetime
+    now: datetime
+    kpis: InsightKpisOut
+    timeline: list[InsightPointOut]
+    top_sources: list[SourceRowOut]
+    top_decoys: list[SourceDecoyOut]
+    top_usernames: list[SourceUserOut]
+    rules: list[SourceRuleOut]
+    tactics: list[InsightTacticOut]
+    attack: list[InsightTechniqueOut]
+    funnel: list[InsightStageOut]
+    week: list[list[int]]  # 7 rows (Monday first) of 24 hourly hit counts, in `time_zone`.
+    time_zone: str
+    countries: list[InsightCountryOut]
+    sources: InsightSourcesOut
+    campaigns: CampaignsOut | None  # Organization members, across all clients, only.
+
+
 class EnrichSourceOut(Schema):
     name: str  # geo, asn, ip2asn, or feed:<id>
     detail: str

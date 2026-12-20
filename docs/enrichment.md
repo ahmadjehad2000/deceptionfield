@@ -58,7 +58,7 @@ The terms above are as read when each feed was added; they are the publishers' t
 - Spamhaus is off because its terms grant no licence and forbid using its name in commercial materials. Turn it on only if your use fits them.
 - A feed's own entries for private or reserved space are ignored, so a list that names `10.0.0.0/8` can't mark your own hosts.
 
-A source that no feed lists is the normal case for a deception product: decoys catch the intruder already inside and the targeted attacker, who aren't on anyone's list yet. 
+A source that no feed lists is the normal case for a deception product: decoys catch the intruder already inside and the targeted attacker, who aren't on anyone's list yet. The [insights](insights.md) dashboard counts that share.
 
 ## How it runs
 

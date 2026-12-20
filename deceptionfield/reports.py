@@ -229,6 +229,7 @@ def collect(client, month: date, now: datetime, narrate: bool = False) -> dict:
                   if used else None),
         "notice_destinations": sum(row["scope"] != "site" for row in mine["deliveries"]),
     }
+    data.update(activity(client, start, end))
     data["recommendations"] = recommend(data)
     data["narrative"] = narrative(client, data, now) if narrate else None
     return data
@@ -241,6 +242,33 @@ NARRATIVE_SYSTEM = (
     "how well it was handled, and the one thing most worth doing next. Use only the figures given; name no "
     "person, organization or product. No markdown, no links, no lists."
 )
+
+
+def activity(client, start: datetime, end: datetime) -> dict:
+    """The month's hits on the client's decoys per day, and its busiest sources with what open data says of them
+    (sources.profiles): the report's picture of who came and when."""
+    from django.db.models import Count
+    from django.db.models.functions import TruncDay
+
+    from . import sources
+    from .models import Observation
+    rows = Observation.objects.filter(sensor__site__client=client, observed__gte=start, observed__lt=end)
+    days = dict(rows.annotate(day=TruncDay("observed")).values("day").annotate(n=Count("pk")).values_list("day", "n"))
+    daily, at = [], start
+    while at < end:
+        daily.append({"day": at.date().isoformat(), "hits": days.get(at, 0)})
+        at += timedelta(days=1)
+    busiest = list(rows.values("peer").annotate(n=Count("pk")).order_by("-n", "peer").values_list("peer", "n")[:TOP])
+    found = sources.profiles(peer for peer, _ in busiest)
+    top = []
+    for peer, n in busiest:
+        profile = found.get(peer) or {}
+        network = " ".join(part for part in (f"AS{profile['asn']}" if profile.get("asn") else "",
+                                              profile.get("as_org", "")) if part)
+        top.append({"ip": peer, "hits": n, "country": profile.get("country_name") or profile.get("country", ""),
+                    "network": "Internal" if profile.get("scope") == "private" else network,
+                    "listed": bool(profile.get("feeds")) and any(f.get("category") != "tor-exit" for f in profile["feeds"])})
+    return {"activity": {"daily": daily, "hits": sum(row["hits"] for row in daily), "top_sources": top}}
 
 
 def narrative(client, data: dict, now: datetime) -> str | None:
@@ -326,6 +354,31 @@ def _duration(seconds) -> str:
 
 def _counts(counts: dict) -> str:
     return ", ".join(f"{name} {n}" for name, n in counts.items() if n) or "none"
+
+
+def _daily_chart(daily, mm):
+    """Hits per day as thin columns on one baseline: a recessive grid, the data the only colour."""
+    from reportlab.graphics.charts.barcharts import VerticalBarChart
+    from reportlab.graphics.shapes import Drawing
+    from reportlab.lib import colors
+
+    width, height = 174 * mm, 42 * mm
+    drawing = Drawing(width, height)
+    chart = VerticalBarChart()
+    chart.x, chart.y, chart.width, chart.height = 18, 14, width - 24, height - 22
+    chart.data = [[row["hits"] for row in daily]]
+    chart.bars[0].fillColor = colors.HexColor("#257de0")
+    chart.bars[0].strokeColor = None
+    chart.barSpacing, chart.groupSpacing = 0, 2
+    chart.valueAxis.valueMin = 0
+    chart.valueAxis.strokeColor = chart.categoryAxis.strokeColor = colors.HexColor("#c2c2c2")
+    chart.valueAxis.gridStrokeColor = colors.HexColor("#e7e7e7")
+    chart.valueAxis.visibleGrid = True
+    chart.valueAxis.labels.fontSize = chart.categoryAxis.labels.fontSize = 6
+    chart.valueAxis.labels.fillColor = chart.categoryAxis.labels.fillColor = colors.HexColor("#666666")
+    chart.categoryAxis.categoryNames = [row["day"][8:] if i % 5 == 0 else "" for i, row in enumerate(daily)]
+    drawing.add(chart)
+    return drawing
 
 
 def render(data: dict, brand: dict | None = None) -> bytes:
@@ -414,6 +467,17 @@ def render(data: dict, brand: dict | None = None) -> bytes:
         story += [Spacer(1, 6), table([("Incident", "First finding", "Severity", "State")]
                                       + [(row["ref"], row["title"], row["severity"], row["state"])
                                          for row in incidents["top"]], (24, 96, 26, 28))]
+    seen = data.get("activity")  # Reports made before 0.2.4 have none.
+    if seen:
+        story += [Paragraph("Activity", heading),
+                  Paragraph(markup(f"Hits on decoys in the month: {seen['hits']}."), body)]
+        if seen["hits"]:
+            story += [Spacer(1, 4), _daily_chart(seen["daily"], mm)]
+        if seen["top_sources"]:
+            story += [Spacer(1, 6), table([("Source", "Hits", "Country", "Network", "Blocklisted")]
+                                          + [(row["ip"], str(row["hits"]), row["country"], row["network"],
+                                              "Yes" if row["listed"] else "No") for row in seen["top_sources"]],
+                                          (34, 16, 28, 74, 22))]
     story += [
         Paragraph("Time to acknowledge", heading),
         Paragraph(markup(f"Median: {_duration(acknowledge['median_seconds'])}. "

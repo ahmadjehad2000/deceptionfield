@@ -9,7 +9,7 @@ from ninja import NinjaAPI
 from ninja.errors import ValidationError
 
 from . import (audit, breadcrumbs, canaries, clients, destinations, findings, fleet, incidents, invitations, me,
-               monitoring, onboarding, org, payloads, reports, setup, sources, usage)
+               insights, monitoring, onboarding, org, payloads, reports, setup, sources, usage)
 from .auth import SessionAuth, TokenAuth
 from .common import FORBIDDEN
 
@@ -65,6 +65,7 @@ api.add_router("", usage.router)  # /usage and /usage.csv
 api.add_router("", payloads.router)  # /payloads/{sha256}
 api.add_router("", breadcrumbs.router)  # /clients/{slug}/breadcrumbs
 api.add_router("", sources.router)  # /sources[/{ip}] and /enrichment
+api.add_router("", insights.router)  # /insights
 api.add_router("/me", me.router)
 api.add_router("/clients", clients.router)
 api.add_router("/findings", findings.router)

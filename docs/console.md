@@ -34,7 +34,7 @@ The client page shows a Continue setup link while the client has no live sensor 
 
 ## Dashboard
 
-`/app/` is the ranked client overview: a table of the clients you can see, the one that most needs attention first. See [Monitoring](monitoring.md#overview-ranking) for the order; the server decides it and the console does not re-sort.
+`/app/` opens with [Insights](insights.md): headline figures against the range before, findings over time by severity, the ATT&CK techniques and kill-chain stages reached, the busiest sources, a world map, hours of the week, and (for an MSSP) what reached several clients. Under them is the ranked client overview: a table of the clients you can see, the one that most needs attention first. See [Monitoring](monitoring.md#overview-ranking) for the order; the server decides it and the console does not re-sort.
 
 - **Columns**: client (a link to its page), worst open severity, open incidents, coverage (a percent, or No plan yet), and the sensor, decoy and delivery issues in words (for example `2 silent, 1 stale`, or None).
 - **Single mode**: the page is headed Protected environment and shows the one environment's name, its open incidents and its monitoring view directly. Once the one allowed environment exists, Set up protection is replaced by a note to switch to MSSP mode.

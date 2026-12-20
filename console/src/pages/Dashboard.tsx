@@ -6,6 +6,7 @@ import { monitoringPath, portalHome } from "../portal";
 import { useLoad } from "../useLoad";
 import { useSession } from "../session";
 import { MonitoringView } from "./ClientMonitoring";
+import { Insights } from "./insights/Insights";
 import { Clients } from "./Clients";
 import { Attention, SeverityBadge } from "../components/Badge";
 import { Table } from "../components/Table";
@@ -122,7 +123,19 @@ function Home() {
         <MonitoringView slug={environment.slug} />
       </>
     );
-  else if (overview.result.state === "ready") body = <OverviewTable rows={ranked} portal={portal} />;
+  else if (overview.result.state === "ready")
+    body = (
+      <>
+        <section>
+          <h2>Insights</h2>
+          <Insights />
+        </section>
+        <section>
+          <h2>Clients needing attention</h2>
+          <OverviewTable rows={ranked} portal={portal} />
+        </section>
+      </>
+    );
 
   return (
     <section>

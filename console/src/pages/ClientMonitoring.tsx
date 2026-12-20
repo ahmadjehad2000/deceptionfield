@@ -4,6 +4,7 @@ import type { Client, ClientMonitoring as Monitoring, DecoyHealth, DeliveryHealt
 import { useSession } from "../session";
 import { useLoad } from "../useLoad";
 import { ReportsSection } from "./client/Reports";
+import { Insights } from "./insights/Insights";
 import { StateBadge } from "../components/Badge";
 import { Table } from "../components/Table";
 import {
@@ -164,6 +165,10 @@ export function MonitoringView({ slug }: { slug: string }) {
   const m = result.data;
   return (
     <>
+      <section>
+        <h2>Insights</h2>
+        <Insights client={slug} />
+      </section>
       <Surfaces coverage={m.coverage} rows={m.surfaces} />
       <Sensors rows={m.sensors} client={slug} />
       <Decoys rows={m.decoys} />

@@ -46,7 +46,8 @@ test.each(["/", "/clients/acme", "/clients/new", "/clients/acme/onboard"])("a po
   expect(nav.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([["Monitoring", "/clients/acme/monitoring"], ["Incidents", "/incidents"], ["Sources", "/sources"]]);
   // The only control on the page is signing out: no button, field or link that creates, edits or archives.
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Sign out"]);
-  expect(document.querySelectorAll("main input, main select, main textarea")).toHaveLength(0);
+  // The insights range is a filter of what is shown, not a change: the one control a portal user has.
+  expect(document.querySelectorAll("main input, main select:not(#insights-range), main textarea")).toHaveLength(0);
   expect(document.querySelector('a[href$="/new"], a[href$="/onboard"], a[href="/clients/acme"]')).toBeNull();
   expect(calls.every((c) => c.method === "GET")).toBe(true);
 });

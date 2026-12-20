@@ -10,6 +10,7 @@ Everything in a report is collected once into one set of figures; the PDF draws 
 |---|---|---|
 | Header | Organization name, client name, month, time generated | The organization's display name (its name when none is set) |
 | Incidents | Total, by severity, by resolution, still open; a table of up to ten, highest severity first, then oldest: `INC-<id>`, the title of its first finding, severity, state | Incidents the manager created in the month. An incident created earlier that was still being worked in the month is not counted. "Still open" means not resolved when the report was rendered |
+| Activity | Hits on the client's decoys in the month, a chart of hits per day, and a table of the ten busiest sources with their country, network and whether a blocklist lists them | The month's observations and the sources' [enrichment](enrichment.md). Reports made before 0.2.4 have no such section |
 | Time to acknowledge | Median, 90th percentile, and how many incidents were measured | The time from an incident's creation to its acknowledgement, over the month's incidents that have been acknowledged. The 90th percentile is the nearest rank: the value at position ceil(0.9 × n) of the sorted times. With none acknowledged it reads "not enough data" |
 | Coverage as of the render date | The coverage score and each surface's state | [Monitoring](monitoring.md) at the moment of rendering, not at the end of the month |
 | Fleet as of the render date | Sensors and decoys counted by state | The same, at the moment of rendering |

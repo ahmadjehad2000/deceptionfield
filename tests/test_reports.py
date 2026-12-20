@@ -268,3 +268,22 @@ def test_text_outside_the_font_does_not_raise(two):
                                           "logo": "data:image/png;base64,AAAA"})
     reports.tick(FIRST)
     assert ClientReport.objects.get(client_id="a").state == "ready"
+
+
+def test_activity_names_the_busiest_sources_of_the_month_only(two):
+    """The month's hits per day and its busiest sources, with what open data says of them; old reports render."""
+    from deceptionfield.models import SourceProfile
+    incident("a", 1, "high", 3)
+    incident("a", 2, "high", 3)
+    incident("b", 3, "high", 4)  # Another client's: never in a's report.
+    SourceProfile.objects.create(ip="10.0.0.1", profile={"scope": "private", "category": "internal", "feeds": []})
+    data = reports.collect(Client.objects.get(pk="a"), NOVEMBER, FIRST)
+    seen = data["activity"]
+    assert seen["hits"] == 2 and len(seen["daily"]) == 30 and seen["daily"][2] == {"day": "2026-11-03", "hits": 2}
+    assert [row["ip"] for row in seen["top_sources"]] == ["10.0.0.1", "10.0.0.2"]
+    assert seen["top_sources"][0]["network"] == "Internal"
+    text = text_of(reports.render(data))
+    assert "Hits on decoys in the month: 2." in text and "10.0.0.3" not in text
+    old = copy.deepcopy(data)
+    del old["activity"]
+    assert "Hits on decoys" not in text_of(reports.render(old))  # A report made before 0.2.4.
