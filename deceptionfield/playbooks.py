@@ -121,6 +121,22 @@ PLAYBOOKS = {
         "High. The source is past reconnaissance and staging tools: the payload says what it meant to run on a "
         "real host, and where it would report to.",
         ("identify-source", "block-payload-indicators", "review-source-activity", "check-other-decoys")),
+    "doc-token-opened": Playbook(
+        "A decoy document was opened. It holds nothing real; opening it made the reader's software fetch a "
+        "picture or follow a link that only this document names.",
+        "High. Someone is reading documents where nobody should, on a share, a mailbox or a host.",
+        ("identify-source", "find-token-exposure", "check-authorised", "review-source-activity",
+         "check-other-decoys")),
+    "k8s-honey-credential-used": Playbook(
+        "A planted kubeconfig's bait token was used against its decoy Kubernetes API, which answered as a real "
+        "one does to an account that may do nothing.",
+        "Critical. Whoever used it read the file where it was planted: that host or store is compromised.",
+        ("identify-source", "find-breadcrumb-host", "find-token-exposure", "review-source-activity", "escalate")),
+    "email-token-received": Playbook(
+        "Mail arrived for a honey address. The address appears nowhere but where it was planted.",
+        "Medium. The place the address was planted was read and its contents used: a phishing list, a spam run "
+        "or a targeted message.",
+        ("find-token-exposure", "review-source-activity", "check-other-decoys")),
     "kube-api-probed": Playbook(
         "A client spoke to a decoy Kubernetes API server. It answered as a real one does to an unknown client: "
         "nothing was reached.",

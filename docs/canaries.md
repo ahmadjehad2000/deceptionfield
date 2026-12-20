@@ -77,6 +77,32 @@ docker compose --project-directory "$DF_HOME" --profile dns up -d canary-dns
 
 The service reads the manager's config read-only and runs with a read-only file system, no capabilities and `no-new-privileges`. It is on two networks: `database` (internal, shared with PostgreSQL, the manager and the worker) and its own `dns` network, which is not internal because Docker cannot publish a port from an internal network. No other service joins `dns`. The isolation comes from the code: `canary-dns` only answers on its socket and opens no outbound connection other than to the database. It listens on 5353 in the container, so it needs no privilege; Docker publishes it on `DF_CANARY_DNS_PUBLISH`. It restarts on failure at most 5 times, so a missing zone stops it instead of looping. Open UDP port 53 to it in your firewall.
 
+## File tokens
+
+A file token is a file to download from the token's row (**Download**) and plant. It is built when you download it, with the token's address in it and the same decoy text for every token of its kind: the token's label, your note on where you planted it, is never in the file.
+
+| Kind | The file | It calls home when | Rule |
+|---|---|---|---|
+| Word document (`word_doc`) | `.docx` with a linked picture | Word opens it and loads the picture: not in Protected View, which files from mail or the internet open in | `doc-token-opened` (high) |
+| Excel workbook (`excel_doc`) | `.xlsx` with a linked picture | Excel opens it and loads the picture, as above | `doc-token-opened` |
+| PDF document (`pdf_doc`) | `.pdf` with an open action | a reader follows the action: Acrobat asks first, browser viewers never follow it | `doc-token-opened` |
+| Cloned-site script (`web_clone`) | `beacon.js` | a copy of your site runs it on a host name not in its `allowed` list; the hit names that host | `canary-token-triggered` |
+| QR code (`qr_code`) | PNG of the token's link | the code is scanned and followed | `canary-token-triggered` |
+| Windows folder (`win_folder`) | `desktop.ini` | Explorer shows the folder and looks up its icon, naming user, computer and domain | `canary-token-triggered` |
+| Sensitive command (`sens_cmd`) | `.reg` file | the watched program (`whoami.exe`) exits and Windows runs the monitor, naming user and computer | `canary-token-triggered` |
+| WireGuard configuration (`wireguard`) | `.conf` | `wg-quick` brings the tunnel up and resolves its endpoint | `canary-token-triggered` |
+| MySQL dump (`sql_dump`) | `.sql` | it is imported into MariaDB, or MySQL before 8.4, as a user that may set up replication | `canary-token-triggered` |
+| Kubeconfig (`kubeconfig`) | `kubeconfig` with a bait token | a client uses it: every request reaches the token's decoy Kubernetes API at `<base>/k/<ident>` | `k8s-honey-credential-used` (critical) with the bait token, `kube-api-probed` (medium) without |
+| Email address (`email`) | none: plant `<ident>@<zone>` | mail arrives for it at the canary SMTP service | `email-token-received` (medium) |
+
+The document, script and QR tokens call home through the URL token path (`/c/<ident>/…`), and an Office document's picture is answered with the 1x1 GIF. The folder, command, WireGuard and dump tokens call home through DNS, so they need the delegated zone and `canary-dns`. A hit's labels left of the ident (`alice.ws-17.corp.ini.<ident>.<zone>`) are kept, which is how a folder or command token names the user and computer.
+
+**Decoy Kubernetes API.** It answers `/version` to anyone, the discovery documents (`/api`, `/apis`) to the bait token, and `403 Forbidden` for every resource, as a cluster does for an account that may do nothing; without the bait token, `401`. A hit keeps the method, the path and whether the bait token was presented, never a presented token.
+
+**Email tokens.** Run the canary SMTP service (`docker compose --profile email up -d canary-smtp`), publish it on port 25 (`DF_CANARY_SMTP_PUBLISH=0.0.0.0:25`), and point the zone's MX record at this host. It accepts mail only for active email tokens' addresses (550 for any other) and relays nothing. Of a message it keeps the envelope sender, the sending server's HELO name and address, and the subject, each cut to 120 characters; it reads the body only to find its end and keeps none of it.
+
+Not offered: a credit-card token. Card use can only be seen through a card issuer, and a token that cannot see its use would only pretend to.
+
 ## What a hit records
 
 | | URL hit | DNS hit |

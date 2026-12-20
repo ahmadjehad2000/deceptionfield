@@ -250,7 +250,9 @@ def hit(request, ident, rest=""):
     key = ident[:64]
     if "\x00" in key:  # PostgreSQL refuses NUL in text; no ident has one.
         key = ""
-    response_kind = CanaryToken.objects.filter(ident=key, kind="url").values_list("response", flat=True).first()
+    row = CanaryToken.objects.filter(ident=key, kind__in=canaries.VIA["url"]).values_list("kind", "response").first()
+    # A file token that calls home through this path (a document's picture, a page's script) gets an image.
+    response_kind = None if row is None else "gif" if row[0] != "url" else row[1]
     if request.method not in METHODS:
         response = HttpResponseNotAllowed(METHODS)
     else:
@@ -430,3 +432,44 @@ def agent(request, ident, rest=""):
         return _answer(request, key, "agent_card", tripwires.CARD_READ, {"path": path},
                        aitraps.agent_card(key, base))
     return _not_found()
+
+
+KUBE_VERSION = {"major": "1", "minor": "30", "gitVersion": "v1.30.6", "gitCommit": "", "gitTreeState": "clean",
+                "buildDate": "2026-10-22T20:11:04Z", "goVersion": "go1.22.8", "compiler": "gc",
+                "platform": "linux/amd64"}
+
+
+def _kube_status(code, reason, message):
+    return {"kind": "Status", "apiVersion": "v1", "metadata": {}, "status": "Failure", "message": message,
+            "reason": reason, "code": code}
+
+
+@csrf_exempt
+def kube(request, ident, rest=""):
+    """The decoy Kubernetes API a kubeconfig token points at. Every request is a hit: with the bait token it is the
+    token used (`kube-key-used`), without it a probe (`kube-probed`). It answers as an API server does to an account
+    that may do nothing: the version and the discovery documents, and 403 for every resource; without the token,
+    401. The hit keeps the method, the path and whether the token matched, never a presented token."""
+    key, lure = _lure(ident, "kubeconfig")
+    if lure is None:
+        return _not_found()
+    scheme, _, bearer = request.headers.get("Authorization", "").partition(" ")
+    state = aitraps.key_state([bearer.strip() if scheme.lower() == "bearer" else ""], lure["token"])
+    path = "/" + (rest or "").strip("/")
+    detail = {"method": aitraps.verb(request.method), "path": aitraps.clean(path, aitraps.PATH_MAX), "token": state}
+    outcome = tripwires.KUBE_USED if state == "matched" else tripwires.KUBE_PROBED
+    if path in ("/version", "/version/"):
+        return _answer(request, key, "kubeconfig", outcome, detail, KUBE_VERSION)
+    if state != "matched":
+        return _answer(request, key, "kubeconfig", outcome, detail, _kube_status(401, "Unauthorized", "Unauthorized"), 401)
+    if path == "/api":
+        return _answer(request, key, "kubeconfig", outcome, detail, {"kind": "APIVersions", "versions": ["v1"],
+                       "serverAddressByClientCIDRs": [{"clientCIDR": "0.0.0.0/0", "serverAddress": "10.0.0.1:6443"}]})
+    if path == "/apis":
+        return _answer(request, key, "kubeconfig", outcome, detail, {"kind": "APIGroupList", "apiVersion": "v1", "groups": []})
+    parts = [p for p in path.split("/") if p]
+    resource = parts[-1] if parts else "resources"
+    message = (f'{resource} is forbidden: User "system:serviceaccount:default:deploy-bot" cannot '
+               f'{"list" if request.method == "GET" else "create"} resource "{resource}" in API group "" '
+               'in the namespace "default"')
+    return _answer(request, key, "kubeconfig", outcome, detail, _kube_status(403, "Forbidden", aitraps.clean(message, 400)), 403)

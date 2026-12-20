@@ -127,6 +127,23 @@ services:
     security_opt: ["no-new-privileges:true"]
     volumes: ["tor-data:/var/lib/tor"]
     networks: [fetch,egress]
+  canary-smtp:
+    # The mail server of email tokens' addresses (<ident>@DF_CANARY_DNS_ZONE): point the zone's MX at this host
+    # and publish DF_CANARY_SMTP_PUBLISH on port 25. It keeps the sender and the subject, never a body.
+    profiles: [email]
+    restart: on-failure:5
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    image: *image
+    command: ["--config","/config/manager.toml","canary-smtp","--bind","0.0.0.0:2525"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
+    environment:
+      DF_CANARY_DNS_ZONE: ${DF_CANARY_DNS_ZONE:-}
+    ports: ["${DF_CANARY_SMTP_PUBLISH:-127.0.0.1:2525}:2525"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [database,smtp]
   cowrie:
     profiles: [ssh]
     image: cowrie/cowrie:3.1.8@sha256:115ed9b682dce64a112d6185dcd64c94969599e5b63f13c3e85927a9b2f0292f
@@ -153,5 +170,6 @@ networks:
   entry: {}
   egress: {}  # The workers send outbound (notices, tickets, SIEM, AI and cloud providers); nothing listens on it.
   dns: {}
-  fetch: {internal: true}  # The fetch worker and Tor: no route out but Tor's.
+  fetch: {internal: true}
+  smtp: {}  # canary-smtp only: it publishes a port, which an internal network cannot.  # The fetch worker and Tor: no route out but Tor's.
 

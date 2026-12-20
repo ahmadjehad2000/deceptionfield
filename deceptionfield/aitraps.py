@@ -121,6 +121,8 @@ def sound(kind: str, lure) -> bool:
         return isinstance(lure.get("key"), str)
     if kind == "ai_doc":
         return lure.get("form") in tripwires.AI_DOC_FORMS
+    if kind == "kubeconfig":
+        return isinstance(lure.get("token"), str)
     return True
 
 

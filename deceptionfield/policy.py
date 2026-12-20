@@ -8,6 +8,10 @@ LOG_RULES = {"key-used": "cloud-key-used", "signed-in": "honey-identity-signin",
 AI_RULES = {"tools-listed": "ai-tool-enumerated", "tool-called": "ai-decoy-tool-called",
             "llm-key-used": "ai-honey-key-used", "canary-followed": "ai-canary-followed",
             "card-read": "ai-agent-card-read", "task-sent": "ai-agent-task-sent"}
+# What a file token saw (tripwires.FILE_KINDS); a file token that calls home as a URL or DNS token does raises
+# canary-token-triggered.
+FILE_RULES = {"doc-opened": "doc-token-opened", "kube-key-used": "k8s-honey-credential-used",
+              "kube-probed": "kube-api-probed", "mail-received": "email-token-received"}
 
 
 def matched_exception(rules, placement, peer, topology, observed):
@@ -65,6 +69,8 @@ def finding_rule(outcome, audience, exception):
         return LOG_RULES[outcome]
     if outcome in AI_RULES:
         return AI_RULES[outcome]
+    if outcome in FILE_RULES:
+        return FILE_RULES[outcome]
     if exception:
         return ""
     if outcome == "retrieved":  # The fetch worker retrieved a payload a session asked for (fetcher.py).

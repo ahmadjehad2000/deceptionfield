@@ -3,11 +3,11 @@
 from contextlib import contextmanager
 
 from django.conf import settings
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from ninja import Router, Status
 from ninja.errors import HttpError
 
-from .. import access, adkit, canaries, cloud, onboarding
+from .. import access, adkit, canaries, cloud, onboarding, tokenfiles
 from ..models import CanaryToken
 from .clients import _admin_client
 from .common import forbid
@@ -96,6 +96,24 @@ def canary_kit(request, token_id: int, spn: str = adkit.DEFAULT_SPN):
         if token.kind != "ad_user":
             raise ValueError("Only an AD account token has a kit")
         return adkit.kit(token.lure["account"], token.lure["key"], canaries.ingest_url(token, _base_url(request)), spn)
+
+
+@router.get("/canaries/{token_id}/file")
+def canary_file(request, token_id: int):
+    """The file of a file token (tokenfiles.build) to download and plant: a document, a script, a QR code, a
+    configuration. Built on request with the token's call-home address, never stored. 422 for a token with no file
+    (an email address has none) and for one that calls home through DNS while no zone is set."""
+    token = CanaryToken.objects.filter(pk=token_id).select_related("site").first()
+    if token is None:
+        raise Http404
+    _admin_client(request.auth, token.site.client_id)
+    with _refusals():
+        name, content_type, body = tokenfiles.build(token, _base_url(request))
+    response = HttpResponse(body, content_type=content_type)
+    response["Content-Disposition"] = f'attachment; filename="{name}"'
+    response["X-Content-Type-Options"] = "nosniff"
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @router.post("/canaries/{token_id}/decoy-file", response={201: onboarding.PlanItem}, exclude_none=True)

@@ -15,6 +15,17 @@ export const KIND: Record<CanaryKind, string> = {
   llm_key: "Honey LLM API key",
   ai_doc: "Canary document",
   agent_card: "Decoy agent card",
+  word_doc: "Word document",
+  excel_doc: "Excel workbook",
+  pdf_doc: "PDF document",
+  web_clone: "Cloned-site script",
+  qr_code: "QR code",
+  win_folder: "Windows folder",
+  sens_cmd: "Sensitive command (Windows)",
+  wireguard: "WireGuard configuration",
+  sql_dump: "MySQL dump",
+  kubeconfig: "Kubeconfig",
+  email: "Email address",
 };
 
 export const FORM: Record<CanaryForm, string> = { runbook: "Runbook", skill: "Skill file", hidden: "Hidden paragraph" };
@@ -22,10 +33,13 @@ export const FORM: Record<CanaryForm, string> = { runbook: "Runbook", skill: "Sk
 export const HAS_FORM: Record<CanaryKind, boolean> = {
   url: false, dns: false, aws_key: false, azure_app: false, gcp_key: false, entra_user: false, ad_user: false,
   mcp_server: false, llm_key: false, ai_doc: true, agent_card: false,
+  word_doc: false, excel_doc: false, pdf_doc: false, web_clone: false, qr_code: false, win_folder: false, sens_cmd: false, wireguard: false, sql_dump: false, kubeconfig: false, email: false,
 };
 
 export const KIND_GROUPS: { label: string; kinds: CanaryKind[] }[] = [
-  { label: "Links", kinds: ["url", "dns"] },
+  { label: "Links", kinds: ["url", "dns", "email"] },
+  { label: "Documents and files", kinds: ["word_doc", "excel_doc", "pdf_doc", "qr_code", "web_clone", "win_folder", "sens_cmd"] },
+  { label: "Infrastructure", kinds: ["kubeconfig", "wireguard", "sql_dump"] },
   { label: "Cloud", kinds: ["aws_key", "azure_app", "gcp_key"] },
   { label: "Identity", kinds: ["entra_user", "ad_user"] },
   { label: "AI agents", kinds: ["mcp_server", "llm_key", "ai_doc", "agent_card"] },
@@ -78,6 +92,17 @@ export const KIND_FIELDS: Record<CanaryKind, FieldSpec[]> = {
   llm_key: [],
   ai_doc: [],
   agent_card: [],
+  word_doc: [],
+  excel_doc: [],
+  pdf_doc: [],
+  web_clone: [],
+  qr_code: [],
+  win_folder: [],
+  sens_cmd: [],
+  wireguard: [],
+  sql_dump: [],
+  kubeconfig: [],
+  email: [],
 };
 
 /** What to create on the provider's side, and that it must be powerless. "" where there is nothing to create. */
@@ -92,11 +117,22 @@ export const KIND_HELP: Record<CanaryKind, string> = {
   llm_key: "Nothing to create first. The token comes with a bait API key and an endpoint of its own: plant them as an environment file. Any request to the endpoint is an alert.",
   ai_doc: "Nothing to create first. The token is a text that tells an automated reader to fetch its link: plant it where an AI agent would read it. A fetch is an alert.",
   agent_card: "Nothing to create first. The token is an agent card of its own: plant its link where agents look for other agents. Reading the card is a low alert; sending it a task is high.",
+  word_doc: "Nothing to create first. Download the document from the token's row and plant it where only an intruder would open it.",
+  excel_doc: "Nothing to create first. Download the workbook from the token's row and plant it where only an intruder would open it.",
+  pdf_doc: "Nothing to create first. Download the PDF from the token's row. Acrobat asks before it calls home and browser viewers never do, so a missing hit proves nothing.",
+  web_clone: "Nothing to create first. Download the script, put your own host names in it and add it to your site: a copy of the site served from anywhere else calls home with its host name.",
+  qr_code: "Nothing to create first. Download the code and print or place it where only an intruder would scan it.",
+  win_folder: "Needs the DNS zone. Download desktop.ini and put it in a folder an intruder would browse; Explorer calls home with the user, computer and domain.",
+  sens_cmd: "Needs the DNS zone. Download the .reg file and import it on the host to watch: whenever whoami.exe exits, it calls home with the user and computer.",
+  wireguard: "Needs the DNS zone. Download the configuration and plant it with VPN profiles: bringing the tunnel up calls home.",
+  sql_dump: "Needs the DNS zone. Download the dump and plant it with your backups: importing it into MariaDB or MySQL before 8.4 calls home.",
+  kubeconfig: "Nothing to create first. Download the kubeconfig and plant it where an intruder would look for cluster access. Using its bait token is critical.",
+  email: "Needs the DNS zone, an MX record for it and the canary SMTP service. Plant the address where only an intruder would find it.",
   ad_user: "Choose a plausible service account name that does not exist yet. After creating the token, download its two scripts from the token's row: one creates the account, the other forwards its events from your domain controllers. The account must be powerless: leave it out of every group.",
 };
 
 /** The connector type that reads a kind's hits; null where none is needed (an AD account's are posted by its forwarder). */
-export const READER: Record<CanaryKind, ConnectorType | null> = { url: null, dns: null, aws_key: "aws", azure_app: "azure", gcp_key: "gcp", entra_user: "azure", ad_user: null, mcp_server: null, llm_key: null, ai_doc: null, agent_card: null };
+export const READER: Record<CanaryKind, ConnectorType | null> = { url: null, dns: null, aws_key: "aws", azure_app: "azure", gcp_key: "gcp", entra_user: "azure", ad_user: null, mcp_server: null, llm_key: null, ai_doc: null, agent_card: null, word_doc: null, excel_doc: null, pdf_doc: null, web_clone: null, qr_code: null, win_folder: null, sens_cmd: null, wireguard: null, sql_dump: null, kubeconfig: null, email: null };
 
 /** The form's fields. `response` is null unless the kind is a link; the three texts belong to the chosen kind. */
 export interface Draft {

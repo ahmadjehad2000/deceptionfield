@@ -9,7 +9,7 @@ import { CANARY_STATE, CANARY_STATE_TONE, CONNECTOR_TYPE, siteName } from "../..
 import { exactTime, Time } from "../../time";
 import { useLoad } from "../../useLoad";
 import { bodyOf, EMPTY, FORM, HAS_FORM, KIND, KIND_FIELDS, KIND_GROUPS, KIND_HELP, problemOf, READER, withKind, type Draft, type FieldSpec } from "./canaryKinds";
-import { AdKitDownloads, Plant } from "./Tripwires";
+import { AdKitDownloads, FileToken, Plant } from "./Tripwires";
 
 export { withKind, type Draft };
 
@@ -208,7 +208,9 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
       {create.kind === "created" && (
         <div className="panel">
           <p>Token created. Plant it where an intruder would look. It is shown in the table below as well.</p>
-          {create.token.lure.plant ? (
+          {create.token.lure.how ? (
+            <FileToken token={create.token} focusOnMount />
+          ) : create.token.lure.plant ? (
             <>
               <Plant token={create.token} focusOnMount />
               {create.token.kind === "ad_user" && <p className="muted">Its two scripts are on the token's row below: choose What to plant.</p>}
@@ -232,7 +234,7 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
             </thead>
             <tbody>
               {list.result.data.items.map((t) => {
-                const shown = open === t.id && !!t.lure.plant;
+                const shown = open === t.id && !!(t.lure.plant || t.lure.how);
                 return (
                   <Fragment key={t.id}>
                     <tr className={shown ? "opened" : undefined}>
@@ -261,7 +263,7 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
                         {unseen(t) > 0 && <span className="muted">+{unseen(t)} more</span>}
                       </td>
                       <td className="row-actions">
-                        {t.lure.plant && (
+                        {(t.lure.plant || t.lure.how) && (
                           <button type="button" aria-expanded={shown} aria-controls={`canary-plant-${t.id}`} aria-label={`What to plant for ${t.label}`} onClick={() => setOpen(shown ? null : t.id)}>What to plant</button>
                         )}
                         <button type="button" data-canary-action={t.id} aria-disabled={row.step === "saving"} aria-label={`${t.state === "active" ? "Disable" : "Enable"} ${t.label}`} onClick={() => move(t, t.state === "active" ? "disable" : "enable")}>
@@ -274,6 +276,7 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
                       <tr className="detail" id={`canary-plant-${t.id}`}>
                         <td colSpan={8}>
                           <Plant token={t} />
+                          <FileToken token={t} />
                           {t.kind === "ad_user" && <AdKitDownloads token={t} />}
                         </td>
                       </tr>

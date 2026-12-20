@@ -20,6 +20,7 @@ urlpatterns = [
     re_path(r"^l/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.llm),  # A honey LLM key's endpoint.
     re_path(r"^d/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.document),  # A canary document calling home.
     re_path(r"^a/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.agent),  # A decoy agent card and its endpoint.
+    re_path(r"^k/(?P<ident>[^/]*)(?:/(?P<rest>.*))?$", canaryhttp.kube),  # A kubeconfig token's decoy Kubernetes API.
     path("app/", console.shell), re_path(r"^app/.*$", console.shell),
     path("",views.findings),
     path("findings/<int:pk>/packet/", views.packet, name="packet"),

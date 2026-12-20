@@ -24,3 +24,5 @@ services:
     image: deceptionfield:dev
   fetch-worker:
     image: deceptionfield:dev
+  canary-smtp:
+    image: deceptionfield:dev

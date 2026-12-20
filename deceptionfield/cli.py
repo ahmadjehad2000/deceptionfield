@@ -70,8 +70,9 @@ DRAIN_TIMEOUT = 5  # Seconds canary-dns spends recording queued hits after it st
 
 def active_dns_idents():
     """The idents of the active DNS tokens: the set canary-dns records hits for."""
+    from .canaries import VIA
     from .models import CanaryToken
-    return list(CanaryToken.objects.filter(kind="dns", state="active").values_list("ident", flat=True))
+    return list(CanaryToken.objects.filter(kind__in=VIA["dns"], state="active").values_list("ident", flat=True))
 
 
 def _load_active_dns_idents():
@@ -116,6 +117,65 @@ def run_canary_dns(args):
         left = canaryhttp.recorder.drain(timeout=DRAIN_TIMEOUT)
         if left:
             logging.getLogger(__name__).warning("canary-dns stopped with %d canary hits unrecorded", left)
+
+
+def run_canary_smtp(args):
+    """`canary-smtp`: the mail server of email tokens' addresses under DF_CANARY_DNS_ZONE."""
+    import asyncio
+    import logging
+    import signal
+
+    from django.conf import settings
+
+    from . import canarydns, canaryhttp, canarysmtp
+
+    zone = settings.CANARY_DNS_ZONE
+    if not zone:
+        print("canary-smtp: set DF_CANARY_DNS_ZONE: email tokens' addresses are under it", file=sys.stderr)
+        raise SystemExit(1)
+    try:
+        bind = canarydns.parse_bind(args.bind)
+    except ValueError as exc:
+        print(f"canary-smtp: {exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    idents = canarydns.KnownIdents(_load_active_email_idents)
+    idents.refresh()
+
+    async def main():
+        stop = asyncio.Event()
+        asyncio.get_running_loop().add_signal_handler(signal.SIGTERM, stop.set)
+        import threading
+        stopped = threading.Event()
+        idents.start(stopped)
+        try:
+            await canarysmtp.serve(bind, zone, idents.__contains__,
+                                   lambda ident, source, detail: queue_canary_hit(ident, "email", source, detail), stop)
+        finally:
+            stopped.set()
+
+    try:
+        asyncio.run(main())
+    except OSError as exc:
+        print(f"canary-smtp: cannot listen on {args.bind}: {exc.strerror or exc}", file=sys.stderr)
+        raise SystemExit(1) from None
+    except KeyboardInterrupt:
+        pass
+    finally:
+        left = canaryhttp.recorder.drain(timeout=DRAIN_TIMEOUT)
+        if left:
+            logging.getLogger(__name__).warning("canary-smtp stopped with %d canary hits unrecorded", left)
+
+
+def _load_active_email_idents():
+    from django.db import close_old_connections
+
+    from .models import CanaryToken
+    close_old_connections()
+    try:
+        return list(CanaryToken.objects.filter(kind="email", state="active").values_list("ident", flat=True))
+    finally:
+        close_old_connections()
 
 
 def run_research_export(args):
@@ -245,6 +305,8 @@ def main():
     canary_dns = commands.add_parser("canary-dns", help="Answer DNS canary tokens for DF_CANARY_DNS_ZONE (UDP)")
     canary_dns.add_argument("--bind", default=os.environ.get("DF_CANARY_DNS_BIND") or "0.0.0.0:53",
                             help="HOST:PORT or [V6]:PORT (default DF_CANARY_DNS_BIND, else 0.0.0.0:53)")
+    canary_smtp = commands.add_parser("canary-smtp", help="Receive mail for email tokens under DF_CANARY_DNS_ZONE")
+    canary_smtp.add_argument("--bind", default="0.0.0.0:2525", help="HOST:PORT or [V6]:PORT (default 0.0.0.0:2525)")
     commands.add_parser("worker").add_argument("--once",action="store_true")
     commands.add_parser("intel-worker").add_argument("--once",action="store_true")
     commands.add_parser("fetch-worker", help="Fetch the payloads research sessions asked for, through [fetch] egress"
@@ -346,6 +408,8 @@ def main():
         from django.core.wsgi import get_wsgi_application
         from waitress import serve
         serve(get_wsgi_application(),host=args.bind,port=args.port,max_request_body_size=524288)
+    elif args.action == "canary-smtp":
+        run_canary_smtp(args)
     elif args.action == "canary-dns":
         run_canary_dns(args)
     elif args.action == "worker":

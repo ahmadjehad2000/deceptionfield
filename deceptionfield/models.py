@@ -13,7 +13,8 @@ from .psa import TICKET_STATES
 from .reports import REPORT_REASONS, REPORT_STATES
 from .rules import SEVERITIES
 from .states import EVENTS, RESOLVE_REASONS, SOURCE_KINDS, STATES
-from .tripwires import AI_DOC_FORMS, AI_KINDS, DIRECT_KINDS, KINDS as TOKEN_KINDS, LOG_KINDS, MATCH, URL_KINDS
+from .tripwires import (AI_DOC_FORMS, AI_KINDS, DIRECT_KINDS, FILE_KINDS, KINDS as TOKEN_KINDS, LOG_KINDS, MATCH,
+                        URL_KINDS)
 from .usage import USAGE_STATES
 
 
@@ -229,7 +230,7 @@ class CanaryToken(models.Model):
                                    | models.Q(state="disabled", disabled_at__isnull=False),
                                    name="canarytoken_disabled_matches_state"),
             models.CheckConstraint(condition=models.Q(kind="url", response__in=("gif", "notfound"))
-                                   | models.Q(kind__in=("dns", *LOG_KINDS, *AI_KINDS), response=""),
+                                   | models.Q(kind__in=("dns", *LOG_KINDS, *AI_KINDS, *FILE_KINDS), response=""),
                                    name="canarytoken_response_per_kind"),
             models.CheckConstraint(condition=_match_per_kind(), name="canarytoken_match_per_kind"),
             # `has_key` as well as `in`: a missing key makes the `in` test NULL, which a check constraint lets through.
@@ -240,7 +241,9 @@ class CanaryToken(models.Model):
                                    | models.Q(kind="mcp_server") & _lure_is("tools", "array")
                                    | models.Q(kind="llm_key") & _lure_is("key", "string")
                                    | models.Q(kind="ai_doc", lure__has_key="form", lure__form__in=AI_DOC_FORMS)
-                                   | models.Q(kind="agent_card", lure={}),
+                                   | models.Q(kind="agent_card", lure={})
+                                   | models.Q(kind="kubeconfig") & _lure_is("token", "string")
+                                   | models.Q(kind__in=[k for k in FILE_KINDS if k != "kubeconfig"], lure={}),
                                    name="canarytoken_lure_per_kind"),
             models.UniqueConstraint(fields=["kind", "match"], condition=~models.Q(match=""),
                                     name="canarytoken_match_unique"),

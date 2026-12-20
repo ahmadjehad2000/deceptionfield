@@ -71,6 +71,16 @@ RULES = {rule.slug: rule for rule in (
     Rule("kube-api-probed", "Decoy Kubernetes API probed", "medium", ("T1613",),
          "A client spoke to a decoy Kubernetes API server, which nothing legitimate is configured to use. The "
          "evidence lists what it asked for and whether it presented a token.", "peer"),
+    Rule("doc-token-opened", "Decoy document opened", "high", ("T1213", "T1005"),
+         "A decoy document planted where nobody has a reason to open it was opened: Word or Excel loaded its "
+         "linked picture, or a PDF reader followed its open action. Whoever opened it is browsing where they "
+         "should not. The token's label says where it was planted.", "peer"),
+    Rule("k8s-honey-credential-used", "Honey Kubernetes credential used", "critical", ("T1552.007", "T1078"),
+         "A client used the bait token of a planted kubeconfig against its decoy Kubernetes API. Whoever did found "
+         "the file where it was planted, read it and tried the cluster. The token's label says where.", "peer"),
+    Rule("email-token-received", "Mail sent to a honey address", "medium", ("T1114", "T1589.002"),
+         "Mail arrived for an address planted where only an intruder would find it: a contact list, a mailbox "
+         "export, a configuration file. The sender and the sending server are in the evidence.", "peer"),
     Rule("canary-token-triggered", "Canary token triggered", "high", ("T1552", "T1213"),
          "Someone followed or resolved a canary token planted outside the decoy fleet. "
          "The token's label says where it was planted.", "peer"),

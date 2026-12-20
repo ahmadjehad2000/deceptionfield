@@ -32,6 +32,24 @@ export function Plant({ token, focusOnMount = false }: { token: Canary; focusOnM
   );
 }
 
+/** A file token: how to plant it, and its file to download (built by the server with the token's address), or for
+ *  an email token the address to plant. */
+export function FileToken({ token, focusOnMount = false }: { token: Canary; focusOnMount?: boolean }) {
+  if (!token.lure.how) return null;
+  return (
+    <>
+      <p>{token.lure.how}</p>
+      {token.lure.file ? (
+        <p className="actions">
+          <a className="button primary" href={`/api/v1/canaries/${token.id}/file`} download={token.lure.file} aria-label={`Download ${token.lure.file} for ${token.label}`}>Download {token.lure.file}</a>
+        </p>
+      ) : token.trigger ? (
+        <CopyBox label={`Plant this address for ${token.label}`} value={token.trigger} rows={1} focusOnMount={focusOnMount} />
+      ) : null}
+    </>
+  );
+}
+
 type KitState = { step: "idle" } | { step: "loading" } | { step: "got"; events: number[] } | { step: "failed"; message: string };
 
 /** The two scripts of an AD account token. Each button asks the kit route again, so the SPN typed is the SPN used. */

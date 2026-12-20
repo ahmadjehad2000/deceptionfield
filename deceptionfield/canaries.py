@@ -42,12 +42,17 @@ NO_BASE = "Set DF_CANARY_BASE_URL or public_url first: a decoy file names the ad
 WINDOW = timedelta(seconds=60)  # The rate cap: later hits inside a recorded hit's window are folded into it.
 LISTENERS = {"url": "canary-url", "dns": "canary-dns", "aws_key": "cloud-aws", "azure_app": "cloud-azure",
              "gcp_key": "cloud-gcp", "entra_user": "identity-entra", "ad_user": "identity-ad",
-             "mcp_server": "ai-mcp", "llm_key": "ai-llm", "ai_doc": "ai-doc", "agent_card": "ai-card"}
+             "mcp_server": "ai-mcp", "llm_key": "ai-llm", "ai_doc": "ai-doc", "agent_card": "ai-card",
+             **{kind: "token-" + kind.replace("_", "-") for kind in tripwires.FILE_KINDS}}
 # A URL hit's source is the socket peer, perhaps a proxy, and so is an AI-agent tripwire's; a DNS hit's is always
 # the querying resolver; a log hit's is the caller address the provider or the domain controller wrote down.
 TOPOLOGY = {"url": "unknown", "dns": "intermediary", **dict.fromkeys(tripwires.CLOUD_KINDS, "cloud-log"),
             **dict.fromkeys(tripwires.IDENTITY_KINDS, "identity-log"),
-            **dict.fromkeys(tripwires.AI_KINDS, "unknown")}
+            **dict.fromkeys(tripwires.AI_KINDS, "unknown"),
+            **dict.fromkeys((*tripwires.BEACON_URL_KINDS, "kubeconfig"), "unknown"),
+            **dict.fromkeys(tripwires.BEACON_DNS_KINDS, "intermediary"), "email": "intermediary"}
+# The family a URL or DNS hit came through, and the kinds a hit through it may belong to.
+VIA = {"url": ("url", *tripwires.BEACON_URL_KINDS), "dns": ("dns", *tripwires.BEACON_DNS_KINDS)}
 EVENT_ID_MAX = 200
 EVENT_KEEP = timedelta(days=8)  # How long a counted event id is remembered; no reader looks back so far.
 IN_USE = "This identifier is already a tripwire"
@@ -72,7 +77,13 @@ LINK_PREVIEWS = (
 KIND_NAMES = {"url": "URL token", "dns": "DNS token", "aws_key": "Honey AWS key",
               "azure_app": "Honey Azure application", "gcp_key": "Honey GCP service account",
               "entra_user": "Honey Entra user", "ad_user": "Honey AD account", "mcp_server": "Decoy MCP server",
-              "llm_key": "Honey LLM API key", "ai_doc": "Canary document", "agent_card": "Decoy agent card"}
+              "llm_key": "Honey LLM API key", "ai_doc": "Canary document", "agent_card": "Decoy agent card",
+              "word_doc": "Word document", "excel_doc": "Excel workbook", "pdf_doc": "PDF document",
+              "web_clone": "Cloned-site script", "qr_code": "QR code", "win_folder": "Windows folder",
+              "sens_cmd": "Sensitive command", "wireguard": "WireGuard config", "sql_dump": "MySQL dump",
+              "kubeconfig": "Kubeconfig", "email": "Email address"}
+# The file tokens that need the DNS zone: they call home through it.
+ZONE_KINDS = (*tripwires.BEACON_DNS_KINDS, "email")
 # Fetchers that act for an AI agent or a script, by user agent (case-insensitive substring). Checked before the
 # browser test, since several of them also say "Mozilla".
 AGENT_FETCHERS = ("ChatGPT-User", "GPTBot",
@@ -128,9 +139,11 @@ def _response(kind, response):
         if not settings.CANARY_DNS_ZONE:
             raise ValueError(NO_ZONE)
         return ""
-    if kind in tripwires.LOG_KINDS + tripwires.AI_KINDS:
+    if kind in tripwires.LOG_KINDS + tripwires.AI_KINDS + tripwires.FILE_KINDS:
         if response is not None:
             raise ValueError("Only a URL token has a response")
+        if kind in ZONE_KINDS and not settings.CANARY_DNS_ZONE:
+            raise ValueError(f"A {KIND_NAMES[kind]} token needs a delegated zone (DF_CANARY_DNS_ZONE)")
         return ""
     raise ValueError(f"Token kind must be one of {', '.join(KINDS)}")
 
@@ -208,9 +221,15 @@ def trigger(token, base_url):
         return f"{base_url.rstrip('/')}/c/{token.ident}"
     if token.kind in tripwires.AI_KINDS:
         return aitraps.trigger(token.kind, token.lure, token.ident, base_url)
-    if token.kind != "dns":
-        return None
+    if token.kind in tripwires.BEACON_URL_KINDS:
+        return f"{base_url.rstrip('/')}/c/{token.ident}"
+    if token.kind == "kubeconfig":
+        return f"{base_url.rstrip('/')}/k/{token.ident}"
     zone = settings.CANARY_DNS_ZONE
+    if token.kind == "email":
+        return f"{token.ident}@{zone}" if zone else None
+    if token.kind not in ("dns", *tripwires.BEACON_DNS_KINDS):
+        return None
     return f"{token.ident}.{zone}" if zone else None
 
 
@@ -225,6 +244,9 @@ def lure(token, base_url):
     `ingest_url`. For an AI-agent kind, aitraps.shown. Empty for URL and DNS tokens."""
     if token.kind in tripwires.AI_KINDS:
         return aitraps.shown(token.kind, token.lure, token.ident, base_url)
+    if token.kind in tripwires.FILE_KINDS:
+        from . import tokenfiles
+        return tokenfiles.shown(token)
     if token.kind not in tripwires.LOG_KINDS:
         return {}
     shown = {**token.lure, "plant": tripwires.plant(token.kind, token.lure)}
@@ -334,19 +356,24 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
     """
     outcomes = tripwires.OUTCOMES.get(kind, ())
     outcome = outcome or (outcomes[0] if outcomes else None)
-    if outcome not in outcomes or (event_id is None) != (kind in tripwires.DIRECT_KINDS):
+    if outcome not in outcomes or (event_id is None) != (kind in tripwires.DIRECT_KINDS) or (
+            kind in tripwires.BEACON_URL_KINDS + tripwires.BEACON_DNS_KINDS):  # These come in as "url" or "dns".
         raise ValueError("Not a hit of this token kind")
     if event_id is not None and not (isinstance(event_id, str) and 1 <= len(event_id) <= EVENT_ID_MAX):
         raise ValueError("A log hit names its event")
     if preview is None:
         preview = (preview_service(detail.get("user_agent")) if kind == "url" else None) or ""
+    via = kind
     with transaction.atomic():
         # Lock order: the token row, then its site, then the site's client (admit takes the same two again).
         # move() takes only the token row, and ingest() and retention take site then client: no cycle.
         # The state is read from the row as locked: a hit racing a disable lands before it or not at all.
         row = CanaryToken.objects.select_for_update(of=("self",)).filter(ident=ident).first()
-        if row is None or row.kind != kind or row.state != "active":
+        if row is None or row.kind not in VIA.get(kind, (kind,)) or row.state != "active":
             return None
+        if row.kind != kind:  # A file token hit through the URL or DNS path: its own kind and outcome from here.
+            via, kind = kind, row.kind
+            outcome = tripwires.OUTCOMES[kind][0]
         at = at or timezone.now()
         if event_id is not None:
             # Under the token lock, so the same event read twice at once is still counted once.
@@ -368,7 +395,7 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
             sensor, revision = token_sensor(site)
             event = uuid.uuid4()
             action = (detail.get("method", "GET") if kind == "url" else "query" if kind == "dns"
-                      else tripwires.ACTIONS[outcome])
+                      else tripwires.ACTIONS.get(outcome) or ("query" if via == "dns" else detail.get("method", "GET")))
             candidate = Observation(
                 sensor=sensor, event_id=event, revision=revision, observed=at, listener=LISTENERS[kind], peer=source,
                 peer_topology=TOPOLOGY[kind], placement=row.ident, action=action, outcome=outcome,

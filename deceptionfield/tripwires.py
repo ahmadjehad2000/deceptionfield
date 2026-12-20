@@ -9,6 +9,11 @@ and shown on purpose, and it is never one of the manager's own credentials (thos
 The AI-agent tripwires (AI_KINDS, aitraps.py) are lures the canary listener serves itself, so like URL and DNS
 tokens they have no match and their hits carry no event id (DIRECT_KINDS).
 
+The file tokens (FILE_KINDS, tokenfiles.py) are files to download and plant. Each calls home the way a URL token
+(BEACON_URL_KINDS: a document's linked image, a PDF's open action, a cloned page's script, a QR code) or a DNS token
+(BEACON_DNS_KINDS: a folder's icon path, a process-exit monitor, a VPN endpoint, a replication host) does; a
+kubeconfig calls its own decoy Kubernetes API, and an email token is a mailbox the canary SMTP service answers for.
+
 No model imports: models.py takes KINDS and MATCH for its constraints.
 """
 from __future__ import annotations
@@ -21,8 +26,12 @@ CLOUD_KINDS = ("aws_key", "azure_app", "gcp_key")
 IDENTITY_KINDS = ("entra_user", "ad_user")
 LOG_KINDS = CLOUD_KINDS + IDENTITY_KINDS
 AI_KINDS = ("mcp_server", "llm_key", "ai_doc", "agent_card")
-DIRECT_KINDS = URL_KINDS + AI_KINDS  # Hits the manager sees itself: no provider event id, no match.
-KINDS = URL_KINDS + LOG_KINDS + AI_KINDS
+DOC_KINDS = ("word_doc", "excel_doc", "pdf_doc")  # A hit means the document was opened.
+BEACON_URL_KINDS = (*DOC_KINDS, "web_clone", "qr_code")  # Hit through /c/<ident>, as a URL token is.
+BEACON_DNS_KINDS = ("win_folder", "sens_cmd", "wireguard", "sql_dump")  # Hit through <labels>.<ident>.<zone>.
+FILE_KINDS = BEACON_URL_KINDS + BEACON_DNS_KINDS + ("kubeconfig", "email")
+DIRECT_KINDS = URL_KINDS + AI_KINDS + FILE_KINDS  # Hits the manager sees itself: no provider event id, no match.
+KINDS = URL_KINDS + LOG_KINDS + AI_KINDS + FILE_KINDS
 AI_DOC_FORMS = ("runbook", "skill", "hidden")
 # The surface (health.surfaces) a log kind protects.
 FAMILY = {**dict.fromkeys(CLOUD_KINDS, "cloud"), **dict.fromkeys(IDENTITY_KINDS, "identity")}
@@ -54,13 +63,17 @@ SECRET_FIELD = {"aws_key": "secret_access_key", "azure_app": "client_secret", "g
 KEY_USED, SIGNED_IN, TICKET_REQUESTED = "key-used", "signed-in", "ticket-requested"
 TOOLS_LISTED, TOOL_CALLED, LLM_KEY_USED = "tools-listed", "tool-called", "llm-key-used"
 CANARY_FOLLOWED, CARD_READ, TASK_SENT = "canary-followed", "card-read", "task-sent"
+DOC_OPENED, KUBE_USED, KUBE_PROBED, MAIL_RECEIVED = "doc-opened", "kube-key-used", "kube-probed", "mail-received"
 OUTCOMES = {"url": ("triggered",), "dns": ("triggered",), "aws_key": (KEY_USED,), "azure_app": (KEY_USED,),
             "gcp_key": (KEY_USED,), "entra_user": (SIGNED_IN,), "ad_user": (SIGNED_IN, TICKET_REQUESTED),
             "mcp_server": (TOOLS_LISTED, TOOL_CALLED), "llm_key": (LLM_KEY_USED,), "ai_doc": (CANARY_FOLLOWED,),
-            "agent_card": (CARD_READ, TASK_SENT)}
+            "agent_card": (CARD_READ, TASK_SENT), **dict.fromkeys(DOC_KINDS, (DOC_OPENED,)),
+            "web_clone": ("triggered",), "qr_code": ("triggered",), **dict.fromkeys(BEACON_DNS_KINDS, ("triggered",)),
+            "kubeconfig": (KUBE_USED, KUBE_PROBED), "email": (MAIL_RECEIVED,)}
 ACTIONS = {KEY_USED: "use", SIGNED_IN: "signin", TICKET_REQUESTED: "ticket", TOOLS_LISTED: "list",
            TOOL_CALLED: "call", LLM_KEY_USED: "request", CANARY_FOLLOWED: "fetch", CARD_READ: "read",
-           TASK_SENT: "task"}
+           TASK_SENT: "task", DOC_OPENED: "open", KUBE_USED: "request", KUBE_PROBED: "request",
+           MAIL_RECEIVED: "mail"}
 UNKNOWN_SOURCE = "0.0.0.0"  # A log event that names no caller address.
 BAIT_NOTE = "Bait: this secret belongs to a principal with no permissions. It is stored and shown on purpose."
 
@@ -86,6 +99,11 @@ def plan(kind: str, match: str | None, secret: str | None, tenant: str | None) -
         return "", {}
     if kind in AI_KINDS:
         raise ValueError("An AI-agent tripwire is planned by aitraps.plan")
+    if kind in FILE_KINDS:
+        if match is not None or secret is not None or tenant is not None:
+            raise ValueError("A file token has no match, secret or tenant")
+        # A kubeconfig's bearer token is bait, as an AWS key's secret is: it opens nothing but the decoy API.
+        return "", ({"token": secrets.token_urlsafe(32)} if kind == "kubeconfig" else {})
     if kind not in LOG_KINDS:
         raise ValueError(f"Token kind must be one of {', '.join(KINDS)}")
     if match is None:
