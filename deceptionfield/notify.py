@@ -38,9 +38,9 @@ if TYPE_CHECKING:
 
 NOTICE_EVENTS = ("opened", "raised", "reopened", "acknowledged", "resolved")
 NOTICE_OF = {"acknowledge": "acknowledged", "resolve": "resolved", "reopen": "reopened"}  # Incident move -> notice.
-RECORD_TYPES = ("elastic", "ndjson", "splunk_hec", "syslog")
+RECORD_TYPES = ("elastic", "ndjson", "splunk_hec", "syslog", "sentinel")
 NOTICE_TYPES = ("webhook", "slack", "teams", "email", "pagerduty", "opsgenie", "syslog", "splunk_hec",
-                "connectwise", "autotask", "halopsa")
+                "connectwise", "autotask", "halopsa", "sentinel")
 MIRRORING_TYPES = ("pagerduty", "opsgenie", "connectwise", "autotask", "halopsa")  # Mirror the incident's moves.
 MODES = ("inherit", "override", "off")
 ACTIVITY_OF = {"opened": "create", "raised": "update", "reopened": "update", "acknowledged": "update",

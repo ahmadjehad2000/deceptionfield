@@ -1,0 +1,44 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vitest";
+import { json, stub } from "../../test/stub";
+import { Feeds } from "./Feeds";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+test("an admin adds a blocklist and makes a feed token, shown once", async () => {
+  const lists: unknown[] = [];
+  const calls = stub((c) => {
+    if (c.path === "/feeds/settings/blocklists" && c.method === "POST") {
+      lists.push({ ...c.body, clients: c.body.clients, limit: 10000, count: 3, created_by: "boss", updated: "" });
+      return json(201, lists[0]);
+    }
+    if (c.path === "/feeds/settings/blocklists") return json(200, lists);
+    if (c.path === "/feeds/settings/tokens" && c.method === "POST") return json(201, { id: 1, token: "dft_secret" });
+    if (c.path === "/feeds/settings/tokens") return json(200, []);
+    return undefined;
+  });
+  render(<Feeds />);
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "edge" } });
+  fireEvent.change(screen.getByLabelText("Clients"), { target: { value: "acme, globex" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add blocklist" }));
+  expect(await screen.findByText(/\/api\/v1\/feeds\/blocklist\/edge\.txt/)).toBeTruthy();
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ slug: "edge", min_severity: "high", days: 30, clients: ["acme", "globex"] });
+  fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "palo alto" } });
+  fireEvent.click(screen.getByRole("button", { name: "Make a feed token" }));
+  await waitFor(() => expect(screen.getByText("dft_secret")).toBeTruthy());
+});
+
+test("a taken name says so", async () => {
+  stub((c) => {
+    if (c.path === "/feeds/settings/blocklists" && c.method === "POST") return json(409, { detail: "A blocklist has this name" });
+    if (c.path.startsWith("/feeds/settings/")) return json(200, []);
+    return undefined;
+  });
+  render(<Feeds />);
+  fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "edge" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add blocklist" }));
+  expect(await screen.findByText("A blocklist has this name.")).toBeTruthy();
+});

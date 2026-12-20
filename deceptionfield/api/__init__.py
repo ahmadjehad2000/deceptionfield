@@ -8,15 +8,15 @@ from django.views.decorators.csrf import csrf_exempt
 from ninja import NinjaAPI
 from ninja.errors import ValidationError
 
-from . import (account, audit, operations, breadcrumbs, canaries, captures, settings, clients, destinations, detections, findings, fleet, incidents,
+from . import (account, audit, operations, breadcrumbs, campaigns, canaries, captures, feeds, settings, clients, destinations, detections, findings, fleet, incidents,
                invitations, me, insights, monitoring, onboarding, org, packs, payloads, reports, setup, sources, usage)
-from .auth import SessionAuth, TokenAuth
+from .auth import FeedBasicAuth, SessionAuth, TokenAuth
 from .common import FORBIDDEN
 
 logger = logging.getLogger(__name__)
 
 api = NinjaAPI(title="deceptionfield API", version="1", urls_namespace="api-v1",
-               auth=[TokenAuth(), SessionAuth()], docs_decorator=login_required)
+               auth=[TokenAuth(), FeedBasicAuth(), SessionAuth()], docs_decorator=login_required)
 
 
 @api.exception_handler(Http404)
@@ -69,6 +69,8 @@ api.add_router("", insights.router)  # /insights
 api.add_router("", detections.router)  # /detections[/...]
 api.add_router("", packs.router)  # /packs[/...] and /incidents/{id}/packs[/...]
 api.add_router("", settings.router)  # /settings[/keys/{key}|/sections/{name}]
+api.add_router("", feeds.router)  # /feeds/... (pull-only exports and their settings)
+api.add_router("", campaigns.router)  # /campaigns (sources grouped across clients)
 api.add_router("", captures.router)  # /findings/{id}/captures, /captures/{id}[/transcript], /capture-setup/{os}
 api.add_router("/me", me.router)
 api.add_router("", operations.router)  # /operations/... (the older manager pages, for site roles)

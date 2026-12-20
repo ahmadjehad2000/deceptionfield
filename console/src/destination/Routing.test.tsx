@@ -32,6 +32,6 @@ test("an MSSP admin saves a mode for every notice type", async () => {
   await screen.findByText("Routing saved.");
   const put = calls.find((c) => c.method === "PUT")!;
   expect(put.body.modes).toMatchObject({ email: "override", slack: "off", halopsa: "inherit" });
-  expect(Object.keys(put.body.modes)).toHaveLength(11);
+  expect(Object.keys(put.body.modes)).toHaveLength(12);
   await waitFor(() => expect((screen.getByRole("button", { name: "Save routing" }) as HTMLButtonElement).disabled).toBe(true));
 });

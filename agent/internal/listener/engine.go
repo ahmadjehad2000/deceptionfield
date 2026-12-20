@@ -66,6 +66,7 @@ type Engine struct {
 	// whether it told this agent to capture for research.
 	detailVersion atomic.Int32
 	research      atomic.Bool
+	replay        atomic.Bool
 	// uploads is where files written to the SMB decoy go (SetUploads).
 	uploads atomic.Pointer[func(event string, files []Upload)]
 	replier atomic.Pointer[replierBox] // writes decoy replies (replies.go); nil for none
@@ -118,6 +119,10 @@ func (e *Engine) SetCapture(version int, level string) {
 	e.detailVersion.Store(int32(version))
 	e.research.Store(level == "research")
 }
+
+// SetReplay says whether the manager takes a research session's terminal
+// frames, as its last sync answer said.
+func (e *Engine) SetReplay(on bool) { e.replay.Store(on) }
 
 // Research reports whether protocol decoys capture for research.
 func (e *Engine) Research() bool { return e.research.Load() }
@@ -517,6 +522,9 @@ func (h hit) emitAt(at time.Time, placement *string, action, outcome string, det
 		}
 	}
 	detail = finish(detail, int(h.e.detailVersion.Load()), h.e.research.Load())
+	if detail != nil && detail.Session != nil && !h.e.replay.Load() {
+		detail.Session.Cast = nil
+	}
 	id := newUUID()
 	h.e.sink(wire.Event{
 		Version:   1,

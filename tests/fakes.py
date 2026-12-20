@@ -722,3 +722,45 @@ class FakeGcpLogging(FakeHttp):
         if first + size < len(found):
             page["nextPageToken"] = str(first + size)
         return 200, page
+
+
+class FakeSentinel(FakeHttp):
+    """The identity platform's token endpoint and an Azure Monitor data collection endpoint for one app registration
+    and one data collection rule's stream. A token is given only for the right tenant, client id, secret, grant
+    and the Logs Ingestion scope (else 401, counted in `.refused`); the stream takes only that token (else 401)
+    and a JSON array of at most 1 MB (else 413), as Azure does. `.rows` holds every accepted row; `.answer`, when
+    set, is returned to the next ingestion instead."""
+    SCOPE = "https://monitor.azure.com//.default"
+
+    def __init__(self, tenant, client_id, client_secret, dcr, stream="Custom-DeceptionfieldEvents"):
+        super().__init__()
+        self.tenant, self.client_id, self.client_secret = tenant, client_id, client_secret
+        self.rows, self.tokens, self.refused, self.posts, self.answer = [], [], 0, [], None
+        self.route("POST", f"/{tenant}/oauth2/v2.0/token", self._token)
+        self.route("POST", f"/dataCollectionRules/{dcr}/streams/{stream}", self._ingest)
+
+    def _token(self, request):
+        form = {name: values[0] for name, values in parse_qs(request.body.decode()).items()}
+        if form != {"grant_type": "client_credentials", "client_id": self.client_id,
+                    "client_secret": self.client_secret, "scope": self.SCOPE}:
+            self.refused += 1
+            return 401, {"error": "invalid_client"}
+        self.tokens.append(f"monitor-token-{len(self.tokens) + 1}")
+        return 200, {"token_type": "Bearer", "expires_in": 3599, "access_token": self.tokens[-1]}
+
+    def _ingest(self, request):
+        self.posts.append(request)
+        if "api-version=2023-01-01" not in request.path:
+            return 400, {"error": {"code": "InvalidApiVersion"}}
+        if not self.tokens or request.headers.get("authorization") != f"Bearer {self.tokens[-1]}":
+            return 401, {"error": {"code": "InvalidToken"}}
+        if len(request.body) > 1_000_000:
+            return 413, {"error": {"code": "ContentLengthLimitExceeded"}}
+        if self.answer:
+            answer, self.answer = self.answer, None
+            return answer
+        rows = json.loads(request.body)
+        if not isinstance(rows, list) or not all("TimeGenerated" in row for row in rows):
+            return 400, {"error": {"code": "InvalidContent"}}
+        self.rows += rows
+        return 204, b""

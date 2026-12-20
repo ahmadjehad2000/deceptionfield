@@ -29,12 +29,12 @@ def test_constants():
     assert notify.NOTICE_EVENTS == ("opened", "raised", "reopened", "acknowledged", "resolved")
     assert notify.NOTICE_OF == {"acknowledge": "acknowledged", "resolve": "resolved", "reopen": "reopened"}
     assert notify.MODES == ("inherit", "override", "off")
-    assert set(notify.RECORD_TYPES) == {"elastic", "ndjson", "splunk_hec", "syslog"}
+    assert set(notify.RECORD_TYPES) == {"elastic", "ndjson", "splunk_hec", "syslog", "sentinel"}
     assert set(notify.NOTICE_TYPES) == {"webhook", "slack", "teams", "email", "pagerduty", "opsgenie", "syslog",
-                                        "splunk_hec", "connectwise", "autotask", "halopsa"}
+                                        "splunk_hec", "connectwise", "autotask", "halopsa", "sentinel"}
     for type in ("pagerduty", "opsgenie", "connectwise", "autotask", "halopsa"):
         assert notify.default_events(type) == notify.NOTICE_EVENTS
-    for type in ("webhook", "slack", "teams", "email", "syslog", "splunk_hec"):
+    for type in ("webhook", "slack", "teams", "email", "syslog", "splunk_hec", "sentinel"):
         assert notify.default_events(type) == ("opened", "raised", "reopened")
     with pytest.raises(ValueError):
         notify.default_events("ndjson")

@@ -183,3 +183,38 @@ def test_decoys_resist_fingerprinting():
     assert '${DF_HOME}/cowrie.env' in compose and (root / "deploy" / "cowrie-persona.sh").is_file()
     assert Listener(id="pit", protocol="tcp", port=2222, tarpit=True).tarpit
     assert "PersonaSection" in (root / "console" / "src" / "pages" / "ClientDetail.tsx").read_text("utf-8")
+
+
+def test_intel_leaves_only_by_pull_and_sessions_replay():
+    """Exports are pull-only and token-scoped, the Grafana dashboard reads only metrics the manager serves, Sentinel
+    is a destination with its endpoints locked to the profile, a session's cast has the same bounds in Go and
+    Python, and campaigns span clients for MSSP roles only."""
+    import json
+    import re
+    from pathlib import Path
+
+    from deceptionfield import campaigns, capture, channels, config, destconfig, feeds, notify
+    from deceptionfield.api import auth
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "deceptionfield" / "feeds.py").read_text("utf-8")
+    assert not re.search(r"\b(httpx|requests|urllib\.request|smtplib|socket)\b", source), "feeds.py must not push"
+    for path in ("/api/v1/feeds/blocklist/edge.txt", "/api/v1/feeds/misp/manifest.json", "/api/v1/feeds/suricata.rules",
+                 "/api/v1/feeds/metrics"):
+        assert auth.FEED_PATHS.match(path), path
+    assert not auth.FEED_PATHS.match("/api/v1/feeds/settings/tokens")
+    served = set(re.findall(r'"(deceptionfield_[a-z_]+)"', source))
+    board = json.loads((root / "deploy" / "grafana" / "deceptionfield.json").read_text("utf-8"))
+    used = {m for p in board["panels"] for t in p["targets"] for m in re.findall(r"deceptionfield_[a-z_]+", t["expr"])}
+    assert used and used <= served, f"the dashboard reads metrics nobody serves: {used - served}"
+    assert "sentinel" in channels._senders() and "sentinel" in notify.NOTICE_TYPES and "sentinel" in notify.RECORD_TYPES
+    assert {"dce_url", "login_url", "dcr_id", "stream", "tenant_id"} <= destconfig.ENDPOINT_KEYS
+    creds = (root / "agent" / "internal" / "listener" / "creds.go").read_text("utf-8")
+    bounds = {name: int(n) for name, n in re.findall(r"\b(castFrames|castText|castTotal)\s*=\s*(\d+)", creds)}
+    assert bounds == {"castFrames": capture.CAST_FRAMES, "castText": capture.CAST_TEXT, "castTotal": capture.CAST_TOTAL}
+    assert "research.replay" in config.KEYS and all(k in config.KEYS for k in
+                                                    ("campaigns.days", "campaigns.min_sources", "campaigns.max_sources"))
+    api = (root / "deceptionfield" / "api" / "campaigns.py").read_text("utf-8")
+    assert '("mssp_admin", "mssp_analyst")' in api and campaigns.KINDS == ("tool", "password")
+    for doc in ("feeds.md", "session-replay.md", "campaigns.md"):
+        assert (root / "docs" / doc).is_file(), doc
+    assert feeds  # Imported: the module loads without a network client.

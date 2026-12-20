@@ -7,6 +7,7 @@ import { useLoad } from "../../useLoad";
 import { AiProviderChoice } from "../AiSettings";
 import { People } from "./People";
 import { Reachability } from "./Reachability";
+import { Feeds } from "./Feeds";
 import { Health } from "./Health";
 
 export type FieldSpec = { name: string; kind: string; required: boolean; default: unknown; choices: string[] };
@@ -73,6 +74,7 @@ function SettingsPage() {
         {sections.filter((s) => s.tab === tab).map((s) => <SectionEditor key={s.name} view={s} reload={reload} />)}
         {tab === "signin" && <People />}
         {tab === "reachability" && <Reachability />}
+        {tab === "intel" && <Feeds />}
       </div>
     </div>
   );

@@ -574,6 +574,8 @@ export interface FindingEvidence {
   session: {
     commands: string[]; urls: string[]; files: { name: string; size: number; sha256: string | null }[];
     exploit: string | null; logged_in: boolean;
+    /** Terminal frames for replay (Replay.tsx); empty when none were recorded. */
+    cast?: { t: number; k: "i" | "o"; d: string }[];
   } | null;
   /** A file a session asked a decoy to download, retrieved by the fetch worker, or wrote to the SMB decoy
    * (`uploaded`: share\path); kept unrun. */
@@ -672,7 +674,7 @@ export interface Explanation extends ExplanationBody {
 /** The destination types that carry incident notices (notify.NOTICE_TYPES). */
 export type DestinationType =
   | "webhook" | "slack" | "teams" | "email" | "pagerduty" | "opsgenie" | "syslog" | "splunk_hec"
-  | "connectwise" | "autotask" | "halopsa";
+  | "connectwise" | "autotask" | "halopsa" | "sentinel";
 export type NoticeEvent = "opened" | "raised" | "reopened" | "acknowledged" | "resolved";
 export type RoutingMode = "inherit" | "override" | "off";
 export type DestinationScope = "org" | "client";

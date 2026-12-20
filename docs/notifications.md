@@ -37,6 +37,7 @@ Every profile has `type`, and may set `allow_private` and `allow_http` (both `fa
 | `connectwise` | `url` (the API base, ending `/apis/3.0`), `company_id`, `public_key`, `client_id`, `private_key_file` | One ticket per incident. See [PSA tickets](#psa-tickets) |
 | `autotask` | `url` (the REST base, ending `/V1.0`), `username`, `integration_code`, `secret_file` | One ticket per incident |
 | `halopsa` | `url` (the instance base), `auth_url` (the token endpoint), `client_id`, `client_secret_file` | One ticket per incident; a client-credentials token is fetched for each exchange |
+| `sentinel` | `tenant_id`, `client_id`, `client_secret_file`, `dce_url`, `dcr_id`, optional `stream` (default `Custom-DeceptionfieldEvents`), optional `login_url` | Notices and records as rows of a Log Analytics custom table, through the Logs Ingestion API. See [Microsoft Sentinel](#microsoft-sentinel) |
 | `elastic` | `url`, `index`, optional `key_file`, optional `ca_file` | Records only, through the bulk API |
 | `ndjson` | `path` | Records only, appended to a local file |
 
@@ -82,7 +83,7 @@ Give the destination's HEC token a list of allowed indexes in Splunk, and set th
 
 Create the webhook with the Workflows app in Teams ("Post to a channel when a webhook request is received") and put its URL in the file `url_file` names. Office 365 connector URLs are not the target: Microsoft has retired them. Teams answers 202 when the flow run is queued, which the delivery log shows as `acknowledged`; a flow that fails afterwards shows in its own run history in Teams.
 
-**Microsoft Sentinel** has no channel yet. **SMS** has none either: point a `webhook` destination at an SMS gateway or an automation that sends the text.
+**SMS** has no channel: point a `webhook` destination at an SMS gateway or an automation that sends the text.
 
 ### Options
 
@@ -221,14 +222,45 @@ An incident has one ticket at each PSA destination.
 - **Failures.** A 4xx answer to the search or the create rejects the notice and marks the ticket failed; fix the profile or options and replay the delivery. A 408, 429, 5xx or connection failure is retried.
 - The sync is one way. Closing or commenting on the ticket in the PSA changes nothing in deceptionfield.
 
+### Microsoft Sentinel
+
+The `sentinel` type writes to a Log Analytics workspace (the one Sentinel runs on) through the Azure Monitor Logs Ingestion API. In Azure:
+
+1. Create a **data collection endpoint** (DCE) in the workspace's region. Its *Logs ingestion* URL is `dce_url`.
+2. Create a **custom table** `DeceptionfieldEvents_CL` with the columns `TimeGenerated` (datetime), `Kind`, `EventId`, `Event`, `Severity`, `Source`, `Incident`, `Reference`, `Title`, `Summary`, `Url` (string) and `Ocsf` (dynamic).
+3. Create a **data collection rule** (DCR) on that endpoint with a stream `Custom-DeceptionfieldEvents` of the same columns, sent to the table (the transformation `source` is enough). Its *immutable id* (`dcr-` and 32 hex digits) is `dcr_id`.
+4. Register an **app** in Entra ID, make a client secret (put it in the file `client_secret_file` names), and give the app the role **Monitoring Metrics Publisher** on the DCR. Its directory (tenant) id and application (client) id are `tenant_id` and `client_id`.
+
+```toml
+[destination_profiles.sentinel]
+type = "sentinel"
+tenant_id = "11111111-2222-3333-4444-555555555555"
+client_id = "66666666-7777-8888-9999-aaaaaaaaaaaa"
+client_secret_file = "secrets/sentinel.secret"
+dce_url = "https://deceptionfield-abcd.westeurope-1.ingest.monitor.azure.com"
+dcr_id = "dcr-0123456789abcdef0123456789abcdef"
+# stream = "Custom-DeceptionfieldEvents"
+# login_url = "https://login.microsoftonline.us"   # a national cloud
+```
+
+Each row is one notice (`Kind` `notice`: `Event` is `opened`, `raised` and so on, `Incident` its uid, `Reference` `INC-n`) or one record (`Kind` `record`: `Event` is the action and outcome). `Ocsf` holds the OCSF object the other SIEM types send, so analytics rules can read any field of it. The token is kept until a minute before it expires and dropped on a 401; calls are split under the API's 1 MB. The delivery log shows Azure's answer: `Sign-in refused` (tenant, client id or secret), `HTTP 403` (the app lacks the role on the DCR), `HTTP 404` (a wrong DCR id or stream). Console options cannot change the endpoint, the DCR, the stream or the tenant: they come only from the profile. Tested against a fake of both Azure endpoints, not against Azure itself.
+
+A KQL query to start an analytics rule from:
+
+```kusto
+DeceptionfieldEvents_CL
+| where Kind == "notice" and Event in ("opened", "raised", "reopened")
+| project TimeGenerated, Severity, Title, Source, Reference, Url
+```
+
 ## Test sends
 
 **Send test** in the console (or `POST /api/v1/destinations/{id}/probe`) asks the worker to try the destination and shows a fixed sentence as the result.
 
-- Webhook, Slack, Teams, email, syslog and Splunk receive one test notice (`"test": true`).
+- Webhook, Slack, Teams, email, syslog, Splunk and Sentinel receive one test notice (`"test": true`).
 - **PagerDuty and Opsgenie receive a real alert**, which is resolved or closed straight after. It can page whoever is on call.
 - A PSA gets one authenticated read; no ticket is created.
 
 ## Not included yet
 
-Microsoft Sentinel, SMS as its own channel, TAXII for notices (the `intel-worker` export is unchanged), and reading ticket changes back from a PSA.
+SMS as its own channel, TAXII for notices (the `intel-worker` export is unchanged), and reading ticket changes back from a PSA.

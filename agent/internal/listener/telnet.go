@@ -120,8 +120,11 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 				return cv.reply(h.e, "shell", command, map[string]string{"host": sh.host, "os": p.OS,
 					"kernel": p.Kernel, "user": sh.user, "cwd": sh.cwd})
 			}
-			cv.write([]byte("\r\n" + p.motdFor(strings.ToLower(host)) + p.lastLogin() + "\r\n"))
+			welcome := "\r\n" + p.motdFor(strings.ToLower(host)) + p.lastLogin() + "\r\n"
+			s.frame("o", welcome)
+			cv.write([]byte(welcome))
 			for cv.round() == nil {
+				s.frame("o", sh.prompt())
 				if cv.write([]byte(sh.prompt())) != nil {
 					return finish()
 				}
@@ -129,11 +132,14 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 				if err != nil {
 					return finish()
 				}
+				s.frame("i", line)
 				out, exit := sh.run(line)
+				s.frame("o", out)
 				if out != "" && cv.write([]byte(out)) != nil {
 					return finish()
 				}
 				if exit {
+					s.frame("o", "logout\r\n")
 					cv.write([]byte("logout\r\n"))
 					return finish()
 				}

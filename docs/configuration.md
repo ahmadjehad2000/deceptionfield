@@ -29,7 +29,7 @@ Secrets typed in the console (API keys, client secrets, webhook URLs, CA certifi
 | `report_font` | Settings, Reports (upload the font) |
 | `agent_download_base`, `sensor_image`, `[agents] auto_update` | Settings, Agents |
 
-Set only in the console (no TOML key): the health notice settings (`health.notify`, `health.hold_minutes`, `health.history_days`) and the destination reports are emailed through (`reports.email_destination`).
+Set only in the console (no TOML key): the health notice settings (`health.notify`, `health.hold_minutes`, `health.history_days`), the destination reports are emailed through (`reports.email_destination`), session recording for replay (`research.replay`, Capture and research; [Session replay](session-replay.md)), the pull-only exports (`feeds.*`, Threat intel; [Feeds](feeds.md)) with their blocklists and feed tokens, and the campaign settings (`campaigns.*`, Threat intel; [Campaigns](campaigns.md)).
 
 Shown but set only by the deployment: the volume paths (`pcap_dir`, `samples_dir`, `data_dir`), `DF_CANARY_DNS_ZONE` and install-wide `[destinations]`.
 

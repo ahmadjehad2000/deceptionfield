@@ -20,6 +20,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Onboard } from "./pages/Onboard";
 import { Setup } from "./pages/Setup";
 import { Usage } from "./pages/Usage";
+import { CampaignsPage } from "./pages/Campaigns";
 import { Settings } from "./pages/settings/Settings";
 import { OpsChecks, OpsDeployment, OpsDeployments, OpsTrace } from "./pages/ops/Deployments";
 import { OpsDelivery, OpsFleet } from "./pages/ops/Fleet";
@@ -65,6 +66,7 @@ export function ConsoleRoutes() {
               <Route path="/destinations" element={<Destinations />} />
               <Route path="/destinations/:id" element={<Destination />} />
               <Route path="/usage" element={<Usage />} />
+              <Route path="/campaigns" element={<CampaignsPage />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/ai" element={<Navigate to="/settings?tab=ai" replace />} />
             </Route>

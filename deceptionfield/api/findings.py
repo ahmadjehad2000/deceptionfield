@@ -2,7 +2,7 @@
 from typing import Literal
 
 from django.db.models import Q
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from ninja import Query, Router
 
 from .. import access, evidence, intelligence, research
@@ -64,6 +64,20 @@ def get_evidence(request, finding_id: int):
     """What the finding was raised on, as typed facts: any reader of the finding. A token's label and identifier
     are null for a reader whose strongest role on the finding's site is viewer."""
     return evidence_of(request.auth, finding_id)
+
+
+@router.get("/{finding_id}/session.cast")
+def session_cast(request, finding_id: int):
+    """The finding's research session as an asciinema v2 recording, for any reader of the finding (it holds what
+    the evidence already shows: the decoy's output and the redacted commands); 404 without one."""
+    finding = _findings(request.auth).filter(pk=finding_id).first()
+    text = evidence.asciicast(finding) if finding else None
+    if text is None:
+        raise Http404
+    response = HttpResponse(text, content_type="application/x-asciicast")
+    response["Content-Disposition"] = f'attachment; filename="finding-{finding_id}.cast"'
+    response["Cache-Control"] = "no-store"
+    return response
 
 
 @router.post("/{finding_id}/reveal-password", response=dict[str, str])

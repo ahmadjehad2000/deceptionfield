@@ -47,6 +47,7 @@ func decoys(args []string) error {
 			Detail   int               `json:"detail"`
 			Capture  string            `json:"capture"`
 			Persona  *wire.PersonaSeed `json:"persona"`
+			Replay   bool              `json:"replay"`
 		}
 		if err := json.Unmarshal(in.Bytes(), &plan); err != nil {
 			fmt.Fprintln(os.Stderr, "decoys: plan outside contract")
@@ -54,6 +55,7 @@ func decoys(args []string) error {
 		}
 		engine.SetDetail(plan.Detail >= 1)
 		engine.SetCapture(plan.Detail, plan.Capture)
+		engine.SetReplay(plan.Replay)
 		if plan.Persona != nil && plan.Persona.Seed != "" && *plan.Persona != seeded {
 			seeded = *plan.Persona
 			engine.SetPersona(listener.NewPersona(listener.SeedFrom(seeded.Seed), seeded.Domain, time.Now()))

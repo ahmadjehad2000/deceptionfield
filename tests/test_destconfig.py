@@ -22,6 +22,10 @@ PROFILES = {
                  "integration_code": "code", "secret_file": "at.secret"},
     "halopsa": {"url": "https://halo.example.com", "auth_url": "https://halo.example.com/auth/token",
                 "client_id": "cid", "client_secret_file": "halo.secret"},
+    "sentinel": {"tenant_id": "11111111-2222-3333-4444-555555555555",
+                 "client_id": "66666666-7777-8888-9999-aaaaaaaaaaaa", "client_secret_file": "sentinel.secret",
+                 "dce_url": "https://df.westeurope-1.ingest.monitor.azure.com",
+                 "dcr_id": "dcr-0123456789abcdef0123456789abcdef"},
 }
 OPTIONS = {  # The least each type needs.
     "email": {"to": ["soc@example.com"]},

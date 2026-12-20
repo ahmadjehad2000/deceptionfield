@@ -77,6 +77,7 @@ input[readonly] { color: var(--df-muted); }
 fieldset { min-width: 0; margin: 0 0 1rem; padding: 0.75rem 1.1rem 0.9rem; border: 1px solid var(--df-line); border-radius: 6px; }
 legend { padding: 0 0.4rem; font-size: 0.875rem; font-weight: 600; }
 fieldset.plain { border: 0; padding: 0; margin: 0; }
+ul.plain { list-style: none; padding: 0; margin: 0; }
 fieldset.plain > legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: 0 1.5rem; max-width: 60rem; }
 .form-grid .wide { grid-column: 1 / -1; }
@@ -185,6 +186,10 @@ button.disclosure[aria-expanded="true"]::after { transform: translateY(0.1rem) r
 .evidence .chips { margin-bottom: 1rem; }
 .evidence .chips a { background: var(--df-canvas); }
 pre.block { max-height: 22rem; margin: 0 0 0.5rem; padding: 0.75rem 0.9rem; overflow: auto; background: var(--df-canvas); border: 1px solid var(--df-line); border-radius: 4px; font-family: var(--df-data); font-size: 0.8125rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+pre.terminal { background: #05070a; color: #d7dde5; min-height: 8rem; }
+pre.terminal .typed { color: var(--df-evidence); font-weight: 600; }
+.replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin-bottom: 0.5rem; }
+.replay-controls input[type="range"] { width: min(22rem, 100%); }
 .handoff { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; margin: 0; padding-top: 0.9rem; border-top: 1px solid var(--df-line); }
 .handoff .muted { flex: 1 1 24rem; font-size: 0.875rem; }
 .chips { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; padding: 0; margin: 0; }

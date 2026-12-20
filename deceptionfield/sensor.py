@@ -157,7 +157,7 @@ class Decoys:
         if not self.proc or self.proc.returncode is not None:
             await self.start(self.engine.config.get("bind", "127.0.0.1"))
         line = json.dumps({"manifest": manifest, "revision": revision, "detail": detail, "capture": level,
-                           "persona": persona})
+                           "persona": persona, "replay": self.engine.replay})
         try:
             self.proc.stdin.write(line.encode() + b"\n")
             await self.proc.stdin.drain()
@@ -197,6 +197,7 @@ class Engine:
         self.detail = False
         # What the manager told this sensor to capture (the install default, Sensor.capture).
         self.capture = "standard"
+        self.replay = False
         # Who the protocol decoys say they are: the manager's seed, and what the Go engine drew from it.
         self.persona, self.persona_summary = None, None
         self.decoys = None
@@ -238,7 +239,7 @@ class Engine:
                                         client_version=line if line.startswith(b"SSH-") else None)
                 events = await self.cowrie.session(seen["port"]) if self.cowrie and seen["port"] else None
                 if events:
-                    detail = cowrie.detail(events, detail, self.capture == "research")
+                    detail = cowrie.detail(events, detail, self.capture == "research", self.replay)
                 self.emit(rev,name,peer,None,"connect","accepted",detail=detail)
                 return
             if listener.protocol == "tcp":
@@ -401,6 +402,7 @@ class Engine:
                 self.spool.put("snapshots",snapshots)
         self.capture = desired.get("capture") if desired.get("capture") in capture.CAPTURE_LEVELS else "standard"
         self.persona = desired.get("persona") if isinstance(desired.get("persona"), dict) else None
+        self.replay = desired.get("replay") is True
         delegated = {key: listener for key, listener in wanted.items() if listener.protocol in SERVICE_PROTOCOLS}
         # Decoy hosts and the poison watch need the host's own network: a Linux agent serves them, never a sensor.
         hosted = {key for key, listener in wanted.items() if listener.protocol in HOST_PROTOCOLS}

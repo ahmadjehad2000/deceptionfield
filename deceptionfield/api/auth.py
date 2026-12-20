@@ -1,5 +1,6 @@
 """API authentication (session with CSRF, or bearer token) and token lifecycle."""
 import hashlib
+import re
 import secrets
 from datetime import timedelta
 
@@ -8,13 +9,15 @@ from django.db.models import Q
 from django.http import Http404
 from django.utils import timezone
 from ninja.errors import AuthenticationError
-from ninja.security import HttpBearer, SessionAuth as NinjaSessionAuth
+from ninja.security import HttpBasicAuth, HttpBearer, SessionAuth as NinjaSessionAuth
 
 from .. import access, audit, mfa
 from ..models import ApiToken
 
 PREFIX = "dft_"
 LAST_USED_INTERVAL = timedelta(seconds=60)
+# The only requests a feed token (scope "feeds") may make: reading the pull-only exports (feeds.py).
+FEED_PATHS = re.compile(r"^/api/v1/feeds/(blocklist/[^/]+|misp/[^/]+|suricata\.rules|metrics)$")
 
 
 def _digest(raw):
@@ -25,13 +28,14 @@ def _has_access(user):
     return bool(access.site_roles(user) or access.client_roles(user))
 
 
-def issue_token(user, name, expires):
-    """Create a token for user; the raw value is returned once and never stored."""
+def issue_token(user, name, expires, scope=""):
+    """Create a token for user; the raw value is returned once and never stored. `scope` "feeds" makes a token
+    that only reads the pull-only exports."""
     raw = PREFIX + secrets.token_urlsafe(30)
     with transaction.atomic():
-        token = ApiToken.objects.create(user=user, name=name, digest=_digest(raw), expires=expires)
+        token = ApiToken.objects.create(user=user, name=name, digest=_digest(raw), expires=expires, scope=scope)
         audit.record(user.get_username(), "token.issue", client=None, target_type="api-token",
-                     target_id=token.pk, detail={"name": token.name})
+                     target_id=token.pk, detail={"name": token.name, **({"scope": scope} if scope else {})})
     return token, raw
 
 
@@ -49,15 +53,15 @@ def revoke_token(actor, token_id):
                      target_id=token.pk, detail={"name": token.name})
 
 
-def live_token(raw):
+def live_token(raw, feeds=False):
     """The ApiToken row (with its user) that `raw` names, when it is unexpired, unrevoked and its user is active
-    with some access; else None. Stamps last_used at most once per LAST_USED_INTERVAL. Shared by the REST API and
-    the MCP endpoint."""
+    with some access; else None. A feed token counts only where `feeds` says the request reads an export. Stamps
+    last_used at most once per LAST_USED_INTERVAL. Shared by the REST API and the MCP endpoint."""
     if not raw.startswith(PREFIX):
         return None
     now = timezone.now()
     row = ApiToken.objects.select_related("user").filter(digest=_digest(raw), revoked__isnull=True).first()
-    if row is None or (row.expires is not None and row.expires <= now):
+    if row is None or (row.expires is not None and row.expires <= now) or (row.scope == "feeds" and not feeds):
         return None
     if not row.user.is_active or not _has_access(row.user):
         return None
@@ -72,10 +76,25 @@ class TokenAuth(HttpBearer):
 
     def authenticate(self, request, token):
         # A presented bearer credential that fails must stop the auth loop (401), never fall back to a session.
-        row = live_token(token)
+        row = live_token(token, feeds=request.method == "GET" and bool(FEED_PATHS.match(request.path)))
         if row is None:
             raise AuthenticationError()
         request.user = row.user
+        request.token_scope = row.scope
+        return row.user
+
+
+class FeedBasicAuth(HttpBasicAuth):
+    """HTTP Basic with a feed token as the password (any user name), for a firewall that can send nothing else
+    (PAN-OS external dynamic lists, FortiGate threat feeds): GET of a feed export only, and only a token with the
+    `feeds` scope, so a personal token never travels in a Basic header. Anything else presented this way is 401."""
+
+    def authenticate(self, request, username, password):
+        row = live_token(password, feeds=True) if request.method == "GET" and FEED_PATHS.match(request.path) else None
+        if row is None or row.scope != "feeds":
+            raise AuthenticationError()
+        request.user = row.user
+        request.token_scope = row.scope
         return row.user
 
 

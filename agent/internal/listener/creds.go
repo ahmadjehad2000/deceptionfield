@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"strings"
+	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
@@ -106,6 +107,47 @@ type session struct {
 	files    []wire.SeenFile
 	exploit  string
 	loggedIn bool
+	// The terminal frames, from castStart; castBytes is their text's total.
+	cast      []wire.CastFrame
+	castStart time.Time
+	castBytes int
+}
+
+const (
+	castFrames = 128   // frames kept of one session
+	castText   = 512   // characters of one frame
+	castTotal  = 16384 // characters of all of them
+)
+
+// frame records what a decoy shell wrote ("o") or a line the client typed
+// ("i"; redacted as a command is). Control characters other than tab, CR and
+// LF are dropped; past the bounds nothing more is kept.
+func (s *session) frame(kind, text string) {
+	if s == nil || len(s.cast) >= castFrames || s.castBytes >= castTotal || text == "" {
+		return
+	}
+	if s.castStart.IsZero() {
+		s.castStart = time.Now()
+	}
+	if kind == "i" {
+		clean, _ := redact([]byte(text))
+		text = string(clean)
+	}
+	var b strings.Builder
+	for _, r := range text {
+		if b.Len() >= castText || s.castBytes+b.Len() >= castTotal {
+			break
+		}
+		if r == '\t' || r == '\r' || r == '\n' || (r >= 0x20 && r != 0x7f && !(r >= 0x80 && r < 0xa0)) {
+			b.WriteRune(r)
+		}
+	}
+	if b.Len() == 0 {
+		return
+	}
+	t := int(min(max(time.Since(s.castStart).Milliseconds(), 0), 3600000))
+	s.cast = append(s.cast, wire.CastFrame{T: t, K: kind, D: b.String()})
+	s.castBytes += b.Len()
 }
 
 // command records one command, redacted as an excerpt is (an AUTH or PASS
@@ -126,10 +168,11 @@ func (s *session) url(u string) {
 }
 
 func (s *session) wire() *wire.Session {
-	if s == nil || (len(s.commands) == 0 && len(s.urls) == 0 && len(s.files) == 0 && s.exploit == "" && !s.loggedIn) {
+	if s == nil || (len(s.commands) == 0 && len(s.urls) == 0 && len(s.files) == 0 && s.exploit == "" && !s.loggedIn && len(s.cast) == 0) {
 		return nil
 	}
-	return &wire.Session{Commands: s.commands, URLs: s.urls, Files: s.files, Exploit: s.exploit, LoggedIn: s.loggedIn}
+	return &wire.Session{Commands: s.commands, URLs: s.urls, Files: s.files, Exploit: s.exploit, LoggedIn: s.loggedIn,
+		Cast: s.cast}
 }
 
 // finish fits a detail to what the manager takes and what the agent may send:

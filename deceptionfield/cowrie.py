@@ -13,6 +13,7 @@ in them. Cowrie runs on a network with no route out, so a download it tries fail
 import asyncio
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 from . import capture
@@ -104,10 +105,29 @@ def _text(value):
     return value if isinstance(value, str) else ""
 
 
-def detail(events, stream, research):
+def _at(event):
+    try:
+        return datetime.fromisoformat(_text(event.get("timestamp")).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def frames(events):
+    """The commands typed, as terminal frames from the session's start (Cowrie's JSON log has no output)."""
+    start = next((_at(e) for e in events if e["eventid"] == "cowrie.session.connect"), None)
+    out = []
+    for event in events:
+        at = _at(event) if event["eventid"] == "cowrie.command.input" else None
+        if at is not None and start is not None and at.tzinfo is not None and start.tzinfo is not None:
+            typed = capture.redact(capture._raw(_text(event.get("input"))))[0].decode("ascii", "replace")
+            out.append((max((at - start).total_seconds() * 1000, out[-1][0] if out else 0), "i", typed))
+    return out
+
+
+def detail(events, stream, research, replay=False):
     """`stream` (capture.stream's detail of the relayed connection) with what Cowrie logged of it: the sign-in
     as the credential, how it went as facts, the client's HASSH as its tool fingerprint, and with `research`
-    the session."""
+    the session (with `replay` too, the commands as terminal frames)."""
     logins = [e for e in events if e["eventid"] in ("cowrie.login.success", "cowrie.login.failed")]
     commands = [_text(e.get("input")) for e in events if e["eventid"] == "cowrie.command.input"]
     success = next((e for e in logins if e["eventid"] == "cowrie.login.success"), None)
@@ -137,7 +157,7 @@ def detail(events, stream, research):
                   "sha256": e["shasum"]} for e in events
                  if e["eventid"] in ("cowrie.session.file_download", "cowrie.session.file_upload")
                  and re.fullmatch(r"[a-f0-9]{64}", _text(e.get("shasum")))]
-        session = capture.session(typed, urls, files, logged_in=bool(success))
+        session = capture.session(typed, urls, files, logged_in=bool(success), frames=frames(events) if replay else ())
         if session:
             stream["session"] = session
     return stream

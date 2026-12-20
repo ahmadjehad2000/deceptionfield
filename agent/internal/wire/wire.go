@@ -120,6 +120,18 @@ type Session struct {
 	Files    []SeenFile `json:"files,omitempty"`
 	Exploit  string     `json:"exploit,omitempty"`
 	LoggedIn bool       `json:"logged_in,omitempty"`
+	// Cast is the session as a terminal saw it, for replay: only to a manager
+	// whose sync answer says replay.
+	Cast []CastFrame `json:"cast,omitempty"`
+}
+
+// CastFrame is one write to or read from a decoy shell: milliseconds since
+// the shell started, "o" for what the decoy wrote or "i" for a line the
+// client typed, and the text.
+type CastFrame struct {
+	T int    `json:"t"`
+	K string `json:"k"`
+	D string `json:"d"`
 }
 
 type SeenFile struct {
@@ -323,6 +335,9 @@ type Desired struct {
 	// Persona seeds who this agent's decoys say they are; nil from a manager
 	// older than personas, when the agent seeds one from its credential.
 	Persona *PersonaSeed `json:"persona,omitempty"`
+	// Replay is whether the manager takes a research session's terminal
+	// frames (Session.Cast); false from an older manager.
+	Replay bool `json:"replay,omitempty"`
 }
 
 // PersonaSeed is the manager's persona for one agent: a seed the manager

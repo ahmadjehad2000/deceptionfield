@@ -22,7 +22,8 @@ from .notify import NOTICE_EVENTS
 
 SCOPE_KEYS = ("sites", "clients")  # Which scopes may use a profile: read by the caller, never stored in a config.
 ENDPOINT_KEYS = frozenset({"type", "url", "auth_url", "host", "port", "transport", "framing", "path", "allow_private",
-                           "allow_http", "sender", "user", "username", "public_key", "integration_code"})
+                           "allow_http", "sender", "user", "username", "public_key", "integration_code",
+                           "dce_url", "login_url", "dcr_id", "stream", "tenant_id"})
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 Url = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000,
@@ -138,9 +139,23 @@ class HalopsaProfile(_Profile):
     client_secret_file: FilePath
 
 
+class SentinelProfile(_Profile):
+    """Microsoft Sentinel through the Azure Monitor Logs Ingestion API (channels/sentinel.py): an app registration
+    (tenant, client id, secret) allowed to send to a data collection rule's stream at a collection endpoint."""
+    type: Literal["sentinel"]
+    tenant_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F-]{36}$")]
+    client_id: Annotated[str, StringConstraints(pattern=r"^[0-9a-fA-F-]{36}$")]
+    client_secret_file: FilePath
+    dce_url: Url  # The data collection endpoint's logs ingestion URL, https://<name>.<region>.ingest.monitor.azure.com
+    dcr_id: Annotated[str, StringConstraints(pattern=r"^dcr-[0-9a-f]{32}$")]  # The rule's immutable id.
+    stream: Annotated[str, StringConstraints(pattern=r"^Custom-[A-Za-z0-9_]{1,60}$")] = "Custom-DeceptionfieldEvents"
+    login_url: Url = "https://login.microsoftonline.com"  # Another for a national cloud.
+
+
 DestinationConfig = TypeAdapter(Annotated[Union[
     ElasticProfile, NdjsonProfile, WebhookProfile, SlackProfile, TeamsProfile, EmailProfile, PagerdutyProfile,
     OpsgenieProfile, SyslogProfile, SplunkHecProfile, ConnectwiseProfile, AutotaskProfile, HalopsaProfile,
+    SentinelProfile,
 ], Field(discriminator="type")])
 
 
@@ -204,7 +219,7 @@ class HalopsaOptions(_TicketOptions):
 Options = TypeAdapter(Annotated[Union[
     _plain("elastic"), _plain("ndjson"), _plain("webhook"), _plain("slack"), _plain("teams"), EmailOptions,
     _plain("pagerduty"), _plain("opsgenie"), _plain("syslog"), SplunkHecOptions, ConnectwiseOptions,
-    AutotaskOptions, HalopsaOptions,
+    AutotaskOptions, HalopsaOptions, _plain("sentinel"),
 ], Field(discriminator="type")])
 
 

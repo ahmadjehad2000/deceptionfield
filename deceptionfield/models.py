@@ -872,6 +872,25 @@ class ApiToken(models.Model):
     last_used = models.DateTimeField(null=True)
     expires = models.DateTimeField(null=True)
     revoked = models.DateTimeField(null=True)
+    # "" carries its user's authority; "feeds" only reads the pull-only exports (feeds.py), whoever made it.
+    scope = models.CharField(max_length=8, blank=True, default="")
+
+
+class Blocklist(models.Model):
+    """A firewall blocklist pulled from /api/v1/feeds/blocklist/<slug>.<txt|csv|json> (feeds.py): the public
+    addresses of incidents at or above `min_severity`, seen in the last `days`, for `clients` (null: every one)."""
+    slug = models.SlugField(primary_key=True, max_length=40)
+    clients = models.JSONField(null=True, blank=True)
+    min_severity = models.CharField(max_length=8, default="high")
+    days = models.PositiveIntegerField(default=30)
+    limit = models.PositiveIntegerField(default=10000)
+    created_by = models.CharField(max_length=150)
+    created = models.DateTimeField(default=timezone.now)
+    updated = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(min_severity__in=SEVERITIES),
+                                              name="blocklist_severity")]
 
 
 class MfaDevice(models.Model):

@@ -183,10 +183,10 @@ def probe_body(uid: str, event: str) -> dict:
 
 
 def _senders() -> dict[str, Callable[[dict, list[dict]], list[Outcome]]]:
-    from . import chat, email, paging, siem, webhook
+    from . import chat, email, paging, sentinel, siem, webhook
     return {"webhook": webhook.send, "slack": chat.send_slack, "teams": chat.send_teams, "email": email.send,
             "pagerduty": paging.send_pagerduty, "opsgenie": paging.send_opsgenie, "syslog": siem.send_syslog,
-            "splunk_hec": siem.send_hec}
+            "splunk_hec": siem.send_hec, "sentinel": sentinel.send}
 
 
 def _deliver(config: dict, bodies: list[dict]) -> list[Outcome]:

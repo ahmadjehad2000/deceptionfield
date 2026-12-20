@@ -215,6 +215,7 @@ Scoped to your sites. Filters: `client`, `site`, `disposition`, `severity`, `rul
 | `GET /api/v1/findings` | Paginated: id, client, site, sensor, rule, title, severity, disposition, observed |
 | `GET /api/v1/findings/{finding_id}` | Adds version, explanation, observation (an endpoint finding's observation carries `actor`: `{user, process, pid}` of the process that touched the file, or null), placement, attribution (a sentence on who acted: for a file event the local account and process the agent saw, not a network identity; otherwise "Actor unknown"), assessment, session_lineage and reviews (each move: at, actor, event, disposition, reason) |
 | `GET /api/v1/findings/{finding_id}/evidence` | Any reader of the finding. What the finding was raised on, as typed facts: see [Finding evidence](#finding-evidence) |
+| `GET /api/v1/findings/{finding_id}/session.cast` | Any reader of the finding. The research session as an asciinema v2 recording (`application/x-asciicast`, a download): what the decoy shell wrote and the lines typed, passwords redacted. 404 when the session has no frames. See [Session replay](session-replay.md) |
 | `POST /api/v1/findings/{finding_id}/reveal-password` | MSSP admin. `{password}`: the cleartext a research sensor captured for the finding's sign-in, decrypted, and recorded in the audit log (`finding.reveal-password`, without the password). 404 when none is held: standard capture, a challenge-response protocol, or past `[research] retention_days`. See [Research capture](research.md) |
 | `GET /api/v1/findings/{finding_id}/captures` | Any reader of the finding. The packet capture of the finding's event, if its agent sent one (a custom detection's finding: of the event it was raised on): `[{id, packets, size, backend, sha256, first, last, received}]`, empty when none. See [Packet capture](packet-capture.md) |
 | `GET /api/v1/captures/{capture_id}` | MSSP admin (404 for anyone else). The capture as a pcapng file (`application/x-pcapng`, named `capture-<id>.pcapng`), decrypted; each download is in the audit log (`capture.download`). 404 once retention removed it |
@@ -342,6 +343,30 @@ key_file = "secrets/ai-key"
 - Each client may make 200 calls per UTC day (`ai_daily_calls` in the manager config). Past that a call is refused with `AI budget reached`.
 - `GET /api/v1/clients/{slug}/persona` answers `{domain, domain_set, sensors: [{sensor, persona}]}`: the NetBIOS domain the client's decoys claim, whether an admin set it, and what each sensor reported its decoys drew ([Fingerprint resistance](fingerprinting.md#personas)). `PUT /api/v1/clients/{slug}/persona` with `{"domain": "CORP"}` (`""` goes back to one made from the name) and/or `{"reroll": true}`; the MSSP admin or the client's admin; audited as `client.persona`.
 - `GET /api/v1/clients/{slug}/llm-replies` answers `{on, active, provider, reason}` for [decoy replies](llm-replies.md): the client's switch, whether its decoys get replies now, from which self-hosted profile, and why not. `PUT /api/v1/clients/{slug}/llm-replies` with `{"on": false}` (or `true`) sets the switch; the MSSP admin or the client's admin; audited as `client.llm_replies.on` or `.off`.
+
+### Campaigns
+
+| Route | Notes |
+|---|---|
+| `GET /api/v1/campaigns` | MSSP admins and analysts (others 404). `?days=` 1 to 365 (default the `campaigns.days` setting). `{days, campaigns: [{id, indicators: [{kind, value, tool}], sources: [{ip, hits}], source_count, clients, hits, first, last, severity}], common: [{kind, value, sources}]}`. See [Campaigns](campaigns.md) |
+
+### Pull-only feeds
+
+Exports a firewall, MISP, Suricata or Prometheus pulls ([Feeds](feeds.md)). Each answers `Cache-Control: no-store`. They take a session or a token of an MSSP admin or analyst; a **feed token** (scope `feeds`) is refused on every other route, and on these it can only read. Anyone else gets 404.
+
+| Route | Notes |
+|---|---|
+| `GET /api/v1/feeds/blocklist/{name}` | `{slug}.txt` (one address a line), `{slug}.csv` (`address,first_seen,last_seen,severity,incidents,clients,rules`) or `{slug}.json`, for a list defined below. Never lists private, documentation, the manager's own, trusted-proxy or expected addresses, nor `feeds.never` |
+| `GET /api/v1/feeds/misp/{name}` | A MISP feed: `manifest.json`, `hashes.csv` and `{uuid}.json` events (ip-src, user-agent, url, sha256; TLP and ATT&CK tags; no client names) |
+| `GET /api/v1/feeds/suricata.rules` | Suricata/Snort rules: IP reputation rules and content rules for exploits seen; sids from `feeds.suricata_sid` |
+| `GET /api/v1/feeds/metrics` | Prometheus text: observations, findings, incidents, deliveries, sensors, heartbeat age and delivery queue lag |
+| `GET /api/v1/feeds/settings/blocklists` | MSSP admin, not with a feed token. The lists: `[{slug, clients, min_severity, days, limit, created_by, created, updated}]` |
+| `POST /api/v1/feeds/settings/blocklists` | MSSP admin. `{slug, clients (null: all), min_severity, days, limit}`; 201, 409 for a slug in use, 422 for an unknown client; audited `blocklist.create` |
+| `PUT /api/v1/feeds/settings/blocklists/{slug}` | MSSP admin. The same fields but the slug; audited `blocklist.update` |
+| `DELETE /api/v1/feeds/settings/blocklists/{slug}` | MSSP admin; 204; audited `blocklist.delete` |
+| `GET /api/v1/feeds/settings/tokens` | MSSP admin. The feed tokens, without their secrets |
+| `POST /api/v1/feeds/settings/tokens` | MSSP admin. `{name, days}`; 201 with the token once (`dft_...`), never shown again; audited `token.issue` |
+| `DELETE /api/v1/feeds/settings/tokens/{token_id}` | MSSP admin; 204; audited `token.revoke` |
 
 ### Destinations, routing and the delivery log
 

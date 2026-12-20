@@ -50,6 +50,7 @@ PASSWORD_KEPT_MAX = 120  # Characters of a cleartext password a research sensor 
 RESPONSE_MAX = 1024  # Bytes of a challenge-response.
 COMMANDS_MAX, COMMAND_MAX = 64, 256  # Commands of a session, and characters of one.
 URLS_MAX, FILES_MAX = 16, 16
+CAST_FRAMES, CAST_TEXT, CAST_TOTAL = 128, 512, 16384  # Terminal frames of a session, characters of one, of all.
 CAPTURE_LEVELS = ("standard", "research")
 HTTP_METHODS = ("basic", "form", "json")
 CREDENTIAL_METHODS = (*HTTP_METHODS, "ntlm", "ldap-simple", "sasl", "mysql", "mssql", "ftp", "telnet", "redis", "vnc",
@@ -296,9 +297,29 @@ def fingerprint(*parts):
     return hashlib.sha256("|".join(str(part) for part in parts).encode()).hexdigest()[:16]
 
 
-def session(commands=(), urls=(), files=(), exploit=None, logged_in=False):
+def cast_text(text):
+    """What a terminal frame keeps of `text`: printable characters, tab, CR and LF (no escape sequences)."""
+    return "".join(ch for ch in str(text) if ch in "\t\r\n" or (ch >= " " and ch != "\x7f" and not "\x80" <= ch < "\xa0"))
+
+
+def cast(frames):
+    """Terminal frames [(milliseconds, "i" or "o", text)] within the bounds the agent keeps (listener/creds.go)."""
+    out, total = [], 0
+    for at, kind, text in frames:
+        if len(out) >= CAST_FRAMES or total >= CAST_TOTAL:
+            break
+        text = cast_text(text)[:min(CAST_TEXT, CAST_TOTAL - total)]
+        if text and kind in ("i", "o"):
+            out.append({"t": min(max(int(at), 0), 3_600_000), "k": kind, "d": text})
+            total += len(text)
+    return out
+
+
+def session(commands=(), urls=(), files=(), exploit=None, logged_in=False, frames=()):
     """A research session within its bounds; None when nothing happened."""
     out = {}
+    if frames:
+        out["cast"] = cast(frames)
     if commands:
         out["commands"] = [printable(_raw(c), COMMAND_MAX) for c in list(commands)[:COMMANDS_MAX]]
     if urls:

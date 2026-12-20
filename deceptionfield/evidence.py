@@ -175,7 +175,41 @@ def _session(obs):
              for f in kept.get("files", []) if isinstance(f, dict)][:ITEMS_MAX] if isinstance(kept.get("files"), list) else []
     commands = [_text(c) for c in kept.get("commands", [])][:64] if isinstance(kept.get("commands"), list) else []
     return {"commands": commands, "urls": _names(kept.get("urls")), "files": files,
-            "exploit": _text(kept.get("exploit")) or None, "logged_in": kept.get("logged_in") is True}
+            "exploit": _text(kept.get("exploit")) or None, "logged_in": kept.get("logged_in") is True,
+            "cast": cast_frames(kept)}
+
+
+def cast_frames(kept):
+    """A stored session's terminal frames, checked again: in order, within the bounds, printable."""
+    from . import capture
+    frames = kept.get("cast") if isinstance(kept, dict) else None
+    if not isinstance(frames, list):
+        return []
+    ok = [f for f in frames if isinstance(f, dict) and isinstance(f.get("t"), int) and f.get("k") in ("i", "o")
+          and isinstance(f.get("d"), str)]
+    return capture.cast((f["t"], f["k"], f["d"]) for f in sorted(ok, key=lambda f: f["t"]))
+
+
+def asciicast(finding):
+    """The finding's research session as an asciinema v2 recording (text), or None without frames. A typed line
+    is an "i" event and is also echoed as output, as a terminal would show it."""
+    import json
+    obs = finding.evidence
+    frames = cast_frames((obs.detail or {}).get("session"))
+    if not frames:
+        return None
+    header = {"version": 2, "width": 120, "height": 40, "timestamp": int(obs.observed.timestamp()),
+              "title": f"Deceptionfield finding {finding.pk} on {obs.sensor_id}",
+              "env": {"TERM": "xterm-256color", "SHELL": "/bin/bash"}}
+    lines = [json.dumps(header)]
+    for frame in frames:
+        at = round(frame["t"] / 1000, 3)
+        if frame["k"] == "i":
+            lines.append(json.dumps([at, "i", frame["d"]]))
+            lines.append(json.dumps([at, "o", frame["d"] + "\r\n"]))
+        else:
+            lines.append(json.dumps([at, "o", frame["d"]]))
+    return "\n".join(lines) + "\n"
 
 
 def _payload(obs):

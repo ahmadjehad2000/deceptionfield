@@ -319,14 +319,31 @@ class SeenFile(Contract):
     sha256: Sha256 | None = None
 
 
+class CastFrame(Contract):
+    """One terminal frame of a research session: milliseconds from its start, what the decoy wrote ("o") or a line
+    the client typed ("i", redacted), and the text (printable, tab, CR and LF)."""
+    t: Annotated[int, Field(ge=0, le=3_600_000)]
+    k: Literal["i", "o"]
+    d: Annotated[str, Field(min_length=1, max_length=capture.CAST_TEXT, pattern=r"^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]*$")]
+
+
 class Session(Contract):
     """What a client did in a decoy that kept it talking (a fake shell, Redis, MySQL, Cowrie): only from a sensor
-    the manager told to capture for research."""
+    the manager told to capture for research. `cast` only from one whose sync answer said replay."""
     commands: list[_printable(capture.COMMAND_MAX)] = Field(default_factory=list, max_length=capture.COMMANDS_MAX)
     urls: list[_printable(capture.TEXT_MAX)] = Field(default_factory=list, max_length=capture.URLS_MAX)
     files: list[SeenFile] = Field(default_factory=list, max_length=capture.FILES_MAX)
     exploit: Annotated[str, Field(pattern=r"^[a-z][a-z0-9-]{0,62}$")] | None = None
     logged_in: bool = False
+    cast: list[CastFrame] = Field(default_factory=list, max_length=capture.CAST_FRAMES)
+
+    @model_validator(mode="after")
+    def cast_in_order(self):
+        if sum(len(frame.d) for frame in self.cast) > capture.CAST_TOTAL:
+            raise ValueError("cast too large")
+        if any(b.t < a.t for a, b in zip(self.cast, self.cast[1:])):
+            raise ValueError("cast frames out of order")
+        return self
 
 
 class Detail(Contract):

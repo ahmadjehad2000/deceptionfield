@@ -173,6 +173,26 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **Health notices.** A sensor silent, a decoy not serving or a destination failing for 5 minutes sends a notice to the organization's chat, email and webhook destinations (or the client's too, or none), and another when it recovers.
 - **Reports by email.** Name an organization email destination in **Settings, Reports**, list recipients on a client's Reports section, and each monthly report arrives as a PDF.
 
+**Sharing what the decoys saw, by pull only** ([feeds](docs/feeds.md))
+
+- **Firewall blocklists.** Define lists in **Settings, Threat intel** (clients, lowest severity, days, size) and point a Palo Alto external dynamic list, a FortiGate threat feed or pfSense at `/api/v1/feeds/blocklist/<name>.txt` (also `.csv` and `.json`). Lists never hold private, documentation, own-host, trusted-proxy or expected addresses, nor any address listed under **Never list these addresses**.
+- **MISP feed** at `/api/v1/feeds/misp/`: one event per incident with its source, user agents, URLs and payload hashes, a TLP tag and ATT&CK tags, and no client names.
+- **Suricata rules** at `/api/v1/feeds/suricata.rules`: reputation rules for the addresses, and content rules for the attacks the decoys saw, in a sid range you choose.
+- **Prometheus metrics** at `/api/v1/feeds/metrics`, and a Grafana dashboard in `deploy/grafana/`.
+- **Feed tokens** read these and nothing else; a firewall that can only do HTTP Basic sends one as the password. Nothing is ever pushed.
+
+**Microsoft Sentinel** ([docs](docs/notifications.md#microsoft-sentinel))
+
+- A `sentinel` destination writes notices and records to a Log Analytics custom table through the Logs Ingestion API (a data collection endpoint and rule, an app registration with a client secret). Tested against a fake of Azure's endpoints.
+
+**Session replay** ([docs](docs/session-replay.md))
+
+- A research shell (Telnet, and SSH through Cowrie) records what the intruder saw and typed, passwords redacted, and the evidence plays it back with a speed control. **Download .cast** gives an asciinema recording. Off with **Settings, Capture and research, Record sessions for replay**.
+
+**Campaigns** ([docs](docs/campaigns.md))
+
+- **Campaigns** groups sources across every client that used the same client tool or tried the same password (by its keyed digest), however long the chain. Indicators shared by too many sources to mean anything are listed as common and link nothing. MSSP roles only.
+
 **Trying it**
 
 - `deceptionfield demo` and `DF_DEMO=1` at install: two demo clients whose hits raise all 33 rules, through the same paths real hits take, with made-up source profiles, three custom detections, six playbook packs (one in dry run), agent health with a failing capture, and one packet capture.
@@ -205,6 +225,8 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **Response actions on client systems.** Packs never block at a firewall, disable an account or isolate a host.
 - **Sigma import.** Sigma's log sources do not map to decoy events; the YAML is Sigma-like instead.
 - **Packet capture on the Docker sensor, and of anything but decoy traffic.**
+- **Pushing intel anywhere.** Blocklists, MISP, Suricata and metrics are pulled; nothing is sent to a MISP instance, a firewall or a sharing community.
+- **Output in Cowrie's session replays.** Cowrie's JSON log holds what was typed, not what it answered, so an SSH replay shows the typing only.
 
 ### Upgrading from 0.2.3
 
@@ -216,7 +238,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    ```
 
    Or switch single deployments to Standard on the client page afterwards. If you run decoys for clients, research capture keeps personal data (user names, passwords, commands) for 30 days: check it against your contracts and data-processing terms. [Research capture](docs/research.md) says what is kept and for how long.
-2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests), 0049 (agent update switch, health history, report recipients), 0050 (SMB upload parts), 0051 (decoy replies) and 0052 (decoy personas).
+2. Back up ([Configuration](docs/configuration.md#backup)), set `DF_VERSION=0.2.4-rc.1` in `.env`, then `docker compose pull`, run `migrate` and `docker compose up -d`. The migrations are 0035 (capture level), 0036 (payload fetch queue), 0037 (file tokens), 0038 (web app traps), 0039 (source profiles), 0040 (source indexes), 0041 (custom detections), 0042 (playbook packs), 0043 (packet capture), 0044 (console settings), 0045 (second factors), 0046 (assignment, notes, expected sources), 0047 (reachability self-tests), 0048 (heartbeats, backup requests), 0049 (agent update switch, health history, report recipients), 0050 (SMB upload parts), 0051 (decoy replies), 0052 (decoy personas) and 0053 (blocklists, feed tokens, the Sentinel destination type).
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);

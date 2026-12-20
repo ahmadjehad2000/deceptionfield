@@ -48,6 +48,7 @@ export const FIELDS: Record<DestinationType, FieldSpec[]> = {
     { key: "reopen_status", label: "Reopened status ID", kind: "number", required: true },
     CLOSE,
   ],
+  sentinel: [],
 };
 
 export const NOTICE_TYPES = Object.keys(FIELDS) as DestinationType[];

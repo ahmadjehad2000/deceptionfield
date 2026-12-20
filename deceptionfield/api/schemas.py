@@ -296,6 +296,7 @@ class EvidenceSession(Schema):
     files: list[dict[str, str | int | None]]
     exploit: str | None
     logged_in: bool
+    cast: list[dict[str, int | str]] = []  # Terminal frames {t: ms, k: "i"|"o", d: text}, for replay.
 
 
 class EvidencePayload(Schema):

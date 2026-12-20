@@ -231,6 +231,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	} else if ok {
 		engine.SetDetail(d.Detail >= 1)
 		engine.SetCapture(d.Detail, d.Capture)
+		engine.SetReplay(d.Replay)
 		s.applyPersona(d.Persona, credential)
 		s.serve(plan(d))
 		slices.apply(d.PacketCapture, d.Manifest)
@@ -279,6 +280,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			s.reportUpdate = d.Updates
 			engine.SetDetail(d.Detail >= 1)
 			engine.SetCapture(d.Detail, d.Capture)
+			engine.SetReplay(d.Replay)
 			if d.Uploads {
 				engine.SetUploads(uploads.add)
 			} else {

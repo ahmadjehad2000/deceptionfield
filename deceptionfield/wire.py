@@ -12,7 +12,7 @@ from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
                         SERVICE_PROTOCOLS, TARPIT, Batch, Contract, Name, RuntimeProfile, Short)
-from . import agentupdate, capture, deploykit, enrollment, persona, uploads
+from . import agentupdate, capture, config, deploykit, enrollment, persona, uploads
 from . import packets as pcap
 from .models import Sensor, RuntimeRevision
 from .services import digest, ingest
@@ -306,6 +306,8 @@ def wire(request, operation):
                                  # A newer bundled agent for this OS and architecture (agentupdate.py).
                                  **({"agent_update": up} if (up := agentupdate.offer(sensor, report)) else {}),
                                  "capture": sensor.capture_level,  # What its protocol decoys keep (settings).
+                                 # A research session's terminal frames are taken (docs/session-replay.md).
+                                 **({"replay": True} if config.value("research.replay") else {}),
                                  # Opt-in packet capture (packets.py): sent only while on.
                                  **({"packet_capture": own} if (own := pcap.settings_of(sensor)) else {}),
                                  "revision":revision.pk if revision else None,"generation":sensor.generation,

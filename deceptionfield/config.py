@@ -54,6 +54,14 @@ class Key:
     check: Callable[[Any, Callable[[str], Any]], None] | None = None  # Cross-field validation.
 
 
+def _network(value):
+    from ipaddress import ip_network
+    try:
+        return str(ip_network(str(value).strip(), strict=False))
+    except ValueError:
+        raise ValueError(f"Not an address or network: {str(value)[:60]}") from None
+
+
 def _self_hosted(value):
     if not value:
         return
@@ -138,6 +146,8 @@ KEYS: dict[str, Key] = {k.key: k for k in (
         help="Research keeps cleartext passwords (encrypted) and sessions; a deployment's own setting wins"),
     Key("research.retention_days", "capture", "Research retention (days)", "int", 30, ("research", "retention_days"),
         attr="RESEARCH_RETENTION_DAYS", low=1, high=3650),
+    Key("research.replay", "capture", "Record sessions for replay", "bool", True,
+        help="Research shells record what the intruder saw and typed, to replay in the console"),
     Key("capture.pcap_retention_days", "capture", "Packet capture retention (days)", "int", 14,
         ("capture", "pcap_retention_days"), attr="PCAP_RETENTION_DAYS", low=1, high=365),
     Key("capture.payload_kb", "capture", "Transcript limit (KB)", "int", 256, ("capture", "payload_kb"),
@@ -179,6 +189,29 @@ KEYS: dict[str, Key] = {k.key: k for k in (
              "hosted", check=lambda value, other: _self_hosted(value)),
     Key("replies.daily_calls", "ai", "Decoy replies per client per day", "int", 500, ("replies", "daily_calls"),
         low=0, high=100000),
+    # Campaigns (campaigns.py)
+    Key("campaigns.days", "intel", "Campaign window (days)", "int", 30, low=1, high=365,
+        help="Sources are grouped by what they shared over this many days"),
+    Key("campaigns.min_sources", "intel", "Sources in a campaign (at least)", "int", 2, low=2, high=1000),
+    Key("campaigns.max_sources", "intel", "Common indicator above (sources)", "int", 500, low=10, high=100000,
+        help="A tool or password shared by more sources than this links nothing: it is common, not a campaign"),
+    # Pull-only exports (feeds.py)
+    Key("feeds.never", "intel", "Never list these addresses", "list", [], ("feeds", "never"),
+        check=lambda v, _o: [_network(x) for x in v],
+        help="Addresses and networks no blocklist, MISP event or rule ever names, besides private ones and the "
+             "manager's own: your partners, your scanners"),
+    Key("feeds.misp_min_severity", "intel", "MISP feed: lowest severity", "choice", "high", ("feeds", "misp_min_severity"),
+        choices=("low", "medium", "high", "critical")),
+    Key("feeds.misp_days", "intel", "MISP feed: days of incidents", "int", 30, ("feeds", "misp_days"), low=1, high=365),
+    Key("feeds.misp_tlp", "intel", "MISP feed: TLP", "choice", "tlp:amber", ("feeds", "misp_tlp"),
+        choices=("tlp:clear", "tlp:green", "tlp:amber", "tlp:amber+strict", "tlp:red"),
+        help="The Traffic Light Protocol tag every event carries"),
+    Key("feeds.suricata_min_severity", "intel", "Suricata rules: lowest severity", "choice", "high",
+        ("feeds", "suricata_min_severity"), choices=("low", "medium", "high", "critical")),
+    Key("feeds.suricata_days", "intel", "Suricata rules: days of incidents", "int", 30, ("feeds", "suricata_days"),
+        low=1, high=365),
+    Key("feeds.suricata_sid", "intel", "Suricata rules: first sid", "int", 1910000, ("feeds", "suricata_sid"),
+        low=1000000, high=1998000, help="Inside the local range, 1000000 to 1999999; the file uses 2000 sids from it"),
     # Reports
     Key("report_font", "reports", "Report font (TrueType)", "file", None, ("report_font",),
         help="Without one, reports use Helvetica, which draws Latin-1 text only"),

@@ -64,7 +64,7 @@ export const ENABLED_TONE: Record<keyof typeof ENABLED, Tone> = { on: "ok", off:
 
 export const DESTINATION_TYPE: Record<DestinationType, string> = {
   webhook: "Webhook", slack: "Slack", teams: "Microsoft Teams", email: "Email", pagerduty: "PagerDuty", opsgenie: "Opsgenie",
-  syslog: "Syslog", splunk_hec: "Splunk HEC", connectwise: "ConnectWise", autotask: "Autotask", halopsa: "HaloPSA",
+  syslog: "Syslog", splunk_hec: "Splunk HEC", connectwise: "ConnectWise", autotask: "Autotask", halopsa: "HaloPSA", sentinel: "Microsoft Sentinel",
 };
 /** A destination type as the server names it, in words; a type this console does not know is shown as sent. */
 export const destinationType = (type: string): string => (type in DESTINATION_TYPE ? DESTINATION_TYPE[type as DestinationType] : type);
