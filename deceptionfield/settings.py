@@ -68,6 +68,16 @@ CANARY_BASE_URL = os.environ.get("DF_CANARY_BASE_URL", "").strip() or None
 CAPTURE_DEFAULT = str(CONFIG.get("capture", {}).get("default", "research"))
 if CAPTURE_DEFAULT not in ("standard", "research"):
     raise ValueError("[capture] default must be standard or research")
+# Opt-in packet capture (packets.py, docs/packet-capture.md): the slices agents upload are kept encrypted in
+# PCAP_DIR for PCAP_RETENTION_DAYS; a transcript shows at most PCAP_PAYLOAD_KB of a slice's payload.
+_capture = CONFIG.get("capture", {})
+PCAP_DIR = Path(_capture.get("pcap_dir", "/captures"))
+PCAP_RETENTION_DAYS = int(_capture.get("pcap_retention_days", 14))
+if not 1 <= PCAP_RETENTION_DAYS <= 365:
+    raise ValueError("[capture] pcap_retention_days must be 1 to 365")
+PCAP_PAYLOAD_KB = int(_capture.get("payload_kb", 256))
+if not 1 <= PCAP_PAYLOAD_KB <= 4096:
+    raise ValueError("[capture] payload_kb must be 1 to 4096")
 RESEARCH_RETENTION_DAYS = int(CONFIG.get("research", {}).get("retention_days", 30))
 if not 1 <= RESEARCH_RETENTION_DAYS <= 3650:
     raise ValueError("[research] retention_days must be 1 to 3650")

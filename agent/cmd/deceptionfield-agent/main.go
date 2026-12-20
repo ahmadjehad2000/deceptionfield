@@ -14,6 +14,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -31,6 +32,7 @@ import (
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/agent"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
+	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
 	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
 	"github.com/deceptionfield/deceptionfield/agent/internal/state"
 	"github.com/deceptionfield/deceptionfield/agent/internal/winsvc"
@@ -45,6 +47,7 @@ const usage = `usage:
   deceptionfield-agent run [--dir DIR]
   deceptionfield-agent service install [--dir DIR] | uninstall | start | stop
   deceptionfield-agent decoys [--bind ADDR]   (protocol decoys for the Docker sensor; plans on stdin)
+  deceptionfield-agent capture check          (whether packet capture can run here, as JSON)
   deceptionfield-agent version`
 
 // errUsage makes main print the usage and exit 2.
@@ -69,6 +72,8 @@ func main() {
 		err = service(os.Args[2:])
 	case "decoys":
 		err = decoys(os.Args[2:])
+	case "capture":
+		err = captureCheck(os.Args[2:])
 	default:
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
@@ -407,4 +412,23 @@ func (l *rotatingLog) Close() error {
 	err := l.f.Close()
 	l.closed, l.f = true, nil
 	return err
+}
+
+// captureCheck prints which packet capture backend this host has and whether
+// the agent can use it, and exits 1 when it cannot: what the capture setup
+// scripts run last.
+func captureCheck(args []string) error {
+	if len(args) != 1 || args[0] != "check" {
+		return errUsage
+	}
+	backend, available, err := pcap.Probe()
+	out := map[string]any{"backend": backend, "available": available, "os": runtime.GOOS}
+	if err != nil {
+		out["problem"] = err.Error()
+	}
+	json.NewEncoder(os.Stdout).Encode(out)
+	if !available {
+		os.Exit(1)
+	}
+	return nil
 }

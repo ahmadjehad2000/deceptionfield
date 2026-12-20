@@ -17,10 +17,12 @@ import (
 	"runtime"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
+	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
 	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
 	"github.com/deceptionfield/deceptionfield/agent/internal/state"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -120,8 +122,15 @@ func Sink(sp *spool.Spool) func(wire.Event) {
 		if err := sp.Append(ev); err != nil {
 			log.Printf("agent: could not spool event: %v", err)
 		}
+		if h := observer.Load(); h != nil {
+			(*h)(ev)
+		}
 	}
 }
+
+// observer sees each event Sink stores while Run runs: the packet capture
+// slices the packets around it.
+var observer atomic.Pointer[func(wire.Event)]
 
 // loop holds the timings; tests shorten them or inject the sleeper.
 type loop struct {
@@ -183,7 +192,13 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		return fmt.Errorf("agent: not enrolled: %w", err)
 	}
 	files := filedecoy.New(cfg.SharedDir, cfg.LedgerPath(), Sink(sp), time.Now)
-	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, started: time.Now()}
+	slices := newSlicer(pcap.New())
+	defer slices.apply(nil, nil)
+	see := slices.observe
+	observer.Store(&see)
+	defer observer.Store(nil)
+	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, started: time.Now(),
+		capture: slices.health}
 	defer s.watcher.Close()
 	// The drift check runs on its own clock, so a failing manager does not
 	// delay it; it has stopped before run returns and the caller closes sp.
@@ -208,6 +223,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		engine.SetDetail(d.Detail >= 1)
 		engine.SetCapture(d.Detail, d.Capture)
 		s.serve(plan(d))
+		slices.apply(d.PacketCapture, d.Manifest)
 		saved, _ = json.Marshal(d)
 	}
 	sh := &shipper{client: client, credential: credential, sp: sp}
@@ -244,6 +260,8 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			sh.detail = d.Detail >= 1
 			s.health = d.Health
 			s.serve(plan(d))
+			slices.apply(d.PacketCapture, d.Manifest)
+			slices.ship(ctx, client, credential)
 			if raw, err := json.Marshal(d); err == nil && !bytes.Equal(raw, saved) {
 				if err := state.SaveDesired(cfg.Dir, d); err != nil {
 					log.Printf("agent: could not cache plan: %v", err)

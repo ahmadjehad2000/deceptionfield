@@ -60,6 +60,34 @@ test("settings change the capture level for the MSSP admin", async () => {
   expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ capture: "research" });
 });
 
+test("an MSSP admin turns packet capture on with its windows, and the setup tab gives the agent's OS script", async () => {
+  URL.createObjectURL = vi.fn(() => "blob:fake");
+  URL.revokeObjectURL = vi.fn();
+  const on = { ...STATUS.sensor, packet_capture: { snaplen: 65535, ring_mb: 64, before_s: 30, after_s: 120, daily_mb: 200 } };
+  const calls = stub((c) => (c.path === "/sensors/fs01/status" ? json(200, STATUS) : c.path === "/sensors/fs01/packet-capture" ? json(200, on)
+    : c.path === "/capture-setup/windows" ? json(200, { os: "windows", filename: "deceptionfield-capture-setup-windows.ps1", script: "param()", steps: ["Run it as Administrator."] }) : undefined));
+  render(
+    <SessionProvider>
+      <MemoryRouter initialEntries={["/clients/acme/agents/fs01?tab=settings"]}>
+        <Routes><Route path="/clients/:slug/agents/:name" element={<AgentPage />} /></Routes>
+      </MemoryRouter>
+    </SessionProvider>,
+  );
+  const after = await screen.findByLabelText("After the hit (s)");
+  expect(screen.getByText("Off")).toBeTruthy();
+  fireEvent.change(after, { target: { value: "700" } });
+  expect(screen.getByText(/After the hit: use a whole number from 0 to 600/)).toBeTruthy();
+  expect((screen.getByRole("button", { name: "Turn on" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.change(after, { target: { value: "120" } });
+  fireEvent.click(screen.getByRole("button", { name: "Turn on" }));
+  await screen.findByLabelText("After the hit (s)");
+  expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ enabled: true, settings: { snaplen: 65535, ring_mb: 64, before_s: 30, after_s: 120, daily_mb: 200 } });
+  fireEvent.click(screen.getByRole("tab", { name: "Setup" }));
+  expect(await screen.findByText("Run it as Administrator.")).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "Windows" }).getAttribute("aria-checked")).toBe("true");
+  expect(screen.getByRole("link", { name: /Download deceptionfield-capture-setup-windows.ps1/ }).getAttribute("href")).toBe("blob:fake");
+});
+
 test("an agent older than health says so", async () => {
   renderAt("/clients/acme/agents/fs01", { ...STATUS, health: null, clock_skew_s: null, problems: [] });
   expect(await screen.findByText(/sends no health block/)).toBeTruthy();

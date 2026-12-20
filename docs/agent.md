@@ -131,7 +131,8 @@ its counters. An older manager is never sent the block.
 The console opens each agent at **Clients → client → Agents → the agent's name** (`/app/clients/SLUG/agents/NAME`)
 on its **Status** tab, the default: whether it reports, its problems, its listeners and decoy files, its queue,
 and the health figures. **Settings** holds its research capture level and packet capture; **Setup** has the
-packet capture setup script for its OS. The agents list shows each agent's problems as a badge.
+packet capture setup script for its OS (see [Packet capture](packet-capture.md)). The agents list shows each
+agent's problems as a badge.
 
 The manager finds these problems in a report (`health.agent_problems`):
 

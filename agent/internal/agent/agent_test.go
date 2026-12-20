@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
+	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
 	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
 	"github.com/deceptionfield/deceptionfield/agent/internal/state"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -48,8 +50,10 @@ type manager struct {
 	events   []wire.Event
 	batches  int
 
-	detail      int    // the detail version the sync answer names; 0 is a manager from before it
-	health      bool   // whether the sync answer says it takes the health block
+	detail      int  // the detail version the sync answer names; 0 is a manager from before it
+	health      bool // whether the sync answer says it takes the health block
+	pcap        *wire.PacketCapture
+	captures    []wire.CaptureUpload
 	poison      string // events refuses (422) any batch holding this id
 	poisonAlone int    // times the poison id was sent on its own
 }
@@ -92,7 +96,13 @@ func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rev := 7
-		json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Detail: f.detail, Health: f.health})
+		json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Detail: f.detail, Health: f.health,
+			PacketCapture: f.pcap})
+	case "/wire/captures/":
+		var up wire.CaptureUpload
+		json.Unmarshal(raw, &up)
+		f.captures = append(f.captures, up)
+		w.Write([]byte(`{"stored":true}`))
 	case "/wire/events/":
 		var body struct{ Events []wire.Event }
 		json.Unmarshal(raw, &body)
@@ -886,9 +896,61 @@ func TestHealthGoesOnlyToAManagerThatTakesIt(t *testing.T) {
 	if addrs, ok := h["addresses"].([]any); !ok || len(addrs) > maxAddresses {
 		t.Fatalf("addresses %v", h["addresses"])
 	}
-	if _, ok := h["capture"]; ok {
-		t.Fatalf("capture sent without a capture: %v", h)
+	if c, ok := h["capture"].(map[string]any); !ok || c["state"] != "off" || c["enabled"] != false {
+		t.Fatalf("capture block %v", h["capture"])
 	}
+}
+
+// With packet capture on, a hit on a decoy is followed by one upload of its
+// conversation's packets, bound to the hit's event.
+func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
+	if _, ok, err := pcap.Probe(); !ok {
+		t.Skipf("no packet capture here: %v", err)
+	}
+	port := freePort(t)
+	f := newManager(t, webManifest(port))
+	f.set(func(f *manager) {
+		f.health = true
+		f.pcap = &wire.PacketCapture{Snaplen: 65535, RingMB: 4, BeforeS: 5, AfterS: 1, DailyMB: 10}
+	})
+	r := start(t, enrolled(t, f.srv.URL), fast())
+	eventually(t, "listener", func() bool { return listening(port) })
+	eventually(t, "capturing", func() bool {
+		var state any
+		f.get(func(f *manager) {
+			if h, ok := f.reports[len(f.reports)-1]["health"].(map[string]any); ok {
+				if c, ok := h["capture"].(map[string]any); ok {
+					state = c["state"]
+				}
+			}
+		})
+		return state == "capturing"
+	})
+	hit(t, port)
+	var ups []wire.CaptureUpload
+	eventually(t, "a capture uploaded", func() bool {
+		f.get(func(f *manager) { ups = slices.Clone(f.captures) })
+		return len(ups) > 0
+	})
+	var evs []wire.Event
+	f.get(func(f *manager) { evs = slices.Clone(f.events) })
+	if ups[0].Event != evs[0].ID || ups[0].Packets < 3 || ups[0].Backend != "af_packet" {
+		t.Fatalf("upload %+v for events %+v", ups[0], evs)
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(ups[0].Data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	packets, err := pcap.Read(zr)
+	if err != nil || len(packets) != ups[0].Packets {
+		t.Fatalf("%d packets read back of %d: %v", len(packets), ups[0].Packets, err)
+	}
+	for _, p := range packets {
+		if p.Src.Port() != uint16(port) && p.Dst.Port() != uint16(port) {
+			t.Fatalf("a packet of another port was uploaded: %v -> %v", p.Src, p.Dst)
+		}
+	}
+	_ = r
 }
 
 func TestForcedEnrolKeepsSharedDir(t *testing.T) {

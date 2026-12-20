@@ -1,3 +1,6 @@
+import base64
+import binascii
+
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -6,8 +9,10 @@ from ipaddress import IPv4Address, IPv6Address
 
 from pydantic import AwareDatetime, Field, model_validator
 from typing import ClassVar, Literal
+from uuid import UUID
 from .contracts import HOST_PROTOCOLS, PRIVILEGED_PORT, SERVICE_PROTOCOLS, Batch, Contract, Name, RuntimeProfile, Short
 from . import capture, deploykit, enrollment
+from . import packets as pcap
 from .models import Sensor, RuntimeRevision
 from .services import digest, ingest
 
@@ -84,6 +89,14 @@ class Health(Contract):
     clock: AwareDatetime
     addresses: list[IPv4Address | IPv6Address] = Field(max_length=16)
     capture: CaptureHealth | None = None
+
+
+class CaptureUpload(Contract):
+    """One packet slice an agent captured around an event (packets.receive)."""
+    event: UUID
+    backend: str = Field(max_length=16)
+    packets: int = Field(ge=1, le=pcap.PACKETS_MAX)
+    data: str = Field(max_length=4 * pcap.GZIP_MAX // 3 + 4)  # The gzip, base64.
 
 
 class Enrol(Contract):
@@ -179,6 +192,8 @@ def wire(request, operation):
     if not sensor:
         return JsonResponse({"error":"Sensor credential rejected"},status=403)
     try:
+        if operation == "captures":
+            return _capture(sensor, CaptureUpload.model_validate_json(request.body))
         if operation == "events":
             return JsonResponse({"accepted":ingest(sensor,Batch.model_validate_json(request.body).events)})
         if operation == "sync":
@@ -218,9 +233,30 @@ def wire(request, operation):
                                  "detail": capture.VERSION,  # The newest contracts.Detail an event may carry.
                                  "health": True,  # The report may carry Health.
                                  "capture": sensor.capture_level,  # What its protocol decoys keep (settings).
+                                 # Opt-in packet capture (packets.py): sent only while on.
+                                 **({"packet_capture": own} if (own := pcap.settings_of(sensor)) else {}),
                                  "revision":revision.pk if revision else None,"generation":sensor.generation,
                                  "reset_epoch":sensor.change_set.filter(operation="reset").count()})
     except ValueError:
         return JsonResponse({"error":"Batch or status outside contract or quota"},status=422)
     return JsonResponse({"error":"Unknown operation"},status=404)
 
+
+
+def _capture(sensor, upload):
+    """Keep a packet slice: 201 (200 when already kept), 404 while its event is not ingested (the agent tries
+    again), 409 while packet capture is off, 429 past the sensor's daily_mb, 422 for anything else wrong."""
+    try:
+        data = base64.b64decode(upload.data, validate=True)
+        held = pcap.PacketCapture.objects.filter(observation__sensor=sensor,
+                                                    observation__event_id=upload.event).exists()
+        pcap.receive(sensor, upload.event, upload.backend, upload.packets, data)
+    except pcap.Off:
+        return JsonResponse({"error": "Packet capture is off for this sensor"}, status=409)
+    except pcap.Missing:
+        return JsonResponse({"error": "No event with this id yet"}, status=404)
+    except pcap.OverQuota:
+        return JsonResponse({"error": "Over today's packet capture quota"}, status=429)
+    except (ValueError, binascii.Error) as error:
+        return JsonResponse({"error": str(error)[:200] or "Capture outside contract"}, status=422)
+    return JsonResponse({"stored": True}, status=200 if held else 201)

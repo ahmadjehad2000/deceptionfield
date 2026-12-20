@@ -123,6 +123,9 @@ allow_http = true
 ```toml
 [capture]
 default = "research"     # or "standard"; a sensor's own setting wins
+# pcap_dir = "/captures"   # opt-in packet captures, kept encrypted
+# pcap_retention_days = 14
+# payload_kb = 256        # the most payload a capture transcript shows
 [research]
 retention_days = 30      # cleartext passwords, sessions and payload files are removed after this
 [fetch]
@@ -134,7 +137,7 @@ egress = "tor"           # "tor", "socks5://host:port", or "direct" with allow_d
 # virustotal_key_file = "virustotal.key"
 ```
 
-See [Research capture](research.md) and [Payload fetching](payload-fetching.md). The fetch worker is `deceptionfield --config manager.toml fetch-worker` (the Compose `fetch` profile, with its `tor` service). `egress = "direct"` without `allow_direct = true` stops the manager at start.
+See [Research capture](research.md), [Payload fetching](payload-fetching.md) and [Packet capture](packet-capture.md). The fetch worker is `deceptionfield --config manager.toml fetch-worker` (the Compose `fetch` profile, with its `tor` service). `egress = "direct"` without `allow_direct = true` stops the manager at start.
 
 ### Source enrichment
 

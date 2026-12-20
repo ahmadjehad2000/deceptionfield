@@ -4,6 +4,7 @@ import type { CanaryForm, EvidenceToken, FindingEvidence, LogProvider } from "..
 import { zonedTime } from "../../time";
 import { useLoad } from "../../useLoad";
 import { FORM, KIND } from "../client/canaryKinds";
+import { CapturePanel } from "./Capture";
 
 /** "T1021.002" links to attack.mitre.org/techniques/T1021/002/. */
 export const attackUrl = (id: string) => `https://attack.mitre.org/techniques/${id.replace(".", "/")}/`;
@@ -359,6 +360,7 @@ export function EvidencePanel({ finding, incident, packet, canReveal = false }: 
             <p className="muted">{s.note}</p>
           </div>
         ))}
+        <CapturePanel finding={finding} admin={canReveal} />
         <p className="muted">{e.attribution}</p>
         {(e.attack.length > 0 || e.references.length > 0) && (
           <ul className="chips" aria-label={`Techniques for finding ${finding}`}>

@@ -282,6 +282,8 @@ class Sensor(models.Model):
                                           default="none", db_default="none")
     # What its protocol decoys capture; null follows the host's [capture] default (settings.CAPTURE_DEFAULT).
     capture = models.CharField(max_length=8, null=True, blank=True)
+    # Opt-in packet capture settings sent to its agent (packets.SETTINGS); null is off, the default.
+    packet_capture = models.JSONField(null=True, blank=True)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(endpoint_placement__in=("none", "placed")),
@@ -812,6 +814,21 @@ class Payload(models.Model):
     lookups = models.JSONField(default=dict)  # {urlhaus, virustotal}: what each said of its sha256
     first_seen = models.DateTimeField(default=timezone.now)
     stored = models.BooleanField(default=True)  # False once retention removed the file
+
+
+class PacketCapture(models.Model):
+    """The packets of one observation's conversation that its agent captured and uploaded (packets.receive): kept
+    as PCAP_DIR/<file>, the gzipped pcapng encrypted under the manager's secret, until PCAP_RETENTION_DAYS."""
+    observation = models.OneToOneField(Observation, on_delete=models.CASCADE)
+    sensor = models.ForeignKey(Sensor, on_delete=models.CASCADE)
+    file = models.CharField(max_length=64, unique=True)
+    size = models.PositiveIntegerField()  # Gzip bytes received: what counts against daily_mb.
+    packets = models.PositiveIntegerField()
+    backend = models.CharField(max_length=16)  # af_packet, bpf, npcap or pktmon
+    sha256 = models.CharField(max_length=64)  # Of the pcapng.
+    first = models.DateTimeField()  # The first and last packet's time.
+    last = models.DateTimeField()
+    received = models.DateTimeField(default=timezone.now, db_index=True)
 
 
 class Fetch(models.Model):

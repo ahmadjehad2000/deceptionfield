@@ -209,7 +209,18 @@ export interface SensorOut {
   capture_own: CaptureLevel | null;
   /** What is wrong with it by its last report, worst first (health.agent_problems). */
   problems?: AgentProblem[];
+  /** Opt-in packet capture settings (packets.DEFAULTS); null while off, the default. */
+  packet_capture?: PacketCaptureSettings | null;
 }
+
+export type PacketCaptureSettings = { snaplen: number; ring_mb: number; before_s: number; after_s: number; daily_mb: number };
+export type CaptureOut = { id: number; packets: number; size: number; backend: string; sha256: string; first: string; last: string; received: string };
+export type Transcript = {
+  streams: { protocol: "tcp" | "udp"; client: string; server: string }[];
+  turns: { stream: number; side: "client" | "server"; at: string | null; data: string }[];
+  gaps: number; truncated: boolean; bytes: number;
+};
+export type CaptureSetupScript = { os: "linux" | "macos" | "windows"; filename: string; script: string; steps: string[] };
 
 export type CaptureLevel = "research" | "standard";
 

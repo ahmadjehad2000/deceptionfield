@@ -198,8 +198,8 @@ if [ "$init_done" -eq 0 ]; then
 fi
 
 # Hand the private directories to the container user (uid 10001) before anything runs as it.
-mkdir -p "$DF_HOME/samples" "$DF_HOME/enrich"
-docker run --rm --user 0 --entrypoint chown -v "$DF_HOME:/data" "$IMAGE" -R 10001:10001 /data/manager /data/sensor /data/out /data/samples /data/enrich
+mkdir -p "$DF_HOME/samples" "$DF_HOME/enrich" "$DF_HOME/captures"
+docker run --rm --user 0 --entrypoint chown -v "$DF_HOME:/data" "$IMAGE" -R 10001:10001 /data/manager /data/sensor /data/out /data/samples /data/enrich /data/captures
 
 # 6-7. Database, then migrate and seed (setup is idempotent)
 echo "Starting the database..."

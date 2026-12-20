@@ -5,11 +5,11 @@ from django.utils import timezone
 from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 
-from .. import access, audit, health, monitoring, research, services
+from .. import access, audit, health, monitoring, packets, research, services
 from ..models import Sensor
 from .clients import ADMIN
 from .common import forbid
-from .schemas import SensorOut, SensorStatusOut
+from .schemas import PacketCaptureIn, SensorOut, SensorStatusOut
 
 router = Router(tags=["fleet"])
 
@@ -22,7 +22,8 @@ def _out(sensor, now):
     return {"name": sensor.name, "client": sensor.site.client_id, "site": sensor.site_id, "group": sensor.group,
             "seen": sensor.seen, "retired": sensor.retired, "healthy": monitoring.healthy(sensor, now),
             "agent": (sensor.report or {}).get("agent"), "capture": sensor.capture_level,
-            "capture_own": sensor.capture, "problems": health.agent_problems(sensor, now)}
+            "capture_own": sensor.capture, "problems": health.agent_problems(sensor, now),
+            "packet_capture": packets.settings_of(sensor)}
 
 
 class CaptureIn(Schema):
@@ -65,6 +66,22 @@ def set_capture(request, name: str, body: CaptureIn):
         forbid()
     try:
         research.set_capture(request.auth.get_username(), name, body.capture)
+    except ValueError as error:
+        raise HttpError(422, str(error)) from error
+    return _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now())
+
+
+@router.put("/{name}/packet-capture", response=SensorOut)
+def set_packet_capture(request, name: str, body: PacketCaptureIn):
+    """Turn a sensor's packet capture on, with any settings over the defaults, or off; MSSP admin only, audited.
+    Its agent starts or stops at its next sync."""
+    sensor = _sensors(request.auth).filter(pk=name).first()
+    if sensor is None:
+        raise Http404
+    if not access.is_org_admin(request.auth):
+        forbid()
+    try:
+        packets.configure(request.auth.get_username(), name, body.enabled, body.settings)
     except ValueError as error:
         raise HttpError(422, str(error)) from error
     return _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now())

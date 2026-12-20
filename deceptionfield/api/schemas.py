@@ -377,6 +377,53 @@ class SensorOut(Schema):
     capture: str  # What its protocol decoys capture: research or standard.
     capture_own: str | None = None  # Its own setting; null follows the host default.
     problems: list[ProblemOut] = []  # health.agent_problems, worst first.
+    # Opt-in packet capture (packets.DEFAULTS' keys); null while off, the default.
+    packet_capture: dict[str, int] | None = None
+
+
+class PacketCaptureIn(Schema):
+    enabled: bool
+    # Any of snaplen, ring_mb, before_s, after_s, daily_mb (packets.LIMITS); the rest take packets.DEFAULTS.
+    settings: dict[str, int] = {}
+
+
+class CaptureOut(Schema):
+    id: int
+    packets: int
+    size: int  # Gzip bytes as uploaded.
+    backend: str  # af_packet, bpf, npcap or pktmon
+    sha256: str  # Of the pcapng.
+    first: datetime
+    last: datetime
+    received: datetime
+
+
+class TranscriptStreamOut(Schema):
+    protocol: Literal["tcp", "udp"]
+    client: str  # The event's peer, address:port.
+    server: str
+
+
+class TranscriptTurnOut(Schema):
+    stream: int  # Index into streams.
+    side: Literal["client", "server"]
+    at: datetime | None  # Null for bytes after a gap in the capture.
+    data: str  # Base64.
+
+
+class TranscriptOut(Schema):
+    streams: list[TranscriptStreamOut]
+    turns: list[TranscriptTurnOut]
+    gaps: int  # Directions with bytes missing from the capture.
+    truncated: bool  # Cut at [capture] payload_kb.
+    bytes: int
+
+
+class CaptureSetupOut(Schema):
+    os: str
+    filename: str
+    script: str
+    steps: list[str]
 
 
 class StatusListenerOut(Schema):

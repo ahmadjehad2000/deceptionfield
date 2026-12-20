@@ -25,7 +25,8 @@ services:
       DF_CANARY_DNS_ZONE: ${DF_CANARY_DNS_ZONE:-}
       DF_CANARY_BASE_URL: ${DF_CANARY_BASE_URL:-}
     # samples: payloads the fetch worker kept, for the audited download (read-only here).
-    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/samples:/samples:ro"]
+    # captures: opt-in packet captures agents upload, kept encrypted (docs/packet-capture.md).
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/samples:/samples:ro","${DF_HOME}/captures:/captures"]
     depends_on:
       postgres: {condition: service_healthy}
     networks: [database,wire]
@@ -33,7 +34,8 @@ services:
     restart: unless-stopped
     image: *image
     command: ["--config","/config/manager.toml","worker"]
-    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME:?set DF_HOME}/out:/out"]
+    # captures: removed past [capture] pcap_retention_days.
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME:?set DF_HOME}/out:/out","${DF_HOME}/captures:/captures"]
     depends_on: [manager]
     networks: [database,egress]
   sensor:

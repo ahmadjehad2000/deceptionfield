@@ -272,6 +272,26 @@ type Desired struct {
 	// Health is whether the manager takes the report's health block; false
 	// from a manager older than agent health.
 	Health bool `json:"health,omitempty"`
+	// PacketCapture is set while an MSSP admin has packet capture on for
+	// this agent (docs/packet-capture.md); nil means off.
+	PacketCapture *PacketCapture `json:"packet_capture,omitempty"`
+}
+
+// PacketCapture is the manager's packet capture settings for one agent.
+type PacketCapture struct {
+	Snaplen int `json:"snaplen"`
+	RingMB  int `json:"ring_mb"`
+	BeforeS int `json:"before_s"`
+	AfterS  int `json:"after_s"`
+	DailyMB int `json:"daily_mb"`
+}
+
+// CaptureUpload is one packet slice, bound to the event it surrounds.
+type CaptureUpload struct {
+	Event   string `json:"event"`
+	Backend string `json:"backend"`
+	Packets int    `json:"packets"`
+	Data    []byte `json:"data"` // gzip of a pcapng; base64 in JSON.
 }
 
 type EnrollResult struct {

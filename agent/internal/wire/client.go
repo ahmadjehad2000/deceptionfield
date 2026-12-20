@@ -27,6 +27,11 @@ var (
 	// ErrContract means the manager answered 422: the request is outside the
 	// contract. It is neither transient nor a rejection.
 	ErrContract = errors.New("wire: request outside manager contract")
+	// ErrMissing means the manager answered 404: for a capture, its event is
+	// not stored yet.
+	ErrMissing = errors.New("wire: not found on manager")
+	// ErrQuota means the manager answered 429: over a quota.
+	ErrQuota = errors.New("wire: over the manager's quota")
 )
 
 type Client struct {
@@ -82,6 +87,19 @@ func (c *Client) Send(ctx context.Context, credential string, events []Event) ([
 }
 
 // post never puts the credential or token into an error string.
+// Capture uploads one packet slice (POST /wire/captures/). It may take far
+// longer than a sync, so it uses its own timeout.
+func (c *Client) Capture(ctx context.Context, credential string, up CaptureUpload) error {
+	slow := &Client{base: c.base, hc: &http.Client{Timeout: CaptureTimeout, Transport: c.hc.Transport}}
+	var out struct {
+		Stored bool `json:"stored"`
+	}
+	return slow.post(ctx, "captures", credential, up, &out)
+}
+
+// CaptureTimeout bounds one capture upload (at most 360 KB of gzip).
+const CaptureTimeout = 60 * time.Second
+
 func (c *Client) post(ctx context.Context, op, credential string, in, out any) error {
 	payload, err := json.Marshal(in)
 	if err != nil {
@@ -112,6 +130,10 @@ func (c *Client) post(ctx context.Context, op, credential string, in, out any) e
 		return ErrRejected
 	case res.StatusCode == http.StatusUnprocessableEntity:
 		return ErrContract
+	case res.StatusCode == http.StatusNotFound:
+		return ErrMissing
+	case res.StatusCode == http.StatusTooManyRequests:
+		return ErrQuota
 	case res.StatusCode < 200 || res.StatusCode > 299:
 		return fmt.Errorf("wire: %s: manager answered %d", op, res.StatusCode)
 	}
