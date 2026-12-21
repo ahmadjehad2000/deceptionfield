@@ -30,9 +30,7 @@
 </p>
 
 ---
-<a href="docs/screenshots/01-dashboard.png"><img src="docs/screenshots/01-dashboard.png" alt="The evidence of a critical lateral-movement finding: the user name j.morgan, the domain NORTHWIND and the workstation NWD-LT-0142 of an NTLM sign-in on a decoy SMB server, the client tool impacket, the packet capture and the ATT&CK techniques" width="760"></a>
-
-**One sign-in on a fake file server, and you know who and from where.** impacket on workstation NWD-LT-0142 tried the domain account `j.morgan` on a decoy SMB server. The NTLM response was tested against the passwords you planted and not kept. From `deceptionfield demo`.
+<a href="docs/screenshots/01-dashboard.png"><img src="docs/screenshots/01-dashboard.png" width="760"></a>
 
 ## Why deception
 
