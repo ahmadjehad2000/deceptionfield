@@ -1,3 +1,7 @@
+//go:build !windows
+
+// eslogger is macOS's; these tests feed it POSIX paths, which Windows would rewrite.
+
 package filedecoy
 
 import (

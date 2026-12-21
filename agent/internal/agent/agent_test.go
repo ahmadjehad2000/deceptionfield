@@ -819,6 +819,17 @@ func TestRunPlacesDecoyFilesAndReportsThem(t *testing.T) {
 			wantReads = []string{"file-read-linux"}
 		}
 	}
+	if runtime.GOOS == "darwin" {
+		// eslogger starts asynchronously and decides later (root, Full Disk
+		// Access, macOS 13); filedecoy's tests pin each outcome. Here only the
+		// pairing matters: no read capability unless it is watching.
+		want = maps.Clone(watch)
+		if watch["state"] == "watching" {
+			wantReads = []string{"file-read-macos"}
+		} else if watch["state"] != "starting" && watch["state"] != "unavailable" {
+			t.Errorf("watch state %v", watch["state"])
+		}
+	}
 	if runtime.GOOS == "windows" {
 		// Elevation decides; filedecoy's tests pin which applies.
 		want["reason"] = "needs SYSTEM or Administrator"
@@ -924,6 +935,11 @@ func TestHealthGoesOnlyToAManagerThatTakesIt(t *testing.T) {
 // With packet capture on, a hit on a decoy is followed by one upload of its
 // conversation's packets, bound to the hit's event.
 func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		// The hit goes over loopback and the upload is checked as af_packet's.
+		// pktmon (Windows) and BPF (macOS) have their own tests in pcap.
+		t.Skip("loopback capture end to end is checked on Linux")
+	}
 	if _, ok, err := pcap.Probe(); !ok {
 		t.Skipf("no packet capture here: %v", err)
 	}

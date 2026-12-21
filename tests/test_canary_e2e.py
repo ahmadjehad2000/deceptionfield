@@ -9,6 +9,7 @@ import struct
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -58,17 +59,32 @@ def session(manager):
     one of its recovery codes as the second factor."""
     url = manager["url"]
     jar = http.cookiejar.CookieJar()
-    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    # Stay on the sign-in pages: the last step redirects to the console shell, which this job may not have built.
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), _Stay())
     opener.open(url + "/login/", timeout=15).read()
     csrf = next(cookie.value for cookie in jar if cookie.name == "csrftoken")
     form = urllib.parse.urlencode({"username": "founder", "password": PASSWORD, "csrfmiddlewaretoken": csrf})
-    opener.open(urllib.request.Request(url + "/login/", data=form.encode(), headers={"Referer": url + "/login/"}),
-                timeout=15).read()
+    assert urllib.parse.urlsplit(_post(opener, url + "/login/", form)).path == "/login/verify/"
     csrf = next(cookie.value for cookie in jar if cookie.name == "csrftoken")  # Signing in rotates it.
     form = urllib.parse.urlencode({"code": manager["api"].recovery.pop(), "csrfmiddlewaretoken": csrf})
-    opener.open(urllib.request.Request(url + "/login/verify/", data=form.encode(),
-                                       headers={"Referer": url + "/login/verify/"}), timeout=15).read()
+    assert urllib.parse.urlsplit(_post(opener, url + "/login/verify/", form)).path == "/app/"
     return opener
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _post(opener, url, form):
+    """POST a sign-in form and return where it redirects to."""
+    try:
+        opener.open(urllib.request.Request(url, data=form.encode(), headers={"Referer": url}), timeout=15).read()
+    except urllib.error.HTTPError as redirect:
+        if redirect.code != 302:
+            raise
+        return redirect.headers["Location"]
+    raise AssertionError(f"{url} did not redirect")
 
 
 def free_udp_port():
