@@ -195,6 +195,12 @@ jobs:
         env:
           DF_REQUIRE_PRIVILEGED: "1"
         run: go test -count=1 -v ./internal/filedecoy/ -run TestAuditReportsOpen
+      # Real PuTTY and WinSCP sessions in this user's own hive, placed and withdrawn (VER-007); a skip fails here.
+      - name: Windows registry breadcrumbs, real hive
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
+        env:
+          DF_REQUIRE_PRIVILEGED: "1"
+        run: go test -count=1 -v ./internal/crumbs/ -run TestRealRegistrySessionsArePlacedAndWithdrawnWithoutATrace
       # The service lifecycle and the 2B task removal install a real DeceptionfieldAgent service; skipped unelevated.
       - name: Windows service lifecycle, elevated
         if: ${{ !cancelled() && runner.os == 'Windows' }}
@@ -431,6 +437,35 @@ jobs:
         env:
           DF_PKTMON_E2E: "1"
         run: go test -count=1 -v -run '^TestPacketCaptureUploadsTheSliceAroundAHit$' ./internal/agent/
+      # Only when that step fails: what pktmon itself records of a connection to this host's own address, with
+      # none of the agent's code, and the first bytes of its pcapng (link types and if_tsresol).
+      - name: What pktmon sees of a hit on this host (on failure)
+        if: ${{ failure() }}
+        continue-on-error: true
+        run: |
+          $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1).IPAddress
+          $port = 47123
+          $etl = Join-Path $env:RUNNER_TEMP 'probe.etl'
+          $out = Join-Path $env:RUNNER_TEMP 'probe.pcapng'
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $port)
+          $listener.Start()
+          pktmon stop | Out-Null
+          pktmon filter remove | Out-Null
+          pktmon filter add DFPROBE -p $port
+          pktmon start --capture --pkt-size 0 --file-name $etl
+          $client = [System.Net.Sockets.TcpClient]::new()
+          $client.Connect($ip, $port)
+          $client.Close()
+          Start-Sleep -Seconds 2
+          pktmon stop
+          pktmon etl2pcap $etl --out $out
+          $bytes = [IO.File]::ReadAllBytes($out)
+          "hit on ${ip}:${port}; pcapng is $($bytes.Length) bytes; the first 256:"
+          -join ($bytes[0..([Math]::Min(255, $bytes.Length - 1))] | ForEach-Object { $_.ToString('x2') })
+          pktmon etl2txt $etl --out (Join-Path $env:RUNNER_TEMP 'probe.txt')
+          Get-Content (Join-Path $env:RUNNER_TEMP 'probe.txt') -TotalCount 40
+          pktmon filter remove
+          $listener.Stop()
       # The service install command, the 2B task migration and the RMM scripts, including their service run.
       - name: Service install and RMM scripts
         if: ${{ !cancelled() }}

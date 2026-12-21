@@ -152,6 +152,84 @@ func TestPcapngRoundTrip(t *testing.T) {
 	}
 }
 
+// section is a pcapng section of one interface of link type link whose
+// description carries options, and one packet of ticks and frame.
+func section(link uint16, options []byte, ticks uint64, frame []byte) []byte {
+	var out, body bytes.Buffer
+	binary.Write(&body, binary.LittleEndian, uint32(magic))
+	binary.Write(&body, binary.LittleEndian, uint16(1))
+	binary.Write(&body, binary.LittleEndian, uint16(0))
+	binary.Write(&body, binary.LittleEndian, int64(-1))
+	block(&out, blockSHB, body.Bytes())
+	body.Reset()
+	binary.Write(&body, binary.LittleEndian, link)
+	binary.Write(&body, binary.LittleEndian, uint16(0))
+	binary.Write(&body, binary.LittleEndian, uint32(65535))
+	body.Write(options)
+	block(&out, blockIDB, body.Bytes())
+	body.Reset()
+	binary.Write(&body, binary.LittleEndian, uint32(0))
+	binary.Write(&body, binary.LittleEndian, uint32(ticks>>32))
+	binary.Write(&body, binary.LittleEndian, uint32(ticks))
+	binary.Write(&body, binary.LittleEndian, uint32(len(frame)))
+	binary.Write(&body, binary.LittleEndian, uint32(len(frame)))
+	body.Write(frame)
+	body.Write(make([]byte, pad4(len(frame))-len(frame)))
+	block(&out, blockEPB, body.Bytes())
+	return out.Bytes()
+}
+
+// tsresolOption is an if_tsresol option of value v, then the end of options.
+func tsresolOption(v byte) []byte {
+	return []byte{9, 0, 1, 0, v, 0, 0, 0, 0, 0, 0, 0}
+}
+
+// pktmon's etl2pcap output need not be Ethernet in microseconds: each
+// interface's timestamps are read at its own resolution, and packets of bare
+// IP or BSD loopback interfaces are read as Ethernet frames (CI-002).
+func TestPcapngReadsEveryResolutionAndIPLinkTypes(t *testing.T) {
+	eth := packet(t, t0, peer, decoy, "GET / HTTP/1.0").Data
+	ip := eth[14:]
+	at := time.Date(2026, 12, 21, 22, 16, 43, 123456700, time.UTC)
+	null := append([]byte{2, 0, 0, 0}, ip...) // AF_INET, host order.
+	cases := []struct {
+		name    string
+		link    uint16
+		options []byte
+		ticks   uint64
+		frame   []byte
+		want    time.Time
+	}{
+		{"microseconds by default", LinkEthernet, nil, uint64(at.UnixMicro()), eth, at.Truncate(time.Microsecond)},
+		{"100 ns ticks", LinkEthernet, tsresolOption(7), uint64(at.UnixNano() / 100), eth, at},
+		{"nanoseconds", LinkEthernet, tsresolOption(9), uint64(at.UnixNano()), eth, at},
+		{"milliseconds", LinkEthernet, tsresolOption(3), uint64(at.UnixMilli()), eth, at.Truncate(time.Millisecond)},
+		{"picoseconds", LinkEthernet, tsresolOption(12), 5_000_000_123_456, eth, time.Unix(5, 123).UTC()}, // 2^64 ps is 213 days.
+		{"2^-20 s ticks", LinkEthernet, tsresolOption(0x80 | 20), uint64(at.Unix())<<20 | 1<<19, eth,
+			time.Unix(at.Unix(), 500000000).UTC()},
+		{"bare IP", linkRaw, nil, uint64(at.UnixMicro()), ip, at.Truncate(time.Microsecond)},
+		{"IPv4", linkIPv4, nil, uint64(at.UnixMicro()), ip, at.Truncate(time.Microsecond)},
+		{"BSD loopback", linkNull, nil, uint64(at.UnixMicro()), null, at.Truncate(time.Microsecond)},
+	}
+	for _, c := range cases {
+		out, err := Read(bytes.NewReader(section(c.link, c.options, c.ticks, c.frame)))
+		if err != nil || len(out) != 1 {
+			t.Fatalf("%s: read %d packets: %v", c.name, len(out), err)
+		}
+		if !out[0].At.Equal(c.want) || out[0].Src != peer || out[0].Dst != decoy || !bytes.Equal(out[0].Data[14:], ip) {
+			t.Fatalf("%s: %v %v->%v, want %v", c.name, out[0].At, out[0].Src, out[0].Dst, c.want)
+		}
+		// Write keeps microseconds, the resolution an upload is sent in.
+		again, _ := Read(bytes.NewReader(Write(out, 65535)))
+		if len(again) != 1 || !again[0].At.Equal(out[0].At.Truncate(time.Microsecond)) {
+			t.Fatalf("%s: does not survive a round trip", c.name)
+		}
+	}
+	if out, _ := Read(bytes.NewReader(section(105, nil, 1, eth))); len(out) != 0 { // 802.11.
+		t.Fatalf("a packet of an unknown link type was read: %+v", out)
+	}
+}
+
 type fakeBackend struct {
 	deliver func(Packet)
 	started int

@@ -3,6 +3,7 @@ import copy
 import hashlib
 import io
 import uuid
+from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -292,10 +293,9 @@ def test_activity_names_the_busiest_sources_of_the_month_only(two):
 def test_a_new_report_font_is_used_without_a_restart(two, monkeypatch):
     """DOC-003: the font is registered by its bytes, so a font uploaded in the console applies to the next report."""
     from deceptionfield import config
-    fonts = "/usr/share/fonts/truetype/crosextra/"
-    first, second = (open(fonts + name, "rb").read() for name in ("Carlito-Regular.ttf", "Caladea-Regular.ttf"))
-    if not first:
-        pytest.skip("no TrueType font on this host")
+    import reportlab
+    fonts = Path(reportlab.__file__).parent / "fonts"  # TrueType fonts reportlab itself ships: on every host.
+    first, second = ((fonts / name).read_bytes() for name in ("Vera.ttf", "VeraBd.ttf"))
     chosen = {"bytes": first}
     monkeypatch.setattr(config, "value", lambda key, *a, **k: "db:font" if key == "report_font" else None)
     monkeypatch.setattr(config, "file_bytes", lambda key: ("font.ttf", chosen["bytes"]))

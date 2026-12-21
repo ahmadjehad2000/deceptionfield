@@ -45,6 +45,7 @@ The second release candidate. It fixes everything 0.2.4rc1's end-to-end testing 
 - Decoy paths may contain dots (`/.env`, `/.git/config`); `..` is refused. The default plan gains both.
 - On Linux the default plan's decoy files land on a fresh server (`/srv/share` is made when `/srv` exists).
 - A refused event batch says which field and why, never the value, on both sides.
+- Packet capture reads a pcapng file at each interface's own timestamp resolution (`if_tsresol`) and reads bare-IP and loopback interfaces as well as Ethernet, so a slice that Windows' pktmon converts is no longer dropped as being out of its time window.
 
 ### Fixed: command line
 

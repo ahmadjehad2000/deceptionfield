@@ -1008,11 +1008,31 @@ func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
 		return state == "capturing"
 	})
 	hitAt(t, host, port)
+	// pktmon is stopped, converted and started again for each slice, which
+	// takes seconds; a timeout says what the agent's capture saw (CI-002).
+	wait := 5 * time.Second
+	if runtime.GOOS == "windows" {
+		wait = 45 * time.Second
+	}
 	var ups []wire.CaptureUpload
-	eventually(t, "a capture uploaded", func() bool {
+	for deadline := time.Now().Add(wait); ; time.Sleep(50 * time.Millisecond) {
 		f.get(func(f *manager) { ups = slices.Clone(f.captures) })
-		return len(ups) > 0
-	})
+		if len(ups) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			var capture any
+			var events int
+			f.get(func(f *manager) {
+				events = len(f.events)
+				if h, ok := f.reports[len(f.reports)-1]["health"].(map[string]any); ok {
+					capture = h["capture"]
+				}
+			})
+			t.Fatalf("no capture uploaded in %v after a hit on %s:%d (%d events); the agent's capture: %v",
+				wait, host, port, events, capture)
+		}
+	}
 	var evs []wire.Event
 	f.get(func(f *manager) { evs = slices.Clone(f.events) })
 	if ups[0].Event != evs[0].ID || ups[0].Packets < 3 || ups[0].Backend != backend {
