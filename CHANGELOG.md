@@ -45,7 +45,8 @@ The second release candidate. It fixes everything 0.2.4rc1's end-to-end testing 
 - Decoy paths may contain dots (`/.env`, `/.git/config`); `..` is refused. The default plan gains both.
 - On Linux the default plan's decoy files land on a fresh server (`/srv/share` is made when `/srv` exists).
 - A refused event batch says which field and why, never the value, on both sides.
-- Packet capture reads a pcapng file at each interface's own timestamp resolution (`if_tsresol`) and reads bare-IP and loopback interfaces as well as Ethernet, so a slice that Windows' pktmon converts is no longer dropped as being out of its time window.
+- Packet capture reads a pcapng file at each interface's own timestamp resolution (`if_tsresol`) and reads bare-IP and loopback interfaces as well as Ethernet. CI now runs a real pktmon session on Windows, records real traffic and reads it back. pktmon records nothing of a connection to the host's own addresses, so a test hit from the agent's own machine uploads no packets (docs/packet-capture.md).
+- A setting typed in the console the moment the page appeared could be put back to the server's value before it was saved; a form's draft is now set as it renders.
 
 ### Fixed: command line
 

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { CaptureSetupScript, PacketCaptureSettings, SensorOut, SensorStatus } from "../../api/types";
 import { useSession } from "../../session";
+import { useDraft } from "../../useDraft";
 import { useLoad } from "../../useLoad";
 
 type Key = keyof PacketCaptureSettings;
@@ -24,10 +25,9 @@ export function CaptureSettings({ status, reload }: { status: SensorStatus; relo
   const admin = me?.org_role === "mssp_admin";
   const sensor = status.sensor;
   const current = sensor.packet_capture ?? null;
-  const [draft, setDraft] = useState<PacketCaptureSettings>(current ?? DEFAULTS);
+  const [draft, setDraft] = useDraft<PacketCaptureSettings | null, PacketCaptureSettings>(current, (c) => c ?? DEFAULTS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => setDraft(current ?? DEFAULTS), [current]);
   const wrong = FIELDS.find(([key, , , low, high]) => !Number.isInteger(draft[key]) || draft[key] < low || draft[key] > high);
 
   async function save(enabled: boolean) {

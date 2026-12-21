@@ -3,6 +3,7 @@ import { Navigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import { useSession } from "../../session";
 import { usePageTitle } from "../../title";
+import { useDraft } from "../../useDraft";
 import { useLoad } from "../../useLoad";
 import { AiProviderChoice } from "../AiSettings";
 import { People } from "./People";
@@ -92,11 +93,10 @@ function SettingsPage() {
 }
 
 function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
-  const [draft, setDraft] = useState<unknown>(view.kind === "secret" ? "" : view.value);
+  const [draft, setDraft] = useDraft<unknown>(view.value, (value) => (view.kind === "secret" ? "" : value));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  useEffect(() => setDraft(view.kind === "secret" ? "" : view.value), [view.value, view.kind]);
   const id = `setting-${view.key.replace(/\W/g, "-")}`;
 
   async function send(method: "PUT" | "DELETE", value?: unknown) {
@@ -194,11 +194,10 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
 /** One section of manager.toml as a form: named entries of a type (providers, connectors, profiles), a single block
  * (single sign-on), or addresses per site. */
 export function SectionEditor({ view, reload }: { view: SectionView; reload: () => void }) {
-  const [draft, setDraft] = useState<Record<string, unknown>>(view.value);
+  const [draft, setDraft] = useDraft<Record<string, unknown>>(view.value);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => setDraft(view.value), [view.value]);
   const locked = !view.editable;
 
   async function save(next: Record<string, unknown>) {

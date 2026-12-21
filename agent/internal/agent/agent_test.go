@@ -945,38 +945,16 @@ func TestHealthGoesOnlyToAManagerThatTakesIt(t *testing.T) {
 }
 
 // With packet capture on, a hit on a decoy is followed by one upload of its
-// conversation's packets, bound to the hit's event.
-// lanAddress is an IPv4 address of an interface that is up and not loopback.
-func lanAddress(t *testing.T) string {
-	t.Helper()
-	ifaces, _ := net.Interfaces()
-	for _, ifc := range ifaces {
-		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
-			continue
-		}
-		addrs, _ := ifc.Addrs()
-		for _, a := range addrs {
-			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLinkLocalUnicast() {
-				return n.IP.String()
-			}
-		}
-	}
-	t.Skip("no non-loopback IPv4 address to hit the decoy on")
-	return ""
-}
-
-// On Linux the hit goes over loopback and is captured by af_packet. On
-// Windows pktmon sees no loopback traffic, so the decoy listens on every
-// address and is hit on the host's own LAN address (CI-002); the dedicated
-// Windows CI step runs it alone, as pktmon is one capture per host. macOS's
+// conversation's packets, bound to the hit's event. The hit goes over
+// loopback and af_packet captures it. Windows' pktmon records no traffic to
+// the host's own addresses, loopback or not (CI run 50917091732: pktmon alone
+// recorded 0 packets of a connection to the runner's own address), and a
+// hosted runner has no second host to send a hit from; the pktmon backend is
+// tested with real traffic in pcap (TestPktmonRecordsRealTraffic). macOS's
 // BPF has its own tests in pcap.
 func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
-	backend := map[string]string{"linux": "af_packet", "windows": "pktmon"}[runtime.GOOS]
-	if backend == "" {
-		t.Skip("BPF capture is tested in pcap")
-	}
-	if runtime.GOOS == "windows" && os.Getenv("DF_PKTMON_E2E") != "1" {
-		t.Skip("run alone in CI's Windows step (DF_PKTMON_E2E=1): pktmon is one capture per host")
+	if runtime.GOOS != "linux" {
+		t.Skip("af_packet only: pktmon and BPF are tested with real traffic in pcap")
 	}
 	if _, ok, err := pcap.Probe(); !ok {
 		if os.Getenv("DF_REQUIRE_PRIVILEGED") == "1" {
@@ -984,10 +962,7 @@ func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
 		}
 		t.Skipf("no packet capture here: %v", err)
 	}
-	host, bind := "127.0.0.1", "127.0.0.1"
-	if runtime.GOOS == "windows" {
-		host, bind = lanAddress(t), "0.0.0.0"
-	}
+	host, bind, backend := "127.0.0.1", "127.0.0.1", "af_packet"
 	port := freePort(t)
 	f := newManager(t, webManifest(port))
 	f.set(func(f *manager) {
@@ -1008,12 +983,8 @@ func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
 		return state == "capturing"
 	})
 	hitAt(t, host, port)
-	// pktmon is stopped, converted and started again for each slice, which
-	// takes seconds; a timeout says what the agent's capture saw (CI-002).
+	// A timeout says what the agent's capture saw.
 	wait := 5 * time.Second
-	if runtime.GOOS == "windows" {
-		wait = 45 * time.Second
-	}
 	var ups []wire.CaptureUpload
 	for deadline := time.Now().Add(wait); ; time.Sleep(50 * time.Millisecond) {
 		f.get(func(f *manager) { ups = slices.Clone(f.captures) })

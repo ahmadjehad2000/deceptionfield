@@ -429,43 +429,15 @@ jobs:
       - name: Windows file-open detection (Security log)
         if: ${{ !cancelled() }}
         run: uv run pytest -q -rs tests/test_endpoint_e2e.py -k windows_open
-      # pktmon is one capture per host, so the end-to-end capture of a decoy hit runs alone here, hit on the
-      # runner's own LAN address because pktmon sees no loopback traffic (CI-002).
-      - name: Packet capture of a decoy hit (pktmon)
+      # pktmon is one session per host, so its end-to-end test runs alone here: a real pktmon session records a TLS
+      # connection out to the internet, sliced, converted with etl2pcap and read back (CI-002). It records nothing of
+      # a connection to the runner's own address, so the hit-to-upload path is tested on Linux with af_packet.
+      - name: Packet capture with pktmon
         if: ${{ !cancelled() }}
         working-directory: agent
         env:
           DF_PKTMON_E2E: "1"
-        run: go test -count=1 -v -run '^TestPacketCaptureUploadsTheSliceAroundAHit$' ./internal/agent/
-      # Only when that step fails: what pktmon itself records of a connection to this host's own address, with
-      # none of the agent's code, and the first bytes of its pcapng (link types and if_tsresol).
-      - name: What pktmon sees of a hit on this host (on failure)
-        if: ${{ failure() }}
-        continue-on-error: true
-        run: |
-          $ip = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object -First 1).IPAddress
-          $port = 47123
-          $etl = Join-Path $env:RUNNER_TEMP 'probe.etl'
-          $out = Join-Path $env:RUNNER_TEMP 'probe.pcapng'
-          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Any, $port)
-          $listener.Start()
-          pktmon stop | Out-Null
-          pktmon filter remove | Out-Null
-          pktmon filter add DFPROBE -p $port
-          pktmon start --capture --pkt-size 0 --file-name $etl
-          $client = [System.Net.Sockets.TcpClient]::new()
-          $client.Connect($ip, $port)
-          $client.Close()
-          Start-Sleep -Seconds 2
-          pktmon stop
-          pktmon etl2pcap $etl --out $out
-          $bytes = [IO.File]::ReadAllBytes($out)
-          "hit on ${ip}:${port}; pcapng is $($bytes.Length) bytes; the first 256:"
-          -join ($bytes[0..([Math]::Min(255, $bytes.Length - 1))] | ForEach-Object { $_.ToString('x2') })
-          pktmon etl2txt $etl --out (Join-Path $env:RUNNER_TEMP 'probe.txt')
-          Get-Content (Join-Path $env:RUNNER_TEMP 'probe.txt') -TotalCount 40
-          pktmon filter remove
-          $listener.Stop()
+        run: go test -count=1 -v -run '^TestPktmonRecordsRealTraffic$' ./internal/pcap/
       # The service install command, the 2B task migration and the RMM scripts, including their service run.
       - name: Service install and RMM scripts
         if: ${{ !cancelled() }}

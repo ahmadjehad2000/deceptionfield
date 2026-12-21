@@ -84,7 +84,9 @@ gap marker.
 | Windows | `pktmon`: the Packet Monitor built into Windows | Windows 10 2004 or later, or Server 2022. Used when Npcap is not installed |
 
 pktmon is one session for the whole system: while the agent captures with it, another tool starting `pktmon`
-stops the agent's capture, and the Status tab shows the error. Install Npcap where that matters.
+stops the agent's capture, and the Status tab shows the error. Install Npcap where that matters. pktmon records
+nothing of a connection to the host's own addresses, so a decoy hit from the same machine (a test from the host
+itself) has no packets to upload; a hit from another host does.
 
 ### Npcap's licence
 
