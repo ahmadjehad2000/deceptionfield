@@ -215,6 +215,9 @@ def status(now=None) -> dict:
             problems.append(("warn", f"{s['service']} runs {s['version']}, the manager {result['version']}: restart it."))
     if migrations:
         problems.append(("fail", f"{len(migrations)} database migrations are not applied: run migrate."))
+    from . import config, replies
+    if config.value("replies.mode") != "off" and replies.provider_name() and replies.relay_down():
+        problems.append(("warn", replies.RELAY_DOWN + "."))
     problems += [(d["state"], f"{d['label']} has {d['free'] * 100 // max(d['total'], 1)}% free.") for d in result["disks"]
                  if d["state"] != "ok"]
     if result["queue"]["state"] != "ok":

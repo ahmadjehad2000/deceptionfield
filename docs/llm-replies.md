@@ -42,6 +42,17 @@ No reply is stored. The event says that the decoy used generated answers:
 
 What the intruder typed is kept as research capture keeps it ([Research capture](research.md)).
 
+## Who calls the model
+
+On **Docker Compose** the manager has no route out, so the **ai-worker** writes the replies. The two share a network of their own, `ai`, which is internal and holds nothing else. The manager posts each request to the ai-worker's relay (`DF_AI_RELAY`, set by `compose.yaml`); the ai-worker picks the self-hosted provider as the settings say and calls it, then answers. The manager keeps the daily budget, the cache and the limit of four at once.
+
+- **Start the ai-worker** for replies: put `ai` in `COMPOSE_PROFILES` in `.env` and run `docker compose up -d`. The same worker writes the incident summaries ([AI](ai.md)).
+- **The provider must be reachable from the ai-worker**, which joins the `egress` network: a model on the Docker host is at `http://host.docker.internal:11434` (the ai-worker maps that name to the host), or at the host's LAN address. A model that listens on the host's loopback only cannot be reached: start Ollama with `OLLAMA_HOST=0.0.0.0`. Keep `allow_private` and `allow_http` on the profile for such an address.
+- **The relay takes only its key**, which both sides derive from the manager's secret key: there is nothing to set up. Neither side logs what an intruder typed.
+- While replies are on and the ai-worker is not running, decoys stay scripted, the client's page says why, and **Settings, Health** lists it as a problem.
+
+Without Compose (`DF_AI_RELAY` unset), the manager calls the provider itself, as before.
+
 ## Settings
 
 | Setting (Settings, AI) | manager.toml | Default |
@@ -58,6 +69,6 @@ An agent asks only when the manager's sync answer says replies are on for it, an
 
 ## Limits
 
-- The call is made in the request, bounded by the 3 seconds and four at once; a slow model makes decoys scripted rather than slow.
+- The call is made in the request, bounded by the 3 seconds and four at once; a slow model makes decoys scripted rather than slow. Through the relay, the ai-worker gives the model half a second less, so its answer still arrives in time.
 - A model's answer is plausible, not consistent: a file it listed may not be there on the next `cat`. The per-conversation cache keeps repeated commands consistent, not related ones.
 - Replies cost model time on your own hardware. The daily budget is per client, not per decoy.

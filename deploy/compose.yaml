@@ -29,6 +29,8 @@ services:
       DF_PUBLIC_HOST: ${DF_PUBLIC_HOST:-}
       # Caddy and cloudflared have fixed addresses on the public network: only they may say who a token's caller was.
       DF_TRUSTED_PROXIES: ${DF_PUBLIC_PREFIX:-172.31.250}.2,${DF_PUBLIC_PREFIX:-172.31.250}.3
+      # Decoy replies: the manager has no route out, so the ai-worker writes them (docs/llm-replies.md).
+      DF_AI_RELAY: http://ai-worker:18730/replies
     # samples: payloads the fetch worker kept, for the audited download (read-only here).
     # captures: opt-in packet captures agents upload, kept encrypted (docs/packet-capture.md).
     # backups: what the backup service wrote, for Settings, Health and backups (read-only here).
@@ -36,7 +38,7 @@ services:
               "${DF_HOME}/backups:/backups:ro"]
     depends_on:
       postgres: {condition: service_healthy}
-    networks: [database,wire,public]
+    networks: [database,wire,public,ai]
   worker:
     restart: unless-stopped
     image: *image
@@ -73,13 +75,18 @@ services:
     networks: [database,egress]
     depends_on: [manager]
   ai-worker:
-    # Generates incident summaries when the organization has an AI provider.
+    # Generates incident summaries when the organization has an AI provider, and writes decoy replies for the
+    # manager over the internal `ai` network.
     profiles: [ai]
     restart: unless-stopped
     image: *image
     command: ["--config","/config/manager.toml","ai-worker"]
+    environment:
+      DF_AI_RELAY_LISTEN: 0.0.0.0:18730
+    # A self-hosted model on the Docker host (Ollama, say) is at http://host.docker.internal:11434.
+    extra_hosts: ["host.docker.internal:host-gateway"]
     volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro"]
-    networks: [database,egress]
+    networks: [database,egress,ai]
     depends_on: [manager]
   cloud-worker:
     profiles: [cloud]
@@ -241,5 +248,6 @@ networks:
   egress: {}  # The workers send outbound (notices, tickets, SIEM, AI and cloud providers); nothing listens on it.
   dns: {}
   fetch: {internal: true}
+  ai: {internal: true}  # The manager and the ai-worker only: decoy replies (replyrelay.py).
   smtp: {}  # canary-smtp only: it publishes a port, which an internal network cannot.  # The fetch worker and Tor: no route out but Tor's.
 

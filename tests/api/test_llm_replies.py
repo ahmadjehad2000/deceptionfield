@@ -98,8 +98,8 @@ def test_the_daily_budget_and_a_failing_model_fall_back(model):
 
 def test_busy_manager_answers_at_once(model, monkeypatch):
     model()
-    monkeypatch.setattr(replies, "_slots", threading.BoundedSemaphore(1))
-    replies._slots.acquire()
+    monkeypatch.setattr(replies, "slots", threading.BoundedSemaphore(1))
+    replies.slots.acquire()
     assert ask(sensor()).json() == {"text": ""}
 
 

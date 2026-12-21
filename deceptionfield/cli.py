@@ -490,6 +490,10 @@ def main():
 
         from . import ai
         from .export import worker
+        listen = os.environ.get("DF_AI_RELAY_LISTEN", "").strip()
+        if listen and not args.once:  # Decoy replies for a manager with no route out (replyrelay.py).
+            from . import replyrelay
+            replyrelay.start(listen)
         worker(args.once, lambda: ai.tick(timezone.now()), service="ai-worker")
     elif args.action == "cloud-worker":
         from . import cloud

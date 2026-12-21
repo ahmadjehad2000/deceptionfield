@@ -310,3 +310,19 @@ def test_ops_153_install_settings_change_only_after_a_recent_second_factor():
     for route in (settings_api.put_key, settings_api.delete_key, settings_api.put_section, settings_api.delete_section):
         assert "_change(request)" in inspect.getsource(route), route.__name__
     assert mfa.STEP_UP <= 900
+
+
+def test_doc_002_decoy_replies_reach_the_model_from_compose():
+    """The manager has no route out on Compose: replies go through the ai-worker over an internal network only the
+    two share, and a stopped ai-worker is said, not silent."""
+    from pathlib import Path
+
+    import yaml
+
+    from deceptionfield import replies
+    compose = yaml.safe_load((Path(__file__).resolve().parents[1] / "deploy" / "compose.yaml").read_text("utf-8"))
+    services = compose["services"]
+    assert "DF_AI_RELAY" in services["manager"]["environment"] and "DF_AI_RELAY_LISTEN" in services["ai-worker"]["environment"]
+    assert "ai" in services["manager"]["networks"] and {"ai", "egress"} <= set(services["ai-worker"]["networks"])
+    assert compose["networks"]["ai"] == {"internal": True}
+    assert "COMPOSE_PROFILES" in replies.RELAY_DOWN

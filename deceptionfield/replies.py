@@ -25,7 +25,7 @@ from django.db import transaction
 from django.utils import timezone
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import config
+from . import config, replyrelay
 
 SURFACES = ("shell", "http", "pop3", "ai-api")
 TIMEOUT = 3.0  # Seconds the model has; the agent gives up at the same time.
@@ -57,7 +57,7 @@ class Reply(BaseModel):
     text: str = Field(max_length=REPLY_MAX * 2)
 
 
-_slots = threading.BoundedSemaphore(AT_ONCE)
+slots = threading.BoundedSemaphore(AT_ONCE)  # Also the relay's cap, in the ai-worker (replyrelay.py).
 _cache: OrderedDict = OrderedDict()
 _cache_lock = threading.Lock()
 
@@ -74,9 +74,24 @@ def provider_name():
     return None if profile.hosted else name
 
 
+RELAY_DOWN = ("Decoy replies are written by the ai-worker on this install, and it is not running: add ai to "
+              "COMPOSE_PROFILES in .env and run docker compose up -d")
+
+
+def relay_down() -> bool:
+    """With the relay (replyrelay.py), whether the ai-worker that serves it has stopped reporting."""
+    if not replyrelay.url():
+        return False
+    from .models import Heartbeat
+    from .upkeep import STALE
+    beat = Heartbeat.objects.filter(service="ai-worker").values_list("at", flat=True).first()
+    return beat is None or timezone.now() - beat > STALE
+
+
 def active(client) -> bool:
     """Whether the client's decoys may ask for replies now (the budget aside)."""
-    return config.value("replies.mode") != "off" and bool(client.llm_replies) and provider_name() is not None
+    return (config.value("replies.mode") != "off" and bool(client.llm_replies) and provider_name() is not None
+            and not relay_down())
 
 
 def status(client) -> dict:
@@ -90,6 +105,8 @@ def status(client) -> dict:
         reason = "No self-hosted AI provider is set"
     elif not client.llm_replies:
         reason = "This client opted out"
+    elif relay_down():
+        reason = RELAY_DOWN
     return {"on": bool(client.llm_replies), "active": not reason, "provider": name, "reason": reason}
 
 
@@ -128,8 +145,6 @@ def _spend(client) -> bool:
 
 def answer(sensor, request) -> str:
     """The reply to one ReplyRequest of `sensor`, or "" for none."""
-    from .ai import config as aiconfig
-    from .ai.providers import AiRequest, Failed, Unavailable, provider_for
     client = sensor.site.client
     if sensor.capture_level != "research" or not active(client):
         return ""
@@ -137,23 +152,34 @@ def answer(sensor, request) -> str:
            hashlib.sha256(request.input.encode("utf-8", "replace")).hexdigest())
     if (found := _cached(key)) is not None:
         return found
-    if not _slots.acquire(blocking=False):
+    if not slots.acquire(blocking=False):
         return ""
     try:
         if not _spend(client):
             return ""
-        name = provider_name()
-        if name is None:
-            return ""
-        provider = provider_for(aiconfig.profile(name))
-        try:
-            got = provider.complete(AiRequest(purpose="decoy-reply", system=SYSTEM[request.surface],
-                                              data={"input": request.input, "persona": request.persona},
-                                              schema=Reply, max_tokens=800, timeout=TIMEOUT))
-        except (Failed, Unavailable):
-            return ""
+        if replyrelay.url():  # Docker Compose: the ai-worker has the route out (replyrelay.py).
+            text = _clean(replyrelay.ask(request.surface, request.input, request.persona, TIMEOUT))
+        else:
+            text = write(request.surface, request.input, request.persona, TIMEOUT)
     finally:
-        _slots.release()
-    text = _clean(got.value.text)
-    _keep(key, text)
+        slots.release()
+    if text:
+        _keep(key, text)
     return text
+
+
+def write(surface: str, text: str, persona: dict, timeout: float) -> str:
+    """Ask the self-hosted provider for one reply: "" when there is none, or it fails or is too slow."""
+    from .ai import config as aiconfig
+    from .ai.providers import AiRequest, Failed, Unavailable, provider_for
+    name = provider_name()
+    if name is None:
+        return ""
+    provider = provider_for(aiconfig.profile(name))
+    try:
+        got = provider.complete(AiRequest(purpose="decoy-reply", system=SYSTEM[surface],
+                                          data={"input": text, "persona": persona},
+                                          schema=Reply, max_tokens=800, timeout=timeout))
+    except (Failed, Unavailable):
+        return ""
+    return _clean(got.value.text)

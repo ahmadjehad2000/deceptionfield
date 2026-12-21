@@ -416,6 +416,7 @@ def test_compose_runs_the_ai_worker_beside_the_intel_worker():
     deploy = yaml.safe_load((root / "deploy" / "compose.yaml").read_text("utf-8"))["services"]
     service, model = deploy["ai-worker"], deploy["intel-worker"]
     assert service["command"] == ["--config", "/config/manager.toml", "ai-worker"] and service["profiles"] == ["ai"]
-    assert all(service[key] == model[key] for key in ("image", "volumes", "networks", "depends_on"))
+    assert all(service[key] == model[key] for key in ("image", "volumes", "depends_on"))
+    assert service["networks"] == [*model["networks"], "ai"]  # Plus the decoy-reply relay's own (replyrelay.py).
     assert yaml.safe_load((root / "compose.yaml").read_text("utf-8"))["services"]["ai-worker"] == {
         "image": "deceptionfield:dev"}
