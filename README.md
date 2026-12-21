@@ -7,12 +7,12 @@
 
 <p align="center">
   <strong>The open-source deception platform for MSSPs, security teams and researchers.</strong><br>
-  Fake SMB, RDP and LDAP servers on your network in one command. The first sign-in is an incident that names the account, the domain and the workstation that tried it.
+  Fake file servers, databases, model servers and credentials across every client you look after. The first touch is an incident that names the account, the machine and the tool behind it.
 </p>
 
 <p align="center">
   <a href="https://github.com/ahmadjehad2000/deceptionfield/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ahmadjehad2000/deceptionfield/actions/workflows/ci.yml/badge.svg?branch=main"></a>
-  <a href="https://github.com/ahmadjehad2000/deceptionfield/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/ahmadjehad2000/deceptionfield?sort=semver"></a>
+  <a href="https://github.com/ahmadjehad2000/deceptionfield/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/ahmadjehad2000/deceptionfield?include_prereleases&sort=semver"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <img alt="Multi-tenant" src="https://img.shields.io/badge/multi--tenant-MSSP%20ready-success">
   <img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED">
@@ -20,149 +20,196 @@
   <img alt="Go agent" src="https://img.shields.io/badge/agent-Go-00ADD8">
 </p>
 
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#see-it">Screenshots</a> ·
+  <a href="#what-it-does">Features</a> ·
+  <a href="#documentation">Docs</a> ·
+  <a href="https://github.com/ahmadjehad2000/deceptionfield/wiki">Wiki</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
 ---
+
+<a href="docs/screenshots/07-lateral-movement.png"><img src="docs/screenshots/07-lateral-movement.png" alt="The evidence of a critical lateral-movement finding: the user name j.morgan, the domain NORTHWIND and the workstation NWD-LT-0142 of an NTLM sign-in on a decoy SMB server, the client tool impacket, the packet capture and the ATT&CK techniques" width="760"></a>
+
+**One sign-in on a fake file server, and you know who and from where.** impacket on workstation NWD-LT-0142 tried the domain account `j.morgan` on a decoy SMB server. The NTLM response was tested against the passwords you planted and not kept. From `deceptionfield demo`.
 
 ## Why deception
 
-Most detection has to tell an attacker apart from thousands of legitimate users doing similar things. A decoy does not have that problem. Nobody has a reason to open the fake payroll export, sign in as the service account that no service uses, call the cloud key that opens nothing, or connect to the server that does not exist. One touch is a signal, and it arrives early: while the intruder is still looking around.
+Most detection has to tell an attacker apart from thousands of people doing similar things. A decoy does not. Nobody has a reason to open the fake payroll export, sign in as the service account no service uses, call the cloud key that opens nothing, or connect to the server that does not exist. One touch is a signal, and it comes early: while the intruder is still looking around.
 
-Deceptionfield gives you that signal without a vendor, a cloud account or a per-seat price. You run it yourself and your data stays with you. It is built from the ground up for a provider that looks after many clients, and works just as well for a single organization.
+Deceptionfield gives you that signal without a vendor, a cloud account or a per-seat price. You run it yourself and your data stays with you. It is built for a provider that looks after many clients, and works the same for one organization.
 
-- **High-signal by design.** Every alert comes from something that has no legitimate use. No baselines, no tuning, no alert fatigue.
-- **One platform, every surface.** Network, endpoint, cloud, identity and AI agents, in one console with one incident model.
-- **Built for service providers.** Tenancy, roles, routing, ticketing, client reports and usage metering are part of the core, not an add-on.
-- **Yours to run and extend.** Open source under AGPL-3.0, a documented REST API, an MCP server and standard formats (OCSF, MITRE ATT&CK).
+- **High signal by design.** Every alert comes from something with no legitimate use. No baselines, no tuning.
+- **Every surface, one console.** Network, endpoint, cloud, identity, web apps and AI agents, with one incident model.
+- **Built for service providers.** Tenancy, roles, routing, tickets, client reports and usage metering are in the core.
+- **Yours to run and extend.** AGPL-3.0, a REST API, an MCP server, and standard formats: OCSF, MITRE ATT&CK, STIX, asciinema, pcapng.
+
+## New in 0.2.4
+
+0.2.4rc1 is a release candidate: read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) and the [known issues](#known-issues-in-024rc1) before you put it in front of clients.
+
+- **Catch lateral movement, not just a touch.** [29 protocol decoys](docs/protocol-decoys.md), including SMB, RDP, LDAP, SQL Server, PostgreSQL, Docker, Elasticsearch and fake Ollama and OpenAI-compatible servers; [breadcrumbs](docs/breadcrumbs.md) that lead to them; [decoy hosts](docs/decoy-hosts.md) on Linux, Windows and macOS, IPv4 and IPv6; and [poisoner detection](docs/name-poisoning.md).
+- **Keep what the intruder did.** [Research capture](docs/research.md) on by default, [session replay](docs/session-replay.md), [payloads fetched through Tor](docs/payload-fetching.md) and opt-in [packet capture](docs/packet-capture.md).
+- **Decoys that pass a second look.** A [persona](docs/fingerprinting.md) per deployment, our own fingerprint suite in CI, an optional tarpit, and [replies from a self-hosted model](docs/llm-replies.md).
+- **Work it as a team.** Assignees, notes, expected sources, [sources across clients](docs/sources.md), [campaigns](docs/campaigns.md), [insights](docs/insights.md), [YAML detections](docs/detections.md) and fourteen [playbook packs](docs/playbook-packs.md).
+- **Run it from the console.** Every setting in [Settings](docs/configuration.md), [a second factor](docs/sign-in.md) for every account, [scheduled backups, an install health page and a diagnostics bundle](docs/backups.md), agents that [update themselves](docs/agent.md), and [reachable tokens](docs/reachability.md) through Caddy or a Cloudflare tunnel.
+- **Share by pull only.** [Firewall blocklists, a MISP feed, Suricata rules and Prometheus metrics](docs/feeds.md), and a [Microsoft Sentinel](docs/notifications.md#microsoft-sentinel) destination.
 
 ## Pick your path
 
 | You are | Start with | What you get |
 |---|---|---|
-| **A homelab or a researcher** | `DF_PROFILE=research` at install | An SSH honeypot (Cowrie) and protocol decoys that keep whole sessions: commands, passwords (encrypted) and the payloads intruders download, fetched through Tor and kept unrun. Export it all as JSON lines or STIX. See [Research capture](docs/research.md). |
-| **A security team** | The agent on a few servers, [protocol decoys](docs/protocol-decoys.md), [breadcrumbs](docs/breadcrumbs.md) on endpoints | Lateral movement caught at its first step: a planted credential used, a fake file server signed in to, a [poisoner](docs/name-poisoning.md) answering on the LAN, a [decoy host](docs/decoy-hosts.md) swept. One organization, no tenancy to set up. |
-| **An MSSP** | The setup wizard in `mssp` mode | Everything above for every client, with tenancy, roles, a client portal, PSA tickets, monthly reports and usage metering. |
+| **A homelab or a researcher** | `DF_PROFILE=research` at install | An SSH honeypot (Cowrie) and protocol decoys that let intruders in and keep whole sessions: commands, passwords (encrypted), replayable shells and the payloads they download, fetched through Tor and never run. Export it all as JSON lines or STIX. |
+| **A security team** | The agent on a few servers, with [protocol decoys](docs/protocol-decoys.md) and [breadcrumbs](docs/breadcrumbs.md) | Lateral movement caught at its first step: a planted credential used, a fake file server signed in to, a poisoner answering on the LAN, a decoy host swept. One organization, no tenancy to set up. |
+| **An MSSP** | The setup wizard in MSSP mode | Everything above for every client, with tenancy, roles, a client portal, PSA tickets, monthly reports, usage metering and campaigns across clients. |
 
 Not ready to deploy? `DF_DEMO=1` at install fills the console with two demo clients whose hits raise every rule.
 
-## What it does
-
-| | |
-|---|---|
-| **Decoys on the network** | A sensor or the agent serves decoy documents over HTTP and HTTPS, and [protocol decoys](docs/protocol-decoys.md) that speak SMB, Remote Desktop, LDAP, SQL Server, MySQL, Redis, Telnet, FTP, SNMP, VNC, Git and the Kubernetes API just far enough to read who signs in. A Windows domain account tried on a fake file server is `decoy-lateral-movement`, with its domain, workstation and the tool that sent it (impacket, NetExec, smbclient). A challenge-response is tested against your planted passwords and never stored. An isolated SSH decoy (Cowrie) keeps whole sessions. |
-| **Decoy hosts and poisoner detection** | A Linux agent claims [addresses no device has](docs/decoy-hosts.md) and answers on them: an ARP sweep or a port scan that reaches one is an incident. Every agent asks the LAN for [names that do not exist](docs/name-poisoning.md): an answer means Responder or another LLMNR, NetBIOS or mDNS poisoner. |
-| **Breadcrumbs** | [Credential files](docs/breadcrumbs.md) planted on endpoints (FileZilla, MySQL, SMB, Git, Redis), each copy with its own password, that point at a protocol decoy. Using one is critical, and the incident names the host it was read on. |
-| **Decoys on endpoints** | One Go agent for Windows, Linux and macOS places decoy files and reports the moment one is tampered with: changed, renamed or deleted on every platform, and opened on Windows and Linux, with the user and process behind it. Deploy it with a one-time token or through your RMM. |
-| **Canary tokens** | Links, DNS names and [files](docs/canaries.md#file-tokens) you plant where no agent can go: Word, Excel and PDF documents that call home when opened, a QR code, a Windows folder, a WireGuard profile, a MySQL dump, a kubeconfig with its own decoy Kubernetes API, and an email address. |
-| **Web app traps** | A [middleware](docs/web-deception.md) for Python and Node puts decoy routes, a honey cookie and a hidden form field inside your own web application. A changed honey cookie is someone editing requests by hand. |
-| **Research capture and payloads** | On by default: commands, sessions and passwords (encrypted, 30 days, revealed only through an audited action). URLs an intruder tries to download are [fetched through Tor](docs/payload-fetching.md), hashed, typed and checked against URLhaus, never run. Switch any deployment to `standard`. |
-| **Cloud and identity tripwires** | Honey AWS keys, Azure applications, GCP service accounts, Entra users and Active Directory accounts. Use is read from the provider's own logs, or sent by a signed forwarder on a domain controller. Kerberoasting a honey account raises its own rule. |
-| **AI-agent tripwires** | A decoy MCP tool server, a honey LLM API key with its own endpoint, canary documents that tell an automated reader to call home, and a decoy agent card. They catch an intruder driving an agent, and an agent that follows instructions it found in what it read. |
-| **Who is behind an address** | Every source address is [profiled from open data](docs/enrichment.md) the manager downloads: country, city and network (DB-IP Lite, IPtoASN), hosting or Tor exit, and the open blocklists that list it (abuse.ch Feodo Tracker, CINS Army, blocklist.de, Emerging Threats, the Tor exit list). No address is sent to any lookup service; reverse DNS goes through Tor. An internal address is matched to the agent host that owns it. |
-| **One attacker, across every client** | The [source view](docs/sources.md) shows everything one address touched across all clients: incidents, decoys, techniques, user names tried, tools and related sources that share a password, a tool or a network. A client's own people see only their own. |
-| **Insights** | Headline figures against the period before, findings over time, an ATT&CK heat map, the kill chain, top sources and decoys, a world map, hour-of-week activity and cross-client campaigns, on the dashboard and in each client's portal. See [Insights](docs/insights.md). |
-| **Custom detections as YAML** | [Write detections](docs/detections.md) in a Sigma-like YAML in the console or keep them in Git: match on protocol, credential, tool, session, source country, network or blocklist, with thresholds. Backtest on 30 days before saving; `deceptionfield detections validate` in CI. |
-| **Playbook packs** | [Fourteen packs](docs/playbook-packs.md) (ransomware, AD lateral movement, credential theft, cloud keys, Kubernetes, AI agents and more), each a checklist on the incident and safe automation: raise severity, notify, open a PSA ticket, tag, quiet repeats. Turned on per organization or client, dry run first. Nothing touches a client's systems. |
-| **Agent health** | Every agent reports its listeners, decoy files, queue, memory, disk, clock and capture backend. Problems show on its page and in monitoring. See [Agent](docs/agent.md#health-and-status). |
-| **Opt-in packet capture** | Off by default. Turned on per agent, it keeps the packets of the attacker's conversation with a decoy, and nothing else, on Linux, macOS and Windows: encrypted on the manager, a pcapng download and a reassembled transcript for an MSSP admin, both audited. Setup scripts for each OS. See [Packet capture](docs/packet-capture.md). |
-| **Incidents, not event streams** | Rules with severities and MITRE ATT&CK techniques group findings into incidents. Each incident explains itself from a fixed playbook: what happened, how bad, what to do next. |
-| **Notifications and tickets** | Webhook, Slack, Microsoft Teams, email, PagerDuty, Opsgenie, syslog, Splunk HEC, [Microsoft Sentinel](docs/notifications.md#microsoft-sentinel) and Elasticsearch. One ticket per incident in ConnectWise, Autotask or HaloPSA, updated as the incident moves. Every notice carries an OCSF Detection Finding. |
-| **Session replay and campaigns** | A research shell's session [plays back](docs/session-replay.md) in the evidence, as the intruder saw it, and downloads as an asciinema recording. [Campaigns](docs/campaigns.md) group sources across every client that used the same tool or tried the same password. |
-| **Sharing by pull only** | [Firewall blocklists](docs/feeds.md) for Palo Alto, FortiGate and pfSense, a MISP feed, Suricata rules and Prometheus metrics with a Grafana dashboard, each read with a token that can read nothing else. Nothing is pushed anywhere. |
-| **Multi-client by design** | Organization, clients and sites, with roles at each level, per-client routing, quotas, an audit log and tenant isolation that is tested route by route. |
-| **MSSP dashboard and client portal** | Clients ranked by what needs attention; health of sensors, decoys, coverage and deliveries derived on request; a read-only portal for the client's own people. |
-| **Reports and metering** | A white-label monthly PDF per client, and a usage export (events, peak sensors, decoys and tokens per month) as JSON or CSV. |
-| **API and MCP** | A versioned REST API with tokens, and an MCP server that gives an AI client the same data under the same roles. |
-| **Optional AI summaries** | Off by default. Point it at Ollama or any OpenAI-compatible server and switch it on per client. Client data is replaced by placeholders before it goes to a provider you do not run. Everything works with AI off. |
-
 ## See it
 
-**One sign-in on a fake file server, and you know who and from where.** impacket on workstation NWD-LT-0142 tried the domain account `j.morgan` on a decoy SMB server. The NTLM response was tested against the planted passwords and not kept. From `deceptionfield demo`.
+**What the decoys saw, at a glance.** The period's figures against the one before, findings over time and the ATT&CK techniques reached; below them, sources, decoys, the kill chain, a world map and every client ranked by what needs attention.
 
-<a href="docs/screenshots/07-lateral-movement.png"><img src="docs/screenshots/07-lateral-movement.png" alt="The evidence of a critical lateral-movement finding: the user name, domain and workstation of an NTLM sign-in on a decoy SMB server, the client tool impacket, and the ATT&CK techniques" width="720"></a>
-
-**What the decoys saw, at a glance.** The dashboard opens with the period's figures against the one before, findings over time and the ATT&CK techniques reached; below them, sources, decoys, the kill chain, a world map, cross-client campaigns and every client ranked by what needs attention.
-
-![The insights dashboard: headline figures, findings over time by severity and the ATT&CK techniques reached](docs/screenshots/01-dashboard.png)
-
-**One address, every client it touched.** Where it is, whose network, which blocklists list it, what it did at each client and which other sources share its passwords, tools or network.
-
-<a href="docs/screenshots/08-source.png"><img src="docs/screenshots/08-source.png" alt="A source page: location, network and blocklists of 198.51.100.77, its activity at two clients, the user names it tried and a related source" width="720"></a>
+<a href="docs/screenshots/01-dashboard.png"><img src="docs/screenshots/01-dashboard.png" alt="The insights dashboard: headline figures, findings over time by severity and the ATT&CK techniques reached" width="760"></a>
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <strong>Incidents that explain themselves</strong><br>
-      What happened, how bad it is and what to do, with ATT&amp;CK techniques and the timeline of findings.<br><br>
-      <a href="docs/screenshots/02-incident.png"><img src="docs/screenshots/02-incident.png" alt="An incident page with its playbook explanation and timeline"></a>
+      What happened, how bad it is and what to do, the playbook's steps and what it did, an assignee and notes.<br><br>
+      <a href="docs/screenshots/02-incident.png"><img src="docs/screenshots/02-incident.png" alt="An incident page: severity, source, assignee, the explanation, what to do and the playbook checklist"></a>
     </td>
     <td width="50%" valign="top">
-      <strong>Health and coverage per client</strong><br>
-      Which surfaces are protected, which sensors and decoys need a look, and whether alerts are being delivered.<br><br>
-      <a href="docs/screenshots/03-client-monitoring.png"><img src="docs/screenshots/03-client-monitoring.png" alt="A client's monitoring page: coverage, sensors, decoys and delivery health"></a>
+      <strong>One queue across all clients</strong><br>
+      Severity, state, client, site, source and assignee, from open to resolved.<br><br>
+      <a href="docs/screenshots/05-incidents-list.png"><img src="docs/screenshots/05-incidents-list.png" alt="The incident list across clients"></a>
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong>Tripwires for cloud, identity and AI agents</strong><br>
-      A decoy MCP server, a honey LLM key, a honey AWS key and a honey Entra user, each with its hits and what to plant.<br><br>
-      <a href="docs/screenshots/04-tripwires.png"><img src="docs/screenshots/04-tripwires.png" alt="Canary tokens of several kinds with their hits"></a>
+      <strong>A client, and what is left to set up</strong><br>
+      Open incidents, sensors, agents that update themselves, and a checklist for whatever the onboarding skipped.<br><br>
+      <a href="docs/screenshots/04-client.png"><img src="docs/screenshots/04-client.png" alt="A client page: the Finish setting up checklist, incidents, sensors and agents"></a>
     </td>
     <td width="50%" valign="top">
-      <strong>One incident queue across all clients</strong><br>
-      Severity, state, client, site and source in one list, from open to resolved.<br><br>
-      <a href="docs/screenshots/05-incidents-list.png"><img src="docs/screenshots/05-incidents-list.png" alt="The incident list across clients"></a>
+      <strong>Monitoring per client</strong><br>
+      The same insights for one client, for your analysts and for the client's own read-only portal.<br><br>
+      <a href="docs/screenshots/03-client-monitoring.png"><img src="docs/screenshots/03-client-monitoring.png" alt="A client's monitoring page: figures, findings over time and techniques reached"></a>
     </td>
   </tr>
 </table>
 
-**Evidence of what the intruder did.** A sign-in tried on a decoy shows the request, the user name tried and what was sent. The password is kept as a keyed fingerprint and a shape; research capture (the default, see [Research capture](docs/research.md)) also keeps its cleartext, encrypted, for 30 days, shown to an MSSP admin only through an audited reveal.
+**Watch the session back.** A research shell records what the intruder saw and typed. It plays in the evidence, with passwords redacted, and downloads as an asciinema recording.
 
-<a href="docs/screenshots/06-evidence.png"><img src="docs/screenshots/06-evidence.png" alt="An incident with a finding's evidence open: the request, the user name tried and the redacted body" width="720"></a>
+<a href="docs/screenshots/12-session-replay.png"><img src="docs/screenshots/12-session-replay.png" alt="A Telnet session replayed in the console: the login as root, uname and a wget of a payload" width="760"></a>
 
 <table>
   <tr>
     <td width="50%" valign="top">
+      <strong>One address, every client it touched</strong><br>
+      Where it is, whose network, which blocklists list it, what it did at each client and which sources share its passwords or tools.<br><br>
+      <a href="docs/screenshots/08-source.png"><img src="docs/screenshots/08-source.png" alt="A source page for 198.51.100.77: location, network, blocklists and its activity at two clients"></a>
+    </td>
+    <td width="50%" valign="top">
+      <strong>Campaigns across clients</strong><br>
+      Sources that used the same tool or tried the same password, compared by keyed digest: the password itself is never shown.<br><br>
+      <a href="docs/screenshots/13-campaigns.png"><img src="docs/screenshots/13-campaigns.png" alt="The campaigns page: two sources at two clients sharing a password digest and a tool fingerprint"></a>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
       <strong>Detections you write</strong><br>
-      YAML in the console, checked with the line of any mistake, and a backtest over the last 30 days before you save.<br><br>
+      YAML in the console, checked with the line of any mistake, and a backtest over 30 days before you save.<br><br>
       <a href="docs/screenshots/09-detection.png"><img src="docs/screenshots/09-detection.png" alt="The detection editor with a YAML rule and its backtest results"></a>
     </td>
     <td width="50%" valign="top">
       <strong>Playbooks, on when you want them</strong><br>
       Fourteen packs by use case, each on for every client, one client, or in dry run.<br><br>
-      <a href="docs/screenshots/11-playbooks.png"><img src="docs/screenshots/11-playbooks.png" alt="Playbook packs grouped by use case, with their steps, actions and where each is on"></a>
+      <a href="docs/screenshots/11-playbooks.png"><img src="docs/screenshots/11-playbooks.png" alt="Playbook packs grouped by use case, with their steps and actions"></a>
     </td>
   </tr>
 </table>
 
-**The packets, when you turn them on.** With packet capture on for an agent, the attacker's conversation with the decoy is kept encrypted: a pcapng for Wireshark and a transcript in the console, for an MSSP admin only.
+**Evidence of what was asked.** A web app trap's decoy route, the request, the tool's user agent and the technique. Forwarded headers are kept as evidence, never trusted as the client's address.
 
-<a href="docs/screenshots/10-packet-capture.png"><img src="docs/screenshots/10-packet-capture.png" alt="A finding's packet capture: an SMB negotiate from the attacker and the decoy's answer as a hex and text transcript" width="720"></a>
+<a href="docs/screenshots/06-evidence.png"><img src="docs/screenshots/06-evidence.png" alt="A finding's evidence: a request for /.env on a web app trap by Nuclei" width="760"></a>
+
+**The packets, when you turn them on.** With packet capture on for an agent, the attacker's conversation with the decoy is kept encrypted: a pcapng for Wireshark and a transcript in the console, for an MSSP admin only and audited.
+
+<a href="docs/screenshots/10-packet-capture.png"><img src="docs/screenshots/10-packet-capture.png" alt="A finding's packet capture: an SMB negotiate from the attacker and the decoy's answer as a hex and text transcript" width="760"></a>
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <strong>Every setting in the console</strong><br>
+      A value in <code>manager.toml</code> pins it and shows locked.<br><br>
+      <a href="docs/screenshots/14-settings.png"><img src="docs/screenshots/14-settings.png" alt="Settings, Capture and research: what decoys keep, retention, session recording and packet capture"></a>
+    </td>
+    <td width="33%" valign="top">
+      <strong>Health and backups</strong><br>
+      Every service and its version, the database, the queue, the last backup and a diagnostics bundle.<br><br>
+      <a href="docs/screenshots/15-health.png"><img src="docs/screenshots/15-health.png" alt="Settings, Health and backups: services running, database up to date, the last backup"></a>
+    </td>
+    <td width="33%" valign="top">
+      <strong>Threat intel by pull</strong><br>
+      Campaign windows, MISP and Suricata settings, and feed tokens that read nothing else.<br><br>
+      <a href="docs/screenshots/16-feeds.png"><img src="docs/screenshots/16-feeds.png" alt="Settings, Threat intel: campaign window, MISP feed and Suricata rule settings"></a>
+    </td>
+  </tr>
+</table>
+
+## What it does
+
+| | |
+|---|---|
+| **Protocol decoys** | A sensor or the agent serves [29 decoys](docs/protocol-decoys.md) that speak just enough of a protocol to read who signs in: SMB, RDP, LDAP, SQL Server, MySQL, PostgreSQL, MongoDB, Redis, Elasticsearch, Memcached, the Docker and Kubernetes APIs, Telnet, FTP, SMTP, POP3, SNMP, VNC, Git, MQTT, SIP, IPP printers, DICOM and HL7, ADB, TR-069, and Ollama, OpenAI-compatible and ComfyUI model servers. A Windows domain account on a fake file server is `decoy-lateral-movement`, with its domain, workstation and tool (impacket, NetExec, smbclient). A challenge-response is tested against your planted passwords and never stored. |
+| **Decoy hosts and poisoner detection** | The agent claims [addresses no device has](docs/decoy-hosts.md), IPv4 and IPv6, on Linux, Windows and macOS: a sweep or a scan that reaches one is an incident. Every agent asks the LAN for [names that do not exist](docs/name-poisoning.md): an answer means Responder or another LLMNR, NetBIOS or mDNS poisoner. |
+| **Breadcrumbs** | [Credentials planted on endpoints](docs/breadcrumbs.md), each copy with its own password, that lead to a decoy: FileZilla, MySQL, SMB, Git and Redis files, `.rdp` files, PuTTY and WinSCP sessions, a marked block in `~/.ssh/config` and marked lines in shell history. Every edit is recorded and removed exactly on withdrawal. |
+| **Decoys on endpoints** | One Go agent for Windows, Linux and macOS places decoy files, aged and owned like real ones, and reports when one is changed, renamed, deleted or opened, with the user and process behind it. Deploy it with a one-time token or through your RMM. It follows the manager's version, checks the signature and rolls back a bad update. |
+| **Canary tokens** | Links, DNS names and [files](docs/canaries.md#file-tokens) you plant where no agent can go: Word, Excel and PDF documents, a QR code, a Windows folder, a WireGuard profile, a MySQL dump, a kubeconfig with its own decoy API, and an email address. [Reachable](docs/reachability.md) from anywhere through the bundled Caddy or a Cloudflare tunnel, with a self-test. |
+| **Web app traps** | A [middleware](docs/web-deception.md) for Python and Node puts decoy routes, a honey cookie and a hidden form field inside your own web application. |
+| **Cloud, identity and AI-agent tripwires** | Honey AWS keys, Azure applications, GCP service accounts, Entra users and Active Directory accounts, read from the provider's own logs; Kerberoasting a honey account has its own rule. A decoy MCP server, a honey LLM key, canary documents for automated readers and a decoy agent card. |
+| **Research capture** | On by default: commands, sessions and passwords, encrypted for 30 days and revealed only through an audited action. Shells [replay](docs/session-replay.md) in the console. Payload URLs are [fetched through Tor](docs/payload-fetching.md), hashed, typed and checked against URLhaus, never run. Decoys can [reply through a model you host](docs/llm-replies.md). Switch any deployment to `standard`. |
+| **Hard to fingerprint** | Each deployment gets a [persona](docs/fingerprinting.md): OS family, service versions, host and domain names, banners and TTL. CI probes every decoy against a suite of known honeypot tells. An optional tarpit holds scanners. |
+| **Opt-in packet capture** | Off by default. Per agent, it keeps the packets of the attacker's conversation with a decoy and nothing else, on Linux, macOS and Windows: encrypted, a pcapng download and a transcript, audited. |
+| **Who is behind an address** | Every source is [profiled from open data](docs/enrichment.md) the manager downloads: location, network, hosting or Tor exit, and the open blocklists that list it. No address is sent to a lookup service. |
+| **Across every client** | The [source view](docs/sources.md) shows everything one address touched; [campaigns](docs/campaigns.md) group sources that share a tool or a password; [insights](docs/insights.md) chart it all. A client's own people see only their own. |
+| **Incidents, not event streams** | Rules with severities and ATT&CK techniques group findings into incidents. Each explains itself: what happened, how bad, what to do. Assign it, add notes, mark a source as expected for a day, a week or for good. |
+| **Detections and playbooks** | [Detections in YAML](docs/detections.md), in the console or in Git, backtested on 30 days. [Fourteen playbook packs](docs/playbook-packs.md): a checklist on the incident and safe automation (raise severity, notify, open a ticket, tag, quiet repeats). Nothing touches a client's systems. |
+| **Notifications and tickets** | Webhook, Slack, Microsoft Teams, email, PagerDuty, Opsgenie, syslog, Splunk HEC, Microsoft Sentinel and Elasticsearch. One ticket per incident in ConnectWise, Autotask or HaloPSA. Every notice carries an OCSF Detection Finding. |
+| **Sharing by pull only** | [Blocklists](docs/feeds.md) for Palo Alto, FortiGate and pfSense, a MISP feed, Suricata rules and Prometheus metrics with a Grafana dashboard, each read with a token that reads nothing else. Nothing is pushed. |
+| **Multi-client by design** | Organization, clients and sites, roles at each level, per-client routing, quotas, an audit log and tenant isolation tested route by route. A read-only portal for the client's own people. |
+| **Run from the console** | [Every setting](docs/configuration.md) in Settings, a value in `manager.toml` pins it. [A second factor](docs/sign-in.md) (authenticator app or passkey) for every local account. [Scheduled backups, an install health page and a diagnostics bundle](docs/backups.md). Agent health with a history. |
+| **Reports, metering, API** | A white-label monthly PDF per client, emailed on schedule; a usage export as JSON or CSV; a versioned [REST API](docs/api.md) and an [MCP server](docs/mcp.md) under the same roles. Optional [AI summaries](docs/ai.md), off by default. |
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
   subgraph Client environments
-    A[Go agent<br>decoy files, protocol decoys,<br>decoy hosts, poison watch]
-    S[Docker sensor<br>HTTP / protocol / SSH decoys]
+    A[Go agent<br>decoy files, protocol decoys,<br>decoy hosts, breadcrumbs]
+    S[Docker sensor<br>protocol and SSH decoys]
     T[Canary tokens<br>links, DNS, files, honey credentials,<br>AI-agent lures]
-    WT[Web app middleware<br>decoy routes, honey cookie]
+    WT[Web app middleware]
   end
   subgraph Your host
-    I[Ingress] --> M[Manager<br>API, console, rules]
+    P[Caddy or a Cloudflare tunnel<br>optional] --> I[Ingress]
+    I --> M[Manager<br>API, console, rules]
     M --- DB[(PostgreSQL)]
-    W[Worker<br>deliveries, reports, metering] --- DB
-    C[Cloud worker<br>CloudTrail, Entra, GCP logs] --- DB
-    AI[AI worker<br>optional summaries] --- DB
+    W[Workers<br>deliveries, reports, enrichment,<br>payloads, cloud logs, AI] --- DB
+    B[Backup service] --- DB
   end
-  A -- events --> I
-  S -- events --> I
-  T -- hits --> I
-  WT -- signed reports --> I
-  W --> N[Slack, Teams, email, PagerDuty,<br>Opsgenie, SIEM, PSA]
+  A -- events --> P
+  S -- events --> P
+  T -- hits --> P
+  WT -- signed reports --> P
+  W --> N[Slack, Teams, email, PagerDuty,<br>Opsgenie, SIEM, Sentinel, PSA]
   M --> U[Console, client portal,<br>REST API, MCP]
+  F[Firewalls, MISP, Suricata,<br>Prometheus] -- pull --> M
 ```
 
-The manager and the database have no route to the internet. Only the workers send outbound, to destinations the host configuration approves. See [Architecture](docs/architecture.md).
+The manager and the database have no route to the internet. Only the workers send outbound, to destinations you approve. See [Architecture](docs/architecture.md) and the [threat model](docs/threat-model.md).
 
 ## Quick start
 
@@ -172,30 +219,27 @@ You need Linux with Docker (Compose v2) and curl.
 curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.1/install.sh | sh
 ```
 
-Add `DF_DEMO=1` before `sh` to start with two demo clients, `DF_PROFILE=research` for the SSH honeypot, or `DF_CAPTURE=standard` to keep no cleartext passwords or sessions anywhere (`curl ... | DF_DEMO=1 sh`).
-
-The installer pulls the published image, starts PostgreSQL, the manager, a worker and a sensor in `~/deceptionfield`, bound to `127.0.0.1`, and prints a one-time setup code:
+The installer pulls the signed image, starts PostgreSQL, the manager, the workers, a sensor and the backup service in `~/deceptionfield`, bound to `127.0.0.1`, and prints a one-time setup code:
 
 ```
 Open http://127.0.0.1:19720/app/setup and enter this setup code: <code>
 ```
 
-Open that address, create the first administrator, and the setup wizard takes you through your organization, a first client and its first decoys. To see a detection end to end, open `http://127.0.0.1:19721/build-inventory`: the sample decoy is there, and the request appears in the console.
+The setup wizard has four steps: the first administrator and their second factor, your brand, an alert channel, and done. Then add a client: its profile and decoy plan on one page, the agent or sensor kit, a trip test. Anything you skip waits on the client's **Finish setting up** checklist. To see a detection end to end, open `http://127.0.0.1:19721/build-inventory` and watch the request appear in the console.
 
-The image is signed by this repository's release workflow, and the installer checks that signature when [cosign](https://docs.sigstore.dev/cosign/system_config/installation/) is installed. To run exactly the source you can read instead, build the image from a checkout:
+| Option | What it does |
+|---|---|
+| `DF_DEMO=1` | Two demo clients whose hits raise every rule |
+| `DF_PROFILE=research` | Adds the SSH honeypot (Cowrie) |
+| `DF_CAPTURE=standard` | Keeps no cleartext passwords or sessions anywhere |
+| `DF_PUBLIC_HOST=df.example.com` | Caddy on ports 80 and 443 with automatic HTTPS, so tokens are reachable from the internet |
+| `DF_TUNNEL=1 DF_TUNNEL_TOKEN=...` | A Cloudflare named tunnel instead of open ports |
 
-```sh
-git clone https://github.com/ahmadjehad2000/deceptionfield.git
-cd deceptionfield
-docker build -t deceptionfield:dev .
-DF_IMAGE=deceptionfield DF_VERSION=dev ./install.sh
-```
-
-[Install](docs/install.md) covers both paths, the options, the optional services and how to verify a release.
+Put options before `sh`: `curl ... | DF_DEMO=1 sh`. [Install](docs/install.md) covers every option, the optional services, building the image from a checkout and verifying a release.
 
 ### Upgrading
 
-Back up first ([Configuration](docs/configuration.md#backup)), set `DF_VERSION` to the new release in `~/deceptionfield/.env`, then pull, migrate and restart:
+Back up first (Settings → Health and backups → **Back up now**, or see [Backups](docs/backups.md)), set `DF_VERSION` in `~/deceptionfield/.env`, then:
 
 ```sh
 cd ~/deceptionfield
@@ -204,31 +248,37 @@ docker compose run --rm manager --config /config/manager.toml migrate
 docker compose up -d
 ```
 
-The [changelog](CHANGELOG.md) lists what each release changes and anything to do beyond these steps. From 0.2.3 to 0.2.4 the migration step adds the database migrations the changelog lists, every account sets a second factor, and research capture becomes the default for every deployment: read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) first. Enrolled agents keep running, and get the new decoys once they are replaced.
+From 0.2.3, every local account sets a second factor at its next sign-in, research capture becomes the default, and settings move into the console (values in `manager.toml` keep working, as pins). Agents from 0.2.3 keep running; replace their binary once to get the new decoys, and from then on they update themselves. Read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) first.
 
-## Free and open source
+## Known issues in 0.2.4rc1
 
-Deceptionfield is free software under the [AGPL-3.0](LICENSE). Every feature is in the open edition: there is no paid tier and nothing is held back.
+Found by the release candidate's end-to-end testing, to be fixed before 0.2.4:
+
+- Behind the bundled Caddy or a Cloudflare tunnel, token hits are credited to the proxy's address: `trusted_proxies` has no effect yet.
+- A destination profile saved in the console can name a host file in a `*_file` field (MSSP admins only). Type secrets in; never enter paths.
+- Saving the destination profiles again with their secrets retyped breaks destinations saved earlier. Save each destination again afterwards.
+- **Make new recovery codes** does not show the new codes. An MSSP admin can reset a user's second factors instead.
+- A client identifier of 50 characters leaves no room for a site. Keep identifiers under 40 characters.
+- On a Compose install, decoy replies from a self-hosted model most likely cannot reach the provider: the manager makes that call and has no outbound network. Decoys fall back to their scripted replies.
+- On a Compose install, **Trusted proxies** shows locked, because `compose.yaml` sets it.
 
 ## Roadmap
 
-Deceptionfield delivers the full platform above today. Next on the list:
+Next, after the fixes above:
 
-- The newest MCP protocol revision, alongside the revision supported today.
+- The newest MCP protocol revision, alongside the one supported today.
 - AI-assisted decoy planning that tailors each client's plan to its environment.
 - The new decoy surfaces in the coverage score.
 
-Follow progress in [the roadmap](docs/roadmap.md).
-
-**Design partners wanted.** If you run a managed security service and want to deploy Deceptionfield on real client environments, with your feedback shaping the next releases, [open an issue](https://github.com/ahmadjehad2000/deceptionfield/issues/new).
+Follow progress in [the roadmap](docs/roadmap.md). **Design partners wanted:** if you run a managed security service and want to deploy Deceptionfield on real client environments, [open an issue](https://github.com/ahmadjehad2000/deceptionfield/issues/new).
 
 ## Documentation
 
 **Run it**
 
 - [Install](docs/install.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [Verification](docs/verification.md) · [Changelog](CHANGELOG.md)
-- [Reachable tokens](docs/reachability.md) · [Backups, health and diagnostics](docs/backups.md) · [High availability](docs/high-availability.md) · [Scale](docs/scale.md)
-- [Threat model](docs/threat-model.md) · [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) · [Support](SUPPORT.md)
+- [Signing in and second factors](docs/sign-in.md) · [Reachable tokens](docs/reachability.md) · [Backups, health and diagnostics](docs/backups.md)
+- [High availability](docs/high-availability.md) · [Scale](docs/scale.md) · [Threat model](docs/threat-model.md) · [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) · [Support](SUPPORT.md)
 
 **Deploy decoys**
 
@@ -240,10 +290,9 @@ Follow progress in [the roadmap](docs/roadmap.md).
 
 **Operate it**
 
-- [Console](docs/console.md) · [Signing in and second factors](docs/sign-in.md) · [Monitoring](docs/monitoring.md) · [Notifications and integrations](docs/notifications.md)
+- [Console](docs/console.md) · [Monitoring](docs/monitoring.md) · [Notifications and integrations](docs/notifications.md)
 - [Source enrichment](docs/enrichment.md) · [Sources](docs/sources.md) · [Insights](docs/insights.md) · [Campaigns](docs/campaigns.md)
-- [Feeds: blocklists, MISP, Suricata, Prometheus](docs/feeds.md)
-- [Custom detections](docs/detections.md) · [Playbook packs](docs/playbook-packs.md)
+- [Feeds: blocklists, MISP, Suricata, Prometheus](docs/feeds.md) · [Custom detections](docs/detections.md) · [Playbook packs](docs/playbook-packs.md)
 - [Monthly client reports](docs/reports.md) · [Usage metering](docs/usage-metering.md)
 
 **Extend it**
@@ -254,7 +303,7 @@ The [wiki](https://github.com/ahmadjehad2000/deceptionfield/wiki) has the admini
 
 ## Security
 
-Deceptionfield is built to sit safely inside the networks it protects: tenants are isolated from each other, secrets live in files on your host or, when typed in the console, encrypted in the database, and never appear in logs or API answers; only the workers can reach approved outside destinations. CI scans the code and dependencies and fuzzes every decoy parser; there has been no third-party audit. The [threat model](docs/threat-model.md) says what is and is not protected. To report a vulnerability privately, see the [security policy](SECURITY.md).
+Deceptionfield is built to sit inside the networks it protects. Tenants are isolated from each other and every route is tested for it. Every local account has a second factor. Secrets live in files on your host or, when typed in the console, encrypted in the database, and never appear in logs or API answers. Only the workers reach approved outside destinations. CI scans the code, dependencies and image (govulncheck, gosec, pip-audit, npm audit, Trivy, OpenSSF Scorecard) and fuzzes every decoy parser. There has been no third-party audit. The [threat model](docs/threat-model.md) says what is and is not protected. To report a vulnerability privately, see the [security policy](SECURITY.md).
 
 ## Contributing
 
@@ -262,4 +311,4 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers 
 
 ## License
 
-[AGPL-3.0](LICENSE). You can use, modify and run it, including to provide a service to your clients. If you offer a modified version over a network, you must make its source available to its users. [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) answers the usual questions (it is not legal advice).
+Free software under the [AGPL-3.0](LICENSE): every feature is in the open edition, with no paid tier. You can use, modify and run it, including to provide a service to your clients. If you offer a modified version over a network, you must make its source available to its users. [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) answers the usual questions (it is not legal advice).
