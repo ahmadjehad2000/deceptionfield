@@ -3,6 +3,7 @@ import logging
 
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, SuspiciousOperation
+from django.db import DataError
 from django.http import Http404, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from ninja import NinjaAPI
@@ -10,7 +11,9 @@ from ninja.errors import ValidationError
 
 from . import (account, audit, operations, breadcrumbs, campaigns, canaries, captures, feeds, settings, clients, destinations, detections, findings, fleet, incidents,
                invitations, me, insights, monitoring, onboarding, org, packs, payloads, reports, setup, sources, usage)
+from .. import mfa
 from .auth import FeedBasicAuth, SessionAuth, TokenAuth
+from ..middleware import NUL_REFUSED
 from .common import FORBIDDEN
 
 logger = logging.getLogger(__name__)
@@ -38,6 +41,22 @@ def bad_request(request, exc):
 @api.exception_handler(PermissionDenied)
 def denied(request, exc):
     return api.create_response(request, {"detail": FORBIDDEN}, status=403)
+
+
+@api.exception_handler(mfa.StepUpRequired)
+def step_up_required(request, exc):
+    token = getattr(request, "token_scope", None) is not None
+    detail = ("Install settings change only from a console session: an API token can read them" if token else
+              "Confirm with your second factor: install settings change only within 15 minutes of it")
+    return api.create_response(request, {"detail": detail, "code": "step_up_required"}, status=403)
+
+
+@api.exception_handler(DataError)
+def data_error(request, exc):
+    """PostgreSQL refuses a NUL in text and in JSON (API-385): the request was bad, not the server."""
+    if "NUL" in str(exc) or "Unicode escape" in str(exc):
+        return api.create_response(request, {"detail": NUL_REFUSED}, status=400)
+    return server_error(request, exc)
 
 
 @api.exception_handler(Exception)

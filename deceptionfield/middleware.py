@@ -1,10 +1,68 @@
 """Middleware that applies console settings Django would otherwise read once at start (config.py)."""
+import json
 from urllib.parse import urlencode
 
-from django.http import JsonResponse
+from django.http import HttpResponseBadRequest, JsonResponse
 from django.shortcuts import redirect
 
 from . import config
+
+
+NUL = "\x00"
+NUL_REFUSED = "Text cannot contain a NUL character"
+
+
+class NulGuard:
+    """On the API, the console and the sign-in pages, a NUL in a path or a query value answers 400 and one in a JSON
+    body's text 422 (an invalid field), before any view: PostgreSQL text and JSON cannot hold one, so every lookup or
+    write of such a value would otherwise end in a server error (API-384/385). Form fields refuse it themselves; the
+    API also maps the database's refusal to 400 (api/__init__.py). Decoy, token and wire paths are left alone: they
+    answer odd input as they answer anything else, and the wire checks its own contracts."""
+
+    GUARDED = ("/api/", "/app", "/login", "/logout", "/organization/")
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if not request.path.startswith(self.GUARDED):
+            return self.get_response(request)
+        if NUL in request.path or any(NUL in key or any(NUL in value for value in values)
+                                      for key, values in request.GET.lists()):
+            if request.path.startswith("/api/"):
+                return JsonResponse({"detail": NUL_REFUSED}, status=400)
+            return HttpResponseBadRequest(NUL_REFUSED, content_type="text/plain; charset=utf-8")
+        if _nul_in_json(request):
+            return JsonResponse({"detail": NUL_REFUSED}, status=422)
+        return self.get_response(request)
+
+
+def _nul_in_json(request):
+    """A JSON body with a NUL in any string (key or value). Parsed only when its bytes hold an escaped NUL."""
+    if request.method in ("GET", "HEAD", "OPTIONS") or "json" not in request.content_type:
+        return False
+    try:
+        raw = request.body
+    except Exception:  # Over the size limit: the view answers that.
+        return False
+    if b"\\u0000" not in raw.lower():
+        return False
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return False  # Not JSON: the view answers that.
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, str):
+            if NUL in item:
+                return True
+        elif isinstance(item, dict):
+            stack.extend(item.keys())
+            stack.extend(item.values())
+        elif isinstance(item, list):
+            stack.extend(item)
+    return False
 
 
 class SettingsCookies:

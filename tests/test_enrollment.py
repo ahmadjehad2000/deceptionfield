@@ -100,3 +100,26 @@ def test_redeem_error_is_uniform(users):
             enrollment.redeem(raw, "host", {})
         messages.add(str(caught.value))
     assert len(messages) == 1
+
+
+def test_a_50_character_client_still_gets_its_sites(users, django_user_model):
+    """UI-186: <client>-<site> passed 50 characters, so a client with a long identifier could never get a sensor.
+    The client part is now cut and a stable digest of the whole identifier keeps sites of two such clients apart."""
+    boss = django_user_model.objects.get(username="boss")
+    long_a, long_b = "c" * 49 + "a", "c" * 49 + "b"
+    tenancy.create_client(SYSTEM, long_a, "Long A")
+    tenancy.create_client(SYSTEM, long_b, "Long B")
+    first = enrollment.issue(boss, long_a, "hq")["site"]
+    second = enrollment.issue(boss, long_b, "hq")["site"]
+    assert len(first) <= tenancy.SLUG_MAX and first.endswith("-hq") and first != second
+    assert Site.objects.get(pk=first).client_id == long_a
+    assert enrollment.issue(boss, long_a, "hq")["site"] == first  # Stable: the same site again.
+
+
+def test_enrolling_to_an_existing_site_uses_it(users):
+    """WIRE-002: an enrolment that names a site the client already has lands there, not in `<client>-<site>`."""
+    tenancy.create_site(SYSTEM, "a", "a-branch")
+    assert enrollment.issue(users["admin"], "a", "a-branch")["site"] == "a-branch"
+    assert not Site.objects.filter(pk="a-a-branch").exists()
+    # Another client's site of that name is not used.
+    assert enrollment.issue(users["admin"], "a", "b-x")["site"] == "a-b-x"

@@ -128,7 +128,52 @@ def test_a_hit_through_a_trusted_proxy_is_credited_to_the_forwarded_address(db, 
         canaryhttp.recorder.drain()
         return CanaryHit.objects.get(token=token).observation.peer
 
-    with override_settings(TRUSTED_PROXIES=["172.31.250.2"]):
+    with override_settings(BUILTIN_PROXIES=["172.31.250.2"], TRUSTED_PROXIES=[]):
         assert hit("172.31.250.2", "198.51.100.1, 203.0.113.77") == "203.0.113.77"  # The proxy's own entry.
         assert hit("172.31.250.2", "not-an-address") == "172.31.250.2"
         assert hit("198.51.100.20", "203.0.113.77") == "198.51.100.20"  # Not a proxy: its header is evidence only.
+
+
+def test_your_own_proxy_is_trusted_besides_the_built_in_ones_and_never_locked(db, monkeypatch):
+    """Compose's entry points are built in (DF_TRUSTED_PROXIES); they no longer pin the list, so Settings stays
+    editable and an administrator's own proxy is trusted next to them (DOC-001)."""
+    from deceptionfield import config
+    monkeypatch.setenv("DF_TRUSTED_PROXIES", "172.31.250.2,172.31.250.3")
+    with override_settings(BUILTIN_PROXIES=["172.31.250.2", "172.31.250.3"], TRUSTED_PROXIES=[]):
+        assert config.describe("trusted_proxies")["editable"] is True
+        config.save("admin", "trusted_proxies", ["10.0.0.9"])
+        try:
+            assert config.trusted_proxies() == ["172.31.250.2", "172.31.250.3", "10.0.0.9"]
+            assert config.describe("trusted_proxies")["effective"] == ["172.31.250.2", "172.31.250.3", "10.0.0.9"]
+        finally:
+            config.reset("admin", "trusted_proxies")
+
+
+def test_the_manager_s_web_server_passes_x_forwarded_for_through(monkeypatch):
+    """OPS-090: waitress dropped X-Forwarded-For before Django saw it, so no proxy was ever believed. The manager now
+    starts waitress with clear_untrusted_proxy_headers=False and leaves the trust decision to canaryhttp._source."""
+    import threading
+    import urllib.request
+    import waitress
+    seen = {}
+
+    def app(environ, start):
+        seen["xff"] = environ.get("HTTP_X_FORWARDED_FOR")
+        start("200 OK", [])
+        return [b""]
+    calls = {}
+    monkeypatch.setattr(waitress, "serve", lambda app_, **kw: calls.update(kw))
+    monkeypatch.setattr("sys.argv", ["deceptionfield", "--config", str(settings.CONFIG_PATH), "manager", "--port", "1"])
+    from deceptionfield import cli
+    cli.main()
+    assert calls["clear_untrusted_proxy_headers"] is False
+    server = waitress.create_server(app, host="127.0.0.1", port=0, **{k: v for k, v in calls.items()
+                                                                       if k not in ("host", "port")})
+    threading.Thread(target=server.run, daemon=True).start()
+    try:
+        port = server.effective_port
+        urllib.request.urlopen(urllib.request.Request(f"http://127.0.0.1:{port}/", headers={
+            "X-Forwarded-For": "203.0.113.9"}), timeout=5).read()
+    finally:
+        server.close()
+    assert seen["xff"] == "203.0.113.9"

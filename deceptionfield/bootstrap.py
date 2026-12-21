@@ -129,8 +129,14 @@ def create_user(username: str, password: str, site: str, role: str, actor):
     from django.db import transaction
     from . import tenancy
 
+    if not 12 <= len(password) <= 128 or any(ord(ch) < 32 or ord(ch) == 127 for ch in password):
+        raise ValueError("Use a password of 12 to 128 characters, with no control characters")  # As the API's.
+    if not username or len(username) > 150 or any(ord(ch) < 32 or ord(ch) == 127 for ch in username):
+        raise ValueError("Use a user name of 1 to 150 characters, with no control characters")
     with transaction.atomic():
         target = site_or_default(site)
+        if get_user_model().objects.filter(username=username).exists():
+            raise ValueError(f"User {username!r} already exists: grant it a role from the console instead")
         account = get_user_model().objects.create_user(username, password=password)
         tenancy.grant(actor, account, site=target.pk, site_role=role)
     return account

@@ -31,6 +31,9 @@ from django.conf import settings
 
 CACHE_SECONDS = 10
 SECRET_REF = "db:"
+# A host file path found in a section saved from the console (0.2.4rc1 let one through): never read or written.
+REFUSED_REF = "refused:"
+EXPORT_PATH = re.compile(r"exports/[A-Za-z0-9_\-][A-Za-z0-9_.\-]{0,99}")  # Where a console NDJSON archive may write.
 _lock = threading.Lock()
 _cache: dict[str, Any] = {"at": 0.0, "rows": {}}
 
@@ -68,6 +71,16 @@ def _self_hosted(value):
     from .ai import config as aiconfig
     if aiconfig.profile(value).hosted:  # ValueError for a name that is not a profile.
         raise ValueError("Decoy replies use only a self-hosted provider")
+
+
+IMAGE_REF = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]{1,5})?(?:/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*"
+                       r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@sha256:[a-f0-9]{64})?")
+
+
+def _image(value, _other):
+    """An OCI image reference (registry/name[:tag][@sha256:digest]): kits put it in a shell command (API-615)."""
+    if value and (len(value) > 255 or not IMAGE_REF.fullmatch(value)):
+        raise ValueError("Use an image reference such as ghcr.io/owner/name:tag, with no spaces or shell characters")
 
 
 def _egress(value, other):
@@ -122,9 +135,9 @@ KEYS: dict[str, Key] = {k.key: k for k in (
         env="DF_CANARY_DNS_ZONE", editable=False,
         help="Set with DF_CANARY_DNS_ZONE in .env: the DNS responder service reads it too"),
     Key("trusted_proxies", "reachability", "Trusted proxies", "list", [], ("trusted_proxies",), attr="TRUSTED_PROXIES",
-        env="DF_TRUSTED_PROXIES", check=lambda v, _o: [_ip(x) for x in v],
-        help="Addresses of the proxies in front of the manager; a token hit through one is credited to the address it "
-             "forwards. The bundled entry points set this themselves"),
+        check=lambda v, _o: [_ip(x) for x in v],
+        help="Addresses of your own proxies in front of the manager; a token hit through one is credited to the address "
+             "it forwards. The bundled Caddy and tunnel are always trusted and need no entry here"),
     Key("reachability.resolver", "reachability", "Resolver for the DNS token test", "text", "1.1.1.1",
         help="A public resolver the self-test asks for a name in the canary DNS zone", check=lambda v, _o: _ip(v)),
     # Health and backups
@@ -221,8 +234,8 @@ KEYS: dict[str, Key] = {k.key: k for k in (
     # Agents and sensors
     Key("agent_download_base", "agents", "Agent download mirror", "url", None, ("agent_download_base",),
         check=_url, help="Install commands download agents from here; checksums still come from this manager"),
-    Key("sensor_image", "agents", "Sensor image", "text", None, ("sensor_image",),
-        help="The container image deployment kits name"),
+    Key("sensor_image", "agents", "Sensor image", "text", None, ("sensor_image",), check=_image,
+        help="The container image deployment kits name, such as ghcr.io/owner/name:tag"),
     Key("agents.auto_update", "agents", "Update agents automatically", "bool", True, ("agents", "auto_update"),
         help="Agents move to the version this manager bundles, and put their previous binary back when the new one "
              "does not sync. A client's page can pause updates for that client only"),
@@ -340,7 +353,31 @@ def section(name: str) -> dict:
         raw = settings.CONFIG.get(name)
         return raw if isinstance(raw, dict) else {}
     row = _rows().get(f"section:{name}")
-    return dict(row.value) if row is not None and isinstance(row.value, dict) else {}
+    return _scrub(dict(row.value)) if row is not None and isinstance(row.value, dict) else {}
+
+
+def _repoint(node, replaced: dict):
+    if isinstance(node, dict):
+        return {key: _repoint(item, replaced) for key, item in node.items()}
+    if isinstance(node, list):
+        return [_repoint(item, replaced) for item in node]
+    return replaced.get(node, node) if isinstance(node, str) else node
+
+
+def _scrub(node):
+    """A console section as it may be used: a `*_file` that is not a console secret, or an archive path outside
+    exports/, becomes a refused reference that destconfig never reads or writes (stored before 0.2.4rc2)."""
+    if not isinstance(node, dict):
+        return node
+    out = {}
+    for key, item in node.items():
+        if key.endswith("_file") and isinstance(item, str) and not item.startswith(SECRET_REF):
+            out[key] = REFUSED_REF + key
+        elif key == "path" and isinstance(item, str) and not EXPORT_PATH.fullmatch(item):
+            out[key] = REFUSED_REF + key
+        else:
+            out[key] = _scrub(item)
+    return out
 
 
 def section_source(name: str) -> str:
@@ -462,6 +499,13 @@ def save_section(actor: str, name: str, raw: dict, validate: Callable[[dict], No
     if not isinstance(raw, dict) or len(repr(raw)) > 200_000:
         raise ValueError("Use an object")
     stored, new_secrets = {}, {}
+    before = section(name) if section_source(name) == "console" else {}
+    replaced = {}  # old db: ref -> the new one entered at the same place (a secret typed again, or rotated)
+
+    def _at(node, path):
+        for part in path:
+            node = node.get(part) if isinstance(node, dict) else None
+        return node
 
     def walk(node, path):
         if not isinstance(node, dict):
@@ -477,10 +521,21 @@ def save_section(actor: str, name: str, raw: dict, validate: Callable[[dict], No
                 ref = f"{name}.{'.'.join(path + [key])}.{_secrets.token_hex(4)}"
                 new_secrets[ref] = text
                 out[key] = SECRET_REF + ref
+                old = _at(before, path + [key])
+                if isinstance(old, str) and old.startswith(SECRET_REF):
+                    replaced[old] = out[key]
             elif key.endswith("_file") and isinstance(item, str) and item.startswith(SECRET_REF):
                 if item[len(SECRET_REF):] not in _secret_rows():
                     raise ValueError(f"{'.'.join(path + [key])}: the stored secret is gone; enter it again")
                 out[key] = item
+            elif key.endswith("_file") and item is not None:
+                # A path would make the manager read any host file and send it on (OPS-069): host files are named
+                # only in manager.toml, by whoever runs the host.
+                raise ValueError(f"{'.'.join(path + [key])}: enter the secret itself; a file on the host can be "
+                                 "named only in manager.toml")
+            elif key == "path" and isinstance(item, str) and not EXPORT_PATH.fullmatch(item):
+                raise ValueError(f"{'.'.join(path + [key])}: an archive set here is written under exports/, "
+                                 "for example exports/notices.ndjson")
             else:
                 out[key] = walk(item, path + [key])
         return out
@@ -494,8 +549,17 @@ def save_section(actor: str, name: str, raw: dict, validate: Callable[[dict], No
                                updated_by=actor[:150], updated=now)
     Setting.objects.update_or_create(key=f"section:{name}", defaults={"value": stored, "secret_enc": "",
                                                                       "updated_by": actor[:150], "updated": now})
-    # Secrets no longer named anywhere in the section are deleted.
-    used = set(re.findall(r"db:([A-Za-z0-9_.\-]+)", repr(stored)))
+    # Destinations saved with a profile keep a copy of its fields: a secret entered again replaces the old one there
+    # too, and a secret a saved destination still names is never deleted (OPS-082).
+    from .models import DestinationRevision
+    revisions = list(DestinationRevision.objects.all()) if name == "destination_profiles" else []
+    for revision in revisions:
+        moved = _repoint(revision.config, replaced)
+        if moved != revision.config:
+            DestinationRevision.objects.filter(pk=revision.pk).update(config=moved)
+            revision.config = moved
+    # Secrets no longer named anywhere in the section, or by a saved destination, are deleted.
+    used = set(re.findall(r"db:([A-Za-z0-9_.\-]+)", repr(stored) + repr([r.config for r in revisions])))
     Setting.objects.filter(key__startswith=f"secret:{name}.").exclude(
         key__in=[f"secret:{ref}" for ref in used]).delete()
     forget()
@@ -528,6 +592,18 @@ class AllowedHosts(list):
                 yield host
 
 
+def trusted_proxies() -> list[str]:
+    """The proxies whose X-Forwarded-For entry names a token hit's caller: the bundled entry points (DF_TRUSTED_PROXIES,
+    set by compose.yaml) and the ones listed in Settings or manager.toml."""
+    return list(dict.fromkeys([*settings.BUILTIN_PROXIES, *(value("trusted_proxies") or [])]))
+
+
+EFFECTIVE = {  # Keys whose value in effect is more than what is set: shown beside the setting.
+    "trusted_proxies": trusted_proxies,
+    "hosts": lambda: list(dict.fromkeys(settings.ALLOWED_HOSTS)),
+}
+
+
 def describe(key: str) -> dict:
     spec = KEYS[key]
     current = value(key)
@@ -542,4 +618,5 @@ def describe(key: str) -> dict:
         shown = current
     return {"key": key, "label": spec.label, "kind": spec.kind, "help": spec.help, "choices": list(spec.choices),
             "low": spec.low, "high": spec.high, "value": shown, "source": source(key),
-            "editable": spec.editable and not pinned(key), "restart": spec.restart, "tab": spec.section}
+            "editable": spec.editable and not pinned(key), "restart": spec.restart, "tab": spec.section,
+            "effective": EFFECTIVE[key]() if key in EFFECTIVE else None}

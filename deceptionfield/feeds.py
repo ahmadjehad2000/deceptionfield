@@ -46,7 +46,7 @@ class Listed:
 def _never():
     """Networks no export lists: the manager's own addresses and `feeds.never`."""
     nets = []
-    for value in [*(config.value("hosts") or []), *(config.value("trusted_proxies") or []),
+    for value in [*(config.value("hosts") or []), *config.trusted_proxies(),
                   *(config.value("feeds.never") or [])]:
         try:
             nets.append(ip_network(str(value), strict=False))

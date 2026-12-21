@@ -39,7 +39,38 @@ const isOpenCall = (method: string, path: string) => {
   return OPEN_CALLS.some((c) => c.method === method && c.path === bare);
 };
 
+// Install settings change only within 15 minutes of a second factor (403 `step_up_required`). The console shell
+// registers a prompt here (components/StepUp.tsx); while it is open, every refused change waits on the same one.
+type StepUpPrompt = (reason: string) => Promise<boolean>;
+let stepUpPrompt: StepUpPrompt | null = null;
+let stepUpOpen: Promise<boolean> | null = null;
+
+/** Register (or with null, remove) what asks for the second factor again. */
+export function setStepUpPrompt(prompt: StepUpPrompt | null) {
+  stepUpPrompt = prompt;
+  stepUpOpen = null;
+}
+
+const isStepUp = (error: unknown) =>
+  error instanceof ApiError && error.status === 403 && !!error.body && typeof error.body === "object" && (error.body as { code?: unknown }).code === "step_up_required";
+
+/** A request to the manager; a change refused for want of a recent second factor asks for it once and is retried. */
 export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+  try {
+    return await send<T>(method, path, body);
+  } catch (error) {
+    if (!isStepUp(error) || !stepUpPrompt) throw error;
+    if (!stepUpOpen) {
+      stepUpOpen = stepUpPrompt((error as ApiError).message).finally(() => {
+        stepUpOpen = null;
+      });
+    }
+    if (!(await stepUpOpen)) throw error;
+    return send<T>(method, path, body);
+  }
+}
+
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   if (method.toUpperCase() !== "GET") headers["X-CSRFToken"] = csrfToken();

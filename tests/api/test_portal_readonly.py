@@ -41,6 +41,8 @@ SELF_SERVICE = {
     ("POST", "/me/mfa/passkey"): "adds your own passkey",
     ("DELETE", "/me/mfa/{factor_id}"): "removes one of your own second factors, never the last",
     ("POST", "/me/mfa/recovery-codes"): "replaces your own recovery codes",
+    ("POST", "/me/mfa/step-up/options"): "begins confirming your own passkey again",
+    ("POST", "/me/mfa/step-up"): "confirms your own second factor again; grants nothing a role does not",
 }
 
 DETECTION = "id: portal-test\ntitle: A test detection\nseverity: low\nwhy: Only a test.\nmatch:\n  action: auth\n"

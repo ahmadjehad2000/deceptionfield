@@ -28,6 +28,7 @@ import { OpsFindings, OpsObservation, OpsObservations, OpsOverview, OpsPlacement
 import { OpsIntelligence, OpsRuntime, OpsSiteDestinations } from "./pages/ops/Settings";
 import { monitoringPath } from "./portal";
 import { SessionProvider, useSession } from "./session";
+import { StepUp } from "./components/StepUp";
 
 /** Pages that create or edit are not part of the read-only portal: a portal user is sent to their landing page. */
 function StaffOnly() {
@@ -113,6 +114,7 @@ export function App() {
       <BrowserRouter basename="/app">
         <ConsoleRoutes />
       </BrowserRouter>
+      <StepUp />
     </SessionProvider>
   );
 }

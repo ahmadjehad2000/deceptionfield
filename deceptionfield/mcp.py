@@ -87,10 +87,20 @@ def _admin_somewhere(user):
     return any(role in clients_api.ADMIN for role in access.client_roles(user).values())
 
 
+# Profile fields someone else chose: the reverse DNS name is whatever the attacking address's zone says, and the AS
+# name and place come from registry and geolocation data its owner writes (OPS-125).
+PROFILE_UNTRUSTED = ("ptr", "as_org", "city", "region")
+
+
 def _incident_out(row):
     """An incident as the REST API shows it, with its attacker-controlled source moved under `untrusted`."""
     untrusted = {"source": row["source"], "source_user": row["source_user"]}
-    return {**{key: value for key, value in row.items() if key not in untrusted}, "untrusted": untrusted}
+    out = {key: value for key, value in row.items() if key not in untrusted}
+    profile = out.get("source_profile")
+    if profile:
+        out["source_profile"] = {key: value for key, value in profile.items() if key not in PROFILE_UNTRUSTED}
+        untrusted["source_profile"] = {key: profile.get(key) for key in PROFILE_UNTRUSTED}
+    return {**out, "untrusted": untrusted}
 
 
 def _list_clients(request, user, args):

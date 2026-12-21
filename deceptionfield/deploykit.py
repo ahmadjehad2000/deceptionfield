@@ -4,6 +4,7 @@ The raw sensor key exists only in the returned kit: it is never logged, audited 
 """
 import json
 import secrets
+import shlex
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
@@ -191,7 +192,7 @@ def _kit(sensor, token, manager_url):
     config = "".join(f"{key} = {json.dumps(value)}\n" for key, value in (
         ("manager", manager_url), ("bind", "0.0.0.0"), ("credential_file", "sensor.key"),
         ("spool", "events.sqlite3")))
-    image = install.value("sensor_image") or IMAGE
+    image = shlex.quote(install.value("sensor_image") or IMAGE)  # A host value is not checked as the console's is.
     # A bridge container cannot reach a manager on the host's loopback address. Host networking is Linux only.
     network = "--network host" if _loopback(manager_url) else f"-p {PORT}:{PORT}"
     # The sensor runs as uid 10001, so hand it the directory through a one-off root container (no sudo needed).
@@ -209,7 +210,8 @@ def _kit(sensor, token, manager_url):
 
 def deploy(actor, client_slug, site, manager_url, replace=False):
     """Create site, sensor and first revision, or with `replace` issue a new key for the existing sensor."""
-    site_name = f"{client_slug}-{site}"
+    from .enrollment import site_name as _site_name
+    site_name = _site_name(client_slug, site, reserve=len("-net"))
     sensor_name = f"{site_name}-net"
     # The sensor name is the longer of the two and has the same 50 character column.
     if len(sensor_name) > tenancy.SLUG_MAX:

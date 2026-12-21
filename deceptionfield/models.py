@@ -920,6 +920,14 @@ class RecoveryCode(models.Model):
     used = models.DateTimeField(null=True)
 
 
+class SignInFailure(models.Model):
+    """Wrong passwords on /login/ (throttle.py): per address and typed user name, and per address alone."""
+    key = models.CharField(max_length=220, primary_key=True)
+    failures = models.PositiveIntegerField(default=0)
+    since = models.DateTimeField(db_index=True)
+    locked_until = models.DateTimeField(null=True)
+
+
 class MfaState(models.Model):
     """Failed second-factor attempts of one account, for the lockout."""
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)

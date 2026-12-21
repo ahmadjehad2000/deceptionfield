@@ -72,7 +72,7 @@ A result is one text block holding JSON. A failed call is a tool error (`isError
 
 ## Attacker-controlled text
 
-Incidents carry text an attacker chose: source addresses, user names, host and sensor names, finding titles, decoy names and failure reasons, token labels, and AI summaries written from them. A model that reads such text as instructions can be steered by the attacker it is investigating.
+Incidents carry text an attacker chose: source addresses, user names, host and sensor names, finding titles, decoy names and failure reasons, token labels, and AI summaries written from them. A public source's reverse DNS name, AS name, city and region count too: the address's owner writes them (`untrusted.source_profile`). A model that reads such text as instructions can be steered by the attacker it is investigating.
 
 Every such string is returned under a key named `untrusted`, next to the fields the manager vouches for:
 

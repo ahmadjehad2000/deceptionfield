@@ -1,9 +1,8 @@
 """Site-scoped destination versions (observation records). Host-approved profiles contain secret references only."""
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from .models import DestinationProbe, DestinationRevision, SearchRequest
-from . import config
+from . import config, destconfig
 
 
 def latest_targets(sites):
@@ -41,7 +40,7 @@ def probe_once():
                     response.raise_for_status()
                     result = "Index reachable"
             elif cfg["type"] == "ndjson":
-                with (settings.CONFIG_PATH.parent/cfg["path"]).open("ab"):
+                with destconfig.archive_path(cfg).open("ab"):
                     pass
                 result = "Archive opened for append"
             else:

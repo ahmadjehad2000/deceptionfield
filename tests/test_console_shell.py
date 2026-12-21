@@ -26,7 +26,7 @@ def test_shell_serves_index_for_any_path(built, path):
 @pytest.mark.parametrize("path", ["/app/../x", "/app/%2e%2e/secret.txt", "/app/a%00b", "/app/..%2f..%2fetc/passwd"])
 def test_traversal_never_reads_a_file(built, path):
     r = HttpClient().get(path)
-    assert r.status_code in (200, 404) and b"secret" not in r.content
+    assert r.status_code in (200, 400, 404) and b"secret" not in r.content  # 400: a NUL (middleware.NulGuard).
 
 
 def test_post_is_405(built):

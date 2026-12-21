@@ -3,7 +3,8 @@ import { api, ApiError } from "./api/client";
 
 export type Loaded<T> = { state: "loading" } | { state: "ready"; data: T } | { state: "error"; status: number | null; message: string };
 
-/** GET a path; `reload` fetches again. Late answers for an old path are ignored. */
+/** GET a path; `reload` fetches again. Late answers for an old path are ignored. A reload keeps the data on screen
+ * until the new answer arrives, so what is drawn from it (a form, a "Saved" note, new recovery codes) stays. */
 export function useLoad<T>(path: string | null) {
   const [held, setHeld] = useState<{ path: string | null; value: Loaded<T> }>({ path, value: { state: "loading" } });
   const setResult = (value: Loaded<T>) => setHeld({ path, value });
@@ -11,7 +12,8 @@ export function useLoad<T>(path: string | null) {
   useEffect(() => {
     if (path === null) return;
     let live = true;
-    setResult({ state: "loading" });
+    // Only a new path starts from "loading"; a reload of the same path keeps what is shown.
+    setHeld((prev) => (prev.path === path && prev.value.state === "ready" ? prev : { path, value: { state: "loading" } }));
     api<T>("GET", path).then(
       (data) => live && setResult({ state: "ready", data }),
       (error) => {

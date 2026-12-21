@@ -1,4 +1,5 @@
 import base64
+from datetime import timedelta
 import binascii
 
 from django.http import JsonResponse
@@ -172,6 +173,27 @@ def without_files(manifest):
 
 # A protocol decoy is served by an agent that says so; this one says it can bind a port below 1024.
 PRIVILEGED_PORTS = "privileged-ports"
+# How far an event's time may stray from the manager's clock (WIRE-040/041). A clock ahead would hold an incident's
+# last-seen time in the future; one decades behind is a reset clock. An agent drops an event refused alone three
+# times and counts it as lost, so one bad clock reading never blocks its spool.
+CLOCK_AHEAD = timedelta(minutes=10)
+CLOCK_BEHIND = timedelta(days=90)
+
+
+class OutsideClock(ValueError):
+    pass
+
+
+def _in_clock(events, now):
+    for event in events:
+        if event.observed > now + CLOCK_AHEAD:
+            raise OutsideClock("An event is dated more than 10 minutes ahead of the manager's clock: "
+                               "check the sensor's clock")
+        if event.observed < now - CLOCK_BEHIND:
+            raise OutsideClock("An event is dated more than 90 days ago: check the sensor's clock")
+    return events
+
+
 DECOY_HOST_V6 = "decoy-host-v6"
 
 
@@ -257,7 +279,8 @@ def wire(request, operation):
             from . import replies
             return JsonResponse({"text": replies.answer(sensor, ReplyRequest.model_validate_json(request.body))})
         if operation == "events":
-            return JsonResponse({"accepted":ingest(sensor,Batch.model_validate_json(request.body).events)})
+            events = _in_clock(Batch.model_validate_json(request.body).events, timezone.now())
+            return JsonResponse({"accepted": ingest(sensor, events)})
         if operation == "sync":
             report = Report.model_validate_json(request.body)
             Sensor.objects.filter(pk=sensor.pk).update(report=report.model_dump(mode="json"),seen=timezone.now())
@@ -312,6 +335,8 @@ def wire(request, operation):
                                  **({"packet_capture": own} if (own := pcap.settings_of(sensor)) else {}),
                                  "revision":revision.pk if revision else None,"generation":sensor.generation,
                                  "reset_epoch":sensor.change_set.filter(operation="reset").count()})
+    except OutsideClock as error:
+        return JsonResponse({"error": str(error)}, status=422)
     except ValueError:
         return JsonResponse({"error":"Batch or status outside contract or quota"},status=422)
     return JsonResponse({"error":"Unknown operation"},status=404)

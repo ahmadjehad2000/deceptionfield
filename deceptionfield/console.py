@@ -7,7 +7,7 @@ from django.shortcuts import redirect
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_GET
 
-from . import firstrun, mfa
+from . import canaryhttp, firstrun, mfa, throttle
 from .models import Organization
 from . import config
 
@@ -54,8 +54,21 @@ class SignIn(LoginView):
             return redirect(self._second_step())
         return super().get(request, *args, **kwargs)
 
+    def post(self, request, *args, **kwargs):
+        """Refused before the password is even checked while this address or this name from it is locked out."""
+        self._who = (request.POST.get("username", ""), canaryhttp.client_address(request) or "unknown")
+        if throttle.locked(*self._who):
+            form = self.get_form_class()(request)  # Unbound: binding it would check the password.
+            return self.render_to_response(self.get_context_data(form=form, throttled=throttle.REFUSED), status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form):
+        throttle.failed(*self._who)
+        return super().form_invalid(form)
+
     def form_valid(self, form):
         """The password is right: the session starts, gated until the second factor (mfa.py, middleware.MfaGate)."""
+        throttle.passed(*self._who)
         auth_login(self.request, form.get_user())
         return redirect(self._second_step())
 

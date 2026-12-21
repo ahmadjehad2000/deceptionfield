@@ -19,6 +19,8 @@ export type Form =
 export type KeyView = {
   key: string; label: string; kind: string; help: string; choices: string[]; low: number | null; high: number | null;
   value: unknown; source: "host" | "console" | "default"; editable: boolean; restart: string; tab: string;
+  /** What applies, where that is more than the value set (built-in proxies, host names from the public address). */
+  effective?: string[] | null;
 };
 export type SectionView = {
   name: string; label: string; tab: string; source: "host" | "console" | "default"; editable: boolean; named: boolean;
@@ -160,6 +162,7 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
         <span className={`badge small source-${view.source}`}>{SOURCE[view.source]}</span>
         {view.source === "console" && !locked && <button type="button" className="link" disabled={busy} onClick={() => send("DELETE")}>Reset</button>}
         {view.help && <p className="muted small">{view.help}{view.restart ? ` Applies after the ${view.restart} restarts.` : ""}</p>}
+        {Array.isArray(view.effective) && <p className="muted small">In effect: {view.effective.length ? view.effective.join(", ") : "none"}</p>}
         {saved && <span role="status" className="ok small">Saved</span>}
         {error && <p role="alert" className="fail small">{error}</p>}
       </dd>

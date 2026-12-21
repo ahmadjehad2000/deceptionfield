@@ -16,6 +16,7 @@ from django.db.models import Q
 from . import audit, credentials, services
 from .models import Observation, Sensor
 from . import config
+from .usage import _cell
 
 PURGE_BATCH = 500
 EXPORT_FIELDS = ("observed", "client", "site", "sensor", "protocol", "source", "rule", "method", "username",
@@ -101,8 +102,10 @@ def export(clients, since=None, passwords=False, fmt="jsonl"):
         writer = csv.DictWriter(out, EXPORT_FIELDS, extrasaction="ignore")
         writer.writeheader()
         for row in rows(clients, since, passwords):
-            writer.writerow({key: "\n".join(map(str, value)) if isinstance(value, list) else
-                             ("" if value is None else value) for key, value in row.items()})
+            # Every cell as the usage CSV writes it (OPS-149): a name an attacker typed at a decoy must not open
+            # in a spreadsheet as a formula, least of all beside the passwords the same sheet can hold.
+            writer.writerow({key: _cell("\n".join(map(str, value)) if isinstance(value, list) else
+                                        ("" if value is None else value)) for key, value in row.items()})
     else:
         for row in rows(clients, since, passwords):
             out.write(json.dumps({k: v for k, v in row.items() if v is not None or k != "password"}) + "\n")

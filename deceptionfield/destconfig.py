@@ -250,10 +250,33 @@ def merge(profile: dict, options: dict) -> dict:
             "options": chosen.model_dump(mode="json", exclude_none=True, exclude={"type"})}
 
 
+class NotUsable(ValueError):
+    """A profile field that cannot be used as stored; its message is safe to show as a delivery's reason."""
+
+
+GONE = "The secret this destination was saved with is no longer stored: save the destination again"
+REFUSED = ("A file path entered in the console is not used: enter the secret itself there, or name the file in "
+           "manager.toml")
+
+
+def _refused(ref) -> bool:
+    return isinstance(ref, str) and ref.startswith("refused:")
+
+
+def archive_path(config: dict):
+    """Where an NDJSON profile appends: relative to the manager config (a console profile only under exports/)."""
+    ref = config["path"]
+    if _refused(ref):
+        raise NotUsable(REFUSED)
+    return settings.CONFIG_PATH.parent / ref
+
+
 def file_path(config: dict, field: str) -> str:
     """A path to read the file `config[field]` names: the host file, or (for one entered in the console) a private
     temporary copy of its text, written once per process."""
     ref = config[field]
+    if _refused(ref):
+        raise NotUsable(REFUSED)
     if isinstance(ref, str) and ref.startswith("db:"):
         import hashlib
         import os
@@ -273,9 +296,13 @@ def secret(config: dict, field: str) -> str:
     if not field.endswith("_file"):
         raise ValueError("Secrets come only from *_file fields")
     ref = config[field]
+    if _refused(ref):
+        raise NotUsable(REFUSED)
     if isinstance(ref, str) and ref.startswith("db:"):  # Entered in the console: kept encrypted (config.py).
         from . import config as install
         value = (install.secret(ref) or "").strip()
+        if not value:
+            raise NotUsable(GONE)
     else:
         value = (settings.CONFIG_PATH.parent / ref).read_text().strip()
     if not value:

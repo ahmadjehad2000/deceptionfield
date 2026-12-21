@@ -8,7 +8,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .. import access, config, destconfig
+from .. import access, config, destconfig, mfa
 from ..ai import config as ai_config
 from ..cloud import ConnectorConfig
 
@@ -173,6 +173,14 @@ def _admin(request):
         raise Http404
 
 
+def _change(request):
+    """A change to install settings: an MSSP admin's console session whose second factor is under 15 minutes old.
+    Settings hold the install's secrets and where its data goes, so a stolen session or token alone cannot change
+    them (403 `step_up_required`; POST /me/mfa/step-up renews it)."""
+    _admin(request)
+    mfa.require_recent(request)
+
+
 def _sections():
     return [{"name": name, "label": spec["label"], "tab": spec["tab"], "source": config.section_source(name),
              "editable": spec.get("editable", True) and config.section_source(name) != "host",
@@ -194,7 +202,7 @@ def get_settings(request):
 def put_key(request, key: str, body: KeyIn):
     """Set one key. 422 with the rule for a value that is not valid, a key pinned in manager.toml or one only the
     deployment sets. Audited (`setting.change`; never a secret's value)."""
-    _admin(request)
+    _change(request)
     if key not in config.KEYS:
         raise Http404
     try:
@@ -207,7 +215,7 @@ def put_key(request, key: str, body: KeyIn):
 @router.delete("/settings/keys/{key}")
 def delete_key(request, key: str):
     """Drop the console's value of a key: the host value or the default applies again. Audited."""
-    _admin(request)
+    _change(request)
     if key not in config.KEYS:
         raise Http404
     config.reset(request.auth.get_username(), key)
@@ -218,7 +226,7 @@ def delete_key(request, key: str):
 def put_section(request, name: str, body: SectionIn):
     """Replace a section. A `*_file` field takes `{"secret": "..."}` for a new secret (stored encrypted) or keeps
     the `db:` reference it was given. Validated as manager.toml would be; 422 with the field and the rule."""
-    _admin(request)
+    _change(request)
     if name not in config.SECTIONS:
         raise Http404
     try:
@@ -231,7 +239,7 @@ def put_section(request, name: str, body: SectionIn):
 @router.delete("/settings/sections/{name}")
 def delete_section(request, name: str):
     """Drop the console's section: the host's table or nothing applies again. Audited."""
-    _admin(request)
+    _change(request)
     if name not in config.SECTIONS:
         raise Http404
     config.reset(request.auth.get_username(), f"section:{name}")

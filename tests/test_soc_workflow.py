@@ -129,6 +129,15 @@ def test_expected_source_ends_and_needs_a_network_source(world):
         incidents.expect("boss", incident.pk, "site", "7d", " ")
 
 
+def test_a_note_cannot_display_in_another_order_than_it_is_stored(world):
+    """UI-117: bidi overrides and isolates are dropped; right-to-left text itself is kept."""
+    _, incident, people = world
+    soc = as_(people["soc"])
+    r = post(soc, f"/incidents/{incident.pk}/notes", {"text": "Safe: \u202edesrever\u202c \u2067x\u2069 \u0645\u0631\u062d\u0628\u0627"})
+    assert r.status_code == 201 and r.json()["text"] == "Safe: desrever x \u0645\u0631\u062d\u0628\u0627"
+    assert post(soc, f"/incidents/{incident.pk}/notes", {"text": "\u202e\u202c"}).status_code in (400, 422)  # Nothing left.
+
+
 def test_pack_note_lands_in_the_history(world):
     _, incident, _ = world
     from deceptionfield import packs

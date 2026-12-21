@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block heading %}{% endblock %}{% block content %}<section class="login panel">
 <h1>Sign in{% if display_name %} to {{ display_name }}{% endif %}</h1>
 {% if setup_pending %}<p class="notice">This installation has no administrator yet. <a href="/app/setup">Set it up</a> with the code printed by <code>deceptionfield setup-code</code>.</p>{% endif %}
-{% if form.errors %}<p class="fail" role="alert">That username and password do not match an account. Both are case-sensitive.</p>{% endif %}
+{% if throttled %}<p class="fail" role="alert">{{ throttled }}</p>{% elif form.errors %}<p class="fail" role="alert">That username and password do not match an account. Both are case-sensitive.</p>{% endif %}
 <form method="post">{% csrf_token %}
 <p><label for="{{ form.username.id_for_label }}">Username</label>{{ form.username }}</p>
 <p><label for="{{ form.password.id_for_label }}">Password</label>{{ form.password }}</p>

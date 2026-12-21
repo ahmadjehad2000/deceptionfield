@@ -121,9 +121,14 @@ def act(actor: str, incident_id: int, event: str, reason: str = "") -> Incident:
     return incident
 
 
+# Bidirectional overrides and isolates (U+202A-202E, U+2066-2069) make text display in another order than it is
+# stored: a handoff note could say one thing on screen and another in the record (UI-117).
+BIDI_CONTROLS = dict.fromkeys([*range(0x202A, 0x202F), *range(0x2066, 0x206A)])
+
+
 def note(actor: str, incident: Incident, text: str, kind: str = "note") -> IncidentNote:
     """Add a line to an incident's history: a note (at most 4000 characters), an assignment or an expected source."""
-    text = (text or "").strip()
+    text = (text or "").translate(BIDI_CONTROLS).strip()
     if not text:
         raise ValueError("Write the note first")
     if len(text) > 4000:

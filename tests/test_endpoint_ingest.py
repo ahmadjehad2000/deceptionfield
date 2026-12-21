@@ -10,6 +10,16 @@ from deceptionfield.contracts import Event
 from deceptionfield.models import Finding, Observation
 from deceptionfield.policy import finding_rule
 
+
+@pytest.fixture(autouse=True)
+def fixed_dates_stay_in_the_clock_window(monkeypatch):
+    """These events carry fixed dates; the wire refuses ones far from now (wire.CLOCK_BEHIND), which a date in a
+    test would become as time passes. The clock window has its own tests in tests/test_wire_clock.py."""
+    from datetime import timedelta as _td
+    from deceptionfield import wire
+    monkeypatch.setattr(wire, "CLOCK_BEHIND", _td(days=365 * 100))
+
+
 pytestmark = pytest.mark.django_db
 
 MANIFEST = {

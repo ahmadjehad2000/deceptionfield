@@ -5,7 +5,6 @@ import time
 from collections import defaultdict
 
 import httpx
-from django.conf import settings
 from django.db import transaction
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import OperationalError, close_old_connections
@@ -84,7 +83,7 @@ def send_batch(config, jobs):
         return channels.send(config, jobs)
     records = [record(j) for j in jobs]
     if config["type"] == "ndjson":
-        path = settings.CONFIG_PATH.parent / config["path"]
+        path = destconfig.archive_path(config)
         with path.open("ab",buffering=0) as stream:
             for item in records:
                 stream.write((json.dumps(item)+"\n").encode())
@@ -204,7 +203,9 @@ def work():
             results = send_batch(config,jobs)
         except (OSError,httpx.HTTPError,ValueError,KeyError) as error:
             reason = channels.unreachable(error)[1]
-            if reason == channels.UNAVAILABLE[1]:
+            if isinstance(error, destconfig.NotUsable):
+                reason = str(error)
+            elif reason == channels.UNAVAILABLE[1]:
                 reason = "Destination unavailable or invalid acknowledgment"
             results = [("delayed",reason)]*len(jobs)
         # The lease fence: a row whose lease ended and was taken by another worker has a different due.

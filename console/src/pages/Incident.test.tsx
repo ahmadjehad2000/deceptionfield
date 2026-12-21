@@ -104,6 +104,8 @@ test("renders the header, ATT&CK links, the timeline with closed evidence and th
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "INC-12" })));
   expect(screen.getByText("Once")).toBeTruthy();
   expect(screen.getByText("203.0.113.9")).toBeTruthy();
+  // A note is isolated from the text around it, so stored bidi controls cannot reorder it (UI-117).
+  expect(screen.getByText("Called the client.").tagName).toBe("BDI");
   // Each technique is named beside its id.
   expect(screen.getByRole("link", { name: "T1021.002 SMB/Windows Admin Shares" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1021/002/");
   expect(screen.getByRole("link", { name: "T1083 File and Directory Discovery" }).getAttribute("href")).toBe("https://attack.mitre.org/techniques/T1083/");

@@ -48,6 +48,16 @@ class PasskeyIn(Schema):
     name: str = Field(default="", max_length=80, pattern=TEXT)
 
 
+class StepUpIn(Schema):
+    """A code from an authenticator app or a recovery code, or a passkey's navigator.credentials.get() answer."""
+    code: str | None = Field(default=None, min_length=6, max_length=12, pattern=TEXT)
+    credential: dict[str, Any] | None = None
+
+
+class StepUpOut(Schema):
+    until: float  # Epoch seconds: install settings can change until then.
+
+
 class CodesOut(Schema):
     codes: list[str]
 
@@ -106,6 +116,39 @@ def add_passkey(request, body: PasskeyIn):
 def new_codes(request):
     """Ten new recovery codes, shown once; the old ones stop working."""
     return {"codes": mfa.new_recovery_codes(request.auth)}
+
+
+def _local_session(request):
+    if request.session.get(mfa.SESSION_KEY) == "sso":
+        raise HttpError(400, "Sign out and sign in again through your identity provider: it asks for your second factor")
+
+
+@router.post("/me/mfa/step-up/options", auth=[SessionAuth()])
+def step_up_options(request):
+    """The options for navigator.credentials.get(), to confirm a step-up with a passkey."""
+    _local_session(request)
+    try:
+        return mfa.authentication_options(request, request.auth)
+    except mfa.MfaError as error:
+        _refused(error)
+
+
+@router.post("/me/mfa/step-up", response=StepUpOut, auth=[SessionAuth()])
+def step_up(request, body: StepUpIn):
+    """Give the second factor again, so this session can change install settings for the next 15 minutes. Wrong
+    codes count toward the same lockout as at sign-in. Audited (`mfa.step-up`)."""
+    _local_session(request)
+    try:
+        if body.credential is not None:
+            how = mfa.verify_passkey(request, request.auth, body.credential)
+        elif body.code:
+            how = mfa.verify_code(request.auth, body.code)
+        else:
+            raise mfa.MfaError("Enter a code from your authenticator app, a recovery code, or use a passkey.")
+    except mfa.MfaError as error:
+        _refused(error)
+    mfa.step_up(request, how)
+    return {"until": request.session[mfa.VERIFIED_AT] + mfa.STEP_UP}
 
 
 # After the fixed /me/mfa/... paths, which its pattern would otherwise take.

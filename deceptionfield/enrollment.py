@@ -96,19 +96,36 @@ def _limits(kind, max_uses, days):
     raise ValueError("Token kind must be single or fleet")
 
 
+def site_name(client_slug: str, site: str, reserve: int = 0) -> str:
+    """The site an enrolment for `site` lands in: an existing site of this client by that exact name (WIRE-002), else
+    `<client>-<site>`. When that is longer than a site name may be, the client part is cut and a stable digest of the
+    whole client identifier added, so a long client identifier still gets its sites (UI-186). `reserve` leaves room
+    for a suffix the caller adds (a sensor named `<site>-net`)."""
+    limit = tenancy.SLUG_MAX - reserve
+    if len(site) <= limit and Site.objects.filter(pk=site, client_id=client_slug).exists():
+        return site
+    name = f"{client_slug}-{site}"
+    if len(name) <= limit:
+        return name
+    import hashlib
+    tag = hashlib.sha256(client_slug.encode()).hexdigest()[:6]
+    keep = limit - len(site) - len(tag) - 2
+    if keep < 1:
+        raise ValueError(f"Site name is too long: use at most {limit - 9} characters")
+    return f"{client_slug[:keep].rstrip('-')}-{tag}-{site}"
+
+
 def issue(actor, client_slug, site, kind="single", max_uses=None, days=None):
     """Return the raw token for `site` (created when absent) of a client; client admin or MSSP admin."""
     max_uses, days = _limits(kind, max_uses, days)
-    site_name = f"{client_slug}-{site}"
-    if len(site_name) > tenancy.SLUG_MAX:
-        raise ValueError(f"Site name is too long: {site_name} exceeds {tenancy.SLUG_MAX} characters")
+    site_name_ = site_name(client_slug, site)
     with transaction.atomic():
         # Serializes with deployments, so a repeated request sees the site the first one created.
         Organization.objects.select_for_update().get(pk=tenancy._organization().pk)
         client = tenancy._authorized_client(actor, client_slug)
-        existing = Site.objects.filter(pk=site_name).first()
+        existing = Site.objects.filter(pk=site_name_).first()
         if existing is None:
-            row_site = tenancy.create_site(actor, client.slug, site_name)
+            row_site = tenancy.create_site(actor, client.slug, site_name_)
         elif existing.client_id != client.slug:
             raise ValueError(tenancy.SITE_TAKEN)
         else:
@@ -118,8 +135,8 @@ def issue(actor, client_slug, site, kind="single", max_uses=None, days=None):
                                              kind=kind, max_uses=max_uses,
                                              expires=timezone.now() + timedelta(days=days))
         audit.record(tenancy._label(actor), "enrollment.issue", client=client, target_type="enrollment",
-                     target_id=row.pk, detail={"site": site_name, "kind": kind, "max_uses": max_uses})
-    return {"token": raw, "site": site_name, "expires": row.expires, "kind": kind, "max_uses": max_uses}
+                     target_id=row.pk, detail={"site": site_name_, "kind": kind, "max_uses": max_uses})
+    return {"token": raw, "site": site_name_, "expires": row.expires, "kind": kind, "max_uses": max_uses}
 
 
 def claim(raw_token):

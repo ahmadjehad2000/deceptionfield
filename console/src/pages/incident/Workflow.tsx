@@ -71,7 +71,7 @@ export function Notes({ incident, reload }: { incident: IncidentDetail; reload: 
         <ul className="rows notes">
           {incident.notes.map((n) => (
             <li key={n.id} className={`note-${n.kind}`}>
-              <span><strong>{n.author}</strong>{n.kind === "note" ? ": " : " "}<span className="note-text">{n.text}</span></span>
+              <span><strong>{n.author}</strong>{n.kind === "note" ? ": " : " "}<bdi className="note-text">{n.text}</bdi></span>
               <span className="muted push"><Time at={n.created} /></span>
             </li>
           ))}

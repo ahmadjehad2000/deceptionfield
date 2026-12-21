@@ -22,6 +22,8 @@ from . import audit, config
 from .models import MfaDevice, MfaState, Organization, RecoveryCode
 
 SESSION_KEY = "mfa"  # How this session gave its second factor: totp, passkey, recovery, sso or setup.
+VERIFIED_AT = "mfa_at"  # When (epoch seconds) this session last gave its second factor: at sign-in or a step-up.
+STEP_UP = 900  # Install settings change only within 15 minutes of a second factor (settings writes, api/settings.py).
 PENDING_TOTP = "mfa_totp"  # An authenticator app secret being enrolled, until its first code confirms it.
 CHALLENGE = "mfa_challenge"  # A passkey ceremony's challenge: {"value", "purpose", "at"}.
 STEP = 30
@@ -36,6 +38,16 @@ PENDING_LIFETIME = 900
 
 class MfaError(ValueError):
     """A refusal whose message is safe to show the person signing in."""
+
+
+class StepUpRequired(Exception):
+    """The change needs a console session whose second factor was given within STEP_UP seconds (API: 403
+    `step_up_required`; the console asks for a code and retries)."""
+
+
+def require_recent(request):
+    if not recent(request):
+        raise StepUpRequired
 
 
 def _cipher():
@@ -53,8 +65,25 @@ def mark(request, how):
     """The session has given its second factor. Its key rotates, so a key seen before the factor is worth nothing."""
     request.session.cycle_key()
     request.session[SESSION_KEY] = how
+    request.session[VERIFIED_AT] = time.time()
     for key in (PENDING_TOTP, CHALLENGE):
         request.session.pop(key, None)
+
+
+def recent(request, seconds=STEP_UP):
+    """This session gave its second factor within `seconds`. A token is never recent: it is not a person present."""
+    if getattr(request, "token_scope", None) is not None or not verified(request):
+        return False
+    at = request.session.get(VERIFIED_AT)
+    return isinstance(at, (int, float)) and 0 <= time.time() - at <= seconds
+
+
+def step_up(request, how):
+    """The session, already signed in, gave its second factor again: it is recent for another STEP_UP seconds."""
+    request.session[VERIFIED_AT] = time.time()
+    request.session.pop(CHALLENGE, None)
+    audit.record(request.user.get_username(), "mfa.step-up", client=None, target_type="user",
+                 target_id=request.user.get_username(), detail={"how": how})
 
 
 def enrolled(user):

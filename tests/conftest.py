@@ -40,6 +40,7 @@ def _with_second_factor(login):
         login(self, user, backend)
         session = self.session
         session["mfa"] = "test"
+        session["mfa_at"] = __import__("time").time()  # Recent: settings writes need it (mfa.recent).
         session.save()
     return wrapper
 

@@ -365,6 +365,25 @@ def test_cli_user_site_grant_is_audited(monkeypatch, df_config, admin, django_us
     assert event.actor.startswith("cli:") and event.detail == {"user": "newbie", "role": "analyst"}
 
 
+@pytest.mark.parametrize("password", ["a", "eleven-char", "x" * 129, "tab\there-twelve"])
+def test_cli_user_password_follows_the_api_rule(monkeypatch, capsys, df_config, admin, django_user_model, password):
+    """OPS-042: the same 12 to 128 characters, no control characters, as setup and invitations."""
+    monkeypatch.setenv("DF_NEW_PASSWORD", password)
+    with pytest.raises(SystemExit) as exc:
+        run_cli(monkeypatch, df_config, "user", "newbie", "default", "viewer")
+    assert exc.value.code == 1 and "12 to 128 characters" in capsys.readouterr().err
+    assert not django_user_model.objects.filter(username="newbie").exists()
+
+
+def test_cli_user_twice_is_an_error_not_a_traceback(monkeypatch, capsys, df_config, admin):
+    """OPS-041."""
+    monkeypatch.setenv("DF_NEW_PASSWORD", "pw-for-new-user")
+    run_cli(monkeypatch, df_config, "user", "newbie", "default", "viewer")
+    with pytest.raises(SystemExit) as exc:
+        run_cli(monkeypatch, df_config, "user", "newbie", "default", "viewer")
+    assert exc.value.code == 1 and "already exists" in capsys.readouterr().err
+
+
 def _wire_sync(http, token):
     return http.post("/wire/sync/", data="{}", content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token}")
 

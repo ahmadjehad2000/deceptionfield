@@ -244,13 +244,16 @@ def _source(request):
         peer = str(ip_address(request.META.get("REMOTE_ADDR", "")))
     except ValueError:
         return None
-    if peer in (config.value("trusted_proxies") or []):
+    if peer in config.trusted_proxies():
         forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[-1].strip()
         try:
             return str(ip_address(forwarded))
         except ValueError:
             return peer
     return peer
+
+
+client_address = _source  # The same rule for the sign-in throttle (throttle.py).
 
 
 @csrf_exempt

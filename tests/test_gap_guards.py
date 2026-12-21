@@ -244,3 +244,69 @@ def test_trust_is_checked_by_machines_and_written_down():
                 "SUPPORT.md", "scripts/loadtest.py"):
         assert (root / doc).is_file(), doc
     assert "not a third-party audit" in (root / "docs" / "threat-model.md").read_text("utf-8")
+
+
+# --- Closed in 0.2.4rc2 (the 0.2.4rc1 gap register's P0 and P1 rows, and the settings step-up) -----------------
+
+def test_ops_090_a_trusted_proxy_s_forwarded_address_reaches_the_app(monkeypatch, settings):
+    """The manager's waitress must pass X-Forwarded-For through; the app alone decides which peer to trust."""
+    import inspect
+    from deceptionfield import canaryhttp, cli, config
+    assert "clear_untrusted_proxy_headers=False" in inspect.getsource(cli)  # Served for real: test_reachability.
+    settings.BUILTIN_PROXIES = ["10.9.0.2"]
+    assert "10.9.0.2" in config.trusted_proxies()
+    from django.test import RequestFactory
+    request = RequestFactory().get("/", REMOTE_ADDR="10.9.0.2", HTTP_X_FORWARDED_FOR="1.1.1.1, 192.0.2.4")
+    assert canaryhttp.client_address(request) == "192.0.2.4"
+
+
+def test_ops_069_the_console_cannot_name_a_host_file():
+    from deceptionfield import config
+    with pytest.raises(ValueError, match="manager.toml"):
+        config.save_section("boss", "destination_profiles",
+                            {"p": {"type": "slack", "url_file": "/etc/passwd"}}, None)
+
+
+def test_ops_082_a_secret_a_saved_destination_names_is_never_deleted():
+    from deceptionfield import config
+    from deceptionfield.models import DestinationRevision, Setting
+    config.save_section("boss", "destination_profiles", {"p": {"type": "slack", "url_file": {"secret": "https://a.example/1"}}}, None)
+    ref = config.section("destination_profiles")["p"]["url_file"]
+    DestinationRevision.objects.create(scope="org", name="d", profile="p", actor="boss", enabled=True,
+                                       config={"type": "slack", "url_file": ref, "options": {}}, options={})
+    config.save_section("boss", "destination_profiles", {"p": {"type": "slack", "url_file": {"secret": "https://a.example/2"}}}, None)
+    kept = DestinationRevision.objects.get(name="d").config["url_file"]
+    assert Setting.objects.filter(key="secret:" + kept.removeprefix(config.SECRET_REF)).exists()
+
+
+def test_ui_186_a_long_client_identifier_still_gets_its_sites():
+    from deceptionfield import enrollment, tenancy
+    name = enrollment.site_name("c" * tenancy.SLUG_MAX, "headquarters", reserve=len("-net"))
+    assert len(name) + len("-net") <= tenancy.SLUG_MAX
+
+
+def test_wire_040_an_event_from_the_future_is_refused():
+    from datetime import timedelta
+    from types import SimpleNamespace
+    from django.utils import timezone
+    from deceptionfield import wire
+    now = timezone.now()
+    with pytest.raises(wire.OutsideClock):
+        wire._in_clock([SimpleNamespace(observed=now + timedelta(days=365 * 73))], now)
+    assert wire.CLOCK_AHEAD <= timedelta(minutes=10)
+
+
+def test_ui_195_a_reload_keeps_what_is_on_screen():
+    """useLoad keeps a page's data while it reloads: new recovery codes and "Saved" were wiped by a loading state."""
+    from pathlib import Path
+    hook = (Path(__file__).resolve().parents[1] / "console" / "src" / "useLoad.ts").read_text("utf-8")
+    assert 'prev.value.state === "ready" ? prev' in hook
+
+
+def test_ops_153_install_settings_change_only_after_a_recent_second_factor():
+    from deceptionfield import mfa
+    from deceptionfield.api import settings as settings_api
+    import inspect
+    for route in (settings_api.put_key, settings_api.delete_key, settings_api.put_section, settings_api.delete_section):
+        assert "_change(request)" in inspect.getsource(route), route.__name__
+    assert mfa.STEP_UP <= 900

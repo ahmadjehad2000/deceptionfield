@@ -37,7 +37,8 @@ ALLOWED_HOSTS = AllowedHosts(CONFIG.get("hosts", ["127.0.0.1", "localhost"]))
 DEBUG = False
 INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",
                   "django.contrib.staticfiles", "deceptionfield.apps.DeceptionfieldConfig"]
-MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "whitenoise.middleware.WhiteNoiseMiddleware",
+MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "deceptionfield.middleware.NulGuard",
+              "whitenoise.middleware.WhiteNoiseMiddleware",
               "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware",
               "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware",
               "django.middleware.clickjacking.XFrameOptionsMiddleware", "deceptionfield.middleware.MfaGate",
@@ -67,8 +68,8 @@ CANARY_BASE_URL = os.environ.get("DF_CANARY_BASE_URL", "").strip() or None
 # The public entry point (Caddy or the Cloudflare tunnel) at a fixed address on its own network: a token hit's source is
 # the right-most X-Forwarded-For address only when the request came from one of these (canaryhttp._source).
 BACKUPS_DIR = os.environ.get("DF_BACKUPS_DIR", "/backups")
-TRUSTED_PROXIES = [p.strip() for p in os.environ.get("DF_TRUSTED_PROXIES", "").split(",") if p.strip()] or list(
-    CONFIG.get("trusted_proxies", []))
+BUILTIN_PROXIES = [p.strip() for p in os.environ.get("DF_TRUSTED_PROXIES", "").split(",") if p.strip()]
+TRUSTED_PROXIES = list(CONFIG.get("trusted_proxies", []))  # Yours, besides the built-in ones: Settings, Reachability.
 # What protocol decoys capture: `research` (the default) keeps cleartext passwords (encrypted), commands and file
 # hashes for RESEARCH_RETENTION_DAYS; `standard` keeps who signed in and the shape of what they tried. A sensor's
 # own setting (Sensor.capture) wins over this one.

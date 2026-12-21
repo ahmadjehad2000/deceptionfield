@@ -12,6 +12,16 @@ from django.utils import timezone as djtz
 from deceptionfield import capture, detections, rules, services
 from deceptionfield.models import (AuditEvent, Delivery, Detection, Finding, Incident, Observation, SourceProfile)
 
+
+@pytest.fixture(autouse=True)
+def fixed_dates_stay_in_the_clock_window(monkeypatch):
+    """These events carry fixed dates; the wire refuses ones far from now (wire.CLOCK_BEHIND), which a date in a
+    test would become as time passes. The clock window has its own tests in tests/test_wire_clock.py."""
+    from datetime import timedelta as _td
+    from deceptionfield import wire
+    monkeypatch.setattr(wire, "CLOCK_BEHIND", _td(days=365 * 100))
+
+
 T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
 PEER = "203.0.113.9"
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "detections"

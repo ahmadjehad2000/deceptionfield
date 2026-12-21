@@ -248,6 +248,24 @@ def test_audit_names_the_tool_and_target_but_no_argument_text(tenants):
     assert AuditEvent.objects.filter(action="canary.create", actor="admin_a").count() == 1  # As through REST.
 
 
+def test_reverse_dns_and_registry_names_are_untrusted(tenants):
+    """OPS-125: whoever controls the attacking address's reverse zone writes its PTR name; the AS name and place
+    come from data its owner registers."""
+    from deceptionfield.models import SourceProfile
+    raw = token_of(tenants.users["admin_a"])
+    incident = incident_of(tenants, "a1")
+    Incident.objects.filter(pk=incident.pk).update(source_kind="peer", source="45.33.32.156")
+    SourceProfile.objects.create(ip="45.33.32.156", ptr=INJECTION[:200], profile={
+        "scope": "public", "asn": 64500, "as_org": INJECTION, "city": INJECTION, "region": INJECTION, "country": "US"})
+    for tool, arguments in (("get_incident", {"id": incident.pk}), ("list_incidents", {"client": "a"})):
+        failed, found = call(raw, tool, **arguments)
+        assert not failed and INJECTION[:200] in json.dumps(found), tool
+        assert INJECTION[:200] not in json.dumps(trusted(found)), tool
+    failed, found = call(raw, "get_incident", id=incident.pk)
+    assert found["source_profile"]["asn"] == 64500 and found["source_profile"]["country"] == "US"  # Still vouched.
+    assert found["untrusted"]["source_profile"]["ptr"] == INJECTION[:200]
+
+
 def test_attacker_text_is_only_ever_under_untrusted(tenants):
     raw = token_of(tenants.users["admin_a"])
     finding = tenants.findings["a1"]

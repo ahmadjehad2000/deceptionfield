@@ -463,7 +463,10 @@ def main():
     elif args.action == "manager":
         from django.core.wsgi import get_wsgi_application
         from waitress import serve
-        serve(get_wsgi_application(),host=args.bind,port=args.port,max_request_body_size=524288)
+        # The app decides which peers' X-Forwarded-For to believe (canaryhttp._source, config.trusted_proxies): waitress
+        # must pass the header through instead of dropping it for want of a trusted_proxy of its own.
+        serve(get_wsgi_application(), host=args.bind, port=args.port, max_request_body_size=524288,
+              clear_untrusted_proxy_headers=False)
     elif args.action == "canary-smtp":
         run_canary_smtp(args)
     elif args.action == "canary-dns":
