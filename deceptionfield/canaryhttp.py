@@ -70,8 +70,8 @@ class Recorder:
     BaseException), its exit sets "stopped" and the next submit starts a new one.
 
     submit() never waits: a full queue drops the hit and counts it, with a warning at most once a DROP_LOG_EVERY.
-    A hit submitted with a `key`, its (ident, outcome), is skipped when one of the same key was submitted under
-    `coalesce` seconds ago; record() would only have folded it. Another outcome of the same ident is another key.
+    A hit submitted with a `key`, its (ident, outcome, source), is skipped when one of the same key was submitted
+    under `coalesce` seconds ago; record() would only have folded it. Another outcome or source is another key.
     Hits still queued when the process exits are lost unless the process calls drain() first (canary-dns does, for
     a few seconds, on a clean stop; a hard kill loses them). With threaded=False (tests) no thread starts and
     drain() records the queue in the calling thread.
@@ -202,7 +202,7 @@ recorder = Recorder()
 class _RecordingResponse(HttpResponse):
     """Hands its job to the recorder once, after the server has finished with the response."""
     job = None
-    key = None  # (ident, outcome) of an AI-agent hit, which the recorder coalesces by.
+    key = None  # (ident, outcome, source) of an AI-agent hit, which the recorder coalesces by.
 
     def close(self):
         super().close()
@@ -431,7 +431,7 @@ def _answer(request, key, kind, outcome, detail, body, status=200, content_type=
     if outcome is not None and source is not None:
         response.job = partial(canaries.record, key, kind, source, {**detail, **_caller(request)},
                                preview=preview, outcome=outcome)
-        response.key = (key, outcome)
+        response.key = (key, outcome, source)  # Another caller is another hit (OPS-091).
     return response
 
 

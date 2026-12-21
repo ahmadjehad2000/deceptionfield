@@ -12,7 +12,9 @@ router = Router(tags=["monitoring"])
 
 @router.get("/monitoring/overview", response=OverviewOut)
 def get_overview(request):
-    return {"clients": health.overview(request.auth, timezone.now())}
+    organization = {}
+    clients = health.overview(request.auth, timezone.now(), organization)
+    return {"clients": clients, "organization": organization or None}
 
 
 @router.get("/clients/{slug}/monitoring", response=ClientMonitoringOut)

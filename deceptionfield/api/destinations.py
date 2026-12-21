@@ -84,7 +84,7 @@ def _profiles(scope, client):
 
 def _probe(probe):
     return {"id": probe.pk, "actor": probe.actor, "requested": probe.requested, "completed": probe.completed,
-            "result": probe.result}
+            "result": probe.result, "revision": probe.revision_id}
 
 
 def _out(revision, probe=None):
@@ -95,7 +95,9 @@ def _out(revision, probe=None):
 
 
 def _last_probe(revision):
-    return DestinationProbe.objects.filter(revision=revision).order_by("-pk").first()
+    """The destination's latest test, whichever of its revisions it tested: an edit keeps the history (OPS-113)."""
+    return DestinationProbe.objects.filter(revision__scope=revision.scope, revision__client_id=revision.client_id,
+                                           revision__name=revision.name).order_by("-pk").first()
 
 
 def _destination(user, destination_id, *, edit):
@@ -119,10 +121,12 @@ def list_destinations(request, client: str | None = None):
     """Org destinations, or with `client` that client's own."""
     scope, client = _named_scope(request.auth, "client" if client else "org", client, edit=False)
     latest = list(_revisions(scope, client).order_by("name", "-pk").distinct("name"))
-    probes = {}
-    for probe in DestinationProbe.objects.filter(revision__in=[r.pk for r in latest]).order_by("pk"):
-        probes[probe.revision_id] = probe
-    return [_out(revision, probes.get(revision.pk)) for revision in latest]
+    probes = {}  # By name: the latest test of any revision of each destination (OPS-113).
+    for probe in (DestinationProbe.objects.filter(revision__scope=scope, revision__client_id=client,
+                                                  revision__name__in=[r.name for r in latest])
+                  .select_related("revision").order_by("pk")):
+        probes[probe.revision.name] = probe
+    return [_out(revision, probes.get(revision.name)) for revision in latest]
 
 
 @router.post("/destinations", response={201: DestinationOut})

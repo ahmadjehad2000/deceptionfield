@@ -223,12 +223,22 @@ Options = TypeAdapter(Annotated[Union[
 ], Field(discriminator="type")])
 
 
+# How the console labels a field (pages/settings/Settings.tsx label), for errors that name it (UI-174).
+FIELD_LABELS = {"url": "URL", "ca": "CA certificate", "dce": "DCE", "dcr": "DCR", "api": "API"}
+
+
+def field_label(part) -> str:
+    name = str(part).removesuffix("_file")
+    return FIELD_LABELS.get(name, name.replace("_", " "))
+
+
 def _validate(adapter: TypeAdapter, value: dict, what: str):
-    """Validate, with errors naming the field and the rule but never the value given (a profile's URL, say)."""
+    """Validate, with errors naming the field as the console labels it and the rule, never the value given (a
+    profile's URL, say)."""
     try:
         return adapter.validate_python(value)
     except ValidationError as invalid:
-        problems = "; ".join(f"{'.'.join(str(part) for part in error['loc'][1:]) or 'type'}: {error['msg']}"
+        problems = "; ".join(f"{'.'.join(field_label(part) for part in error['loc'][1:]) or 'type'}: {error['msg']}"
                              for error in invalid.errors(include_url=False, include_input=False))
         raise ValueError(f"Invalid {what}: {problems}") from None
 

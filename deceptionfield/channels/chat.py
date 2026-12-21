@@ -56,7 +56,7 @@ def _send(config: dict, bodies: list[dict], render) -> list:
     url = destconfig.secret(config, "url_file")
     check_url(config, url)
     with http_client() as client:
-        return each(bodies, lambda item: http_outcome(client.post(url, json=render(item)).status_code))
+        return each(bodies, lambda item: http_outcome(client.post(url, json=render(item))))
 
 
 def send_slack(config: dict, bodies: list[dict]) -> list:

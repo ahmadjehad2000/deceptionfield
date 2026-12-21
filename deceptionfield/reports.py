@@ -140,12 +140,7 @@ def request(client, month: date, actor: str, now: datetime, regenerate: bool = F
     from . import audit
     from .models import ClientReport
 
-    if month.day != 1:
-        raise ValueError("A report covers one whole month")
-    if not finished(month, now):
-        raise ValueError(f"{month:%B %Y} has not ended yet. A report covers a finished month.")
-    if _start(next_month(month)) <= client.created:
-        raise ValueError(f"{month:%B %Y} ended before this client was added.")
+    check(client, month, now)
     with transaction.atomic():
         report, created = ClientReport.objects.get_or_create(
             client=client, month=month, defaults={"requested_by": actor, "created": now, "updated": now})
@@ -319,18 +314,28 @@ def branding(client) -> dict:
             "logo": raw}
 
 
+def check(client, month: date, now: datetime) -> None:
+    """ValueError unless `month` is one whole month that has ended and that `client` existed in: the console's
+    requests and the CLI's `report` answer the same (OPS-046)."""
+    if month.day != 1:
+        raise ValueError("A report covers one whole month")
+    if not finished(month, now):
+        raise ValueError(f"{month:%B %Y} has not ended yet. A report covers a finished month.")
+    if _start(next_month(month)) <= client.created:
+        raise ValueError(f"{month:%B %Y} ended before this client was added.")
+
+
 def _fonts():
     """(regular, bold, drawable): the font names to draw with and the code points the font has; `drawable` is
     None for the built-in Helvetica, which draws Windows-1252."""
-    import io
-
     font = config.file_bytes("report_font") if config.value("report_font") else None
     if not font:
         return "Helvetica", "Helvetica-Bold", None
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
 
-    name = "ReportFont"
+    # Named by its bytes: a font uploaded in the console is drawn with at once, no worker restart (DOC-003).
+    name = "ReportFont-" + hashlib.sha256(font[1]).hexdigest()[:16]
     if name not in pdfmetrics.getRegisteredFontNames():
         pdfmetrics.registerFont(TTFont(name, io.BytesIO(font[1])))
     return name, name, pdfmetrics.getFont(name).face.charWidths

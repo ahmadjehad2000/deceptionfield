@@ -43,5 +43,5 @@ def send(config: dict, bodies: list[dict]) -> list:
             stamp = str(int(time.time()))
             headers = {"Content-Type": "application/json", "X-DF-Timestamp": stamp,
                        "X-DF-Signature": sign(secret, stamp, data), "X-DF-Delivery": item["id"]}
-            return http_outcome(client.post(config["url"], content=data, headers=headers).status_code)
+            return http_outcome(client.post(config["url"], content=data, headers=headers))
         return each(bodies, post)

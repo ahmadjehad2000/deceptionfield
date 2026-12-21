@@ -181,6 +181,8 @@ def test_suricata_rules_list_addresses_and_the_attacks_seen(sources):
     lines = [line for line in rules.splitlines() if not line.startswith("#")]
     assert lines[0].startswith("alert ip [81.2.69.142] any -> $HOME_NET any") and "sid:1910000;" in lines[0]
     assert any("Redis CONFIG SET dir" in line and "sid:1911002;" in line for line in lines)
+    redis = next(line for line in lines if "Redis CONFIG SET dir" in line)
+    assert "-> $HOME_NET any (" in redis and 'content:"*"; depth:1;' in redis  # Any port, RESP-anchored (OPS-103).
     assert not any("Docker" in line for line in lines)  # Not seen.
     config.save("ops", "feeds.suricata_sid", 1500000)
     assert "sid:1500000;" in feeds.suricata_rules()
@@ -188,7 +190,31 @@ def test_suricata_rules_list_addresses_and_the_attacks_seen(sources):
 
 def test_metrics_are_counts_without_names(sources):
     text = feeds.metrics()
+    assert "deceptionfield_delivery_oldest_pending_seconds 0" in text  # Nothing waits (OPS-106).
     assert "# TYPE deceptionfield_incidents gauge" in text
     assert 'deceptionfield_incidents{state="open",severity="critical"}' in text
     for name in ("81.2.69", "sa1", "a1"):
         assert name not in text
+
+
+def test_a_delayed_notice_shows_in_the_oldest_pending_metric(sources):
+    """OPS-106: the queue and lag count only deliveries due now; a notice delayed again and again was invisible."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+
+    from deceptionfield.models import Delivery, Observation
+    observation = Observation.objects.order_by("pk").first()
+    Delivery.objects.create(kind="record", evidence=observation, destination="siem", state="delayed", attempts=3, reason="HTTP 503",
+                            due=timezone.now() + timedelta(minutes=5))
+    age = int((timezone.now() - observation.ingested).total_seconds())
+    line = next(l for l in feeds.metrics().splitlines() if l.startswith("deceptionfield_delivery_oldest_pending_seconds "))
+    assert int(line.split()[1]) >= age - 1 and "deceptionfield_delivery_queue 0" in feeds.metrics()
+
+
+def test_an_empty_client_list_is_refused(tenants):
+    """OPS-093: [] made a list that is always empty, where null means every client."""
+    http = HttpClient()
+    http.force_login(tenants.users["boss"])
+    response = http.post(f"{API}/feeds/settings/blocklists", {"slug": "none", "clients": []}, content_type="application/json")
+    assert response.status_code == 422

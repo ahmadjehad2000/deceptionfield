@@ -77,6 +77,18 @@ IMAGE_REF = re.compile(r"[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]{1,5})?(?:/[a-z0-9
                        r"(?::[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(?:@sha256:[a-f0-9]{64})?")
 
 
+def _email_destination(value, _other):
+    """An enabled organization email destination, by name (OPS-064): any other name would send nothing, silently."""
+    if not value:
+        return
+    from .models import DestinationRevision
+    revision = DestinationRevision.objects.filter(scope="org", name=value).order_by("-pk").first()
+    if revision is None or revision.config.get("type") != "email":
+        raise ValueError(f"No organization email destination is named {value!r}: add one under Destinations first")
+    if not revision.enabled:
+        raise ValueError(f"The destination {value!r} is turned off: turn it on first")
+
+
 def _image(value, _other):
     """An OCI image reference (registry/name[:tag][@sha256:digest]): kits put it in a shell command (API-615)."""
     if value and (len(value) > 255 or not IMAGE_REF.fullmatch(value)):
@@ -228,7 +240,7 @@ KEYS: dict[str, Key] = {k.key: k for k in (
     # Reports
     Key("report_font", "reports", "Report font (TrueType)", "file", None, ("report_font",),
         help="Without one, reports use Helvetica, which draws Latin-1 text only"),
-    Key("reports.email_destination", "reports", "Email reports through", "text", None,
+    Key("reports.email_destination", "reports", "Email reports through", "text", None, check=_email_destination,
         help="The name of an organization email destination: each client's monthly report goes, as a PDF, to the "
              "recipients on its Reports tab through that destination's server. Empty sends none"),
     # Agents and sensors
@@ -476,9 +488,12 @@ def reset(actor: str, key: str) -> None:
     from .models import Setting
     if key not in KEYS and not key.startswith("section:"):
         raise ValueError("Unknown setting")
-    Setting.objects.filter(key=key).delete()
+    if key in KEYS and not KEYS[key].editable:
+        raise ValueError("This setting is set by the deployment, not here")
+    deleted, _ = Setting.objects.filter(key=key).delete()
     forget()
-    audit.record(actor, "setting.reset", client=None, target_type="setting", target_id=key)
+    if deleted:  # Nothing dropped is nothing to audit (OPS-066). A pinned key's hidden console value can be dropped.
+        audit.record(actor, "setting.reset", client=None, target_type="setting", target_id=key)
 
 
 def save_section(actor: str, name: str, raw: dict, validate: Callable[[dict], None] | None = None) -> dict:
@@ -619,4 +634,15 @@ def describe(key: str) -> dict:
     return {"key": key, "label": spec.label, "kind": spec.kind, "help": spec.help, "choices": list(spec.choices),
             "low": spec.low, "high": spec.high, "value": shown, "source": source(key),
             "editable": spec.editable and not pinned(key), "restart": spec.restart, "tab": spec.section,
-            "effective": EFFECTIVE[key]() if key in EFFECTIVE else None}
+            "effective": EFFECTIVE[key]() if key in EFFECTIVE else None, "shadowed": _shadowed(key)}
+
+
+def _shadowed(key: str):
+    """While manager.toml pins a key: the console value it hides, which applies again once the pin goes (OPS-140).
+    None when there is none; a secret only as set."""
+    if not pinned(key):
+        return None
+    row = _rows().get(key)
+    if row is None:
+        return None
+    return {"set": True} if KEYS[key].kind == "secret" else {"value": row.value}

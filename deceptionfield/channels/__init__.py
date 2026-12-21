@@ -13,6 +13,7 @@ Outbound rules (netguard): each sender checks its endpoint before connecting; a 
 from __future__ import annotations
 
 import logging
+import re
 import ssl
 import time
 import uuid
@@ -70,12 +71,28 @@ def http_client(config: dict | None = None) -> httpx.Client:
     return httpx.Client(timeout=TIMEOUT, trust_env=False, follow_redirects=False, verify=trust(config))
 
 
-def http_outcome(status: int) -> Outcome:
+RETRY_AFTER_MAX = 300  # Seconds: a destination's Retry-After is honoured up to this (OPS-084).
+RETRY_AFTER = re.compile(r"; retry after (\d+) s$")
+
+
+def http_outcome(answer) -> Outcome:
+    """The outcome of an HTTP answer (a response, or its status). A 429 or 503 with Retry-After in seconds says
+    when to try again, capped at RETRY_AFTER_MAX; deliveries.retry_due reads it back from the reason."""
+    status = answer if isinstance(answer, int) else answer.status_code
     if 200 <= status < 300:
         return ("acknowledged", "")
     if status in (408, 429) or status >= 500:
+        wait = None if isinstance(answer, int) or status not in (429, 503) else answer.headers.get("Retry-After", "")
+        if wait and wait.strip().isdigit():
+            return ("delayed", f"HTTP {status}; retry after {min(int(wait), RETRY_AFTER_MAX)} s")
         return ("delayed", f"HTTP {status}")
     return ("rejected", f"HTTP {status}")
+
+
+def retry_after(reason: str) -> int | None:
+    """The seconds a delayed outcome's reason asks to wait, if it asks."""
+    found = RETRY_AFTER.search(reason or "")
+    return int(found.group(1)) if found else None
 
 
 def check_url(config: dict, url: str) -> None:
@@ -195,8 +212,8 @@ def _deliver(config: dict, bodies: list[dict]) -> list[Outcome]:
         return [UNSUPPORTED] * len(bodies)
     try:
         return sender(config, bodies)
-    except netguard.Refused:
-        return [REFUSED] * len(bodies)
+    except netguard.Refused as error:
+        return [("rejected", str(error))] * len(bodies)  # Says why, never the address (UI-175).
 
 
 def send(config: dict, jobs: Iterable) -> list[Outcome]:

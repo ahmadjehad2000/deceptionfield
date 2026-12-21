@@ -27,7 +27,7 @@ def resolving(monkeypatch, table):
 def test_metadata_always_refused(address):
     with pytest.raises(netguard.Refused):
         netguard.check_address(address, allow_private=True)
-    with pytest.raises(netguard.Refused, match="^Destination address refused$"):
+    with pytest.raises(netguard.Refused, match="^Destination address refused: link-local, metadata or not routable$"):
         netguard.check_url(f"http://[{address}]/latest" if ":" in address else f"http://{address}/latest",
                            allow_private=True, allow_http=True)
 

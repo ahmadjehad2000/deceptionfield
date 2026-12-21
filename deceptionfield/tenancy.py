@@ -179,11 +179,34 @@ def set_client_quota(actor, slug, quota):
         except Client.DoesNotExist:
             raise ValueError(f"Unknown client: {slug}") from None
         previous = client.quota
+        if previous == quota:
+            return client
         client.quota = quota
         client.save(update_fields=["quota"])
         audit.record(_label(actor), "client.quota", client=client, target_type="client", target_id=slug,
                      detail={"from": previous, "to": quota})
     return client
+
+
+def set_site_quota(actor, site, quota):
+    """Set a site's retained-observation quota. Admin-only; audited as `site.quota` (OPS-015)."""
+    if isinstance(quota, bool) or not isinstance(quota, int) or quota < 1:
+        raise ValueError("Quota must be a whole number of at least 1")
+    with transaction.atomic():
+        _organization()
+        _require_org_admin(actor)
+        try:
+            row = Site.objects.select_for_update().get(pk=site)
+        except Site.DoesNotExist:
+            raise ValueError(f"Unknown site: {site}") from None
+        previous = row.quota
+        if previous == quota:
+            return row
+        row.quota = quota
+        row.save(update_fields=["quota"])
+        audit.record(_label(actor), "site.quota", client=row.client, target_type="site", target_id=row.pk,
+                     detail={"from": previous, "to": quota})
+    return row
 
 
 def set_client_ai(actor, slug, state):
@@ -288,6 +311,10 @@ def _one_target(org_role, client, client_role, site, site_role):
     return kind
 
 
+def _role_of(rows):
+    return rows.values_list("role", flat=True).first()
+
+
 def grant(actor, user, *, org_role=None, client=None, client_role=None, site=None, site_role=None):
     kind = _one_target(org_role, client, client_role, site, site_role)
     with transaction.atomic():
@@ -300,22 +327,27 @@ def grant(actor, user, *, org_role=None, client=None, client_role=None, site=Non
             if org_role != "mssp_admin" and not _other_live_admins(organization, user) and \
                     OrgMembership.objects.filter(organization=organization, user=user, role="mssp_admin").exists():
                 raise ValueError(LAST_ADMIN)
+            before = _role_of(OrgMembership.objects.filter(organization=organization, user=user))
             OrgMembership.objects.update_or_create(organization=organization, user=user, defaults={"role": org_role})
             scope, target_type, target_id, role = None, "organization", organization.slug, org_role
         elif kind == "client":
             if client_role not in CLIENT_ROLES:
                 raise ValueError(f"Unknown client role: {client_role}")
             target = _authorized_client(actor, client)
+            before = _role_of(ClientMembership.objects.filter(client=target, user=user))
             ClientMembership.objects.update_or_create(client=target, user=user, defaults={"role": client_role})
             scope, target_type, target_id, role = target, "client", target.slug, client_role
         else:
             if site_role not in access.ROLE_ORDER:
                 raise ValueError(f"Unknown site role: {site_role}")
             target = _authorized_site(actor, site)
+            before = _role_of(Membership.objects.filter(site=target, user=user))
             Membership.objects.update_or_create(site=target, user=user, defaults={"role": site_role})
             scope, target_type, target_id, role = target.client, "site", target.name, site_role
         if kind != "site":
             _drop_dead_invitations(user)
+        if before == role:  # Nothing changed: no audit row that says something did (OPS-043).
+            return
         audit.record(_label(actor), "grant", client=scope, target_type=target_type, target_id=target_id,
                      detail={"user": user.get_username(), "role": role})
 
@@ -365,6 +397,8 @@ def set_mode(actor, mode):
         if mode == "single" and Client.objects.filter(archived=False).exclude(pk="default").count() > 1:
             raise ValueError("Archive clients first: single mode allows one client besides default")
         previous = organization.mode
+        if previous == mode:
+            return organization
         organization.mode = mode
         organization.save(update_fields=["mode"])
         audit.record(_label(actor), "org.mode", client=None, target_type="organization", target_id=organization.slug,

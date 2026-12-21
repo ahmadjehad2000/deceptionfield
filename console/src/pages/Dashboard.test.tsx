@@ -137,3 +137,10 @@ test("the client list can be searched and narrowed without changing its order", 
   fireEvent.change(screen.getByLabelText("Search clients"), { target: { value: "nobody" } });
   expect(screen.getByText("No client matches.")).toBeTruthy();
 });
+
+test("a failing organization destination is named once, above the clients (UI-179)", async () => {
+  stub((c) => (c.path === "/monitoring/overview" ? json(200, { ...OVERVIEW, organization: { deliveries: { failing: 1, ok: 0, backlog: 0, idle: 0 }, failing: ["soc-chat"] } }) : undefined));
+  renderDashboard();
+  const banner = await screen.findByText(/Organization destinations need attention: soc-chat\./);
+  expect(within(banner).getByRole("link", { name: "Open destinations" }).getAttribute("href")).toBe("/destinations");
+});

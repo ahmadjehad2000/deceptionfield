@@ -251,26 +251,28 @@ def misp_hashes() -> str:
 
 # Content rules for the attacks the decoys recognise (agent/internal/listener), written from the same patterns.
 EXPLOIT_RULES = {
-    # Redis clients send RESP: each word on its own line after a length, so words are matched near each other.
-    "redis-rogue-master": ("tcp", "6379", "Redis SLAVEOF or REPLICAOF (rogue master)",
-                           'pcre:"/(SLAVEOF|REPLICAOF)/i";', "attempted-admin"),
-    "redis-module-load": ("tcp", "6379", "Redis MODULE LOAD",
-                          'content:"MODULE"; nocase; content:"LOAD"; nocase; distance:0; within:16;', "attempted-admin"),
-    "redis-file-write": ("tcp", "6379", "Redis CONFIG SET dir or dbfilename",
-                         'content:"CONFIG"; nocase; content:"SET"; nocase; distance:0; within:16; '
+    # On any port: a decoy's service is often moved, and so is the real one (OPS-103). Each rule carries enough of
+    # its protocol to stay specific there. Redis clients send RESP (an array: `*` first), each word on its own line
+    # after a length, so words are matched near each other.
+    "redis-rogue-master": ("tcp", "any", "Redis SLAVEOF or REPLICAOF (rogue master)",
+                           'content:"*"; depth:1; pcre:"/(SLAVEOF|REPLICAOF)/i";', "attempted-admin"),
+    "redis-module-load": ("tcp", "any", "Redis MODULE LOAD",
+                          'content:"*"; depth:1; content:"MODULE"; nocase; content:"LOAD"; nocase; distance:0; within:16;', "attempted-admin"),
+    "redis-file-write": ("tcp", "any", "Redis CONFIG SET dir or dbfilename",
+                         'content:"*"; depth:1; content:"CONFIG"; nocase; content:"SET"; nocase; distance:0; within:16; '
                          'pcre:"/SET.{0,16}(dir|dbfilename)/is";', "attempted-admin"),
-    "docker-container-create": ("tcp", "2375", "Docker API container create from outside",
+    "docker-container-create": ("tcp", "any", "Docker API container create from outside",
                                 'content:"POST"; depth:4; content:"/containers/create"; distance:0;', "attempted-admin"),
-    "docker-host-escape": ("tcp", "2375", "Docker API container create with host access",
+    "docker-host-escape": ("tcp", "any", "Docker API container create with host access",
                            'content:"/containers/create"; content:"|22|Privileged|22|:true"; nocase; distance:0;',
                            "attempted-admin"),
-    "elasticsearch-script-exec": ("tcp", "9200", "Elasticsearch script with Runtime or exec",
+    "elasticsearch-script-exec": ("tcp", "any", "Elasticsearch script with Runtime or exec",
                                   'content:"|22|script|22|"; pcre:"/(Runtime|exec)/";', "web-application-attack"),
-    "postgres-command-exec": ("tcp", "5432", "PostgreSQL COPY FROM PROGRAM",
+    "postgres-command-exec": ("tcp", "any", "PostgreSQL COPY FROM PROGRAM",
                               'content:"PROGRAM"; nocase; pcre:"/(FROM|TO)\\s+PROGRAM/i";', "attempted-admin"),
-    "mysql-file-access": ("tcp", "3306", "MySQL INTO OUTFILE or LOAD_FILE", 'pcre:"/(INTO\\s+OUTFILE|LOAD_FILE\\s*\\()/i";',
+    "mysql-file-access": ("tcp", "any", "MySQL INTO OUTFILE or LOAD_FILE", 'pcre:"/(INTO\\s+OUTFILE|LOAD_FILE\\s*\\()/i";',
                           "attempted-admin"),
-    "adb-shell-exec": ("tcp", "5555", "Android debug bridge shell download", 'content:"OPEN"; depth:4; content:"shell:"; distance:0;',
+    "adb-shell-exec": ("tcp", "any", "Android debug bridge shell download", 'content:"OPEN"; depth:4; content:"shell:"; distance:0;',
                        "attempted-admin"),
 }
 IP_RULE_CHUNK = 200
@@ -344,4 +346,14 @@ def metrics() -> str:
     metric("deceptionfield_delivery_queue", "gauge", "Deliveries due and waiting.", [({}, queue["waiting"])])
     metric("deceptionfield_delivery_lag_seconds", "gauge", "How long the oldest due delivery has waited.",
            [({}, queue["lag_s"])])
+    # Every waiting delivery, delayed ones included, since what it carries happened (OPS-106): the queue and lag
+    # above count only those due now, so a notice delayed again and again never showed.
+    from django.db.models import Min
+
+    from .deliveries import PENDING
+    from .health import _WAITING_SINCE
+    oldest = Delivery.objects.filter(state__in=PENDING).aggregate(at=Min(_WAITING_SINCE))["at"]
+    metric("deceptionfield_delivery_oldest_pending_seconds", "gauge",
+           "How long the oldest waiting delivery (queued, delayed or leased) has waited since what it carries happened.",
+           [({}, int((now - oldest).total_seconds()) if oldest else 0)])
     return "\n".join(lines) + "\n"

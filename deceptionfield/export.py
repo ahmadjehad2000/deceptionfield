@@ -1,8 +1,10 @@
 """PostgreSQL job leases. Stable destination IDs survive replay."""
 import json
+import logging
 import os
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
+from datetime import timedelta
 
 import httpx
 from django.db import transaction
@@ -16,6 +18,8 @@ from .models import Delivery, DestinationRevision
 from .targets import probe_once, search_once
 from .intelligence import assessment
 from . import config as install
+
+logger = logging.getLogger(__name__)
 
 
 def detection(obs):
@@ -208,13 +212,19 @@ def work():
             elif reason == channels.UNAVAILABLE[1]:
                 reason = "Destination unavailable or invalid acknowledgment"
             results = [("delayed",reason)]*len(jobs)
+        # Each failure in the log, with its cause, never a body (OPS-143): the worker's log was silent before.
+        failed = Counter((state, reason) for state, reason in results if state in ("delayed", "rejected"))
+        for (state, reason), count in failed.items():
+            logger.warning("Delivery to %s: %d %s: %s", name, count, state, reason)
         # The lease fence: a row whose lease ended and was taken by another worker has a different due.
         leased = Delivery.objects.filter(due=lease)
         moves = defaultdict(list)
         for job, (state, reason) in zip(jobs, results, strict=True):
             moves[RESULT_EVENT[state], reason].append(job.pk)
         for (event, reason), ids in moves.items():
-            move_delivery(leased.filter(pk__in=ids), event, reason=reason)
+            wait = channels.retry_after(reason) if event == "delay" else None  # The destination's Retry-After.
+            due = timezone.now() + timedelta(seconds=wait) if wait is not None else None
+            move_delivery(leased.filter(pk__in=ids), event, reason=reason, due=due)
     return claimed
 
 

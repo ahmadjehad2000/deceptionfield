@@ -107,7 +107,7 @@ def test_options_cannot_carry_secrets_or_endpoints(options):
 def test_errors_never_echo_profile_values():
     with pytest.raises(ValueError) as refused:
         destconfig.merge({"type": "webhook", "url": "https://hooks.example.com/T0/very-private", "secret_file": 7}, {})
-    assert "very-private" not in str(refused.value) and "secret_file" in str(refused.value)
+    assert "very-private" not in str(refused.value) and "secret: " in str(refused.value)  # As the console labels it.
 
 
 def test_secret_read_from_file_only(tmp_path):

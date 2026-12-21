@@ -93,5 +93,5 @@ def send(config: dict, bodies: list[dict]) -> list:
             if answer.status_code == 401:
                 with _lock:
                     _tokens.pop((config["login_url"], config["tenant_id"], config["client_id"]), None)
-            outcomes += [http_outcome(answer.status_code)] * (b - a)
+            outcomes += [http_outcome(answer)] * (b - a)
     return outcomes

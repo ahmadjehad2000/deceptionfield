@@ -287,3 +287,34 @@ def test_activity_names_the_busiest_sources_of_the_month_only(two):
     old = copy.deepcopy(data)
     del old["activity"]
     assert "Hits on decoys" not in text_of(reports.render(old))  # A report made before 0.2.4.
+
+
+def test_a_new_report_font_is_used_without_a_restart(two, monkeypatch):
+    """DOC-003: the font is registered by its bytes, so a font uploaded in the console applies to the next report."""
+    from deceptionfield import config
+    fonts = "/usr/share/fonts/truetype/crosextra/"
+    first, second = (open(fonts + name, "rb").read() for name in ("Carlito-Regular.ttf", "Caladea-Regular.ttf"))
+    if not first:
+        pytest.skip("no TrueType font on this host")
+    chosen = {"bytes": first}
+    monkeypatch.setattr(config, "value", lambda key, *a, **k: "db:font" if key == "report_font" else None)
+    monkeypatch.setattr(config, "file_bytes", lambda key: ("font.ttf", chosen["bytes"]))
+    before = reports._fonts()[0]
+    chosen["bytes"] = second
+    after = reports._fonts()[0]
+    assert before != after and after.startswith("ReportFont-")
+    assert reports._fonts()[0] == after  # The same bytes again: registered once.
+
+
+@pytest.mark.parametrize("month,out,says", [
+    ("1999-01", None, "ended before this client was added"),  # OPS-046: what the API answers too.
+    ("2026-11", "missing-folder/x.pdf", "No such folder"),  # OPS-047: no traceback.
+])
+def test_cli_report_refuses_like_the_api(two, tmp_path, capsys, month, out, says):
+    import argparse
+    from pathlib import Path
+
+    from deceptionfield import cli
+    with pytest.raises(SystemExit) as stopped:
+        cli.run_report(argparse.Namespace(client="a", month=month, out=out and tmp_path / Path(out)))
+    assert stopped.value.code == 1 and says in capsys.readouterr().err

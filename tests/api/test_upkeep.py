@@ -143,3 +143,39 @@ def test_the_admin_step_sets_the_mode(django_user_model):
     assert http.post(f"{API}/setup/admin", {"code": "x", "username": "r", "password": "correct horse battery",
                                             "mfa_code": "123456", "mode": "bogus"},
                      content_type="application/json").status_code == 422
+
+
+def test_health_lists_a_failed_reachability_check_as_a_problem(tenants):
+    """OPS-136: a token path nothing answers means tokens cannot fire."""
+    SelfTest.objects.create(actor="boss", completed=timezone.now(), ok=False, result=[
+        {"id": "fetch", "label": "Token path answers", "state": "fail", "detail": "Nothing answered at 127.0.0.1:1.", "fix": ""},
+        {"id": "tls", "label": "Certificate", "state": "warn", "detail": "The public address is plain HTTP.", "fix": ""}])
+    texts = [(p["level"], p["text"]) for p in upkeep.status()["problems"]]
+    assert ("fail", "Reachability self-test, Token path answers: Nothing answered at 127.0.0.1:1.") in texts
+    assert not any("self-test, Certificate" in text for _, text in texts)  # Said once, as the certificate.
+
+
+def test_back_up_now_without_a_backup_service_is_refused(tenants, tmp_path):
+    """OPS-145: a request nothing would ever take."""
+    with override_settings(BACKUPS_DIR=str(tmp_path / "absent")):
+        response = as_user(tenants, "boss").post(f"{API}/settings/backups/now")
+    assert response.status_code == 409 and "not running" in response.json()["detail"]
+    assert BackupRequest.objects.count() == 0
+
+
+def test_recent_errors_hold_every_service_s_faults_and_no_refused_requests(tenants, capsys):
+    """OPS-143: the bundle had only the manager's 4xx noise; a worker's failed deliveries were nowhere, not even in
+    its own log."""
+    import logging
+    upkeep.RECENT.lines.clear()
+    HttpClient().get("/api/v1/clients")  # 401: a refused request, not a fault.
+    logging.getLogger("deceptionfield.export").warning("Delivery to chat: 3 delayed: Destination unavailable")
+    assert "Delivery to chat: 3 delayed" in capsys.readouterr().err  # In the process's own log too.
+    assert not any("django.request" in line for line in upkeep.RECENT.lines)
+    upkeep.beat("worker", force=True)
+    upkeep._last_beat.clear()
+    upkeep.beat("worker")  # The worker's next beat carries its last warnings.
+    upkeep.RECENT.lines.clear()  # The manager serving the download is another process.
+    archive = zipfile.ZipFile(io.BytesIO(as_user(tenants, "boss").get(f"{API}/settings/diagnostics").content))
+    recent = archive.read("recent-errors.txt").decode()
+    assert "[worker on " in recent and "Delivery to chat: 3 delayed" in recent

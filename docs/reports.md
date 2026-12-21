@@ -102,7 +102,7 @@ The header band carries the organization's branding (see [Console](console.md#br
 
 ## Fonts
 
-By default the report uses the built-in Helvetica, which draws Latin-1 text (Western European languages). For other scripts, upload a TrueType font in **Settings, Reports** (or set [`report_font`](configuration.md#manager) in `manager.toml`), then restart the worker. Any character the active font cannot draw is replaced with `?`; a name in another script never stops a report.
+By default the report uses the built-in Helvetica, which draws Latin-1 text (Western European languages). For other scripts, upload a TrueType font in **Settings, Reports** (or set [`report_font`](configuration.md#manager) in `manager.toml`); the next report uses it, with no restart. Any character the active font cannot draw is replaced with `?`; a name in another script never stops a report.
 
 ## The portal
 

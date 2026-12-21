@@ -168,6 +168,13 @@ function Home() {
   else if (overview.result.state === "ready")
     body = (
       <>
+        {overview.result.data.organization?.failing.length ? (
+          // Once for the organization, not on every client's row (UI-179).
+          <p role="status" className="org-banner">
+            Organization destinations need attention: {overview.result.data.organization.failing.join(", ")}.{" "}
+            <Link to="/destinations">Open destinations</Link>
+          </p>
+        ) : null}
         <section>
           <h2>Insights</h2>
           <Insights />

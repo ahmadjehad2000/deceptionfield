@@ -83,6 +83,20 @@ def test_the_status_endpoint_and_the_list_carry_problems_for_readers_of_the_sens
     assert all("problems" in row for row in listed)
 
 
+def test_healthy_means_reporting_with_no_failure(tenants):
+    """WIRE-004: a sensor that reports, but reports a failure, is not healthy; `reporting` says it reports."""
+    sensor_with(tenants.sensors["a1"], report(health=block(capture={
+        "backend": "pktmon", "available": False, "enabled": True, "state": "unavailable", "packets": 0, "dropped": 0,
+        "ring_bytes": 0, "last_error": "no pktmon"})))
+    http = HttpClient()
+    http.force_login(tenants.users["viewer_a"])
+    [row] = [r for r in http.get(f"{API}/sensors?client=a").json() if r["name"] == "sa1"]
+    assert row["reporting"] is True and row["healthy"] is False and row["problems"][0]["level"] == "fail"
+    sensor_with(tenants.sensors["a1"], report(health=block()))
+    [row] = [r for r in http.get(f"{API}/sensors?client=a").json() if r["name"] == "sa1"]
+    assert row["reporting"] is True and row["healthy"] is True
+
+
 def test_an_internal_source_names_the_agent_host_that_owns_it(tenants):
     sensor_with(tenants.sensors["a1"], report(health=block()))
     make_finding(tenants.sensors["a2"], peer="10.20.4.37")

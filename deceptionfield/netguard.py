@@ -19,7 +19,15 @@ PRIVATE = tuple(ipaddress.ip_network(n) for n in (
 
 
 class Refused(ValueError):
-    """A destination address or scheme the guard refuses. Its message never names the address."""
+    """A destination address or scheme the guard refuses. Its message says why and what allows it, never the
+    address itself (UI-175)."""
+
+
+GENERIC = "Destination address refused"
+PRIVATE_REFUSED = "Destination address refused: private; tick Allow private addresses"
+HTTP_REFUSED = "Destination address refused: plain http; use https or tick Allow HTTP"
+NEVER_REFUSED = "Destination address refused: link-local, metadata or not routable"
+INVALID_REFUSED = "Destination address refused: not a valid URL"
 
 
 def check_address(address: str, *, allow_private: bool) -> None:
@@ -28,20 +36,20 @@ def check_address(address: str, *, allow_private: bool) -> None:
     if ip.version == 6 and ip.ipv4_mapped:
         ip = ip.ipv4_mapped
     if ip in METADATA:
-        raise Refused("Destination address refused")
+        raise Refused(NEVER_REFUSED)
     if any(ip in network for network in PRIVATE):  # Before `is_reserved`, which `::1` also is.
         if not allow_private:
-            raise Refused("Destination address refused")
+            raise Refused(PRIVATE_REFUSED)
         return
     if ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved or not ip.is_global:
-        raise Refused("Destination address refused")
+        raise Refused(NEVER_REFUSED)
 
 
 def check_host(host: str, port: int, *, allow_private: bool) -> None:
     """Resolve `host` and check every address it has. OSError (socket.gaierror) when it does not resolve."""
     infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
     if not infos:
-        raise Refused("Destination address refused")
+        raise Refused(GENERIC)
     for info in infos:
         check_address(info[4][0], allow_private=allow_private)
 
@@ -53,9 +61,22 @@ def check_url(url: str, *, allow_private: bool, allow_http: bool) -> None:
     try:
         parts = httpx.URL(url)
     except (httpx.InvalidURL, TypeError):
-        raise Refused("Destination address refused") from None
-    if parts.scheme not in ("https", "http") or (parts.scheme == "http" and not allow_http):
-        raise Refused("Destination address refused")
-    if not parts.host or (parts.port is not None and not 1 <= parts.port <= 65535):
-        raise Refused("Destination address refused")
+        raise Refused(INVALID_REFUSED) from None
+    if parts.scheme == "http" and not allow_http:
+        raise Refused(HTTP_REFUSED)
+    if parts.scheme not in ("https", "http") or not parts.host or (parts.port is not None and not 1 <= parts.port <= 65535):
+        raise Refused(INVALID_REFUSED)
     check_host(parts.host, parts.port or (443 if parts.scheme == "https" else 80), allow_private=allow_private)
+
+
+def at_save(url: str, *, allow_private: bool, allow_http: bool) -> str | None:
+    """Why a profile's URL would be refused at send time, checked when it is saved (OPS-080); None when it would
+    not be, or cannot be told yet: a name the manager cannot resolve (it may have no route out) is left to the
+    first send."""
+    try:
+        check_url(url, allow_private=allow_private, allow_http=allow_http)
+    except Refused as error:
+        return str(error)
+    except OSError:
+        return None
+    return None

@@ -98,7 +98,8 @@ def run_canary_dns(args):
     except ValueError as exc:
         print(f"canary-dns: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    from .upkeep import log_to_stderr  # basicConfig would do nothing: upkeep already put handlers on the root.
+    log_to_stderr(logging.INFO)
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     idents = canarydns.KnownIdents(_load_active_dns_idents)
@@ -138,7 +139,8 @@ def run_canary_smtp(args):
     except ValueError as exc:
         print(f"canary-smtp: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s %(message)s")
+    from .upkeep import log_to_stderr  # basicConfig would do nothing: upkeep already put handlers on the root.
+    log_to_stderr(logging.INFO)
     idents = canarydns.KnownIdents(_load_active_email_idents)
     idents.refresh()
 
@@ -230,13 +232,18 @@ def run_report(args):
         client = Client.objects.filter(pk=args.client).first()
         if client is None:
             raise ValueError(f"Unknown client: {args.client}")
-        if not reports.finished(month, now):
-            raise ValueError(f"{args.month} has not ended yet")
+        reports.check(client, month, now)
+        out = args.out or Path(f"{client.slug}-{usage.month_text(month)}.pdf")
+        if not out.resolve().parent.is_dir():  # Said before the render, not as a traceback after it (OPS-047).
+            raise ValueError(f"No such folder: {out.resolve().parent}")
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
-    out = args.out or Path(f"{client.slug}-{usage.month_text(month)}.pdf")
-    out.write_bytes(reports.document(client, month, now, narrate=False)[1])
+    try:
+        out.write_bytes(reports.document(client, month, now, narrate=False)[1])
+    except OSError as exc:
+        print(f"error: cannot write {out}: {exc.strerror}", file=sys.stderr)
+        raise SystemExit(1) from None
     print(out)
 
 
@@ -433,7 +440,7 @@ def main():
     django.setup()
     from django.core.management import call_command
     from django.db import transaction
-    from .models import Site, Sensor
+    from .models import Sensor
     from .services import change, digest, enroll, parse_manifest, preview, revoke_credential
     if args.action in ("client", "site", "grant", "org", "revoke-access"):
         return run_tenancy(args)
@@ -559,7 +566,7 @@ def main():
         print(json.dumps(legacy_import(args.copy,args.site,args.source_id)))
     elif args.action=="retention":
         from .maintenance import retain
-        print(json.dumps(retain(args.site,args.days,args.execute)))
+        print(json.dumps(retain(args.site,args.days,args.execute,actor=f"cli:{getpass.getuser()}")))
     elif args.action=="stage":
         manifest=parse_manifest(args.file.read_text("utf-8"))
         with transaction.atomic():
@@ -572,9 +579,8 @@ def main():
     elif args.action=="quota":
         if args.max_observations<1:
             parser.error("Quota must be positive")
-        site=Site.objects.get(pk=args.site)
-        site.quota=args.max_observations
-        site.save(update_fields=["quota"])
+        from .tenancy import SystemActor, set_site_quota
+        set_site_quota(SystemActor(f"cli:{getpass.getuser()}"),args.site,args.max_observations)
     elif args.action in ("compare-scenarios", "test-exceptions"):
         from .planning import compare_scenarios, test_exceptions
         import yaml

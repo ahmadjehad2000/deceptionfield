@@ -201,15 +201,18 @@ def test_other_kind_not_recorded(site, settings):
 def test_window_folds_repeat_hits(site):
     row, start = token(), timezone.now()
     first = canaries.record(row.ident, "url", "203.0.113.9", {"method": "GET"}, at=start)
-    again = canaries.record(row.ident, "url", "203.0.113.10", {"method": "HEAD"}, at=start + timedelta(seconds=30))
+    again = canaries.record(row.ident, "url", "203.0.113.9", {"method": "HEAD"}, at=start + timedelta(seconds=30))
     assert again.pk == first.pk and Observation.objects.count() == 1
     first.refresh_from_db()
     row.refresh_from_db()
     assert (first.folded, row.hits, row.last_hit) == (1, 2, start + timedelta(seconds=30))
+    # Another address inside the window is another attacker: its own hit and observation (OPS-091).
+    other = canaries.record(row.ident, "url", "203.0.113.10", {}, at=start + timedelta(seconds=40))
+    assert other.pk != first.pk and other.folded == 0 and Observation.objects.count() == 2
     later = canaries.record(row.ident, "url", "203.0.113.9", {}, at=start + timedelta(seconds=61))
-    assert later.pk != first.pk and later.folded == 0 and Observation.objects.count() == 2
+    assert later.pk != first.pk and later.folded == 0 and Observation.objects.count() == 3
     row.refresh_from_db()
-    assert row.hits == 3
+    assert row.hits == 4
 
 
 def test_window_folds_out_of_order_hits(site):

@@ -183,4 +183,4 @@ def send_hec(config: dict, bodies: list[dict]) -> list:
                 # Splunk indexed the events before the invalid one and none after it.
                 return [ACCEPTED] * bad + [rejected] + [HELD_BACK] * (len(bodies) - bad - 1)
             return [rejected] * len(bodies)
-    return [http_outcome(response.status_code)] * len(bodies)
+    return [http_outcome(response)] * len(bodies)

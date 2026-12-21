@@ -416,7 +416,8 @@ class SensorOut(Schema):
     group: str
     seen: datetime | None
     retired: bool
-    healthy: bool
+    healthy: bool  # Reporting, with no fail-level problem.
+    reporting: bool  # Reported within 30 seconds, whatever it reports.
     agent: dict | None = None
     capture: str  # What its protocol decoys capture: research or standard.
     capture_own: str | None = None  # Its own setting; null follows the host default.
@@ -1054,6 +1055,7 @@ class ProbeOut(Schema):
     requested: datetime
     completed: datetime | None  # Null while the worker has not run it.
     result: str  # A fixed sentence; empty until completed.
+    revision: int  # The destination revision tested: an earlier one when it changed since (OPS-113).
 
 
 class ProbeAnswer(Schema):
@@ -1071,7 +1073,7 @@ class DestinationOut(Schema):
     enabled: bool
     actor: str
     created: datetime
-    last_probe: ProbeOut | None  # Of this revision.
+    last_probe: ProbeOut | None  # The destination's latest test, of this revision or an earlier one.
 
 
 class DestinationIn(Schema):
@@ -1159,8 +1161,14 @@ class OverviewRow(Schema):
     attention: int
 
 
+class OrganizationHealthOut(Schema):
+    deliveries: dict[str, int]  # Organization-wide destinations, each once, by its worst state across the clients.
+    failing: list[str]  # Their names in a state that needs attention.
+
+
 class OverviewOut(Schema):
     clients: list[OverviewRow]  # Ranked: the client that most needs attention first.
+    organization: OrganizationHealthOut | None = None  # For an organization role only (UI-179).
 
 
 class UsageRow(Schema):

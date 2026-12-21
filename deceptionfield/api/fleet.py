@@ -19,10 +19,14 @@ def _sensors(user):
 
 
 def _out(sensor, now):
+    problems = health.agent_problems(sensor, now)
+    reporting = health.sensor_state(sensor, now) == "healthy"
+    # Healthy: reporting, and nothing it reports is a failure (WIRE-004). `reporting` alone is the old meaning.
+    healthy = reporting and not any(problem["level"] == "fail" for problem in problems)
     return {"name": sensor.name, "client": sensor.site.client_id, "site": sensor.site_id, "group": sensor.group,
-            "seen": sensor.seen, "retired": sensor.retired, "healthy": health.sensor_state(sensor, now) == "healthy",
+            "seen": sensor.seen, "retired": sensor.retired, "healthy": healthy, "reporting": reporting,
             "agent": (sensor.report or {}).get("agent"), "capture": sensor.capture_level,
-            "capture_own": sensor.capture, "problems": health.agent_problems(sensor, now),
+            "capture_own": sensor.capture, "problems": problems,
             "packet_capture": packets.settings_of(sensor)}
 
 

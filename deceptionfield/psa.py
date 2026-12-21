@@ -374,8 +374,8 @@ def deliver(config: dict, job, start: float | None = None) -> Outcome:
         return undo.outcome
     except _Spent:
         return channels.SPENT
-    except netguard.Refused:
-        return channels.REFUSED
+    except netguard.Refused as error:
+        return ("rejected", str(error))
     except (httpx.TransportError, OSError):
         return channels.UNAVAILABLE
     except (ValueError, KeyError, TypeError, AttributeError, httpx.HTTPError):
@@ -396,8 +396,8 @@ def probe(config: dict) -> str:
     try:
         with channels.http_client() as client:
             ADAPTERS[config["type"]](config, client, channels.now()).read()
-    except netguard.Refused:
-        return "Test rejected: Destination address refused"
+    except netguard.Refused as error:
+        return f"Test rejected: {error}"[:100]
     except Answered as answer:
         state, reason = _outcome(answer)
         return f"Test {state}: {reason}"

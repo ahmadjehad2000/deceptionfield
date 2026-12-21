@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { api, ApiError } from "../../api/client";
+import { CopyBox } from "../../components/CopyBox";
+import { Time } from "../../time";
 import { useLoad } from "../../useLoad";
 
 export type BlocklistView = {
@@ -17,7 +19,7 @@ export function Feeds() {
   const tokens = useLoad<FeedToken[]>("/feeds/settings/tokens");
   const [draft, setDraft] = useState({ slug: "", min_severity: "high", days: 30, clients: "" });
   const [tokenName, setTokenName] = useState("");
-  const [issued, setIssued] = useState("");
+  const [issued, setIssued] = useState<{ id: number; token: string } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const base = `${window.location.origin}/api/v1/feeds`;
@@ -29,8 +31,9 @@ export function Feeds() {
       await action();
       after();
     } catch (e) {
+      // The manager's own reason names the field (an unknown client, the name's rule): it beats a guess (UI-150).
       setError(e instanceof ApiError && e.status === 409 ? "A blocklist has this name."
-        : e instanceof ApiError && e.status === 422 ? "Check the name (lower-case letters, digits, hyphens) and the clients."
+        : e instanceof ApiError && e.status === 422 && typeof e.detail === "string" ? e.detail
           : "The change was not saved.");
     } finally {
       setBusy(false);
@@ -62,15 +65,20 @@ export function Feeds() {
                 <td>{b.slug}</td><td>{b.min_severity}</td><td>{b.days}</td>
                 <td>{b.clients ? b.clients.join(", ") : "All"}</td><td>{b.count}</td>
                 <td><code>{base}/blocklist/{b.slug}.txt</code></td>
-                <td><button type="button" disabled={busy}
-                  onClick={() => void run(() => api("DELETE", `/feeds/settings/blocklists/${b.slug}`), lists.reload)}>Delete</button></td>
+                <td><button type="button" disabled={busy} aria-label={`Delete blocklist ${b.slug}`}
+                  onClick={() => window.confirm(`Delete the blocklist ${b.slug}? Firewalls reading it get 404 from now on.`)
+                    && void run(() => api("DELETE", `/feeds/settings/blocklists/${b.slug}`), lists.reload)}>Delete</button></td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <form className="inline" onSubmit={(e) => {
+      <form className="inline" noValidate onSubmit={(e) => {
         e.preventDefault();
+        if (!Number.isInteger(draft.days) || draft.days < 1 || draft.days > 365) {
+          setError("Days: a whole number from 1 to 365.");  // Said here, not only by the browser's bubble.
+          return;
+        }
         void run(() => api("POST", "/feeds/settings/blocklists", { slug: draft.slug, min_severity: draft.min_severity,
           days: draft.days, clients }), () => { setDraft({ ...draft, slug: "" }); lists.reload(); });
       }}>
@@ -88,7 +96,10 @@ export function Feeds() {
 
       <h3>Feed tokens</h3>
       {issued && (
-        <p role="status">Copy this token now; it is not shown again: <code>{issued}</code></p>
+        <>
+          <p role="status">Copy this token now; it is not shown again.</p>
+          <CopyBox label="New feed token" value={issued.token} rows={1} />
+        </>
       )}
       {tokens.result.state === "ready" && tokens.result.data.length > 0 && (
         <table>
@@ -96,10 +107,14 @@ export function Feeds() {
           <tbody>
             {tokens.result.data.map((t) => (
               <tr key={t.id}>
-                <td>{t.name}</td><td>{t.user}</td><td>{t.last_used ?? "Never"}</td>
-                <td>{t.revoked ? "Revoked" : t.expires ?? "Never"}</td>
-                <td>{!t.revoked && <button type="button" disabled={busy}
-                  onClick={() => void run(() => api("DELETE", `/feeds/settings/tokens/${t.id}`), tokens.reload)}>Revoke</button>}</td>
+                <td>{t.name}</td><td>{t.user}</td><td>{t.last_used ? <Time at={t.last_used} /> : "Never"}</td>
+                <td>{t.revoked ? "Revoked" : t.expires ? <Time at={t.expires} /> : "Never"}</td>
+                <td>{!t.revoked && <button type="button" disabled={busy} aria-label={`Revoke feed token ${t.name}`}
+                  onClick={() => window.confirm(`Revoke the feed token ${t.name}? Whatever reads with it stops at once.`)
+                    && void run(() => api("DELETE", `/feeds/settings/tokens/${t.id}`), () => {
+                      if (issued?.id === t.id) setIssued(null);  // Never leave a revoked token on screen (UI-157).
+                      tokens.reload();
+                    })}>Revoke</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -108,8 +123,8 @@ export function Feeds() {
       <form className="inline" onSubmit={(e) => {
         e.preventDefault();
         void run(async () => {
-          const made = await api<{ token: string }>("POST", "/feeds/settings/tokens", { name: tokenName, days: 365 });
-          setIssued(made.token);
+          const made = await api<{ id: number; token: string }>("POST", "/feeds/settings/tokens", { name: tokenName, days: 365 });
+          setIssued({ id: made.id, token: made.token });
         }, () => { setTokenName(""); tokens.reload(); });
       }}>
         <label>Token name<input value={tokenName} required maxLength={80} onChange={(e) => setTokenName(e.target.value)} /></label>

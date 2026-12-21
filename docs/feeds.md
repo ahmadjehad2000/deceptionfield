@@ -19,7 +19,7 @@ Each answer carries `Cache-Control: no-store`. Revoke a token in the same place;
 
 ## Firewall blocklists
 
-Define a list in Settings → Threat intel → Blocklists: a name (lower case, digits and dashes), the clients it draws on (all, or some), the lowest severity, the days back and the most addresses. Each list is served in three forms:
+Define a list in Settings → Threat intel → Blocklists: a name (lower case, digits and dashes), the clients it draws on (all, or at least one named; an empty list is refused), the lowest severity, the days back and the most addresses. Each list is served in three forms:
 
 | URL | Content |
 |---|---|
@@ -58,7 +58,7 @@ Each event is one incident: its source address (`ip-src`, to IDS), the user agen
 `/api/v1/feeds/suricata.rules` answers a rules file:
 
 - **Reputation rules**: `alert ip [<addresses>] any -> $HOME_NET any`, 200 addresses to a rule, for the addresses `feeds.suricata_min_severity` and `feeds.suricata_days` select.
-- **Content rules**: one per attack the decoys saw in that time (Redis `SLAVEOF`/`REPLICAOF` and `CONFIG SET dir`, Docker API container create, Elasticsearch script and wipe calls, MongoDB drops, PostgreSQL `COPY ... PROGRAM`, Android debug shell downloads, router command injection, and so on), written to match the attack on any port.
+- **Content rules**: one per attack the decoys saw in that time, on any port, since a service is often moved: Redis `SLAVEOF`/`REPLICAOF`, `MODULE LOAD` and `CONFIG SET dir`/`dbfilename` (anchored to Redis's own request framing), Docker API container create (and with host access), Elasticsearch scripts calling `Runtime` or `exec`, PostgreSQL `COPY ... PROGRAM`, MySQL `INTO OUTFILE`/`LOAD_FILE`, and Android debug bridge shell downloads. Other attacks the decoys record have no content rule yet; their addresses are in the reputation rules.
 
 Sids start at `feeds.suricata_sid` (1910000 by default, inside the local range 1000000 to 1999999): reputation rules at +0, content rules at +1000. `rev` is the day the file was made. With suricata-update:
 
@@ -83,7 +83,8 @@ The file loads in `suricata -T` (7.0). It has not been run against captured atta
 | `deceptionfield_sensors` | `seen` (`recent`, `stale`) | Sensors that reported in the last 10 minutes, and the rest (retired ones included) |
 | `deceptionfield_heartbeat_age_seconds` | `service` | Seconds since each worker last beat |
 | `deceptionfield_delivery_queue` | | Deliveries due and waiting |
-| `deceptionfield_delivery_lag_seconds` | | Age of the oldest waiting delivery |
+| `deceptionfield_delivery_lag_seconds` | | How long the oldest delivery due now has waited |
+| `deceptionfield_delivery_oldest_pending_seconds` | | Age of the oldest waiting delivery, delayed ones included, from when what it carries happened: alert on this for notices that keep failing |
 
 ```yaml
 scrape_configs:

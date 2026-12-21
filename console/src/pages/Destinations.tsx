@@ -135,7 +135,11 @@ function Page({ client }: { client?: string }) {
                         {test ? (
                           <span role={test.step === "failed" ? "alert" : "status"} className={test.step === "failed" ? "fail" : undefined}>{test.text}</span>
                         ) : d.last_probe ? (
-                          d.last_probe.completed ? <>{d.last_probe.result} <span className="muted">· <Time at={d.last_probe.completed} /></span></> : "Waiting for the worker"
+                          d.last_probe.completed ? (
+                            <>
+                              {d.last_probe.result} <span className="muted">· <Time at={d.last_probe.completed} />{d.last_probe.revision !== undefined && d.last_probe.revision !== d.id ? " · before the last change" : ""}</span>
+                            </>
+                          ) : "Waiting for the worker"
                         ) : (
                           <span className="muted">Never tested</span>
                         )}
@@ -183,6 +187,7 @@ function Editor({ state, dispatch, scope, client, profiles, profilesState, refre
   profilesState: "loading" | "ready" | "error";
   refresh: () => Promise<unknown>;
 }) {
+  const { me } = useSession();
   const { draft } = state;
   const isNew = draft.previous === 0;
   const saving = state.step === "saving";
@@ -258,7 +263,12 @@ function Editor({ state, dispatch, scope, client, profiles, profilesState, refre
         </Field>
         {profilesState === "loading" && <p role="status">Loading profiles</p>}
         {profilesState === "error" && <p role="alert" className="fail">Profiles could not be loaded.</p>}
-        {profilesState === "ready" && isNew && profiles.length === 0 && <p className="muted">No profile is approved for these destinations yet.</p>}
+        {profilesState === "ready" && isNew && profiles.length === 0 && (
+          <p className="muted">
+            No profile is approved for these destinations yet.{" "}
+            {me?.org_role === "mssp_admin" ? <Link to="/settings?tab=destinations">Add one in Settings, Destinations.</Link> : "An MSSP admin adds profiles in Settings."}
+          </p>
+        )}
 
         {draft.type && (
           <>

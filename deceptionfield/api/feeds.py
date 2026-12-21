@@ -32,7 +32,7 @@ def _admin(request):
 
 class BlocklistChange(Schema):
     """A list's settings; its name is in the path, and stays."""
-    clients: list[str] | None = Field(default=None, max_length=500)  # None: every client.
+    clients: list[str] | None = Field(default=None, min_length=1, max_length=500)  # None: every client; [] is refused.
     min_severity: str = Field(default="high", pattern="^(low|medium|high|critical)$")
     days: int = Field(default=30, ge=1, le=365)
     limit: int = Field(default=10000, ge=1, le=feeds.LIMIT_MAX)

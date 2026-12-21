@@ -173,9 +173,17 @@ def test_no_mail_without_a_usable_email_destination(tenants, mailed):
     ready()
     assert reports.mail(timezone.now()) == 0
     destination("ops-chat")
-    config.save("test", "reports.email_destination", "ops-chat")  # Not an email destination.
+    with pytest.raises(ValueError, match="No organization email destination"):  # OPS-064: refused when saved.
+        config.save("test", "reports.email_destination", "ops-chat")
+    with pytest.raises(ValueError, match="No organization email destination"):
+        config.save("test", "reports.email_destination", "no-such-name")
+    destination("ops-mail", type="email")
+    config.save("test", "reports.email_destination", "ops-mail")
+    DestinationRevision.objects.filter(name="ops-mail").update(enabled=False)  # Turned off later: nothing is sent.
     assert reports.mail(timezone.now()) == 0
     assert mailed == []
+    with pytest.raises(ValueError, match="turned off"):
+        config.save("test", "reports.email_destination", "ops-mail")
 
 
 def test_recipients_are_set_by_an_admin_checked_and_audited(tenants):

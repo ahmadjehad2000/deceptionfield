@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 import pytest
 from django.db import IntegrityError, connection, transaction
 
-from deceptionfield import channels, deliveries, destconfig, export, incidents, psa, services, targets
+from deceptionfield import channels, deliveries, destconfig, export, incidents, netguard, psa, services, targets
 from deceptionfield.contracts import Event
 from deceptionfield.models import AuditEvent, Delivery, DestinationProbe, DestinationRevision, Incident, PsaTicket
 
@@ -405,7 +405,7 @@ def test_probe_is_an_authenticated_read(db, fake, tmp_path):
     refused = DestinationRevision.objects.create(
         name="refused", scope="org", profile="p", enabled=True, actor="t",
         config={**revision.config, "allow_private": False})
-    assert probe(refused) == "Test rejected: Destination address refused"
+    assert probe(refused) == f"Test rejected: {netguard.PRIVATE_REFUSED}"
 
 
 def test_psa_send_time_is_bounded(hq, fake, tmp_path, monkeypatch):

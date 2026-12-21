@@ -89,7 +89,7 @@ def test_overview_query_count_constant(tenants):
         canaries.create(SYSTEM, slug, f"{slug}-hq", "url", "planted")
         destination("mail", "email", scope="client", client=slug)
     assert count() == (clients + 4, before)
-    assert before <= 12
+    assert before <= 13  # 12, and one for the reader's organization role (the organization summary, UI-179).
 
 
 def test_client_monitoring_scoped(tenants):
@@ -108,7 +108,7 @@ def test_client_monitoring_scoped(tenants):
     # A site grant alone shows no client, so no monitoring either.
     site_only = login(tenants.users["site_a1"])
     assert site_only.get(f"{API}/clients/a/monitoring").status_code == 404
-    assert site_only.get(f"{API}/monitoring/overview").json() == {"clients": []}
+    assert site_only.get(f"{API}/monitoring/overview").json() == {"clients": [], "organization": None}
     assert [s["name"] for s in login(tenants.users["boss"]).get(f"{API}/clients/b/monitoring").json()["sensors"]] == ["sb1"]
 
 
@@ -164,3 +164,25 @@ def test_coverage_matches_between_endpoints(tenants):
     assert listed["b"] is None and ranked["b"] is None
     canaries.create(SYSTEM, "a", "a1", "url", "planted")
     assert http.get(f"{API}/clients/a").json()["coverage"] == http.get(f"{API}/clients/a/monitoring").json()["coverage"] == 50
+
+
+def test_an_organization_destination_is_counted_once_not_on_every_client(tenants):
+    """UI-179: one failing organization destination flagged every client, new ones included."""
+    from deceptionfield import health
+    destination("soc", "slack", url_file="soc.url")
+    http = login(tenants.users["boss"])
+    body = http.get(f"{API}/monitoring/overview").json()
+    assert body["organization"]["deliveries"] == health._tally(health.DELIVERY_STATES, [{"state": "idle"}])
+    assert all(sum(row["deliveries"].values()) == 0 for row in body["clients"])  # Each client: its own only.
+    viewer = login(tenants.users["viewer_a"]).get(f"{API}/monitoring/overview").json()
+    assert viewer["organization"] is None and sum(viewer["clients"][0]["deliveries"].values()) == 1  # Still theirs.
+
+
+def test_route_alerts_is_done_only_once_a_destination_has_worked(tenants):
+    from deceptionfield.models import DestinationProbe
+    revision = destination("soc", "slack", url_file="soc.url")
+    http = login(tenants.users["boss"])
+    item = lambda: next(i for i in http.get(f"{API}/clients/a/checklist").json()["items"] if i["id"] == "alerts")  # noqa: E731
+    assert item()["done"] is False  # It exists, but nothing says it works.
+    DestinationProbe.objects.create(revision=revision, actor="boss", completed=timezone.now(), result="Test delivered")
+    assert item()["done"] is True

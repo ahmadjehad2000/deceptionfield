@@ -103,6 +103,13 @@ function Log({ id, client }: { id: string; client?: string }) {
         {row && isNoticeType(row.type) && <Badge tone="muted">{TYPE[row.type]}</Badge>}
         {row && !row.enabled && <Badge tone="warn">Disabled</Badge>}
       </div>
+      {row && (
+        // A test send is not a delivery, so the log below never lists it: its result is here (UI-178).
+        <p className="muted small">
+          Last test:{" "}
+          {row.last_probe?.completed ? <>{row.last_probe.result} · <Time at={row.last_probe.completed} /></> : row.last_probe ? "waiting for the worker" : "never tested"}
+        </p>
+      )}
       <p className="lede">Every notice sent to this destination and what came of it. A rejected delivery can be sent again.</p>
 
       <div className="filters">

@@ -14,6 +14,7 @@ from .common import forbid, service_errors
 from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, LlmRepliesIn, LlmRepliesOut, PersonaIn, PersonaOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteOut
 
 router = Router(tags=["clients"])
+PASSED = ("Test delivered", "Test written")  # channels.probe's sentences for a test that got through.
 ADMIN = ("client_admin", "mssp_admin")
 
 
@@ -113,8 +114,11 @@ def checklist(request, slug: str):
          "done": Sensor.objects.filter(site__client=client, retired=False, seen__isnull=False).exists()},
         {"id": "token", "label": "Plant a canary token", "link": f"{path}#canary-tokens",
          "done": CanaryToken.objects.filter(site__client=client, state="active").exists()},
+        # Done once a destination has shown it works for this client: a passed test or notices that got through,
+        # not merely one that exists (UI-179).
         {"id": "alerts", "label": "Route alerts to someone", "link": f"{path}/destinations",
-         "done": any(row["scope"] in ("org", "client") for row in deliveries)},
+         "done": any(row["scope"] in ("org", "client") and (row["state"] == "ok" or row["last_probe"] in PASSED)
+                      for row in deliveries)},
         {"id": "reachability", "label": "Check that tokens are reachable from the internet",
          "link": "/settings?tab=reachability", "done": bool(test and test.ok)},
     ]

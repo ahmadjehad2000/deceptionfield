@@ -372,7 +372,7 @@ Exports a firewall, MISP, Suricata or Prometheus pulls ([Feeds](feeds.md)). Each
 | `GET /api/v1/feeds/suricata.rules` | Suricata/Snort rules: IP reputation rules and content rules for exploits seen; sids from `feeds.suricata_sid` |
 | `GET /api/v1/feeds/metrics` | Prometheus text: observations, findings, incidents, deliveries, sensors, heartbeat age and delivery queue lag |
 | `GET /api/v1/feeds/settings/blocklists` | MSSP admin, not with a feed token. The lists: `[{slug, clients, min_severity, days, limit, created_by, created, updated}]` |
-| `POST /api/v1/feeds/settings/blocklists` | MSSP admin. `{slug, clients (null: all), min_severity, days, limit}`; 201, 409 for a slug in use, 422 for an unknown client; audited `blocklist.create` |
+| `POST /api/v1/feeds/settings/blocklists` | MSSP admin. `{slug, clients (null: all), min_severity, days, limit}`; 201, 409 for a slug in use, 422 for an unknown client or an empty `clients` list; audited `blocklist.create` |
 | `PUT /api/v1/feeds/settings/blocklists/{slug}` | MSSP admin. The same fields but the slug; audited `blocklist.update` |
 | `DELETE /api/v1/feeds/settings/blocklists/{slug}` | MSSP admin; 204; audited `blocklist.delete` |
 | `GET /api/v1/feeds/settings/tokens` | MSSP admin. The feed tokens, without their secrets |
@@ -411,7 +411,7 @@ curl -s -X POST https://df.example.com/api/v1/destinations \
 
 | Route | Notes |
 |---|---|
-| `GET /api/v1/sensors` | Filters `client`, `site`. Name, client, site, group, seen, retired, healthy, agent (the agent block of its last report, or null for a sensor that is not an agent), problems (the same `problems` as its status, worst first), capture (what its protocol decoys capture: `research` or `standard`), capture_own (its own setting; null follows the host default) and packet_capture (its opt-in packet capture settings; null while off) |
+| `GET /api/v1/sensors` | Filters `client`, `site`. Name, client, site, group, seen, retired, healthy (reporting, with no `fail` problem), reporting (it reported within 30 seconds, whatever it said), agent (the agent block of its last report, or null for a sensor that is not an agent), problems (the same `problems` as its status, worst first), capture (what its protocol decoys capture: `research` or `standard`), capture_own (its own setting; null follows the host default) and packet_capture (its opt-in packet capture settings; null while off) |
 | `POST /api/v1/sensors/{name}/revoke` | Client admin or MSSP admin. 204. Replaces the sensor credential, so its next request is refused 403, and retires the sensor in the same transaction (audited once). The CLI `revoke` stays credential-only |
 | `PUT /api/v1/sensors/{name}/capture` | MSSP admin. Body `{capture}`: `research`, `standard`, or null to follow the host default (`[capture] default`). Answers the sensor; audited (`sensor.capture`). 422 for another value. Takes effect at the sensor's next sync |
 | `PUT /api/v1/sensors/{name}/packet-capture` | MSSP admin. Body `{enabled, settings?}`: turns the sensor's opt-in packet capture on, with any of `snaplen` (64–65535), `ring_mb` (8–512), `before_s` (0–300), `after_s` (0–600) and `daily_mb` (1–2048) over the defaults (65535, 64, 30, 60, 200), or off. Answers the sensor, whose `packet_capture` is then those settings (null while off); audited (`sensor.packet-capture`). 422 for a value outside its range. Takes effect at the agent's next sync. See [Packet capture](packet-capture.md) |

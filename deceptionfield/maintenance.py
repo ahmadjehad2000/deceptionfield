@@ -5,8 +5,9 @@ from uuid import NAMESPACE_URL, uuid5
 
 from django.db import transaction
 from django.utils import timezone
+from . import audit
 from .incidents import lock_incidents, prune
-from .models import Finding, Observation, Revision, Sensor, Site
+from .models import Finding, Incident, Observation, Revision, Sensor, Site
 from .services import digest, retained_count
 
 
@@ -54,7 +55,9 @@ def legacy_import(path,site_name,source):
 
 
 @transaction.atomic
-def retain(site_name,days,execute):
+def retain(site_name,days,execute,actor="system"):
+    """Delete a site's observations ingested more than `days` ago, with their findings and the incidents left
+    empty; or with `execute` False, count them. A purge is audited as `retention.purge` (OPS-134)."""
     if days<1:
         raise ValueError("Retention must be at least one day")
     site=Site.objects.select_for_update().get(pk=site_name)
@@ -68,5 +71,8 @@ def retain(site_name,days,execute):
         lock_incidents(site,affected)
         rows.delete()
         prune(site,affected)
+        removed=len(affected)-Incident.objects.filter(pk__in=affected).count()
+        audit.record(actor,"retention.purge",client=site.client,target_type="site",target_id=site.pk,
+                     detail={"ingested_before":cutoff.isoformat(),"observations":total,"incidents_removed":removed})
     return {"site":site.pk,"ingested_before":cutoff.isoformat(),"matching_observations":total,"executed":execute}
 

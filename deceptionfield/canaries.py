@@ -40,7 +40,7 @@ LABEL_MAX = 80
 RECENT = 5  # Hits shown with each token.
 NO_ZONE = "DNS tokens need a delegated zone (DF_CANARY_DNS_ZONE)"
 NO_BASE = "Set DF_CANARY_BASE_URL or public_url first: a decoy file names the address its tripwire is reached at"
-WINDOW = timedelta(seconds=60)  # The rate cap: later hits inside a recorded hit's window are folded into it.
+WINDOW = timedelta(seconds=60)  # The rate cap: later hits from the same source inside a hit's window fold into it.
 LISTENERS = {"url": "canary-url", "dns": "canary-dns", "aws_key": "cloud-aws", "azure_app": "cloud-azure",
              "gcp_key": "cloud-gcp", "entra_user": "identity-entra", "ad_user": "identity-ad",
              "mcp_server": "ai-mcp", "llm_key": "ai-llm", "ai_doc": "ai-doc", "agent_card": "ai-card",
@@ -360,8 +360,8 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
     """Record one trigger of the `kind` token `ident` from `source`; the hit it was recorded or folded into.
 
     None, with nothing written, for an unknown ident, another kind, a disabled token or a hit over a quota.
-    The first hit in a WINDOW becomes an observation (through services.admit, so findings and deliveries follow)
-    and a CanaryHit; later ones only add to that hit's `folded`. Every hit counts in the token's `hits`.
+    The first hit from a source in a WINDOW becomes an observation (through services.admit, so findings and
+    deliveries follow) and a CanaryHit; later ones from that source only add to that hit's `folded`. Every hit counts in the token's `hits`.
     `at` defaults to the clock read under the token lock, so recorded times follow the lock order.
     `preview` (the link-preview service) defaults, for a URL hit, to preview_service of the detail's user agent.
 
@@ -397,7 +397,9 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
             _, new = CanaryEvent.objects.get_or_create(token=row, event_id=event_id)
             if not new:
                 return None
-        hit = (CanaryHit.objects.filter(token=row, at__gt=at - WINDOW, observation__outcome=outcome)
+        # Folded only into a hit from the same source: another address inside the window is another attacker, with
+        # its own observation, incident and blocklist entry (OPS-091).
+        hit = (CanaryHit.objects.filter(token=row, at__gt=at - WINDOW, observation__outcome=outcome, source=source)
                .order_by("-at", "-pk").first())
         if hit is not None:
             hit.folded += 1

@@ -11,7 +11,7 @@ A URL token, a canary document, an AI-agent tripwire or an agent on a client net
 | Who sees a hit | only you | Cloudflare relays every hit and can read it | depends |
 | Source address of a hit | the caller's | the caller's (from Cloudflare's header) | the proxy's, unless you add it to **Trusted proxies** |
 
-> **Known issue in 0.2.4rc1.** Trusted proxies do not work yet: the manager's web server drops `X-Forwarded-For` before the manager reads it, so every hit through Caddy, a tunnel or your own proxy is credited to the proxy's address. On a Compose install the list is also locked, because `compose.yaml` sets it. Both are to be fixed before 0.2.4; until then, if source addresses matter, let token traffic reach the manager without a proxy.
+On a Compose install the bundled Caddy and tunnel are trusted already (`DF_TRUSTED_PROXIES` in `compose.yaml`). Addresses you add under **Trusted proxies** are added to those, and the setting shows the whole list **In effect**.
 
 Both bundled entry points serve only what the internet needs: the token paths (`/c/`, `/d/`, `/k/`, `/l/`, `/m/`, `/a/`, `/t/`, `/w/`), agent sync (`/wire/`) and agent downloads (`/agent/download/`). The console stays on the loopback port (`http://127.0.0.1:19720/app/`) unless you choose otherwise.
 

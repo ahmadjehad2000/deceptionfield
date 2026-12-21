@@ -388,3 +388,5 @@ a.account:hover { text-decoration: underline; }
 .stepup-backdrop { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center; justify-content: center; padding: 1rem; background: rgb(0 0 0 / 0.6); }
 .stepup { width: min(28rem, 100%); margin: 0; background: var(--df-surface); box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 0.5); }
 .stepup input { width: 100%; }
+/* One line for organization-wide destinations that need attention (Dashboard, UI-179). */
+.org-banner { padding: 0.6rem 0.9rem; border: 1px solid var(--df-warning); border-left-width: 4px; border-radius: 4px; background: var(--df-surface); }

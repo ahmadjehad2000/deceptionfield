@@ -358,11 +358,17 @@ def ranked(rows) -> list[dict]:
                                          -row["open_incidents"], -row["attention"], row["slug"]))
 
 
-def overview(user, now) -> list[dict]:
+def overview(user, now, organization: dict | None = None) -> list[dict]:
     """One row per client visible to `user`, in `ranked` order: {slug, name, open_incidents, worst_severity,
     coverage, sensors, decoys, deliveries, attention}. An incident is open until it is resolved. The three tallies
     are {state: count}; `attention` counts the sensors, decoys and deliveries in a state of the *_ATTENTION sets.
-    The number of queries does not grow with the number of clients."""
+    The number of queries does not grow with the number of clients.
+
+    For someone with an organization role, organization-wide destinations are not counted on every client's row:
+    `organization`, when given, gets {deliveries: tally} with each such destination once, in its worst state across
+    the clients (UI-179). Client users keep them on their client's row, where they are the only place to see them."""
+    apart = organization is not None and access.org_role(user) is not None
+    org_states = {}
     clients = list(access.visible_clients(user).order_by("slug"))
     health = load(clients, now)
     severities = {client.slug: {} for client in clients}
@@ -372,15 +378,31 @@ def overview(user, now) -> list[dict]:
     rows = []
     for client in clients:
         mine, by_severity = health[client.slug], severities[client.slug]
+        deliveries = mine["deliveries"]
+        if apart:
+            for row in deliveries:
+                if row["scope"] == "org":
+                    before = org_states.get(row["destination"])
+                    if before is None or _worse(row["state"], before):
+                        org_states[row["destination"]] = row["state"]
+            deliveries = [row for row in deliveries if row["scope"] != "org"]
         tallies = {"sensors": _tally(SENSOR_STATES, mine["sensors"]), "decoys": _tally(DECOY_STATES, mine["decoys"]),
-                   "deliveries": _tally(DELIVERY_STATES, mine["deliveries"])}
+                   "deliveries": _tally(DELIVERY_STATES, deliveries)}
         attention = sum(tallies[kind][state] for kind, states in (
             ("sensors", SENSOR_ATTENTION), ("decoys", DECOY_ATTENTION), ("deliveries", DELIVERY_ATTENTION))
             for state in states)
         rows.append({"slug": client.slug, "name": client.name, "open_incidents": sum(by_severity.values()),
                      "worst_severity": highest(by_severity) if by_severity else None, "coverage": mine["coverage"],
                      **tallies, "attention": attention})
+    if apart:
+        organization["deliveries"] = _tally(DELIVERY_STATES, [{"state": state} for state in org_states.values()])
+        organization["failing"] = sorted(name for name, state in org_states.items() if state in DELIVERY_ATTENTION)
     return ranked(rows)
+
+
+def _worse(state, than) -> bool:
+    order = ("failing", "backlog", "ok", "idle")  # Worst first.
+    return order.index(state) < order.index(than)
 
 
 

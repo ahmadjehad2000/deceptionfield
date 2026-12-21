@@ -11,6 +11,7 @@ import logging
 import os
 import shutil
 import socket
+import sys
 import threading
 import time
 import zipfile
@@ -23,6 +24,7 @@ from django.db import DatabaseError, connection
 from django.utils import timezone
 
 STALE = timedelta(minutes=3)
+RECENT_KEPT = 50  # Warnings each service keeps with its heartbeat, for the diagnostics bundle.
 BEAT_EVERY = 60
 BACKUP_STALE = timedelta(hours=26)
 # Services an install runs, the profile that starts the optional ones (None: always), for the health page.
@@ -54,7 +56,8 @@ def beat(service: str, force: bool = False) -> bool:
         row, made = Heartbeat.objects.get_or_create(service=service, defaults={"version": version(), "host": socket.gethostname()})
         if not made:
             now = timezone.now()
-            Heartbeat.objects.filter(pk=service).update(at=now, version=version(), host=socket.gethostname())
+            Heartbeat.objects.filter(pk=service).update(at=now, version=version(), host=socket.gethostname(),
+                                                        recent=list(RECENT.lines)[-RECENT_KEPT:])
             if force:
                 Heartbeat.objects.filter(pk=service).update(started=now)
     except Exception:  # noqa: BLE001 - no database yet, or none at all (a test): the service goes on
@@ -76,8 +79,9 @@ class Beat:
 # --- Recent errors -----------------------------------------------------------------------------------------------
 
 class Recent(logging.Handler):
-    """The last 200 warnings and errors of this process, for the diagnostics bundle (other processes' logs are in
-    `docker compose logs`)."""
+    """The last 200 warnings and errors of this process, for the diagnostics bundle; each service also stores its
+    last ones with its heartbeat (beat), so the bundle has every process's. A refused request (4xx) is the client's
+    problem, not the install's, and is left out (OPS-143)."""
 
     def __init__(self, size=200):
         super().__init__(level=logging.WARNING)
@@ -85,13 +89,38 @@ class Recent(logging.Handler):
 
     def emit(self, record):
         try:
+            if record.name in ("django.request", "django.security.csrf") and getattr(record, "status_code", 500) < 500:
+                return
             self.lines.append(f"{timezone.now().isoformat()} {record.levelname} {record.name} {record.getMessage()[:500]}")
         except Exception:  # noqa: BLE001 - a log handler must never raise
             pass
 
 
+class _Stderr(logging.StreamHandler):
+    """Warnings and errors to the process's stderr (`docker compose logs`). Once a handler is on the root logger,
+    Python stops printing warnings by itself, so this one has to be explicit. It looks sys.stderr up each time."""
+
+    @property
+    def stream(self):
+        return sys.stderr
+
+    @stream.setter
+    def stream(self, _value):
+        pass
+
+
 RECENT = Recent()
+STDERR = _Stderr()
+STDERR.setLevel(logging.WARNING)
+STDERR.setFormatter(logging.Formatter("%(levelname)s %(name)s %(message)s"))
 logging.getLogger().addHandler(RECENT)
+logging.getLogger().addHandler(STDERR)
+
+
+def log_to_stderr(level=logging.INFO):
+    """For a service that reports more than warnings (canary-dns, canary-smtp)."""
+    STDERR.setLevel(level)
+    logging.getLogger().setLevel(level)
 
 
 # --- Backups -----------------------------------------------------------------------------------------------------
@@ -224,6 +253,11 @@ def status(now=None) -> dict:
         problems.append(("warn", f"Deliveries wait {result['queue']['lag_s'] // 60} minutes: see the worker's log."))
     if result["certificate"] and result["certificate"]["state"] in ("warn", "fail"):
         problems.append((result["certificate"]["state"], f"Certificate: {result['certificate']['detail']}"))
+    from . import reachability
+    test = reachability.latest()  # A failed check means tokens may not fire (OPS-136); the certificate is above.
+    for check in (test or {}).get("checks") or []:
+        if check.get("state") == "fail" and check.get("id") != "tls":
+            problems.append(("fail", f"Reachability self-test, {check['label']}: {check['detail']}"))
     backup = result["backups"]["state"]
     if backup in ("failed", "stale", "none", "unavailable"):
         problems.append(("fail" if backup == "failed" else "warn", {
@@ -257,7 +291,11 @@ def diagnostics(now=None) -> bytes:
         for name, data in (("about.json", about), ("health.json", health), ("settings.json", settings_view),
                            ("sections.json", sections), ("counts.json", counts)):
             bundle.writestr(name, json.dumps(data, indent=2, default=str))
-        bundle.writestr("recent-errors.txt", "\n".join(RECENT.lines) + "\n")
+        from .models import Heartbeat
+        lines = [f"[this manager] {line}" for line in RECENT.lines]
+        for row in Heartbeat.objects.exclude(recent=[]).order_by("service"):  # The other services' last ones.
+            lines += [f"[{row.service} on {row.host}] {line}" for line in row.recent]
+        bundle.writestr("recent-errors.txt", "\n".join(lines) + "\n")
         bundle.writestr("README.txt", "Deceptionfield diagnostics. No secret, password or API key is in this bundle: "
                         "settings show a secret only as set or not, and sections list their entries' names only.\n"
                         "Other services' logs: docker compose logs --since 24h > logs.txt\n")

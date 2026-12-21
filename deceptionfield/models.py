@@ -994,6 +994,7 @@ class Heartbeat(models.Model):
     host = models.CharField(max_length=255, blank=True)
     started = models.DateTimeField(default=timezone.now)
     at = models.DateTimeField(default=timezone.now)
+    recent = models.JSONField(default=list, blank=True)  # Its last warnings and errors (upkeep.RECENT_KEPT).
 
 
 class BackupRequest(models.Model):

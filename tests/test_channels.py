@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from deceptionfield import channels, destconfig, export, incidents, services, targets
+from deceptionfield import channels, destconfig, export, incidents, netguard, services, targets
 from deceptionfield.channels import siem, webhook
 from deceptionfield.contracts import Event
 from deceptionfield.models import AuditEvent, Delivery, DestinationProbe, DestinationRevision, Incident, Site
@@ -333,6 +333,29 @@ def test_delay_stops_the_batch(hq, fake, tmp_path):
     assert rows("hooks") == [("delayed", "HTTP 429")] * 3 and len(calls) == 1  # No hammering a busy endpoint.
 
 
+def test_a_busy_destination_s_retry_after_is_honoured_up_to_five_minutes(hq, fake, tmp_path):
+    """OPS-084: the generic backoff ignored Retry-After."""
+    from datetime import timedelta
+
+    from django.utils import timezone
+    waits = iter(["120", "86400", "soon"])
+    fake.route("POST", "/hook", lambda request: (429, "", {"Retry-After": next(waits)}))
+    destination("hooks", {"type": "webhook", "url": fake.url + "/hook",
+                          "secret_file": secret(tmp_path, "hook.secret", "whsec-1"), **LOCAL})
+    ingest(hq)
+    for expected, seconds in ((("delayed", "HTTP 429; retry after 120 s"), 120),
+                              (("delayed", "HTTP 429; retry after 300 s"), 300), (("delayed", "HTTP 429"), None)):
+        Delivery.objects.update(due=timezone.now() - timedelta(seconds=1))
+        before = timezone.now()
+        export.work()
+        assert rows("hooks") == [expected]
+        due = Delivery.objects.get().due
+        if seconds is not None:
+            assert before + timedelta(seconds=seconds - 1) <= due <= timezone.now() + timedelta(seconds=seconds + 1)
+        else:
+            assert due <= timezone.now() + timedelta(seconds=300)  # The usual backoff.
+
+
 def test_send_time_is_bounded(hq, fake, tmp_path, monkeypatch):
     """A batch stops sending once its 30 s are spent, well inside the 45 s lease: the rest wait, unsent."""
     now = [100.0]
@@ -388,10 +411,10 @@ def test_unparseable_url_refused_and_worker_goes_on(hq, fake, tmp_path):
                           "secret_file": secret(tmp_path, "hook.secret", "whsec-1"), **LOCAL})
     ingest(hq)
     export.work()  # Never raises.
-    assert rows("chat") == rows("broken-hook") == [("rejected", "Destination address refused")]
+    assert rows("chat") == rows("broken-hook") == [("rejected", netguard.INVALID_REFUSED)]
     assert rows("hooks") == [("acknowledged", "")] and len(fake.requests) == 1
-    assert probe(DestinationRevision.objects.get(name="chat")) == "Test rejected: Destination address refused"
-    assert probe(broken) == "Test rejected: Destination address refused"
+    assert probe(DestinationRevision.objects.get(name="chat")) == f"Test rejected: {netguard.INVALID_REFUSED}"
+    assert probe(broken) == f"Test rejected: {netguard.INVALID_REFUSED}"
 
 
 def test_unreachable_and_refused(hq, tmp_path, monkeypatch):
@@ -404,7 +427,7 @@ def test_unreachable_and_refused(hq, tmp_path, monkeypatch):
     ingest(hq)
     export.work()
     assert rows("hooks") == [("delayed", "Destination unavailable")]
-    assert rows("public-only") == [("rejected", "Destination address refused")]
+    assert rows("public-only") == [("rejected", netguard.PRIVATE_REFUSED)]  # Says what allows it (UI-175).
     assert rows("gone") == [("delayed", "Destination unavailable or invalid acknowledgment")]
 
 
@@ -576,7 +599,7 @@ def test_probe_per_type(db, fake, tmp_path):
     assert probe(broken) == "Test rejected: HTTP 403"
     refused = destination("probe-refused", {"type": "webhook", "url": "https://127.0.0.1:9/x",
                                             "secret_file": secret(tmp_path, "h", "s1")})
-    assert probe(refused) == "Test rejected: Destination address refused"
+    assert probe(refused) == f"Test rejected: {netguard.PRIVATE_REFUSED}"
     down = destination("probe-down", {"type": "webhook", "url": "http://127.0.0.1:9/x",
                                       "secret_file": secret(tmp_path, "h", "s1"), **LOCAL})
     assert probe(down) == "Test delayed: Destination unavailable"  # PSA probes: tests/test_psa.py.

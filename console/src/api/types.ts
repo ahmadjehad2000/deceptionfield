@@ -222,7 +222,10 @@ export interface SensorOut {
   group: string;
   seen: string | null;
   retired: boolean;
+  /** Reporting, with no fail-level problem. */
   healthy: boolean;
+  /** Reported within 30 seconds, whatever it reported. */
+  reporting?: boolean;
   agent: AgentInfo | null;
   /** What its protocol decoys capture, and its own setting (null follows the host default). */
   capture: CaptureLevel;
@@ -703,6 +706,7 @@ export interface DestinationProbe {
   requested: string;
   completed: string | null; // null until the worker has run it
   result: string; // a fixed sentence; empty until completed
+  revision?: number; // the revision tested: an earlier one when the destination changed since
 }
 
 export interface Destination {
@@ -776,6 +780,8 @@ export interface OverviewRow {
 /** GET /monitoring/overview: the visible clients, already ranked by the server. */
 export interface Overview {
   clients: OverviewRow[];
+  /** Organization-wide destinations, each once (for an organization role only; null otherwise). */
+  organization?: { deliveries: Record<string, number>; failing: string[] } | null;
 }
 
 export interface SurfaceHealth {

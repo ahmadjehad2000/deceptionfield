@@ -21,6 +21,8 @@ export type KeyView = {
   value: unknown; source: "host" | "console" | "default"; editable: boolean; restart: string; tab: string;
   /** What applies, where that is more than the value set (built-in proxies, host names from the public address). */
   effective?: string[] | null;
+  /** While manager.toml pins the key: the console value it hides, which applies again once the pin goes. */
+  shadowed?: { value?: unknown; set?: boolean } | null;
 };
 export type SectionView = {
   name: string; label: string; tab: string; source: "host" | "console" | "default"; editable: boolean; named: boolean;
@@ -30,8 +32,15 @@ type Loaded = { tabs: { id: string; label: string }[]; keys: KeyView[]; sections
 type Item = Record<string, unknown>;
 
 const SOURCE: Record<KeyView["source"], string> = { host: "Set in manager.toml", console: "Set here", default: "Default" };
+const shownValue = (value: unknown) => (Array.isArray(value) ? value.join(", ") || "none" : typeof value === "boolean" ? (value ? "on" : "off") : String(value ?? "none"));
 const problem = (e: unknown, fallback: string) => (e instanceof ApiError && typeof e.detail === "string" ? e.detail : fallback);
-const label = (name: string) => name.replace(/_file$/, "").replace(/[_.]/g, " ").replace(/^./, (c) => c.toUpperCase());
+// A field as people read it: a secret file is just its secret, and short names are spelled out (UI-174). The
+// manager names fields the same way in its errors (destconfig.FIELD_LABELS).
+const WORDS: Record<string, string> = { url: "URL", ca: "CA certificate", dce: "DCE", dcr: "DCR", api: "API" };
+const label = (name: string) => {
+  const bare = name.replace(/_file$/, "");
+  return WORDS[bare] ?? bare.replace(/[_.]/g, " ").replace(/^./, (c) => c.toUpperCase());
+};
 
 /** Install settings, for MSSP admins: every value the manager reads at run time, by tab. */
 export function Settings() {
@@ -141,9 +150,15 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
     const isSecret = view.kind === "secret";
     const text = isList ? ((draft as string[] | null) ?? []).join(", ") : String(draft ?? "");
     control = (
-      <form className="inline-field" onSubmit={(e) => {
+      <form className="inline-field" noValidate onSubmit={(e) => {
         e.preventDefault();
         const value = view.kind === "int" ? Number(text) : isList ? (text.trim() ? text.split(",").map((x) => x.trim()).filter(Boolean) : null) : text;
+        // The same inline alert as the manager's refusals, not the browser's bubble (UI-139).
+        if (view.kind === "int" && (!Number.isInteger(value) || (view.low !== null && (value as number) < view.low) || (view.high !== null && (value as number) > view.high))) {
+          setSaved(false);
+          setError(`Use a whole number${view.low !== null && view.high !== null ? ` from ${view.low} to ${view.high}` : ""}.`);
+          return;
+        }
         send("PUT", value);
       }}>
         <input id={id} type={isSecret ? "password" : view.kind === "int" ? "number" : "text"} value={text} disabled={locked || busy}
@@ -163,6 +178,12 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
         {view.source === "console" && !locked && <button type="button" className="link" disabled={busy} onClick={() => send("DELETE")}>Reset</button>}
         {view.help && <p className="muted small">{view.help}{view.restart ? ` Applies after the ${view.restart} restarts.` : ""}</p>}
         {Array.isArray(view.effective) && <p className="muted small">In effect: {view.effective.length ? view.effective.join(", ") : "none"}</p>}
+        {view.shadowed && (
+          <p className="muted small">
+            A value set here earlier ({view.shadowed.set ? "a stored secret" : shownValue(view.shadowed.value)}) applies again if manager.toml stops setting this.{" "}
+            <button type="button" className="link" disabled={busy} onClick={() => send("DELETE")}>Drop it</button>
+          </p>
+        )}
         {saved && <span role="status" className="ok small">Saved</span>}
         {error && <p role="alert" className="fail small">{error}</p>}
       </dd>

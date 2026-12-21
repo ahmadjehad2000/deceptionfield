@@ -59,7 +59,7 @@ def send_pagerduty(config: dict, bodies: list[dict]) -> list:
     key = destconfig.secret(config, "routing_key_file")
     with http_client() as client:
         return each(bodies, lambda item: http_outcome(client.post(config["url"],
-                                                                  json=pagerduty_event(item, key)).status_code))
+                                                                  json=pagerduty_event(item, key))))
 
 
 def send_opsgenie(config: dict, bodies: list[dict]) -> list:
@@ -69,5 +69,5 @@ def send_opsgenie(config: dict, bodies: list[dict]) -> list:
     with http_client() as client:
         def call(item):
             method, path, payload = opsgenie_call(item)
-            return http_outcome(client.request(method, base + path, json=payload, headers=headers).status_code)
+            return http_outcome(client.request(method, base + path, json=payload, headers=headers))
         return each(bodies, call)

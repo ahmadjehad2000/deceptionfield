@@ -67,6 +67,18 @@ def _profile(name, item):
     _ProfileScope.model_validate(scope)
     destconfig._validate(destconfig.DestinationConfig, {k: v for k, v in item.items() if k not in scope},
                          f"destination profile {name}")
+    _reachable(name, item)
+
+
+def _reachable(name, item):
+    """A URL the send would refuse is refused now, with what allows it (UI-175, OPS-080)."""
+    from .. import netguard
+    for field in ("url", "auth_url", "dce_url", "login_url"):
+        if isinstance(item.get(field), str):
+            why = netguard.at_save(item[field], allow_private=bool(item.get("allow_private")),
+                                   allow_http=bool(item.get("allow_http")))
+            if why:
+                raise ValueError(f"destination profile {name}: {destconfig.field_label(field)}: {why}")
 
 
 def _taxii(name, item):
@@ -218,7 +230,10 @@ def delete_key(request, key: str):
     _change(request)
     if key not in config.KEYS:
         raise Http404
-    config.reset(request.auth.get_username(), key)
+    try:
+        config.reset(request.auth.get_username(), key)
+    except ValueError as error:
+        raise HttpError(422, str(error)) from error
     return config.describe(key)
 
 
@@ -279,11 +294,13 @@ def get_health(request):
     return upkeep.status()
 
 
-@router.post("/settings/backups/now", response={202: dict})
+@router.post("/settings/backups/now", response={202: dict, 409: dict})
 def backup_now(request):
     """Ask the backup service for a backup now (one waits at a time). Audited (`backup.request`)."""
     _admin(request)
     from .. import audit, upkeep
+    if upkeep.backup_status()["state"] == "unavailable":  # Nothing would ever take the request (OPS-145).
+        raise HttpError(409, "The backup service is not running here: the backups folder is not mounted")
     waiting = upkeep.request_backup(request.auth.get_username())
     audit.record(request.auth.get_username(), "backup.request", client=None, target_type="backup", target_id=str(waiting.pk))
     return Status(202, {"id": waiting.pk})

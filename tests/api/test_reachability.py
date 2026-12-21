@@ -177,3 +177,12 @@ def test_the_manager_s_web_server_passes_x_forwarded_for_through(monkeypatch):
     finally:
         server.close()
     assert seen["xff"] == "203.0.113.9"
+
+
+def test_hosts_shows_every_name_the_manager_answers_to(db):
+    """OPS-058: an empty console list still leaves the loopback names and the public address's host; the setting
+    says so beside the value instead of suggesting nothing is accepted."""
+    from deceptionfield import config
+    with override_settings(ALLOWED_HOSTS=["127.0.0.1", "localhost", "df.example.net", "localhost"]):
+        shown = config.describe("hosts")
+    assert shown["effective"] == ["127.0.0.1", "localhost", "df.example.net"]
