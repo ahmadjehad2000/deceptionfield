@@ -73,8 +73,8 @@ func serveKubeAPI(cv *conv, h hit) *wire.Detail {
 			cred = protoCredential("bearer", "", []byte(bearer))
 		}
 		status, body := kubeAnswer(path, bearer != "", cv.persona(), cv.local.String())
-		reply := fmt.Sprintf("HTTP/1.1 %s\r\nAudit-Id: %s\r\nCache-Control: no-cache, private\r\nContent-Type: application/json\r\nX-Kubernetes-Pf-Flowschema-Uid: 7c8a2d4e-1f3b-4c5d-9e6f-0a1b2c3d4e5f\r\nContent-Length: %d\r\n\r\n%s",
-			status, newUUID(), len(body), body)
+		reply := fmt.Sprintf("HTTP/1.1 %s\r\nAudit-Id: %s\r\nCache-Control: no-cache, private\r\nContent-Type: application/json\r\nX-Kubernetes-Pf-Flowschema-Uid: %s\r\nX-Kubernetes-Pf-Prioritylevel-Uid: %s\r\nContent-Length: %d\r\n\r\n%s",
+			status, newUUID(), cv.persona().objectUID("flowschema"), cv.persona().objectUID("prioritylevel"), len(body), body)
 		if cv.writeRaw([]byte(reply)) != nil {
 			return finish()
 		}

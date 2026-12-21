@@ -142,7 +142,7 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     await page.getByRole("link", { name: "Go to the dashboard" }).click();
 
     // Dashboard.
-    await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Clients", exact: true })).toBeVisible();
     const row = page.getByRole("row").filter({ has: page.getByRole("link", { name: "Acme Dental", exact: true }) });
     await expect(row).toBeVisible();
     await expect(row.getByText(/^\d+%$/)).toBeVisible();
@@ -163,7 +163,7 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     await page.getByRole("button", { name: "Sign in" }).click();
     await secondFactor(page);
     await expect(page).toHaveURL(/\/app\/$/);
-    await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Clients", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Acme Dental", exact: true })).toBeVisible();
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -187,7 +187,7 @@ test("an MSSP adds a client and enrols an agent with the generated command", asy
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
     await secondFactor(page);
-    await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Clients", exact: true })).toBeVisible();
 
     await page.goto("/app/clients/new");
     await expect(page.getByRole("heading", { name: "Describe the client" })).toBeVisible();

@@ -276,6 +276,16 @@ func netbios(name string) string {
 }
 
 // lan is a private address near the one the last sign-in came from.
+// objectUID is the uid of a cluster object this persona's API server has
+// had since it was installed: a UUIDv4 from the seed, the same on every
+// request, different on every deployment.
+func (p *Persona) objectUID(kind string) string {
+	sum := sha256.Sum256([]byte(fmt.Sprintf("%d/uid/%s", p.Seed, kind)))
+	sum[6] = sum[6]&0x0f | 0x40
+	sum[8] = sum[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
+}
+
 func (p *Persona) lan(last int) string {
 	if i := strings.LastIndexByte(p.LoginFrom, '.'); i > 0 {
 		return p.LoginFrom[:i+1] + fmt.Sprint(last)

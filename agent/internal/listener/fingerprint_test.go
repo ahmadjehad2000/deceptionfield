@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -315,5 +316,17 @@ func TestTheFirstAnswerWaitsItsJitter(t *testing.T) {
 	greetWait()
 	if time.Since(began) > 10*time.Millisecond {
 		t.Fatal("no jitter must not wait")
+	}
+}
+
+func TestKubeObjectUIDsComeFromThePersona(t *testing.T) {
+	a := NewPersona(SeedFrom("a"), "", time.Now())
+	b := NewPersona(SeedFrom("b"), "", time.Now())
+	uid := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	if !uid.MatchString(a.objectUID("flowschema")) || a.objectUID("flowschema") != a.objectUID("flowschema") {
+		t.Fatalf("not a stable UUIDv4: %s", a.objectUID("flowschema"))
+	}
+	if a.objectUID("flowschema") == b.objectUID("flowschema") || a.objectUID("flowschema") == a.objectUID("prioritylevel") {
+		t.Fatal("two deployments, or two objects, share a uid")
 	}
 }

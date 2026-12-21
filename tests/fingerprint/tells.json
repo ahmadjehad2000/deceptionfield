@@ -14,6 +14,7 @@
   ],
   "former": [
     {"text": "7TRN:IPZB:QYBB:VPBQ", "source": "the Docker decoy's fixed daemon id before personas"},
+    {"text": "7c8a2d4e-1f3b-4c5d-9e6f-0a1b2c3d4e5f", "source": "the Kubernetes decoy's fixed flow-schema uid (found by the A-Z pass)"},
     {"text": "4Xk2Lm1QpZz9", "source": "the SMTP decoy's fixed queue id"},
     {"text": "Mon Dec  9 08:12:44 2024", "source": "the Telnet shell's fixed last sign-in"},
     {"text": "q8Xl3m2wR1uZkC4bYt7sVA", "source": "the Elasticsearch decoy's fixed cluster uuid"},
