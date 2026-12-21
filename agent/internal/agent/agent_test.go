@@ -202,7 +202,13 @@ func listening(port int) bool {
 
 func hit(t *testing.T, port int) {
 	t.Helper()
-	res, err := http.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/finance/q3")
+	hitAt(t, "127.0.0.1", port)
+}
+
+// hitAt fetches the decoy at host.
+func hitAt(t *testing.T, host string, port int) {
+	t.Helper()
+	res, err := http.Get("http://" + net.JoinHostPort(host, strconv.Itoa(port)) + "/finance/q3")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,8 +237,14 @@ type rig struct {
 // enrolled writes agent.json and the credential for a manager at url.
 func enrolled(t *testing.T, url string) string {
 	t.Helper()
+	return enrolledOn(t, url, "127.0.0.1")
+}
+
+// enrolledOn is enrolled with the decoys bound to bind.
+func enrolledOn(t *testing.T, url, bind string) string {
+	t.Helper()
 	dir := t.TempDir()
-	if err := state.Save(state.Config{Manager: url, Bind: "127.0.0.1", Dir: dir}); err != nil {
+	if err := state.Save(state.Config{Manager: url, Bind: bind, Dir: dir}); err != nil {
 		t.Fatal(err)
 	}
 	if err := state.SaveCredential(dir, credential); err != nil {
@@ -934,14 +946,47 @@ func TestHealthGoesOnlyToAManagerThatTakesIt(t *testing.T) {
 
 // With packet capture on, a hit on a decoy is followed by one upload of its
 // conversation's packets, bound to the hit's event.
+// lanAddress is an IPv4 address of an interface that is up and not loopback.
+func lanAddress(t *testing.T) string {
+	t.Helper()
+	ifaces, _ := net.Interfaces()
+	for _, ifc := range ifaces {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && !n.IP.IsLinkLocalUnicast() {
+				return n.IP.String()
+			}
+		}
+	}
+	t.Skip("no non-loopback IPv4 address to hit the decoy on")
+	return ""
+}
+
+// On Linux the hit goes over loopback and is captured by af_packet. On
+// Windows pktmon sees no loopback traffic, so the decoy listens on every
+// address and is hit on the host's own LAN address (CI-002); the dedicated
+// Windows CI step runs it alone, as pktmon is one capture per host. macOS's
+// BPF has its own tests in pcap.
 func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		// The hit goes over loopback and the upload is checked as af_packet's.
-		// pktmon (Windows) and BPF (macOS) have their own tests in pcap.
-		t.Skip("loopback capture end to end is checked on Linux")
+	backend := map[string]string{"linux": "af_packet", "windows": "pktmon"}[runtime.GOOS]
+	if backend == "" {
+		t.Skip("BPF capture is tested in pcap")
+	}
+	if runtime.GOOS == "windows" && os.Getenv("DF_PKTMON_E2E") != "1" {
+		t.Skip("run alone in CI's Windows step (DF_PKTMON_E2E=1): pktmon is one capture per host")
 	}
 	if _, ok, err := pcap.Probe(); !ok {
+		if os.Getenv("DF_REQUIRE_PRIVILEGED") == "1" {
+			t.Fatalf("DF_REQUIRE_PRIVILEGED=1, but there is no packet capture here: %v", err)
+		}
 		t.Skipf("no packet capture here: %v", err)
+	}
+	host, bind := "127.0.0.1", "127.0.0.1"
+	if runtime.GOOS == "windows" {
+		host, bind = lanAddress(t), "0.0.0.0"
 	}
 	port := freePort(t)
 	f := newManager(t, webManifest(port))
@@ -949,7 +994,7 @@ func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
 		f.health = true
 		f.pcap = &wire.PacketCapture{Snaplen: 65535, RingMB: 4, BeforeS: 5, AfterS: 1, DailyMB: 10}
 	})
-	r := start(t, enrolled(t, f.srv.URL), fast())
+	r := start(t, enrolledOn(t, f.srv.URL, bind), fast())
 	eventually(t, "listener", func() bool { return listening(port) })
 	eventually(t, "capturing", func() bool {
 		var state any
@@ -962,7 +1007,7 @@ func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
 		})
 		return state == "capturing"
 	})
-	hit(t, port)
+	hitAt(t, host, port)
 	var ups []wire.CaptureUpload
 	eventually(t, "a capture uploaded", func() bool {
 		f.get(func(f *manager) { ups = slices.Clone(f.captures) })
@@ -970,7 +1015,7 @@ func TestPacketCaptureUploadsTheSliceAroundAHit(t *testing.T) {
 	})
 	var evs []wire.Event
 	f.get(func(f *manager) { evs = slices.Clone(f.events) })
-	if ups[0].Event != evs[0].ID || ups[0].Packets < 3 || ups[0].Backend != "af_packet" {
+	if ups[0].Event != evs[0].ID || ups[0].Packets < 3 || ups[0].Backend != backend {
 		t.Fatalf("upload %+v for events %+v", ups[0], evs)
 	}
 	zr, err := gzip.NewReader(bytes.NewReader(ups[0].Data))

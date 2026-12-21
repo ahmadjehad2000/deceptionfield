@@ -69,7 +69,7 @@ def test_overview_ranks_two_clients(tenants):
     assert (rows[1]["worst_severity"], rows[1]["open_incidents"]) == (None, 0)
 
 
-def test_overview_query_count_constant(tenants):
+def test_overview_query_count_constant(tenants, quiet_heartbeat):
     """Four more clients, each with a site, a sensor, an incident, a token and a destination: the same queries."""
     http = login(tenants.users["boss"])
     destination("soc", "slack", url_file="soc.url")

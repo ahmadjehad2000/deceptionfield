@@ -27,5 +27,167 @@
     {"text": "uptime_in_days:41\r", "source": "Redis's fixed uptime"},
     {"text": "3rd floor, finance", "source": "the printer's fixed location"},
     {"text": "10.0.0.5\r", "source": "the Telnet shell's fixed last sign-in address"}
-  ]
+  ],
+  "constants": {
+    "about": "Tokens of 10 or more characters that the fingerprint suite allows in every persona's answer (WIRE-031): protocol keywords, field and header names, and values every real install sends alike. Any other long token alike under all personas fails the suite.",
+    "http": {
+      "reason": "HTTP header names and media types",
+      "tokens": [
+        "Content-Length:",
+        "Content-Type:",
+        "Cache-Control:",
+        "application/json",
+        "charset=UTF-8"
+      ]
+    },
+    "mysql": {
+      "reason": "the authentication plugin every MySQL 8 server offers by default",
+      "tokens": [
+        "mysql_native_password"
+      ]
+    },
+    "redis": {
+      "reason": "INFO section and field names, and fields of a standalone primary on its default port",
+      "tokens": [
+        "Persistence",
+        "Replication",
+        "arch_bits:64",
+        "connected_slaves:0",
+        "redis_mode:standalone",
+        "role:master",
+        "tcp_port:6379"
+      ]
+    },
+    "kube-api": {
+      "reason": "Kubernetes API field and header names, and the platform of every node pool we claim",
+      "tokens": [
+        "X-Kubernetes-Pf-Flowschema-Uid:",
+        "X-Kubernetes-Pf-Prioritylevel-Uid:",
+        "gitTreeState",
+        "gitVersion",
+        "linux/amd64"
+      ]
+    },
+    "elasticsearch": {
+      "reason": "the root endpoint's field names and product header",
+      "tokens": [
+        "Elasticsearch",
+        "X-elastic-product:",
+        "build_date",
+        "build_flavor",
+        "build_hash",
+        "build_snapshot",
+        "build_type",
+        "cluster_name",
+        "cluster_uuid",
+        "lucene_version",
+        "minimum_index_compatibility_version",
+        "minimum_wire_compatibility_version"
+      ]
+    },
+    "postgres": {
+      "reason": "ParameterStatus names every PostgreSQL server sends at startup",
+      "tokens": [
+        "client_encoding",
+        "integer_datetimes",
+        "is_superuser",
+        "server_encoding",
+        "session_authorization",
+        "standard_conforming_strings"
+      ]
+    },
+    "mongodb": {
+      "reason": "field names of every MongoDB hello reply",
+      "tokens": [
+        "connectionId",
+        "isWritablePrimary",
+        "logicalSessionTimeoutMinutes",
+        "maxBsonObjectSize",
+        "maxMessageSizeBytes",
+        "maxWireVersion",
+        "maxWriteBatchSize",
+        "minWireVersion"
+      ]
+    },
+    "docker-api": {
+      "reason": "Docker Engine API header and field names",
+      "tokens": [
+        "Api-Version:",
+        "Architecture",
+        "Containers",
+        "ContainersRunning",
+        "Docker-Experimental:",
+        "KernelVersion",
+        "OperatingSystem",
+        "ServerVersion"
+      ]
+    },
+    "memcached": {
+      "reason": "stats names, and libevent 2.1.12, the version every persona distro ships (Ubuntu 22.04 and 24.04, Debian 12, Rocky 9)",
+      "tokens": [
+        "2.1.12-stable",
+        "curr_connections",
+        "curr_items",
+        "limit_maxbytes",
+        "pointer_size",
+        "total_connections"
+      ]
+    },
+    "ipp": {
+      "reason": "IPP attribute names and media types",
+      "tokens": [
+        "application/ipp",
+        "application/pdf",
+        "attributes-charset",
+        "attributes-natural-language",
+        "document-format-supported",
+        "ipp-versions-supported",
+        "printer-info",
+        "printer-is-accepting-jobs",
+        "printer-location",
+        "printer-make-and-model",
+        "printer-name",
+        "printer-state",
+        "printer-uri-supported"
+      ]
+    },
+    "adb": {
+      "reason": "a feature every ADB daemon since Android 7 announces",
+      "tokens": [
+        "features=shell_v2"
+      ]
+    },
+    "smtp": {
+      "reason": "extensions every Postfix announces by default",
+      "tokens": [
+        "250-8BITMIME",
+        "250-ENHANCEDSTATUSCODES",
+        "250-PIPELINING"
+      ]
+    },
+    "ollama": {
+      "reason": "field names of the tags endpoint",
+      "tokens": [
+        "modified_at",
+        "parameter_size",
+        "quantization_level"
+      ]
+    },
+    "openai-api": {
+      "reason": "a field name vLLM's model list carries",
+      "tokens": [
+        "max_model_len"
+      ]
+    },
+    "comfyui": {
+      "reason": "field names of system_stats and the CUDA allocator ComfyUI reports by default",
+      "tokens": [
+        "comfyui_version",
+        "cudaMallocAsync",
+        "embedded_python",
+        "python_version",
+        "vram_total"
+      ]
+    }
+  }
 }

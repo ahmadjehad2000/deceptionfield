@@ -350,7 +350,7 @@ func TestJunctionIsModifyAndTargetUntouched(t *testing.T) {
 
 func TestMissingFolderFailsThenRetries(t *testing.T) {
 	r := newRig(t)
-	r.m.dirs[locationDocuments] = filepath.Join(r.docs, "missing")
+	r.m.dirs[locationDocuments] = filepath.Join(r.docs, "gone", "missing") // its parent is missing too
 	r.place(t, placement("p1", "a.txt", "documents"))
 	st := r.state(t, "p1")
 	if st.State != "failed" || st.Reason == "" || len(st.Reason) > 80 || strings.ContainsAny(st.Reason, `/\`) {
@@ -360,14 +360,14 @@ func TestMissingFolderFailsThenRetries(t *testing.T) {
 	if st := r.state(t, "p1"); st.State != "failed" || len(r.events()) != 0 {
 		t.Fatalf("%+v %+v", st, r.events())
 	}
-	if err := os.Mkdir(filepath.Join(r.docs, "missing"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(r.docs, "gone", "missing"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	r.m.Check()
 	if st := r.state(t, "p1"); st != (wire.FileState{State: "present"}) {
 		t.Fatalf("retry did not place: %+v", st)
 	}
-	r.wantPresent(t, filepath.Join(r.docs, "missing", "a.txt"))
+	r.wantPresent(t, filepath.Join(r.docs, "gone", "missing", "a.txt"))
 	if len(r.events()) != 0 {
 		t.Fatalf("a retry is not drift: %+v", r.events())
 	}
@@ -1024,4 +1024,19 @@ func TestADecoyFileLooksSavedLongAgoAndKeepsItsDate(t *testing.T) {
 	if other.Equal(fi.ModTime()) {
 		t.Fatal("two decoys share a date")
 	}
+}
+
+// WIRE-003: on Linux the documents folder (/srv/share) is made when its parent
+// exists, so the default plan's files land on a fresh server.
+func TestDocumentsFolderIsMadeWhenItsParentExists(t *testing.T) {
+	if !createDocuments {
+		t.Skip("the documents folder always exists on this OS")
+	}
+	r := newRig(t)
+	r.m.dirs[locationDocuments] = filepath.Join(r.docs, "share")
+	r.place(t, placement("p1", "a.txt", "documents"))
+	if st := r.state(t, "p1"); st != (wire.FileState{State: "present"}) {
+		t.Fatalf("want present, got %+v", st)
+	}
+	r.wantPresent(t, filepath.Join(r.docs, "share", "a.txt"))
 }

@@ -228,7 +228,7 @@ def test_api_rejects_slugs_outside_the_manifest_name_rule(tenants, slug):
     assert AuditEvent.objects.count() == before
 
 
-def test_clients_list_uses_bounded_subqueries(tenants, django_assert_max_num_queries):
+def test_clients_list_uses_bounded_subqueries(tenants, django_assert_max_num_queries, quiet_heartbeat):
     """GET /clients counts per client with correlated subqueries instead of joining every observation."""
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
@@ -246,7 +246,7 @@ def test_clients_list_uses_bounded_subqueries(tenants, django_assert_max_num_que
     assert listing and not any("COUNT(DISTINCT" in sql.upper() for sql in listing)
 
 
-def test_clients_list_has_coverage(tenants, django_assert_max_num_queries):
+def test_clients_list_has_coverage(tenants, django_assert_max_num_queries, quiet_heartbeat):
     http = login(tenants.users["boss"])
     Client.objects.filter(pk="a").update(profile={"industry": "finance", "size": "small", "environment": ["windows-ad", "aws"]})
     Client.objects.filter(pk="default").update(profile={"industry": "legal", "size": "small", "environment": []})

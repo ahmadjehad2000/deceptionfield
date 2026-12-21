@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"net"
 	"strconv"
 	"strings"
 	"time"
@@ -302,9 +303,31 @@ func contentText(v any) string {
 	return ""
 }
 
-// ollamaTags lists the models, pulled when the persona says.
+// ollamaModel is a model as the public registry has it: its name, size and
+// digest are the registry's, alike on every install that pulled it.
+type ollamaModel struct {
+	name, family, params string
+	size                 int64
+	digest               string
+}
+
+var (
+	llama31  = ollamaModel{"llama3.1:8b", "llama", "8.0B", 4920753328, "42182419e9508c30c4b1fe55015f06b65f4ca4b9e28a744be55008d21998a093"}
+	qwen25c7 = ollamaModel{"qwen2.5-coder:7b", "qwen2", "7.6B", 4683087332, "2b0496514337a3d5901f1d253d01726c890b721e891335a56d6e08cedf3e2cb0"}
+	// ollamaModels are the sets a persona may have pulled, newest first.
+	ollamaModels = [][]ollamaModel{{llama31, qwen25c7}, {qwen25c7, llama31}, {llama31}, {qwen25c7}}
+)
+
+// ollamaTags lists the persona's models, the first pulled when the persona
+// says and each later one some days after.
 func ollamaTags(p *Persona) string {
-	return fmt.Sprintf(`{"models":[{"name":"llama3.1:8b","model":"llama3.1:8b","modified_at":"%s","size":4920753328,"digest":"42182419e9508c30c4b1fe55015f06b65f4ca4b9e28a744be55008d21998a093","details":{"format":"gguf","family":"llama","parameter_size":"8.0B","quantization_level":"Q4_K_M"}},{"name":"qwen2.5-coder:7b","model":"qwen2.5-coder:7b","modified_at":"%s","size":4683087332,"digest":"2b0496514337a3d5901f1d253d01726c890b721e891335a56d6e08cedf3e2cb0","details":{"format":"gguf","family":"qwen2","parameter_size":"7.6B","quantization_level":"Q4_K_M"}}]}`, p.Pulled.Format(time.RFC3339Nano), p.Pulled.Add(18*24*time.Hour+3*time.Hour).Format(time.RFC3339Nano))
+	var parts []string
+	for i, m := range ollamaModels[p.Models] {
+		at := p.Pulled.Add(time.Duration(i) * (18*24*time.Hour + 3*time.Hour))
+		parts = append(parts, fmt.Sprintf(`{"name":"%s","model":"%s","modified_at":"%s","size":%d,"digest":"%s","details":{"format":"gguf","family":"%s","parameter_size":"%s","quantization_level":"Q4_K_M"}}`,
+			m.name, m.name, at.Format(time.RFC3339Nano), m.size, m.digest, m.family, m.params))
+	}
+	return `{"models":[` + strings.Join(parts, ",") + `]}`
 }
 
 func serveOllama(cv *conv, h hit) *wire.Detail {
@@ -398,13 +421,21 @@ func serveOpenAIAPI(cv *conv, h hit) *wire.Detail {
 	})
 }
 
+// comfyServer is aiohttp's Server header: the Python it runs on, major and
+// minor only, and the persona's aiohttp.
+func comfyServer(p *Persona) string {
+	major, rest, _ := strings.Cut(p.Python, ".")
+	minor, _, _ := strings.Cut(rest, ".")
+	return "Python/" + major + "." + minor + " aiohttp/" + p.Aiohttp
+}
+
 func serveComfyUI(cv *conv, h hit) *wire.Detail {
-	return serveWeb(cv, "comfyui", "Python/3.11 aiohttp/3.9.5", func(r *webRequest, w *webState) webReply {
+	p := cv.persona()
+	return serveWeb(cv, "comfyui", comfyServer(p), func(r *webRequest, w *webState) webReply {
 		switch r.path {
 		case "/":
 			return webReply{status: 200, ctype: "text/html", body: "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>ComfyUI</title><link rel=\"stylesheet\" href=\"./style.css\"></head><body class=\"litegraph\"><div id=\"vue-app\"></div><script type=\"module\" src=\"./assets/index.js\"></script></body></html>"}
 		case "/system_stats":
-			p := cv.persona()
 			return jsonReply(200, fmt.Sprintf(`{"system":{"os":"posix","python_version":"%s","embedded_python":false,"comfyui_version":"%s"},"devices":[{"name":"cuda:0 %s : cudaMallocAsync","type":"cuda","index":0,"vram_total":%d,"vram_free":%d}]}`,
 				p.Python, p.Comfy, p.GPU, p.VRAM, p.VRAM-int64(1+time.Now().Second()%7)*301989888))
 		case "/queue":
@@ -556,7 +587,7 @@ func serveIPP(cv *conv, h hit) *wire.Detail {
 		if (op == 0x0002 || op == 0x0005 || op == 0x0006) && !cv.research {
 			status = 0x0401 // client-error-forbidden
 		}
-		return webReply{status: 200, ctype: "application/ipp", body: string(ippResponse(r.body[0], r.body[1], status, r.body[4:8], op, cv.persona()))}
+		return webReply{status: 200, ctype: "application/ipp", body: string(ippResponse(r.body[0], r.body[1], status, r.body[4:8], op, cv.persona(), hostPort(cv.local)))}
 	})
 }
 
@@ -597,7 +628,20 @@ func ippAttributes(b []byte) (map[string]string, int) {
 	return out, 0
 }
 
-func ippResponse(major, minor byte, status uint16, requestID []byte, op uint16, p *Persona) []byte {
+// hostPort is the decoy's own address as a URI authority: host and port, an
+// IPv6 host in brackets.
+func hostPort(addr net.Addr) string {
+	if addr == nil {
+		return "127.0.0.1:631"
+	}
+	host, port, err := net.SplitHostPort(addr.String())
+	if err != nil {
+		return addr.String()
+	}
+	return net.JoinHostPort(host, port)
+}
+
+func ippResponse(major, minor byte, status uint16, requestID []byte, op uint16, p *Persona, self string) []byte {
 	out := []byte{major, minor}
 	out = binary.BigEndian.AppendUint16(out, status)
 	out = append(out, requestID...)
@@ -613,7 +657,9 @@ func ippResponse(major, minor byte, status uint16, requestID []byte, op uint16, 
 	attr(0x48, "attributes-natural-language", "en-us")
 	if status == 0 && op == 0x000B {
 		out = append(out, 0x04)
-		attr(0x45, "printer-uri-supported", "ipp://localhost:631/ipp/print")
+		// The address the client reached, as a network printer reports it;
+		// never "localhost", which no printer on a LAN says (WIRE-031).
+		attr(0x45, "printer-uri-supported", "ipp://"+self+"/ipp/print")
 		attr(0x42, "printer-name", p.Printer[0])
 		attr(0x41, "printer-make-and-model", p.Printer[1])
 		attr(0x41, "printer-location", p.Printer[2])

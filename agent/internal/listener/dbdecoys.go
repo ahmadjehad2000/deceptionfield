@@ -618,9 +618,10 @@ func memcachedStats(p *Persona) string {
 	up := int64(p.UptimeDays)*86400 + int64(p.Seed%86400) + int64(time.Since(p.LastLogin).Seconds())
 	rate := int64(20 + p.Seed%300) // gets per second
 	gets := up * rate
+	used := p.MemLimit * int64(55+p.Seed%40) / 100 // a warm cache, never past its limit
 	return fmt.Sprintf("STAT pid %d\r\nSTAT uptime %d\r\nSTAT time %d\r\nSTAT version %s\r\nSTAT libevent 2.1.12-stable\r\n"+
 		"STAT pointer_size 64\r\nSTAT curr_connections %d\r\nSTAT total_connections %d\r\nSTAT cmd_get %d\r\nSTAT cmd_set %d\r\n"+
-		"STAT get_hits %d\r\nSTAT bytes %d\r\nSTAT curr_items %d\r\nSTAT limit_maxbytes 1073741824\r\nSTAT threads 4\r\nEND\r\n",
+		"STAT get_hits %d\r\nSTAT bytes %d\r\nSTAT curr_items %d\r\nSTAT limit_maxbytes %d\r\nSTAT threads 4\r\nEND\r\n",
 		p.PIDs[0]+300, up, time.Now().Unix(), p.Memcached, 8+p.Seed%30, up/4+int64(p.Seed%1000), gets, gets/9,
-		gets*88/100, 200000000+int64(p.Seed%400000000), 100000+int64(p.Seed%500000))
+		gets*88/100, used, used/int64(300+p.Seed%1500), p.MemLimit)
 }

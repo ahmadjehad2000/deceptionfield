@@ -578,7 +578,9 @@ func (m *Manager) resolve(p wire.Placement) (string, string) {
 // over the decoy, so the decoy is never seen half written. Whatever stood at
 // the path that is not a regular file (a symlink, junction, folder or FIFO)
 // is removed first; os.Remove never follows a link. A configured shared
-// folder is created when missing; the documents folder must exist.
+// folder is created when missing. The documents folder is created only where
+// createDocuments says so, and only its last level: on Linux /srv/share when
+// /srv exists, never a tree on a host that lacks it (WIRE-003).
 //
 // The temp file's identity is taken from its own handle and recorded before
 // the rename, which keeps the identity, so a crash in between never leaves
@@ -587,6 +589,10 @@ func (m *Manager) put(f *file) (fs.FileMode, error) {
 	dir := filepath.Dir(f.path)
 	if shared := m.dirs[locationShared]; shared != "" && dir == filepath.Clean(shared) {
 		if err := os.MkdirAll(dir, 0o755); err != nil { // #nosec G301 -- a shared folder others must read
+			return 0, err
+		}
+	} else if docs := m.dirs[locationDocuments]; createDocuments && docs != "" && dir == filepath.Clean(docs) {
+		if err := os.Mkdir(dir, 0o755); err != nil && !errors.Is(err, fs.ErrExist) { // #nosec G301 -- others must read it
 			return 0, err
 		}
 	}

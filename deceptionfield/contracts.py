@@ -32,8 +32,18 @@ CAPABILITIES = {"http": _HTTP, "https": _HTTP, "tcp": ["connect", "banner"],
                 **{protocol: ["connect"] for protocol in SERVICE_PROTOCOLS},
                 # Someone asked the LAN where a decoy address is (ARP); someone answered a bait name.
                 "decoy-host": ["probe"], "poison-watch": ["query"]}
-PATH_PATTERN = r"^/[a-zA-Z0-9/_-]{0,96}$"
-RoutePath = Annotated[str, Field(pattern=PATH_PATTERN)]
+# Dots allowed: the URLs scanners probe have extensions (/.env, /backup.zip, /.git/config) (WIRE-005).
+PATH_PATTERN = r"^/[a-zA-Z0-9/._-]{0,96}$"
+
+
+def _route_path(value):
+    """No `.` or `..` segment and no empty one: a decoy path is one plain URL, never a way up a tree."""
+    if any(part in (".", "..") for part in value.split("/")[1:]) or "//" in value:
+        raise ValueError("path must not contain '.' or '..' segments or '//'")
+    return value
+
+
+RoutePath = Annotated[str, Field(pattern=PATH_PATTERN), AfterValidator(_route_path)]
 # Below 1024 only on a sensor that can bind it: an agent says `privileged-ports` (wire.for_capabilities).
 Port = Annotated[int, Field(ge=1, le=65535)]
 PRIVILEGED_PORT = 1024

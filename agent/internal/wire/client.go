@@ -161,7 +161,7 @@ func (c *Client) post(ctx context.Context, op, credential string, in, out any) e
 	case res.StatusCode == http.StatusForbidden:
 		return ErrRejected
 	case res.StatusCode == http.StatusUnprocessableEntity:
-		return ErrContract
+		return contractError(res.Body)
 	case res.StatusCode == http.StatusNotFound:
 		return ErrMissing
 	case res.StatusCode == http.StatusTooManyRequests:
@@ -173,4 +173,26 @@ func (c *Client) post(ctx context.Context, op, credential string, in, out any) e
 		return fmt.Errorf("wire: %s: unreadable response: %w", op, err)
 	}
 	return nil
+}
+
+// contractError is ErrContract with the manager's reason when it gave one
+// (which field and why, never the value), so the agent's log says what was
+// refused. The reason is cut to 200 printable characters.
+func contractError(body io.Reader) error {
+	var answer struct {
+		Error string `json:"error"`
+	}
+	if json.NewDecoder(io.LimitReader(body, 4<<10)).Decode(&answer) != nil || answer.Error == "" {
+		return ErrContract
+	}
+	reason := []rune(strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, answer.Error))
+	if len(reason) > 200 {
+		reason = reason[:200]
+	}
+	return fmt.Errorf("%w: %s", ErrContract, string(reason))
 }

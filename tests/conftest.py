@@ -74,3 +74,13 @@ def site_with_sensor(db):
 
     token = services.enroll("north", "build", "default")
     return Site.objects.get(pk="north"), Sensor.objects.get(pk="build"), token
+
+
+@pytest.fixture
+def quiet_heartbeat(monkeypatch):
+    """For tests that count a request's queries: the manager writes its heartbeat from whichever request comes once
+    a minute (upkeep.beat), which would add that write to a count at random."""
+    import time
+
+    from deceptionfield import upkeep
+    monkeypatch.setitem(upkeep._last_beat, "manager", time.monotonic() + 10 ** 6)

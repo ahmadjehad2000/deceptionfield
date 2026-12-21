@@ -67,9 +67,9 @@ func redisInfo(p *Persona) string {
 	return fmt.Sprintf("# Server\r\nredis_version:%s\r\nredis_mode:standalone\r\nos:Linux %s x86_64\r\narch_bits:64\r\n"+
 		"process_id:%d\r\ntcp_port:6379\r\nuptime_in_seconds:%d\r\nuptime_in_days:%d\r\n# Clients\r\nconnected_clients:%d\r\n"+
 		"# Memory\r\nused_memory_human:%d.%02dM\r\n# Persistence\r\nrdb_last_save_time:%d\r\n# Replication\r\nrole:master\r\n"+
-		"connected_slaves:0\r\n# Keyspace\r\ndb0:keys=4,expires=1,avg_ttl=0\r\n", p.Redis, p.Kernel, p.PIDs[1]-120,
+		"connected_slaves:0\r\n# Keyspace\r\ndb0:keys=%d,expires=%d,avg_ttl=0\r\n", p.Redis, p.Kernel, p.PIDs[1]-120,
 		p.UptimeDays*86400+int(p.Seed%86400), p.UptimeDays, 2+int(p.Seed%5), 1+int(p.Seed%7), int(p.Seed>>16%100),
-		time.Now().Add(-time.Duration(p.Seed%3600)*time.Second).Unix())
+		time.Now().Add(-time.Duration(p.Seed%3600)*time.Second).Unix(), p.RedisKeys, p.RedisKeys/7)
 }
 
 func serveRedis(cv *conv, h hit) *wire.Detail {

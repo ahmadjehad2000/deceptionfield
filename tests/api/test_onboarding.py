@@ -29,7 +29,7 @@ def put(client, path, body):
 def test_plan_follows_industry_and_environment(tenants):
     admin = http(tenants.users["admin_a"])
     body = admin.get("/api/v1/clients/a/plan").json()
-    assert body["saved"] is False and len(body["items"]) == 6
+    assert body["saved"] is False and len(body["items"]) == 8
     assert body["coverage"] == [{"surface": "network", "status": "available"},
                                 {"surface": "endpoint", "status": "available"}]
     response = put(admin, "profile", PROFILE)
@@ -54,7 +54,7 @@ def test_coverage(environment, extra):
 def test_every_template_passes_PlanItem(industry):
     items = decoys.template_plan("N" * 120, industry)
     onboarding.Plan(items=items)
-    assert [item["audience"] for item in items] == ["restricted"] * 6
+    assert [item["audience"] for item in items] == ["restricted"] * 8
     assert [item["surface"] for item in items].count("endpoint") == 2
     # An intruder must not be able to tell a template from a real document.
     assert not re.search("synthetic|fake|decoy|honeypot|dummy|example", str(items), re.IGNORECASE)
@@ -72,7 +72,7 @@ def test_saved_plan_is_returned(tenants):
     body = admin.get("/api/v1/clients/a/plan").json()
     assert body["saved"] is True and body["items"] == [ITEM]
     assert onboarding.plan_for(Client.objects.get(pk="a")) == [ITEM]
-    assert len(onboarding.plan_for(Client.objects.get(pk="b"))) == 6
+    assert len(onboarding.plan_for(Client.objects.get(pk="b"))) == 8
     event = AuditEvent.objects.get(action="client.plan")
     assert event.client_id == "a" and event.detail == {"items": ["notes"]}
 
@@ -88,7 +88,8 @@ def test_unrecognised_stored_profile_falls_back(tenants):
 def test_duplicate_path_422(tenants):
     admin = http(tenants.users["admin_a"])
     for items in ([ITEM, dict(ITEM, id="two")], [ITEM, dict(ITEM, path="/two")], [],
-                  [dict(ITEM, id=f"i{n}", path=f"/{n}") for n in range(21)], [dict(ITEM, path="/a.txt")],
+                  [dict(ITEM, id=f"i{n}", path=f"/{n}") for n in range(21)], [dict(ITEM, path="/a/../b")], [dict(ITEM, path="/./a")], [dict(ITEM, path="/a//b")],
+                  [dict(ITEM, path="/..")],
                   [dict(ITEM, text="a\x00b")], [dict(ITEM, title="\ud800")], [dict(ITEM, extra=1)]):
         response = put(admin, "plan", {"items": items})
         assert response.status_code == 422, items
@@ -158,3 +159,11 @@ def test_profile_is_null_until_saved_then_readable_by_any_role(tenants):
 def test_unrecognised_stored_profile_reads_as_null(tenants):
     Client.objects.filter(pk="a").update(profile={"industry": "mining"})
     assert http(tenants.users["boss"]).get("/api/v1/clients/a/profile").json() is None
+
+
+def test_decoy_urls_may_have_extensions(tenants):
+    """WIRE-005: the URLs scanners probe have extensions and leading dots; a plan may place decoys at them."""
+    admin = http(tenants.users["admin_a"])
+    items = [dict(ITEM, id=f"i{n}", path=path) for n, path in
+             enumerate(("/.env", "/.git/config", "/finance/payroll.csv", "/backup.zip"))]
+    assert put(admin, "plan", {"items": items}).status_code == 200

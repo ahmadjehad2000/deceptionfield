@@ -1,6 +1,8 @@
 import base64
 from datetime import timedelta
 import binascii
+import logging
+import re
 
 from django.http import JsonResponse
 from django.utils import timezone
@@ -8,7 +10,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 from ipaddress import IPv4Address, IPv6Address
 
-from pydantic import AwareDatetime, Field, model_validator
+from pydantic import AwareDatetime, Field, ValidationError, model_validator
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
@@ -184,6 +186,22 @@ class OutsideClock(ValueError):
     pass
 
 
+logger = logging.getLogger(__name__)
+GENERIC_REFUSAL = "Batch or status outside contract or quota"
+
+
+def refusal(error: ValueError) -> str:
+    """What a 422 says (WIRE-042): the first contract error's place in the body and pydantic's message, never the
+    value it was given; else the refusal's own text. At most 200 characters."""
+    if isinstance(error, ValidationError):
+        first = error.errors(include_input=False, include_url=False, include_context=False)[0]
+        # Field names and indexes only: a union's branch shows as pydantic's own schema text, which says nothing.
+        where = ".".join(str(part) for part in first["loc"]
+                         if isinstance(part, int) or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,63}", part))
+        return (f"{where}: {first['msg']}" if where else first["msg"])[:200]
+    return (str(error) or GENERIC_REFUSAL)[:200]
+
+
 def _in_clock(events, now):
     for event in events:
         if event.observed > now + CLOCK_AHEAD:
@@ -335,10 +353,11 @@ def wire(request, operation):
                                  **({"packet_capture": own} if (own := pcap.settings_of(sensor)) else {}),
                                  "revision":revision.pk if revision else None,"generation":sensor.generation,
                                  "reset_epoch":sensor.change_set.filter(operation="reset").count()})
-    except OutsideClock as error:
-        return JsonResponse({"error": str(error)}, status=422)
-    except ValueError:
-        return JsonResponse({"error":"Batch or status outside contract or quota"},status=422)
+    except ValueError as error:
+        reason = refusal(error)
+        # A warning, so a sensor sending what the manager refuses shows in Diagnostics' recent errors.
+        logger.warning("Refused %s from sensor %s: %s", operation, sensor.name, reason)
+        return JsonResponse({"error": reason}, status=422)
     return JsonResponse({"error":"Unknown operation"},status=404)
 
 

@@ -61,7 +61,8 @@ listeners:
 
 `tests/fingerprint/tells.json` lists strings that mark a decoy as a honeypot, each with where it comes from: stock values of Cowrie and Kippo, product names no real service sends, and the fixed values Deceptionfield's own decoys used before personas. Then:
 
-- `agent/internal/listener/fingerprint_test.go` starts every protocol decoy under five personas, probes each, and fails when an answer holds a tell, or when a decoy answers alike under every persona. A decoy whose answer carries no identity of the host (VNC's version line, vsftpd's greeting, an MQTT acknowledgement) is listed with the reason, and its answers are still checked for tells. The NTLM, SQL Server, Kubernetes and SIP identities have tests of their own.
+- `agent/internal/listener/fingerprint_test.go` starts every protocol decoy under eight personas, probes each (the Kubernetes decoy through TLS, as a scanner reaches it), and fails when an answer holds a tell, or when a decoy answers alike under every persona. A decoy whose answer carries no identity of the host (VNC's version line, vsftpd's greeting, an MQTT acknowledgement) is listed with the reason, and its answers are still checked for tells. The NTLM, SQL Server, Kubernetes and SIP identities have tests of their own.
+- The same test compares the answers token by token: any run of 10 or more characters (a name, version, path or id) that is alike under all eight personas fails it, unless `constants` in `tells.json` lists it, with the reason every real install sends it (field and header names, Postfix's default extensions, the libevent every persona distro ships). A fixed value inside an answer that otherwise varies is caught this way. The current time is exempt.
 - The same file checks that personas are deterministic, never mix releases, and that fewer than 1% of 1,000 share every name and version with another.
 - `tests/test_fingerprinting.py` checks the deploy files and Cowrie's identity.
 

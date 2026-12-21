@@ -262,7 +262,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		case errors.Is(err, wire.ErrContract):
 			// Not transient, but retrying is the only way to recover once the
 			// manager is upgraded; back off rather than exit and crash-loop.
-			log.Print("agent: manager refused the report as outside its contract; check agent and manager versions")
+			log.Printf("agent: manager refused the report as outside its contract (%v); check agent and manager versions", err)
 			failures++
 			wait = l.backoff(failures)
 			if err := updates.overdue(); err != nil {

@@ -2,12 +2,15 @@ package listener
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
 	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -17,15 +20,77 @@ import (
 )
 
 // The fingerprint suite (docs/fingerprinting.md): every protocol decoy is
-// probed under several personas, and the suite fails when an answer holds a
-// known honeypot tell or one of our own former fixed values
-// (tests/fingerprint/tells.json), or when a decoy answers alike under every
-// persona, which would mark every deployment the same way.
+// probed under several personas (TLS decoys through TLS), and the suite fails
+// when an answer holds a known honeypot tell or one of our own former fixed
+// values (tests/fingerprint/tells.json), when a decoy answers alike under
+// every persona, or when a long token is alike under every persona while the
+// rest of the answer varies, unless tells.json's constants name it as what
+// every real install sends (WIRE-031).
 
 type tell struct {
 	Text            string `json:"text"`
 	Source          string `json:"source"`
 	CaseInsensitive bool   `json:"case_insensitive"`
+}
+
+// constantToken is a run the token check compares: 10 or more characters of
+// a name, version, path or id.
+var constantToken = regexp.MustCompile(`[A-Za-z0-9][A-Za-z0-9._:/+=-]{9,}`)
+
+// allowedConstants are tells.json's constants: protocol (or "http", for
+// every web decoy) to the tokens every real install sends alike.
+func allowedConstants(t *testing.T) map[string]map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "tests", "fingerprint", "tells.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Constants map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]map[string]bool{}
+	for proto, entry := range file.Constants {
+		var e struct {
+			Reason string
+			Tokens []string
+		}
+		if proto == "about" {
+			continue
+		}
+		if err := json.Unmarshal(entry, &e); err != nil || e.Reason == "" || len(e.Tokens) == 0 {
+			t.Fatalf("constants.%s needs a reason and tokens", proto)
+		}
+		out[proto] = map[string]bool{}
+		for _, tok := range e.Tokens {
+			out[proto][tok] = true
+		}
+	}
+	return out
+}
+
+// alikeTokens are the tokens found in every one of answers.
+func alikeTokens(answers []string) []string {
+	count := map[string]int{}
+	for _, a := range answers {
+		seen := map[string]bool{}
+		for _, tok := range constantToken.FindAllString(a, -1) {
+			if !seen[tok] {
+				seen[tok] = true
+				count[tok]++
+			}
+		}
+	}
+	var out []string
+	for tok, n := range count {
+		if n == len(answers) {
+			out = append(out, tok)
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 func loadTells(t *testing.T) []tell {
@@ -63,31 +128,40 @@ func fingerprintProbes() map[string]string {
 		"comfyui":       get("/system_stats"),
 		"ipp":           httpRequest("POST", "/ipp/print", string(ippRequest(0x000B)), "Content-Type: application/ipp", "Connection: close"),
 		"adb":           string(adbPacket(adbCNXN, 0x01000000, 4096, []byte("host::\x00"))),
+		"kube-api":      get("/version"),
 	}
 }
+
+// overTLS are the decoys that answer only after a TLS handshake; the suite
+// probes them through it, as a scanner does (WIRE-031).
+var overTLS = map[string]bool{"kube-api": true}
 
 // sameEverywhere are the decoys whose answer carries no identity of the host,
 // and why; each is still checked for tells.
 var sameEverywhere = map[string]string{
 	"smb": "identity is in the NTLM challenge (TestNTLMClaimsThePersona)", "rdp": "the same",
 	"ldap": "the same", "mssql": "the same, and its version in TestSQLServerVersionIsThePersonas",
-	"kube-api": "behind TLS; its version in TestKubeVersionIsThePersonas",
-	"git":      "a git server says nothing of itself before the client asks",
-	"mqtt":     "MQTT has no server identity: every broker's CONNACK is alike",
-	"dicom":    "the implementation UID and name are the toolkit's own, the same on every real install",
-	"hl7":      "an MLLP acknowledgement echoes the sender and carries no server identity",
-	"tr069":    "the ACS answers what the device sent",
-	"snmp":     "it answers no request", "sip": "a packet decoy, in TestSIPServerIsThePersonas",
+	"git":   "a git server says nothing of itself before the client asks",
+	"mqtt":  "MQTT has no server identity: every broker's CONNACK is alike",
+	"dicom": "the implementation UID and name are the toolkit's own, the same on every real install",
+	"hl7":   "an MLLP acknowledgement echoes the sender and carries no server identity",
+	"tr069": "the ACS answers what the device sent",
+	"snmp":  "it answers no request", "sip": "a packet decoy, in TestSIPServerIsThePersonas",
 	"ftp": "vsftpd greets with its version only, as every real install of it does; the version is the persona's " +
 		"distro's (3.0.5 or 3.0.3)",
 	"vnc": "the RFB version line is the protocol's, the same on every server",
 }
 
-// probeOnce sends input and reads until the decoy closes or is quiet.
-func probeOnce(addr, input string) string {
-	c, err := net.DialTimeout("tcp", addr, 2*time.Second)
+// probeOnce sends input and reads until the decoy closes or is quiet, over
+// TLS when secure.
+func probeOnce(addr, input string, secure bool) string {
+	raw, err := net.DialTimeout("tcp", addr, 2*time.Second)
 	if err != nil {
 		return ""
+	}
+	c := raw
+	if secure {
+		c = tls.Client(raw, &tls.Config{InsecureSkipVerify: true}) // #nosec G402 -- probing our own decoy's self-signed certificate
 	}
 	defer c.Close()
 	c.SetDeadline(time.Now().Add(6 * time.Second))
@@ -119,6 +193,7 @@ func withoutDate(answer string) string {
 
 func TestNoDecoyGivesItselfAwayUnderAnyPersona(t *testing.T) {
 	tells := loadTells(t)
+	allowed := allowedConstants(t)
 	probes := fingerprintProbes()
 	var stream []string
 	for _, name := range ProtocolOrder {
@@ -130,7 +205,7 @@ func TestNoDecoyGivesItselfAwayUnderAnyPersona(t *testing.T) {
 	for _, name := range stream {
 		m.Listeners = append(m.Listeners, wire.Listener{ID: name, Protocol: name, Port: intPtr(0)})
 	}
-	const personas = 5
+	const personas = 8
 	answers := map[string][]string{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
@@ -145,7 +220,7 @@ func TestNoDecoyGivesItselfAwayUnderAnyPersona(t *testing.T) {
 			wg.Add(1)
 			go func(name, addr string) {
 				defer wg.Done()
-				got := withoutDate(probeOnce(addr, probes[name]))
+				got := withoutDate(probeOnce(addr, probes[name], overTLS[name]))
 				mu.Lock()
 				answers[name] = append(answers[name], got)
 				mu.Unlock()
@@ -181,6 +256,15 @@ func TestNoDecoyGivesItselfAwayUnderAnyPersona(t *testing.T) {
 		}
 		if answers[name][0] == "" {
 			t.Errorf("%s said nothing to its probe", name)
+		}
+		for _, tok := range alikeTokens(answers[name]) {
+			if secs, err := strconv.ParseInt(tok, 10, 64); err == nil && secs > now.Unix()-600 && secs < now.Unix()+600 {
+				continue // the clock: every server says the same time in the same second
+			}
+			if !allowed[name][tok] && !(strings.HasPrefix(answers[name][0], "HTTP/") && allowed["http"][tok]) {
+				t.Errorf("%s says %q under every persona: draw it from the persona, or list it under constants.%s "+
+					"in tells.json with why every real install sends it", name, tok, name)
+			}
 		}
 	}
 	for name := range sameEverywhere {

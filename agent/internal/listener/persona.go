@@ -72,6 +72,13 @@ type Persona struct {
 	Admin      string    // the admin account in /home
 	PIDs       [3]int    // nginx, mysqld and the shell's process ids
 	TTL        int       // IP TTL of the Linux-protocol decoys; Windows-protocol ones use 128
+
+	// Drawn last, so personas drawn before these existed keep every earlier
+	// value (WIRE-031: values the token check found alike on every deployment).
+	RedisKeys int    // keys in Redis db0
+	MemLimit  int64  // memcached's -m, bytes
+	Aiohttp   string // the aiohttp ComfyUI's Server header names
+	Models    int    // the Ollama models pulled: ollamaModels[Models]
 }
 
 type distro struct {
@@ -257,6 +264,10 @@ func NewPersona(seed uint64, domain string, now time.Time) *Persona {
 	p.Admin = d.pick([]string{"ops", "admin", "deploy", "sysadmin", "devops", "it", "svc-backup", "jenkins"})
 	p.PIDs = [3]int{600 + d.n(600), 900 + d.n(900), 1800 + d.n(30000)}
 	p.TTL = 64
+	p.RedisKeys = 2 + d.n(400)
+	p.MemLimit = int64(64<<20) << d.n(5) // 64 MB (the package default) to 1 GB
+	p.Aiohttp = d.pick([]string{"3.9.5", "3.10.10", "3.10.11", "3.11.11", "3.11.13"})
+	p.Models = d.n(len(ollamaModels))
 	return p
 }
 

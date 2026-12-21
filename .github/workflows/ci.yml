@@ -418,6 +418,14 @@ jobs:
       - name: Windows file-open detection (Security log)
         if: ${{ !cancelled() }}
         run: uv run pytest -q -rs tests/test_endpoint_e2e.py -k windows_open
+      # pktmon is one capture per host, so the end-to-end capture of a decoy hit runs alone here, hit on the
+      # runner's own LAN address because pktmon sees no loopback traffic (CI-002).
+      - name: Packet capture of a decoy hit (pktmon)
+        if: ${{ !cancelled() }}
+        working-directory: agent
+        env:
+          DF_PKTMON_E2E: "1"
+        run: go test -count=1 -v -run '^TestPacketCaptureUploadsTheSliceAroundAHit$' ./internal/agent/
       # The service install command, the 2B task migration and the RMM scripts, including their service run.
       - name: Service install and RMM scripts
         if: ${{ !cancelled() }}

@@ -46,3 +46,28 @@ def test_a_small_skew_and_a_spooled_event_are_taken(agent):
     assert send(agent, now - timedelta(days=30)).status_code == 200
     assert Observation.objects.count() == 2
     assert max(o.observed for o in Observation.objects.all()) <= now + wire.CLOCK_AHEAD
+
+
+def test_a_refusal_names_where_the_batch_is_wrong_never_the_value(agent, caplog):
+    """WIRE-042: each 422 says which field and why, not one message for everything; it never echoes the value."""
+    sensor, token = agent
+    now = datetime.now(timezone.utc).isoformat()
+    good = {"version": 1, "id": str(uuid.uuid4()), "revision": sensor.desired_id, "observed": now,
+            "listener": "web", "peer": "203.0.113.9", "placement": "payroll", "action": "GET", "outcome": "served"}
+
+    def post(body):
+        return HttpClient().post("/wire/events/", body, content_type="application/json",
+                                 HTTP_AUTHORIZATION=f"Bearer {token}")
+    answers = {
+        "unknown field": post({"events": [dict(good, secretsauce="zz-value-zz")]}),
+        "too many": post({"events": [dict(good, id=str(uuid.uuid4())) for _ in range(101)]}),
+        "bad json": post("{not json"),
+        "bad peer": post({"events": [dict(good, peer="zz-value-zz")]}),
+    }
+    errors = {name: answer.json()["error"] for name, answer in answers.items()}
+    assert all(answer.status_code == 422 for answer in answers.values()), errors
+    assert errors["unknown field"].startswith("events.0.secretsauce:")
+    assert errors["too many"].startswith("events:") and errors["bad peer"].startswith("events.0.peer:")
+    assert "JSON" in errors["bad json"]
+    assert len(set(errors.values())) == 4 and not any("zz-value-zz" in e for e in errors.values())
+    assert "Refused events from sensor build" in caplog.text

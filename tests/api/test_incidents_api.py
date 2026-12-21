@@ -252,7 +252,7 @@ def _queries(http, path):
     return len(captured)
 
 
-def test_list_and_detail_query_counts_do_not_grow(tenants):
+def test_list_and_detail_query_counts_do_not_grow(tenants, quiet_heartbeat):
     http = login(tenants.users["boss"])
     incident = incident_of(tenants.findings["a1"])
     list_before = _queries(http, f"{API}/incidents")

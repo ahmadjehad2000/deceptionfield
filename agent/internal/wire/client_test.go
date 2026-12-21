@@ -243,3 +243,33 @@ func TestFileShapes(t *testing.T) {
 		t.Fatalf("%s", b)
 	}
 }
+
+// WIRE-042: a 422 carries the manager's reason, cut and printable, and is
+// still ErrContract; an answer without one is the bare error.
+func TestContractErrorCarriesTheManagersReason(t *testing.T) {
+	for body, want := range map[string]string{
+		`{"error":"events.0.peer: Input is not a valid IPv4 address"}`: ErrContract.Error() + ": events.0.peer: Input is not a valid IPv4 address",
+		`{"error":"a\nb"}`: ErrContract.Error() + ": a b",
+		`not json`:         ErrContract.Error(),
+		`{"error":""}`:     ErrContract.Error(),
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(422)
+			w.Write([]byte(body))
+		}))
+		_, err := NewClient(srv.URL, nil).Send(context.Background(), "c", nil)
+		srv.Close()
+		if !errors.Is(err, ErrContract) || err.Error() != want {
+			t.Errorf("%s: got %v", body, err)
+		}
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(422)
+		w.Write([]byte(`{"error":"` + strings.Repeat("x", 500) + `"}`))
+	}))
+	defer srv.Close()
+	_, err := NewClient(srv.URL, nil).Send(context.Background(), "c", nil)
+	if len(err.Error()) != len(ErrContract.Error())+2+200 {
+		t.Errorf("not cut to 200: %d", len(err.Error()))
+	}
+}

@@ -46,7 +46,7 @@ def test_deploy_creates_prefixed_site_sensor_and_revision(tenants, monkeypatch, 
     manifest = Revision.objects.get(sensor=sensor).manifest
     assert sensor.desired_id and manifest["listeners"] == [
         {"id": "web", "protocol": "http", "port": 18721, "banner": "", "peer_topology": "direct"}]
-    assert len(manifest["placements"]) == len(manifest["assets"]) == 4
+    assert len(manifest["placements"]) == len(manifest["assets"]) == 6
     assert {item["owner"] for item in manifest["placements"]} == {"A"}
     assert body["try_path"] == manifest["placements"][0]["path"]
     assert body["command"] == (
