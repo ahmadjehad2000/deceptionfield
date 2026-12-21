@@ -107,6 +107,11 @@ def _drop_dead_invitations(user):
 
 def create_client(actor, slug, name, profile=None):
     _check_slug(slug)
+    name = (name or "").strip()
+    if not name:  # Every client has a name people read: reports, usage and the console show it (OPS-007).
+        raise ValueError("A client needs a name")
+    if len(name) > 120:
+        raise ValueError("A client name is at most 120 characters")
     with transaction.atomic():
         organization = _organization()
         _require_org_admin(actor)
@@ -169,8 +174,9 @@ def unarchive_client(actor, slug):
 
 def set_client_quota(actor, slug, quota):
     """Set a client's retained-observation quota (the sum across its sites). Admin-only; audited."""
-    if isinstance(quota, bool) or not isinstance(quota, int) or quota < 0:
-        raise ValueError("Quota must be a whole number of at least 0")
+    # At least 1, as a site's: 0 would refuse every event of the client without saying so (OPS-013).
+    if isinstance(quota, bool) or not isinstance(quota, int) or quota < 1:
+        raise ValueError("Quota must be a whole number of at least 1")
     with transaction.atomic():
         _organization()
         _require_org_admin(actor)

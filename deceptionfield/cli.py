@@ -31,16 +31,25 @@ def run_tenancy(args):
         elif args.action == "client":
             if args.sub == "create":
                 tenancy.create_client(actor, args.slug, args.name)
+                print(f"Created client {args.slug}")  # Every change says what it did (OPS-004).
             elif args.sub == "quota":
                 tenancy.set_client_quota(actor, args.slug, args.quota)
+                print(f"Client {args.slug}: at most {args.quota} retained observations")
             elif args.sub == "unarchive":
                 tenancy.unarchive_client(actor, args.slug)
+                print(f"Unarchived client {args.slug}")
             else:
                 tenancy.archive_client(actor, args.slug)
+                print(f"Archived client {args.slug}; `client unarchive {args.slug}` brings it back")
+                if args.slug == "default":  # The client a single-mode install was made with (OPS-011).
+                    print("warning: default is the client the install was created with; its sites grant nothing "
+                          "and its sensors are refused until it is unarchived", file=sys.stderr)
         elif args.action == "site":
-            tenancy.create_site(actor, args.client, args.slug)
+            site = tenancy.create_site(actor, args.client, args.slug)
+            print(f"Created site {site.name} for client {args.client}")
         elif args.action == "org":
             tenancy.set_mode(actor, args.mode)
+            print(f"Organization mode: {args.mode}")
         else:
             username = args.username
             try:
@@ -50,8 +59,15 @@ def run_tenancy(args):
             if args.action == "grant":
                 tenancy.grant(actor, user, org_role=args.org_role, client=args.client, client_role=args.client_role,
                               site=args.site, site_role=args.site_role)
+                print(f"Granted {username}: " + ", ".join(
+                    part for part in (args.org_role and f"organization {args.org_role}",
+                                      args.client_role and f"client {args.client} {args.client_role}",
+                                      args.site_role and f"site {args.site} {args.site_role}") if part))
             else:
                 tenancy.revoke(actor, user, org=args.org, client=args.client, site=args.site)
+                print(f"Revoked {username}'s " + ("organization role" if args.org else
+                                                    f"access to client {args.client}" if args.client else
+                                                    f"access to site {args.site}"))
     except (PermissionError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(1) from None
@@ -188,8 +204,13 @@ def run_research_export(args):
     from . import research
     from .models import Client
 
+    if args.client and not Client.objects.filter(pk=args.client).exists():  # Not an empty export (OPS-150).
+        raise ValueError(f"Unknown client: {args.client}")
     clients = [args.client] if args.client else list(Client.objects.values_list("pk", flat=True))
-    since = datetime.fromisoformat(args.since).replace(tzinfo=timezone.utc) if args.since else None
+    try:
+        since = datetime.strptime(args.since, "%Y-%m-%d").replace(tzinfo=timezone.utc) if args.since else None
+    except ValueError:
+        raise ValueError(f"--since is a date as YYYY-MM-DD, not {args.since!r}") from None
     text = research.export(clients, since, args.passwords, args.format)
     if args.out:
         args.out.write_text(text, encoding="utf-8")
@@ -257,7 +278,7 @@ def run_detections(args):
         problems = detections.validate_files(args.directory)
         for path, error in problems:
             print(f"{path}:{error.line or 1}: {error}", file=sys.stderr)
-        count = len(detections.files(args.directory))
+        count = len(detections.paths(args.directory))
         print(f"{count - len(problems)} of {count} detections valid")
         if problems:
             raise SystemExit(1)
@@ -272,12 +293,14 @@ def run_detections(args):
         print(f"{detections.export(args.directory)} detections written to {args.directory}")
 
 
-def main():
-    parser = argparse.ArgumentParser(prog="deceptionfield")
-    parser.add_argument("--config", type=Path)
-    commands = parser.add_subparsers(dest="action", required=True)
-    commands.add_parser("migrate")
-    init = commands.add_parser("init")
+def _parser():
+    parser = argparse.ArgumentParser(prog="deceptionfield", epilog="An expected failure prints one `error:` line and "
+                                     "exits 1; set DF_DEBUG=1 for the traceback.")
+    parser.add_argument("--config", type=Path, help="The manager (or sensor) config file, manager.toml")
+    commands = parser.add_subparsers(dest="action", required=True, metavar="COMMAND")
+    # Every command has a line of help (OPS-001).
+    commands.add_parser("migrate", help="Apply the database migrations")
+    init = commands.add_parser("init", help="Write a new install's config, keys and secrets into a folder")
     init.add_argument("base", type=Path)
     init.add_argument("--host", action="append", default=[])
     init.add_argument("--first-run", action="store_true", help="Do not create operator.pass; make the first administrator with a setup code")
@@ -287,57 +310,62 @@ def main():
     init.add_argument("--secure-cookies", action="store_true", help="Sign-in cookies over HTTPS only (a public console)")
     init.add_argument("--capture", choices=["research", "standard"],
                       help="The organization's capture level; research (the default) writes nothing")
-    setup = commands.add_parser("setup")
+    setup = commands.add_parser("setup", help="First start: migrate, create the operator and enrol the first sensor")
     setup.add_argument("--sample", type=Path)
     setup.add_argument("--sensor-key-out", type=Path)
     setup.add_argument("--first-run", action="store_true", help="Do not create the operator user; make the first administrator with a setup code")
-    client = commands.add_parser("client").add_subparsers(dest="sub", required=True)
-    created = client.add_parser("create")
+    client = commands.add_parser("client", help="Create, list, archive and set quotas of clients").add_subparsers(
+        dest="sub", required=True, metavar="ACTION")
+    created = client.add_parser("create", help="Create a client")
     created.add_argument("slug")
-    created.add_argument("--name", required=True)
-    client.add_parser("list").add_argument("--json", action="store_true")
-    client.add_parser("archive").add_argument("slug")
-    client.add_parser("unarchive").add_argument("slug")
+    created.add_argument("--name", required=True, help="The name people read: reports, usage and the console")
+    client.add_parser("list", help="List the clients").add_argument("--json", action="store_true")
+    client.add_parser("archive", help="Archive a client: its sites grant nothing, its sensors are refused"
+                      ).add_argument("slug")
+    client.add_parser("unarchive", help="Bring an archived client back").add_argument("slug")
     client_quota = client.add_parser("quota", help="Set a client's retained-observation quota (all its sites together)")
     client_quota.add_argument("slug")
     client_quota.add_argument("quota", type=int)
-    site_cmd = commands.add_parser("site").add_subparsers(dest="sub", required=True)
-    site_create = site_cmd.add_parser("create")
+    site_cmd = commands.add_parser("site", help="Create a client's sites").add_subparsers(dest="sub", required=True,
+                                                                                       metavar="ACTION")
+    site_create = site_cmd.add_parser("create", help="Create a site of a client")
     site_create.add_argument("client")
     site_create.add_argument("slug")
-    grant = commands.add_parser("grant")
+    grant = commands.add_parser("grant", help="Give an account an organization, client or site role")
     grant.add_argument("username")
     grant.add_argument("--org-role", choices=["mssp_admin", "mssp_analyst"])
     grant.add_argument("--client")
     grant.add_argument("--client-role", choices=["client_admin", "client_viewer"])
     grant.add_argument("--site")
     grant.add_argument("--site-role", choices=["viewer", "analyst", "engineer", "operator"])
-    access_revoke = commands.add_parser("revoke-access")
+    access_revoke = commands.add_parser("revoke-access", help="Take an organization, client or site role away")
     access_revoke.add_argument("username")
     target = access_revoke.add_mutually_exclusive_group(required=True)
     target.add_argument("--org", action="store_true")
     target.add_argument("--client", type=_slug)
     target.add_argument("--site", type=_slug)
-    commands.add_parser("org").add_subparsers(dest="sub", required=True).add_parser("mode").add_argument("mode", choices=["single", "mssp"])
-    commands.add_parser("sensor")
-    commands.add_parser("check")
+    commands.add_parser("org", help="Set the organization mode").add_subparsers(
+        dest="sub", required=True, metavar="ACTION").add_parser("mode", help="single or mssp").add_argument(
+        "mode", choices=["single", "mssp"])
+    commands.add_parser("sensor", help="Run the Python sensor with --config sensor.toml")
+    commands.add_parser("check", help="Check the install: Django's checks, migrations, destination profiles, files")
     commands.add_parser("setup-code", help="Print a one-time code for creating the first administrator")
     commands.add_parser("mfa-reset", help="Clear an account's second factors; its next sign-in sets a new one").add_argument("username")
-    legacy=commands.add_parser("legacy-import")
+    legacy=commands.add_parser("legacy-import", help="Import a legacy SQLite copy's events into a site")
     legacy.add_argument("copy",type=Path)
     legacy.add_argument("site")
     legacy.add_argument("source_id")
-    retention=commands.add_parser("retention")
+    retention=commands.add_parser("retention", help="Count, or with --execute delete, a site's observations older than DAYS")
     retention.add_argument("site")
-    retention.add_argument("days",type=int)
+    retention.add_argument("days",type=int,help="1 to 36500")
     retention.add_argument("--execute",action="store_true")
-    stage=commands.add_parser("stage")
+    stage=commands.add_parser("stage", help="Apply a manifest to every active sensor of a site group")
     stage.add_argument("group")
     stage.add_argument("file",type=Path)
-    quota=commands.add_parser("quota")
+    quota=commands.add_parser("quota", help="Set a site's retained-observation quota")
     quota.add_argument("site")
     quota.add_argument("max_observations",type=int)
-    run = commands.add_parser("manager")
+    run = commands.add_parser("manager", help="Serve the manager: API, console and the sensors' wire")
     run.add_argument("--bind", default="127.0.0.1")
     run.add_argument("--port", type=int, default=18720)
     canary_dns = commands.add_parser("canary-dns", help="Answer DNS canary tokens for DF_CANARY_DNS_ZONE (UDP)")
@@ -345,24 +373,31 @@ def main():
                             help="HOST:PORT or [V6]:PORT (default DF_CANARY_DNS_BIND, else 0.0.0.0:53)")
     canary_smtp = commands.add_parser("canary-smtp", help="Receive mail for email tokens under DF_CANARY_DNS_ZONE")
     canary_smtp.add_argument("--bind", default="0.0.0.0:2525", help="HOST:PORT or [V6]:PORT (default 0.0.0.0:2525)")
-    commands.add_parser("worker").add_argument("--once",action="store_true")
-    commands.add_parser("intel-worker").add_argument("--once",action="store_true")
+    commands.add_parser("worker", help="Deliver to destinations, run detections, packs, self-tests and the minute jobs"
+                        ).add_argument("--once",action="store_true",help="One pass, the minute jobs included, then exit")
+    commands.add_parser("intel-worker", help="Send to the threat-intelligence destinations"
+                        ).add_argument("--once",action="store_true")
     commands.add_parser("fetch-worker", help="Fetch the payloads research sessions asked for, through the fetch egress"
                         ).add_argument("--once", action="store_true")
     commands.add_parser("enrich-worker", help="Keep open GeoIP/ASN data and feeds current and profile every source"
                         ).add_argument("--once", action="store_true")
-    commands.add_parser("ai-worker").add_argument("--once",action="store_true")
+    commands.add_parser("ai-worker", help="Write AI narratives and summaries; relay decoy replies (DF_AI_RELAY_LISTEN)"
+                        ).add_argument("--once",action="store_true")
     commands.add_parser("cloud-worker", help="Poll the cloud connectors for uses of honey credentials"
                         ).add_argument("--once", action="store_true")
-    search = commands.add_parser("verify")
+    search = commands.add_parser("verify", help="Look an event up at an Elasticsearch destination")
     for field in ("destination","sensor","event_id"):
         search.add_argument(field)
-    user = commands.add_parser("user")
+    user = commands.add_parser("user", help="Create an account with a site role (password from DF_NEW_PASSWORD or asked)")
     for field in ("username","site"):
         user.add_argument(field)
     user.add_argument("role",choices=["viewer","analyst","engineer","operator"])
+    sensor_help = {"enroll": "Enrol a sensor and write its key to --out", "rotate": "Give a sensor a new key, written to --out",
+                   "revoke": "Refuse a sensor's key", "reset": "Ask a sensor to reset to its desired revision",
+                   "retire": "Retire a sensor", "rollback": "Put a sensor back on an earlier revision",
+                   "status": "Show a sensor's state as JSON"}
     for name in ("enroll","rotate","revoke","reset","retire","rollback","status"):
-        cmd = commands.add_parser(name)
+        cmd = commands.add_parser(name, help=sensor_help[name])
         cmd.add_argument("name")
         if name == "enroll":
             cmd.add_argument("site")
@@ -371,17 +406,20 @@ def main():
             cmd.add_argument("--out", required=True,type=Path)
         if name == "rollback":
             cmd.add_argument("revision",type=int)
+    manifest_help = {"validate": "Check a sensor manifest", "plan": "Show what applying a manifest would change",
+                     "apply": "Request a manifest's revision for its sensor"}
     for name in ("validate","plan","apply"):
-        commands.add_parser(name).add_argument("file",type=Path)
-    compare = commands.add_parser("compare-scenarios")
+        commands.add_parser(name, help=manifest_help[name]).add_argument("file",type=Path)
+    compare = commands.add_parser("compare-scenarios", help="Compare a manifest's coverage of attack scenarios")
     compare.add_argument("file", type=Path)
     compare.add_argument("scenarios", type=Path)
-    replay = commands.add_parser("test-exceptions")
+    replay = commands.add_parser("test-exceptions", help="Replay cases against a manifest's exceptions")
     replay.add_argument("file", type=Path)
     replay.add_argument("--cases", type=Path)
     for preview_cmd in (compare, replay):
         preview_cmd.add_argument("--json", action="store_true", help="Emit compact JSON (default: indented JSON)")
-    usage_cmd = commands.add_parser("usage").add_subparsers(dest="sub", required=True)
+    usage_cmd = commands.add_parser("usage", help="Usage per client and month").add_subparsers(dest="sub", required=True,
+                                                                                             metavar="ACTION")
     usage_export = usage_cmd.add_parser("export", help="Each client's usage per month, as CSV")
     usage_export.add_argument("--from", dest="first", required=True, metavar="YYYY-MM")
     usage_export.add_argument("--to", dest="last", required=True, metavar="YYYY-MM")
@@ -412,9 +450,27 @@ def main():
     bridge.add_argument("--url", required=True, help="The manager's address, such as https://df.example.com")
     bridge.add_argument("--token-file", required=True, type=Path, help="A file holding one API token")
     commands.add_parser("demo", help="Fill a fresh install with two demo clients whose hits raise every finding rule")
-    token = commands.add_parser("issue-token")
+    token = commands.add_parser("issue-token", help="Write a new random token to --out and print its digest")
     token.add_argument("--out",required=True,type=Path)
-    args = parser.parse_args()
+    return parser
+
+
+def _config(parser, given):
+    """The config file, resolved: a missing file, a folder or invalid TOML is one line naming it (OPS-029)."""
+    import tomllib
+    try:
+        path = given.resolve(strict=True)
+        if not path.is_file():
+            raise ValueError("not a file")
+        tomllib.loads(path.read_text("utf-8"))
+    except OSError as exc:
+        parser.exit(2, f"error: cannot read config {given}: {exc.strerror or exc}\n")
+    except ValueError as exc:  # TOMLDecodeError and UnicodeDecodeError are ValueErrors.
+        parser.exit(2, f"error: cannot read config {given}: {exc}\n")
+    return path
+
+
+def _run(parser, args):
     if args.action == "init":
         from .bootstrap import init_layout
         result = init_layout(args.base, args.host, operator_password=not args.first_run, fetch=args.fetch,
@@ -430,7 +486,7 @@ def main():
         return run_detections(args)
     if args.config is None:
         parser.error("--config is required")
-    path = args.config.resolve(strict=True)
+    path = _config(parser, args.config)
     if args.action == "sensor":
         from .sensor import serve
         return serve(path)
@@ -444,8 +500,17 @@ def main():
     from .services import change, digest, enroll, parse_manifest, preview, revoke_credential
     if args.action in ("client", "site", "grant", "org", "revoke-access"):
         return run_tenancy(args)
-    if args.action in ("check","migrate"):
+    if args.action == "migrate":
         call_command(args.action)
+    elif args.action == "check":
+        call_command(args.action)
+        from .deploycheck import problems
+        found = problems()
+        for line in found:
+            print(f"problem: {line}", file=sys.stderr)
+        if found:
+            raise SystemExit(1)
+        print("Deployment check: no problems (migrations, destination profiles, files)")
     elif args.action == "mfa-reset":
         from django.contrib.auth import get_user_model
         from . import mfa
@@ -481,6 +546,12 @@ def main():
     elif args.action == "worker":
         from .export import worker
         worker(args.once)
+        if args.once:  # One pass is the whole job: the minute jobs too, for cron and debugging (OPS-038).
+            from django.utils import timezone
+
+            from .export import minute
+            minute(timezone.now())
+            print("One pass done: deliveries, detections, packs, self-tests and the minute jobs")
     elif args.action == "fetch-worker":
         from .fetcher import worker
         worker(args.once)
@@ -554,13 +625,15 @@ def main():
                     else:
                         print("token_digest:",digest(token))
                 f.write(token)
-        except ValueError as exc:
-            os.unlink(args.out)  # Created above with O_EXCL, so it is ours and holds no key.
-            print(f"error: {exc}", file=sys.stderr)
-            raise SystemExit(1) from None
+        except BaseException:
+            # Created above with O_EXCL, so it is ours; no key is kept for a change that did not happen (OPS-152).
+            os.unlink(args.out)
+            raise
+        print(f"Key written to {args.out}" if args.action != "issue-token" else f"Token written to {args.out}")
     elif args.action == "revoke":
         with transaction.atomic():
             revoke_credential(args.name)
+        print(f"Revoked the key of sensor {args.name}")
     elif args.action=="legacy-import":
         from .maintenance import legacy_import
         print(json.dumps(legacy_import(args.copy,args.site,args.source_id)))
@@ -581,6 +654,7 @@ def main():
             parser.error("Quota must be positive")
         from .tenancy import SystemActor, set_site_quota
         set_site_quota(SystemActor(f"cli:{getpass.getuser()}"),args.site,args.max_observations)
+        print(f"Site {args.site}: at most {args.max_observations} retained observations")
     elif args.action in ("compare-scenarios", "test-exceptions"):
         from .planning import compare_scenarios, test_exceptions
         import yaml
@@ -621,6 +695,41 @@ def main():
     else:
         sensor = change(args.name,args.action,getpass.getuser(),revision=getattr(args,"revision",None))
         print(f"{args.action} requested · generation {sensor.generation}")
+
+
+# Long-running services keep their tracebacks: a crash there is a bug to see whole, and their logs carry it.
+SERVICES = frozenset({"manager", "sensor", "worker", "intel-worker", "fetch-worker", "enrich-worker", "ai-worker",
+                      "cloud-worker", "canary-dns", "canary-smtp", "mcp-stdio"})
+
+
+def _expected():
+    from django.core.exceptions import ImproperlyConfigured, ObjectDoesNotExist, ValidationError
+    return ValueError, OSError, ObjectDoesNotExist, ValidationError, ImproperlyConfigured
+
+
+def _message(exc):
+    from django.core.exceptions import ObjectDoesNotExist, ValidationError
+    if isinstance(exc, OSError) and exc.strerror:
+        return f"{exc.strerror}: {exc.filename}" if exc.filename else exc.strerror
+    if isinstance(exc, ObjectDoesNotExist):
+        return f"no such {type(exc).__qualname__.split('.')[0].lower()}"
+    if isinstance(exc, ValidationError):
+        return "; ".join(exc.messages)
+    return str(exc) or type(exc).__name__
+
+
+def main(argv=None):
+    """The command line. An expected failure (a bad value, a missing file or record) is one `error:` line and exit
+    1, never a traceback (OPS-014/021/029/150/152); DF_DEBUG=1 shows the traceback."""
+    parser = _parser()
+    args = parser.parse_args(argv)
+    if args.action in SERVICES or os.environ.get("DF_DEBUG"):
+        return _run(parser, args)
+    try:
+        return _run(parser, args)
+    except _expected() as exc:
+        print(f"error: {_message(exc)}", file=sys.stderr)
+        raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

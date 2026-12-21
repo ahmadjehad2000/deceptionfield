@@ -796,18 +796,30 @@ def store(actor, text, source="console", slug=None):
     return row
 
 
-def files(directory):
-    """(path, text) of each *.yaml and *.yml file in `directory`, sorted."""
+def paths(directory):
+    """Each *.yaml and *.yml file in `directory`, sorted."""
     from pathlib import Path
-    paths = sorted(p for p in Path(directory).iterdir() if p.suffix in (".yaml", ".yml") and p.is_file())
-    return [(path, path.read_text(encoding="utf-8")) for path in paths]
+    return sorted(p for p in Path(directory).iterdir() if p.suffix in (".yaml", ".yml") and p.is_file())
+
+
+def _read(path):
+    try:
+        return path.read_text(encoding="utf-8")
+    except UnicodeDecodeError:  # Reported as that file's problem; the others are still checked (OPS-034).
+        raise Invalid("not UTF-8 text") from None
+
+
+def files(directory):
+    """(path, text) of each detection file in `directory`, sorted. Invalid for a file that is not UTF-8."""
+    return [(path, _read(path)) for path in paths(directory)]
 
 
 def validate_files(directory):
     """[(path, Invalid)] for each file that is not a valid detection, and each id used twice."""
     problems, ids = [], {}
-    for path, text in files(directory):
+    for path in paths(directory):
         try:
+            text = _read(path)
             spec = parse(text)
         except Invalid as error:
             problems.append((path, error))

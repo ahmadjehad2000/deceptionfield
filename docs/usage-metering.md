@@ -64,5 +64,5 @@ It writes every client's rows, archived clients included, to the file or to stan
 - **Nothing from before metering.** Metering starts the first minute the worker runs with a version that has it. Earlier days have no rows and are not rebuilt.
 - **A client's first month stays incomplete.** A client's first row is the day the worker first saw it, so the days before it in that month have no row and `complete` stays `false` for that month. The counts for the measured days are still final once those days close.
 - **Days the worker missed.** When the worker was down, the missing days are created and closed late, from what is still stored: `events` counts only the observations retention has left, and `sensors` and `decoys` only the sensors that have not reported since. At most 62 days are filled back; older gaps stay gaps and their months stay incomplete.
-- **`worker --once` does not meter.** The per-minute work runs only in the long-running worker.
+- **`worker --once` meters once.** It runs the per-minute work a single time after its deliveries, so a cron job of it keeps metering current.
 - An archived client gets no new days. Its existing rows stay; the CLI exports them, the API and the console list only clients that are not archived.

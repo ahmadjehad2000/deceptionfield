@@ -60,7 +60,11 @@ def retain(site_name,days,execute,actor="system"):
     empty; or with `execute` False, count them. A purge is audited as `retention.purge` (OPS-134)."""
     if days<1:
         raise ValueError("Retention must be at least one day")
-    site=Site.objects.select_for_update().get(pk=site_name)
+    if days>36500:  # A hundred years; more overflows the date (OPS-021).
+        raise ValueError("Retention is at most 36500 days")
+    site=Site.objects.select_for_update().filter(pk=site_name).first()
+    if site is None:
+        raise ValueError(f"Unknown site: {site_name}")
     cutoff=timezone.now()-timedelta(days=days)
     rows=Observation.objects.filter(sensor__site=site,ingested__lt=cutoff)
     total=rows.count()

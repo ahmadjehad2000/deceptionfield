@@ -280,8 +280,10 @@ def test_set_client_quota(admin, mkuser):
     assert AuditEvent.objects.count() == before + 1
     assert (event.action, event.client_id, event.actor, event.detail) == (
         "client.quota", "default", "boss", {"from": 1_000_000, "to": 5_000_000})
-    tenancy.set_client_quota(SYSTEM, "default", 0)
-    assert Client.objects.get(pk="default").quota == 0
+    with pytest.raises(ValueError, match="at least 1"):  # As a site's quota (OPS-013).
+        tenancy.set_client_quota(SYSTEM, "default", 0)
+    tenancy.set_client_quota(SYSTEM, "default", 1)
+    assert Client.objects.get(pk="default").quota == 1
     before = AuditEvent.objects.count()
     with pytest.raises(PermissionError):
         tenancy.set_client_quota(mkuser("plain"), "default", 1)

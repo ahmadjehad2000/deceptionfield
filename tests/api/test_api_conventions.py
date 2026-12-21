@@ -105,3 +105,11 @@ def test_every_detection_error_is_listed(tenants):
     problems = answer.json()["problems"]
     assert [p["line"] for p in problems] == [2, 3] and problems[0]["message"].startswith("title:")
     assert problems[1]["message"].startswith("severity:") and answer.json()["detail"] == problems[0]["message"]
+
+
+def test_a_blank_client_name_is_refused(tenants):
+    """OPS-007: "   " names no client, in the API as in the CLI; a name is stored stripped."""
+    http = login(tenants.users["boss"])
+    answer = post(http, f"{API}/clients", {"slug": "zz-blank", "name": "   "})
+    assert answer.status_code == 400 and "needs a name" in answer.json()["detail"]
+    assert post(http, f"{API}/clients", {"slug": "zz-name", "name": " Named "}).json()["name"] == "Named"

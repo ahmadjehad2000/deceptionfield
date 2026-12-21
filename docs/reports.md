@@ -63,7 +63,7 @@ Every minute the worker:
 2. Puts back in the queue any report left `rendering` for more than 5 minutes.
 3. Renders up to three queued reports, oldest first.
 
-So at most three reports are rendered per minute, and an installation with many clients takes some minutes on the 1st. `worker --once` does none of this.
+So at most three reports are rendered per minute, and an installation with many clients takes some minutes on the 1st. `worker --once` makes one pass of this too, after its deliveries.
 
 ### Reports with an AI narrative
 

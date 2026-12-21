@@ -119,6 +119,12 @@ deceptionfield org mode single|mssp
 
 `revoke-access` removes a tenancy grant. The plain `revoke NAME` is unrelated: it rotates a sensor's credential. At least one `mssp_admin` must always remain.
 
+Each command prints one line saying what it changed. A client name cannot be blank, and a client's quota, like a site's, is at least 1. Archiving `default` works but prints a warning: it is the client the install was created with.
+
+All commands follow the same rules for bad input (an unknown site or client, a value out of range, a missing file, an output file that already exists, a `--config` that is missing or not valid TOML): one `error:` line on stderr and a non-zero exit, never a traceback. Set `DF_DEBUG=1` to see the traceback. The long-running services (`manager`, the workers, `sensor`, `canary-*`) keep their tracebacks. `deceptionfield --help` describes every command.
+
+`deceptionfield check` runs Django's system checks, then checks the deployment: unapplied migrations, `destination_profiles` that do not validate, `*_file` secrets and file settings that cannot be read or are empty, and NDJSON folders that do not exist. Each problem is one `problem:` line naming the setting (never its value), and the exit code is 1 if there are any.
+
 ### Destinations and clients
 
 > **Warning:** destinations under `[destinations]` in `manager.toml` are install-wide. They receive every client's observation records, whatever the mode. Use them only for a destination that is meant to see all clients, such as the MSSP's own SIEM.
