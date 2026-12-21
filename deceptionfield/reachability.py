@@ -1,8 +1,8 @@
 """Can the internet reach this install's tokens? A self-test an administrator starts in Settings, Reachability.
 
 The manager has no route out (its networks are internal), so the worker, which has egress, runs it: the public
-address resolves, its certificate is valid and not about to expire, a token path fetched from outside answers as
-this manager (a signed nonce only this manager can answer, so a different server at that address fails), and with
+address resolves, its certificate is valid and not about to expire, a token path the worker fetches at the public
+address, over its own egress, answers as this manager (a signed nonce only this manager can answer, so a different server at that address fails), and with
 a canary DNS zone, a public resolver gets an answer for a name in it. Nothing here raises a finding: the nonce is
 not a token. A fetch from inside the host to its own public address needs the router to allow hairpin NAT; when it
 does not, the fetch fails here although the internet reaches the address (docs/reachability.md)."""
@@ -151,7 +151,9 @@ def run(public_url, dns_zone=None, resolver="1.1.1.1", *, resolve=_resolve, tls=
     else:
         expected = "df-selftest " + salted_hmac(SALT, ident).hexdigest()
         if status == 200 and constant_time_compare(body.strip(), expected):
-            checks.append(_check("fetch", "Token path answers", "ok", "A token path fetched from outside reached this manager."))
+            checks.append(_check("fetch", "Token path answers", "ok", "The worker fetched a token path at the "
+                                 "public address over this host's own connection, and this manager answered. To "
+                                 "be sure the internet gets through too, try a token from a phone off Wi-Fi."))
         elif status == 404:
             checks.append(_check("fetch", "Token path answers", "fail", "A server answered but not with this manager's "
                                  "token paths.", "Forward /c/, /d/, /k/, /l/, /m/, /a/, /t/, /w/, /wire/ and "

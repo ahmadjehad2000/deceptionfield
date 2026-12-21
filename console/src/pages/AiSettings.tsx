@@ -8,7 +8,7 @@ import { useLoad } from "../useLoad";
 import { useSaving } from "./setup/stepKit";
 
 const NONE = "none";
-// The provider types the host configuration can name (docs/ai.md); one this console does not know is shown as sent.
+// The provider types a profile can name (docs/ai.md); one this console does not know is shown as sent.
 const PROVIDER_TYPE: Record<string, string> = { openai: "OpenAI-compatible", ollama: "Ollama" };
 type Saved = { step: "idle" } | { step: "saved" } | { step: "failed"; message: string };
 
@@ -46,7 +46,7 @@ function ProviderForm({ org }: { org: Org }) {
   }
 
   const picked = providers.find((p) => p.name === choice);
-  // A saved provider the host config no longer lists stays visible, so the picker never shows a wrong choice.
+  // A saved provider no longer defined stays visible, so the picker never shows a wrong choice.
   const orphan = choice !== NONE && !picked;
   return (
     <section>
@@ -58,16 +58,16 @@ function ProviderForm({ org }: { org: Org }) {
           {providers.map((p) => (
             <option key={p.name} value={p.name}>{p.name} ({PROVIDER_TYPE[p.type] ?? p.type}, {p.hosted ? "hosted" : "local"})</option>
           ))}
-          {orphan && <option value={choice}>{choice} (not in the host configuration)</option>}
+          {orphan && <option value={choice}>{choice} (no longer defined)</option>}
         </select>
         <small id="ai-provider-note" className="muted">
           {choice === NONE && "No AI calls are made. Every page works from playbooks."}
           {picked?.hosted && "Hosted provider: names, addresses, users and decoy labels are redacted before any data leaves, and free-text evidence is not sent."}
           {picked && !picked.hosted && "Local provider: data stays on your network."}
-          {orphan && "This provider is no longer in the host configuration. Choose another or None."}
+          {orphan && "This provider is no longer defined under AI providers. Choose another or None."}
         </small>
       </div>
-      {providers.length === 0 && <p className="muted">No providers are set up. An operator adds them to the host configuration.</p>}
+      {providers.length === 0 && <p className="muted">No providers are set up. Add one under AI providers below, or in manager.toml.</p>}
       {providers.length > 0 && <p className="muted">Each client also has its own switch, off by default, on the client's page.</p>}
       <div className="actions">
         <button type="button" className="primary" disabled={busy || choice === saved} onClick={save}>Save</button>

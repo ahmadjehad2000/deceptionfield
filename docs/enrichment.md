@@ -25,7 +25,7 @@ The one exception is reverse DNS. A PTR query is answered by the name server of 
 - Reverse DNS needs the Compose `fetch` profile; without it the name stays *pending*.
 - It is never looked up for an internal address.
 - With `[fetch] egress = "direct"` it is never looked up at all.
-- `[enrich] ptr = "off"` turns it off.
+- **Settings, Enrichment, Reverse DNS** `off` (`[enrich] ptr = "off"`) turns it off.
 
 A reverse name is chosen by the address's owner. It is shown as text, never as a link, and kept only if it is a valid host name. *Forward-confirmed* means the name resolves back to the same address.
 
@@ -54,7 +54,7 @@ Location accuracy is DB-IP's. A country is usually right; a city is a guess, and
 | `et-compromised` | [ET Open compromised IPs](https://rules.emergingthreats.net/blockrules/) | attacker | daily, as ET asks | Proofpoint ET Open; no licence stated | on |
 | `spamhaus-drop`, `spamhaus-drop-v6` | [Spamhaus DROP](https://www.spamhaus.org/drop/terms/) | hijacked network | 12 h | Free of charge, but no licence granted and use revocable | **off** |
 
-The terms above are as read when each feed was added; they are the publishers' to change. Read them before relying on a feed in a commercial service. Name the feeds you want with `[enrich] feeds` (see [Configuration](configuration.md#source-enrichment)).
+The terms above are as read when each feed was added; they are the publishers' to change. Read them before relying on a feed in a commercial service. Name the feeds you want in **Settings, Enrichment, Blocklist feeds** or with `[enrich] feeds` (see [Configuration](configuration.md#source-enrichment)).
 - Spamhaus is off because its terms grant no licence and forbid using its name in commercial materials. Turn it on only if your use fits them.
 - A feed's own entries for private or reserved space are ignored, so a list that names `10.0.0.0/8` can't mark your own hosts.
 

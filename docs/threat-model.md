@@ -48,7 +48,7 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - Every change of settings, roles, destinations, tokens and incidents is in the audit log.
 
 **Outbound connections (7).**
-- Only the worker processes send anything out. Destination, AI and cloud URLs are checked against private and link-local ranges unless a profile allows them (`allow_private`), and HTTP only when `allow_http` says so; redirects are not followed.
+- Only the worker processes (and the `tor` and `tunnel` services) have a route out. The one outbound call the manager itself makes is to a self-hosted model, for [decoy replies](llm-replies.md). Destination, AI and cloud URLs are checked against private and link-local ranges unless a profile allows them (`allow_private`), and HTTP only when `allow_http` says so; redirects are not followed.
 - Decoy replies use only a self-hosted model: what an intruder typed never goes to a hosted provider.
 - Intelligence leaves only by pull (feeds) or to a TAXII server you configured.
 

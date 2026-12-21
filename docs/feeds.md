@@ -80,7 +80,7 @@ The file loads in `suricata -T` (7.0). It has not been run against captured atta
 | `deceptionfield_findings_last_day` | `severity` | Findings raised in the last 24 hours |
 | `deceptionfield_incidents` | `state`, `severity` | Incidents by state |
 | `deceptionfield_deliveries` | `state` | Deliveries by state |
-| `deceptionfield_sensors` | `seen` (`recent`, `stale`) | Sensors that reported in the last 5 minutes, and the rest |
+| `deceptionfield_sensors` | `seen` (`recent`, `stale`) | Sensors that reported in the last 10 minutes, and the rest (retired ones included) |
 | `deceptionfield_heartbeat_age_seconds` | `service` | Seconds since each worker last beat |
 | `deceptionfield_delivery_queue` | | Deliveries due and waiting |
 | `deceptionfield_delivery_lag_seconds` | | Age of the oldest waiting delivery |

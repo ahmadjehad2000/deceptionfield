@@ -2,7 +2,7 @@
 
 Monitoring answers two questions: which client needs attention first, and what is wrong there. It also gives a client's own people a read-only view of their protection, the [portal](#the-portal).
 
-Nothing here is stored. Every value is worked out when you ask, from the sensors' last reports, the canary tokens, the incidents and the delivery queue, and each is one of a fixed set of states. The console pages are described in [Console](console.md#dashboard), the routes in [API](api.md#monitoring).
+Nothing here is stored except the [health history](#health-history). Every value is worked out when you ask, from the sensors' last reports, the canary tokens, the incidents and the delivery queue, and each is one of a fixed set of states. The console pages are described in [Console](console.md#dashboard), the routes in [API](api.md#monitoring).
 
 ## Sensor states
 
@@ -38,14 +38,14 @@ A decoy is a listener (a network decoy) or a decoy file an agent placed. The lis
 
 ## Surface states
 
-The coverage map has one row per surface: `network`, `endpoint` and `tokens`, then any surface the client's profile names that decoys cannot cover yet (`identity`, `cloud`, `ai`).
+The coverage map has one row per surface: `network`, `endpoint` and `tokens`; then `identity` and `cloud` when the client's profile names them (Active Directory, Microsoft 365 or Google Workspace; AWS, Azure or GCP) or it has an active tripwire of that family; then `ai` when the profile names AI tools or it has an [AI-agent tripwire](ai-agent-tripwires.md).
 
 | State | Decided by |
 |---|---|
-| `protected` | `network`: at least one healthy network sensor has a listener that is `ok`. `endpoint`: at least one healthy sensor has a decoy file that is `ok`. `tokens`: the client has at least one active canary token |
-| `degraded` | `network` or `endpoint`: the client has sensors for the surface, but none is healthy with a working decoy |
-| `unprotected` | `network` or `endpoint`: no sensor for the surface. `tokens`: no active canary token |
-| `planned` | Decoys for this surface are not available yet |
+| `protected` | `network`: at least one healthy network sensor has a listener that is `ok`. `endpoint`: at least one healthy sensor has a decoy file that is `ok`. `tokens`: the client has at least one active URL or DNS token. `identity`, `cloud`: at least one active honey credential or account of the family that something reads (a [cloud connector](cloud-tripwires.md#connector-settings-and-states) of its type in state `ok`; an Active Directory account's events are posted, so it needs none). `ai`: at least one active AI-agent tripwire |
+| `degraded` | `network` or `endpoint`: the client has sensors for the surface, but none is healthy with a working decoy. `identity`, `cloud`: there are active tripwires but no working connector reads any of them |
+| `unprotected` | `network` or `endpoint`: no sensor for the surface. `tokens`: no active URL or DNS token. `identity`, `cloud`, `ai`: no active tripwire |
+| `planned` | A surface the profile names that nothing can cover yet. No surface is in this state in this release |
 
 - A network sensor is a Docker sensor or an agent in network mode. The listeners of an agent in endpoint mode do not count toward `network`.
 - A sensor counts for `endpoint` when it is an agent in endpoint mode or its report lists decoy files.
@@ -54,7 +54,7 @@ The coverage map has one row per surface: `network`, `endpoint` and `tokens`, th
 
 ## Coverage score
 
-The coverage score is the percent of the `network`, `endpoint` and `tokens` surfaces that are `protected`, rounded down: 0, 33, 66 or 100. `planned` surfaces are not counted.
+The coverage score is the percent of the surfaces in the coverage map that are `protected`, rounded down: with only `network`, `endpoint` and `tokens`, 0, 33, 66 or 100. `planned` surfaces are not counted. File tokens and web app traps do not count toward `tokens`.
 
 - A client with no saved profile has no score (`null`, shown as No plan yet).
 - A new client with a profile and nothing deployed reads 0.
@@ -108,7 +108,8 @@ A user is a portal user (`portal: true` in `GET /api/v1/me`) when every grant th
 
 - Their client's monitoring page. With one client they land on it; with several they first get the ranked overview of their own clients.
 - Their client's incidents and each incident's page, without the Acknowledge and Resolve actions.
-- The header shows Monitoring and Incidents only. The client page, onboarding and the destination pages redirect to the landing page.
+- Their client's [sources](sources.md): every address its decoys saw.
+- The header shows Monitoring, Incidents and Sources only (and their own account). The client page, onboarding and the destination pages redirect to the landing page.
 - The organization's branding (name, colours, logo).
 
 **What a portal user cannot do**

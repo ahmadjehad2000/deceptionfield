@@ -9,7 +9,7 @@ When a decoy shell lets an intruder in (research capture: the Telnet shell, and 
 
 Each typed line is redacted as a command is: in a line that looks like it carries a secret (`AUTH ...`, `PASS ...`, a login line, an `Authorization:` or `Cookie:` header) the secret is replaced by `[redacted]`. Control characters other than tab, CR and LF are dropped, so a recording never holds escape sequences: the player shows text and never interprets anything. A session keeps at most 128 frames, 512 characters a frame and 16,384 characters in all; past that the rest is not kept (the commands list still is).
 
-Nothing is recorded under standard capture. **Record sessions for replay** (`research.replay`, Settings → Capture and research, on by default) turns recording off everywhere: the manager stops saying `replay` in its sync answer and agents and sensors strip the frames before they send a session.
+Nothing is recorded under standard capture. **Record sessions for replay** (`research.replay`, Settings → Capture and research) is on by default; turned off, it stops recording everywhere: the manager stops saying `replay` in its sync answer and agents and sensors strip the frames before they send a session.
 
 ## Watching it
 

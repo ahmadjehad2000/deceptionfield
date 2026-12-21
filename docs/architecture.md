@@ -3,26 +3,33 @@
 deceptionfield has a manager and one or more sensors. They share nothing but an authenticated HTTP API, so sensors can sit on a different network from the manager.
 
 ```
- visitor -> sensor (HTTP/HTTPS/TCP/SSH decoys) -> local spool
+ visitor -> sensor or agent (decoys, decoy files) -> local spool
                                                      |  authenticated batches
                                                      v
- operator -> manager (Django console) <-> PostgreSQL
+ operator -> manager (console and API) <-> PostgreSQL
                   |
               worker -> records: NDJSON file / Elasticsearch / syslog / Splunk HEC
                         notices: webhook / Slack / Teams / email / PagerDuty / Opsgenie / syslog / Splunk HEC / PSA ticket
                         (intel-worker -> TAXII)
                         (ai-worker -> AI provider)
               (cloud-worker <- AWS CloudTrail / Entra sign-in log / GCP audit log)
+              enrich-worker <- open geolocation, network and blocklist data
+              (fetch-worker -> Tor -> URLs intruders tried to download)
 ```
 
 ## Components
 
 - **Manager** (`deceptionfield manager`): a Django application served by Waitress. It holds sites, placements, sensors, observations, findings and users, and serves the console. All state is in PostgreSQL.
 - **Sensor** (`deceptionfield sensor`): a Python process that serves the decoy references defined in the workspace file and records each interaction. It writes to a local SQLite spool first and delivers batches to the manager, so a manager outage loses nothing until the spool limit is reached.
-- **Worker** (`deceptionfield worker`): delivers observation records and incident notices to destinations and tracks each delivery so it can be replayed. It is the only process that sends anything outbound; see [Notices and deliveries](#notices-and-deliveries).
+- **Worker** (`deceptionfield worker`): delivers observation records and incident notices to destinations and tracks each delivery so it can be replayed; see [Notices and deliveries](#notices-and-deliveries). It also does the per-minute upkeep: [monthly reports](reports.md), [usage metering](usage-metering.md), [custom detections](detections.md), health history and the [reachability self-test](reachability.md#the-self-test).
 - **Intel worker** (`intel-worker`, optional): builds and sends STIX bundles over TAXII.
-- **AI worker** (`ai-worker`, optional): generates the incident summaries people ask for and renders the monthly reports that carry an AI narrative, through the organization's AI provider. It is the only process that calls an AI provider: the manager and the worker never do, so no request waits on a provider and a slow one never delays a delivery. See [AI](ai.md).
+- **AI worker** (`ai-worker`, optional): generates the incident summaries people ask for and renders the monthly reports that carry an AI narrative, through the organization's AI provider. Only it calls a provider for these: the manager and the worker never do, so no request waits on a provider and a slow one never delays a delivery. The exception is [decoy replies](llm-replies.md), which the manager asks of a self-hosted provider while a decoy waits, for at most 3 seconds. See [AI](ai.md).
 - **Cloud worker** (`cloud-worker`, optional): polls the `[cloud.*]` connectors, read-only, for uses of honey credentials and accounts. It runs apart from the worker so that a slow provider never delays a delivery; see [Cloud tripwires](cloud-tripwires.md).
+- **Enrich worker** (`enrich-worker`, on by default): downloads open data and profiles every source address locally; see [Source enrichment](enrichment.md).
+- **Fetch worker** (`fetch-worker`, compose profile `fetch`, which a new install turns on): fetches what an intruder tried to download, through Tor; see [Payload fetching](payload-fetching.md).
+- **Backup** (`backup`): a daily backup of the database and the manager's configuration and secrets; see [Backups](backups.md).
+- **Canary responders** (optional): `canary-dns` answers the DNS token zone and `canary-smtp` the email tokens; see [Canary tokens](canaries.md).
+- **Public entry point** (optional): Caddy with automatic HTTPS (`public` profile) or a Cloudflare tunnel (`tunnel` profile) in front of the token paths, agent sync and downloads; see [Reachability](reachability.md).
 - **SSH decoy** (optional): Cowrie in an isolated network. The sensor relays SSH to it.
 - **Ingress**: nginx, bound to localhost, in front of the manager and sensor ports.
 
@@ -44,7 +51,7 @@ Sites belong to clients; see [Tenancy and roles](#tenancy-and-roles). A **site**
 | `decoy-credential-tried` | high | T1110, T1078 | peer |
 | `decoy-service-data` | low | T1046 | peer |
 
-The cloud, identity and AI-agent rules are listed with their tripwires. A finding stores its rule's severity; the handoff packet carries the severity and the ATT&CK ids.
+The other rules (protocol decoys, decoy hosts and name poisoning, file tokens, web app traps, payloads, and the cloud, identity and AI-agent tripwires) are listed on their own pages; there are 33 in all. A finding stores its rule's severity; the handoff packet carries the severity and the ATT&CK ids.
 
 **Incidents.** An incident belongs to one client and one site and has one source. For a peer rule the source is the socket peer (for a canary, the URL request's peer or the DNS resolver). For a file rule it is the sensor (the agent's host; file events always come from loopback) and the local user the agent saw, or no user. A new finding joins the latest incident of its source while that incident is unresolved and the finding was observed less than 6 hours after the incident's `last_seen`. It reopens a resolved one (actor `system`) when it was observed less than 24 hours after the incident was resolved. Otherwise it opens a new incident. The clock is the observation time, so a late event (one observed before `last_seen`) can still join an incident, or reopen a resolved one, when it arrives; `last_seen` never moves back. An incident's severity is the highest of its findings'.
 
@@ -62,7 +69,7 @@ Operator documentation is in [Notifications](notifications.md); this section is 
 
 **Two subjects.** A `Delivery` is either a `record` (one observation to one destination) or a `notice` (one incident event to one destination). A check constraint ties each kind to its fields, and each kind has its own partial unique index: (destination, observation) for records, (destination, incident, event, sequence) for notices. `sequence` is 0 for `opened`, the rank of the new severity for `raised`, and the incident's reopen count for the others, so each event is queued once per cycle.
 
-**Scopes.** A `DestinationRevision` has a scope: `site` (records), `org` or `client` (notices). A destination is its latest revision per scope, owner and name; its `config` is the host profile merged with the validated options (`destconfig.merge`), with the options nested under `options`. `ClientRouting` holds a client's mode per notice type.
+**Scopes.** A `DestinationRevision` has a scope: `site` (records), `org` or `client` (notices). A destination is its latest revision per scope, owner and name; its `config` is the approved profile merged with the validated options (`destconfig.merge`), with the options nested under `options`. `ClientRouting` holds a client's mode per notice type.
 
 **Enqueue.** `incidents.attach` (a new or raised incident) and `incidents.move` (acknowledge, resolve, reopen) call `notify.enqueue` inside their own transaction, so a notice commits or rolls back with the change that caused it. Routing (`notify.routes`) is a pure function of the incident, the event, the candidate destinations and the client's modes. A notice stores a snapshot of the incident; the body, with its OCSF Detection Finding (`deceptionfield/ocsf.py`), is built when it is sent.
 
@@ -114,9 +121,9 @@ deceptionfield org mode single|mssp
 
 ### Destinations and clients
 
-> **Warning:** destinations under `[destinations]` in the config file are install-wide. They receive every client's observation records, whatever the mode. Use them only for a destination that is meant to see all clients, such as the MSSP's own SIEM.
+> **Warning:** destinations under `[destinations]` in `manager.toml` are install-wide. They receive every client's observation records, whatever the mode. Use them only for a destination that is meant to see all clients, such as the MSSP's own SIEM.
 
-Observation records go to site destinations. In MSSP mode the manager's Destinations page offers only `destination_profiles` that carry a `sites` restriction, and it refuses to save an unrestricted one. Site destinations saved before the switch to MSSP stay enabled. Review them after you switch.
+Observation records go to site destinations. In MSSP mode the console's Site destinations page (Operations) offers only `destination_profiles` that carry a `sites` restriction, and it refuses to save an unrestricted one. Site destinations saved before the switch to MSSP stay enabled. Review them after you switch.
 
 Incident notices go to organization and client destinations, edited in the console. A profile with `clients` can be used only for those clients' destinations, and a client's routing decides per destination type whether its incidents also reach the organization's destinations. See [Notifications](notifications.md#routing).
 
@@ -138,7 +145,7 @@ A Go agent (`deceptionfield-agent`) can stand in for a sensor on a plain host. I
 
 ## Network layout
 
-Compose defines `database`, `wire` and `emulation` as internal networks, with no route out. The ingress joins the external `entry` network and publishes ports on `127.0.0.1`. The workers (`worker`, `intel-worker`, `ai-worker`, `cloud-worker`) also join `egress`, which gives them a route out and publishes nothing: they are the only processes that send outbound, to the destinations and providers the host config approves. The manager, the database and the sensor have no route out. The manager and sensor containers run as an unprivileged user.
+Compose defines `database`, `wire` and `emulation` as internal networks, with no route out. The ingress joins the external `entry` network and publishes ports on `127.0.0.1`. The workers (`worker`, `enrich-worker`, `intel-worker`, `ai-worker`, `cloud-worker`) also join `egress`, which gives them a route out and publishes nothing: with the `tunnel` service, they are the only processes that reach out, to the destinations, providers and data sources the settings approve. The fetch worker's network is internal too; its only way out is the `tor` service. The manager, the database and the sensor have no route out. Caddy and the tunnel reach the manager over the internal `public` network; `canary-dns` and `canary-smtp` each have a network of their own so they can publish a port. The manager and sensor containers run as an unprivileged user.
 
 ## Planned
 

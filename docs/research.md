@@ -25,22 +25,22 @@ The manager tells each sensor its level in every sync answer. A sensor at `stand
 
 ## Setting the level
 
-The host configuration sets the default for every sensor:
+**Settings, Capture and research, What decoys keep** sets the default for every sensor, or `manager.toml` does:
 
 ```toml
 [capture]
 default = "standard"   # or "research", the default when this is absent
 ```
 
-A sensor's own setting (`Sensor.capture`, null by default) wins over the host default. An MSSP admin sets it on the client page under **What decoys capture**, or with `PUT /api/v1/sensors/{name}/capture` (`{"capture": "standard"}`, or null to follow the host default); each change is in the audit log as `sensor.capture`, and the sensor applies it at its next sync. An upgrade from 0.2.3 leaves every sensor's own setting null, so every sensor follows the host default, which is `research` unless the host configuration says otherwise.
+A sensor's own setting (`Sensor.capture`, null by default) wins over the host default. An MSSP admin sets it on the client page under **What decoys capture**, or with `PUT /api/v1/sensors/{name}/capture` (`{"capture": "standard"}`, or null to follow the host default); each change is in the audit log as `sensor.capture`, and the sensor applies it at its next sync. An upgrade from 0.2.3 leaves every sensor's own setting null, so every sensor follows the host default, which is `research` unless the setting says otherwise.
 
 ## Where the cleartext goes
 
-A cleartext password is encrypted by the manager before it is stored, with a key derived from the manager's secret (`SECRET_KEY`), which is in a file on the host and in no database row, backup, record, notice or export. The evidence says that one is held (`cleartext_held`); nothing returns it but the audited reveal: **Reveal password** in a finding's evidence, or `POST /api/v1/findings/{id}/reveal-password`, for an MSSP admin only, each recorded as `finding.reveal-password`. A client's own users never see it. A manager whose secret changes can no longer read the ciphertexts it holds.
+A cleartext password is encrypted by the manager before it is stored, with a key derived from the manager's secret (`SECRET_KEY`), which is in a file on the host and in no database row, record, notice or export. The [backup service](backups.md)'s archives hold that file next to the database, so they can read every cleartext: keep them as safe as the host. The evidence says that one is held (`cleartext_held`); nothing returns it but the audited reveal: **Reveal password** in a finding's evidence, or `POST /api/v1/findings/{id}/reveal-password`, for an MSSP admin only, each recorded as `finding.reveal-password`. A client's own users never see it. A manager whose secret changes can no longer read the ciphertexts it holds.
 
 ## Retention
 
-The delivery worker drops the cleartext and the session of every observation older than `[research] retention_days` (30 by default), once a minute, 500 at a time:
+The delivery worker drops the cleartext and the session of every observation older than **Research retention** (Settings, Capture and research; `[research] retention_days`, 30 days by default), once a minute, 500 at a time:
 
 ```toml
 [research]
@@ -81,4 +81,4 @@ A decoy that lets a client in never connects anywhere on its behalf: a fake shel
 
 ## Privacy
 
-Research capture keeps passwords people typed, and a person who mistypes into a decoy may type a real one. An MSSP should say in its agreement with each client that decoys capture sign-in attempts, and set `[capture] default = "standard"` (or a sensor's own level) where a client or a jurisdiction asks for it.
+Research capture keeps passwords people typed, and a person who mistypes into a decoy may type a real one. An MSSP should say in its agreement with each client that decoys capture sign-in attempts, and set **What decoys keep** to `standard` (Settings, Capture and research, or `[capture] default`; or a sensor's own level) where a client or a jurisdiction asks for it.

@@ -55,15 +55,15 @@ It works on agents on Linux, macOS and Windows. The Docker sensor does not captu
 - The manager stores each capture gzipped and **encrypted under its secret key** (Fernet, the key research
   passwords use) in `[capture] pcap_dir` (`${DF_HOME}/captures` in Compose). The database holds only its size,
   packet count, backend, SHA-256 and times.
-- Captures are removed after `[capture] pcap_retention_days` (14 by default), and with their event when
-  retention removes it.
+- Captures are removed after **Packet capture retention** in Settings, Capture and research
+  (`[capture] pcap_retention_days`, 14 days by default), and with their event when retention removes it.
 - **Anyone who can read a finding** sees that it has a capture, and its size, packet count and backend.
 - **Only an MSSP admin** can download a capture or read its transcript; both are in the audit log
   (`capture.download`, `capture.transcript`). A cleartext protocol's payload can hold a password, so the
   transcript is held to the same rule as [revealing a research password](research.md).
 
 The transcript shows each TCP conversation with its two directions reassembled in order, and each UDP datagram,
-up to `[capture] payload_kb` (256 KB by default). The console shows it as hex and text, the attacker's side and
+up to **Transcript limit** (`[capture] payload_kb`, 256 KB by default). The console shows it as hex and text, the attacker's side and
 the decoy's side in different colours. Bytes that came after a packet missing from the capture are shown after a
 gap marker.
 

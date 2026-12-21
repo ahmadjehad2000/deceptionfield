@@ -2,7 +2,7 @@
 
 AI is optional and off by default. With no provider set, every screen, route and report works the same: incidents are explained from playbooks, decoy plans come from templates in their own order, and monthly reports carry their fixed recommendations.
 
-One rule holds everywhere: only the AI worker calls a provider. The manager, which answers the console and the API, never does, and neither does the delivery worker. So no page waits on a provider, and a slow provider never delays a delivery.
+Incident summaries and report narratives are made only by the AI worker. The manager, which answers the console and the API, never calls a provider for them, and neither does the delivery worker. So no page waits on a provider, and a slow provider never delays a delivery. The one exception is [decoy replies](llm-replies.md): the manager asks a self-hosted provider while a decoy waits, for at most 3 seconds, and never a hosted one.
 
 ## What works without it
 
@@ -12,7 +12,7 @@ Every finding rule has a playbook: what happened, how bad it is, and the ordered
 
 Two switches, and a call is made only when both are on:
 
-1. **The organization's provider.** The host defines the profiles in the manager config (see [AI providers](configuration.md#ai-providers)); an MSSP admin picks one on the organization page, or `none`. The console and the API show a profile's name, type and whether it is hosted, never its URL or key.
+1. **The organization's provider.** An MSSP admin defines the profiles in **Settings, AI, AI providers**, or the host does in `manager.toml` (see [AI providers](configuration.md#ai-providers)), and picks one under **Settings, AI, Provider in use**, or `none`. The provider choice and `GET /api/v1/org` show a profile's name, type and whether it is hosted, never its URL or key; a key saved in Settings is never shown again.
 2. **The client's opt-in.** Each client is `off` until the MSSP admin or the client's admin turns it `on`. Both changes are in the audit log.
 
 Summaries and report narratives are made by the `ai-worker` process (see [install](install.md#optional-components)). Without it a requested summary stays `queued`, and a monthly report waits 10 minutes and is then rendered without its narrative; nothing else waits on it.
@@ -55,11 +55,11 @@ What a decoy records is written by whoever touched it, and may be written to mis
 
 ## Budget
 
-Each client may make 200 calls per UTC day (`ai_daily_calls` in the manager config). Past that a call is refused with `AI budget reached`. Calls that failed count; refused ones do not. A call left open by an AI worker that died is closed as failed after 5 minutes, whatever it was for. The [usage export](usage-metering.md) has each client's calls and tokens per month.
+Each client may make 200 calls per UTC day (**Settings, AI, AI calls per client per day**, or `ai_daily_calls` in `manager.toml`). Decoy replies have their own budget. Past that a call is refused with `AI budget reached`. Calls that failed count; refused ones do not. A call left open by an AI worker that died is closed as failed after 5 minutes, whatever it was for. The [usage export](usage-metering.md) has each client's calls and tokens per month.
 
 ## Models
 
-Every profile names its model. To change a model, edit the profile's `model` and restart the manager, the worker and the AI worker.
+Every profile names its model. To change a model, edit the profile's `model` in **Settings, AI**; every process takes it up within 10 seconds. A profile in `manager.toml` is read at start: edit it there and restart the manager, the worker and the AI worker.
 
 ## Limits
 

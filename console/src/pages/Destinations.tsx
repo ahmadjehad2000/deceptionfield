@@ -247,7 +247,7 @@ function Editor({ state, dispatch, scope, client, profiles, profilesState, refre
         <Field label="Name" hint={isNew ? "A lowercase letter, then lowercase letters, digits and hyphens. It cannot be changed later." : undefined}>
           {(id) => <input id={id} value={draft.name} readOnly={!isNew} maxLength={50} onChange={(e) => change({ name: e.target.value })} />}
         </Field>
-        <Field label="Profile" hint="A profile holds the endpoint and its secret. A host administrator approves profiles in the manager's configuration.">
+        <Field label="Profile" hint="A profile holds the endpoint and its secret. An MSSP admin approves profiles in Settings, Destinations (or the host in manager.toml).">
           {(id) => (
             <select id={id} value={draft.profile} onChange={(e) => pickProfile(e.target.value)}>
               {isNew && <option value="">Choose a profile</option>}

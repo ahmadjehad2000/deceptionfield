@@ -6,7 +6,7 @@ Endpoint mode (decoy files) is described in [Endpoint mode](#endpoint-mode-decoy
 
 ## Get a binary
 
-Release assets are named `deceptionfield-agent-<os>-<arch>[.exe]` for `windows-amd64`, `linux-amd64`, `linux-arm64`, `darwin-arm64` and `darwin-amd64`. Each release also carries `agent-SHA256SUMS` and `agent-SHA256SUMS.sig`, an Ed25519 signature over the checksum file made with the release key (`release.pub`). The manager's own `SHA256SUMS` is a different file and does not list the agent.
+Release assets are named `deceptionfield-agent-<os>-<arch>[.exe]` for `windows-amd64`, `linux-amd64`, `linux-arm64`, `darwin-arm64` and `darwin-amd64`. Each release also carries `agent-SHA256SUMS` and its cosign bundle, `agent-SHA256SUMS.cosign.bundle` ([Verify a release](install.md#verify-a-release)). Once the maintainers publish a release key (`keys/release.pub`), it also carries `agent-SHA256SUMS.sig`, an Ed25519 signature over the checksum file made with that key; until then it does not ([keys/README.md](../keys/README.md)). The manager's own `SHA256SUMS` is a different file and does not list the agent.
 
 From source, with Go installed: `cd agent && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=1.2.3" -o deceptionfield-agent ./cmd/deceptionfield-agent`. `main.version` takes the release tag without the leading `v`: tag `v1.2.3` builds version `1.2.3`.
 

@@ -195,7 +195,7 @@ export function ReportEmail({ slug, canEdit }: { slug: string; canEdit: boolean 
           {message && <p role={message.ok ? "status" : "alert"} className={message.ok ? "tone-ok" : "fail"}>{message.text}</p>}
         </>
       ) : (
-        <p>{mail.recipients.length ? `Each monthly report is emailed to ${mail.recipients.join(", ")}.` : "Reports are not emailed."}</p>
+        <p>{mail.recipients.length ? `Each scheduled monthly report is emailed to ${mail.recipients.join(", ")}.` : "Reports are not emailed."}</p>
       )}
     </div>
   );

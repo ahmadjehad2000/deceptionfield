@@ -4,7 +4,7 @@ An intruder who gets into a research decoy usually tries to download something: 
 
 ## How it reaches the server
 
-The fetch worker (`deceptionfield fetch-worker`, compose profile `fetch`) runs on a network with no route out. Its only way out is the egress set in the host configuration:
+The fetch worker (`deceptionfield fetch-worker`, compose profile `fetch`) runs on a network with no route out. Its only way out is the egress set in **Settings, Payload fetching** (or `[fetch]` in `manager.toml`):
 
 | `[fetch] egress` | What the intruder's server sees |
 |---|---|
@@ -55,8 +55,8 @@ A retrieved payload raises `payload-retrieved` (high, ATT&CK T1105, Ingress Tool
 
 - Some servers refuse Tor exits, or serve a harmless file to anyone but their victims. A fetch that fails says why; switch the egress to your own proxy if Tor is refused.
 - The worker fetches what the URL serves now, which can differ from what it served the intruder.
-- Fetching contacts the intruder's server. Tor keeps your address out of it; it does not make the contact invisible. Set `DF_FETCH=0` at install, or `[fetch] enabled = false`, where no contact at all is wanted.
+- Fetching contacts the intruder's server. Tor keeps your address out of it; it does not make the contact invisible. Set `DF_FETCH=0` at install, or turn off **Settings, Payload fetching, Fetch payloads** (`[fetch] enabled = false`), where no contact at all is wanted.
 
 ## Upgrading from 0.2.3
 
-Fetching is off on an upgraded host. To turn it on: create `samples/` in the deployment directory and give it to the container user (`sudo chown 10001:10001 samples`), add `[fetch]` with `enabled = true` to `manager/manager.toml`, add `COMPOSE_PROFILES=fetch` to `.env`, and run `docker compose up -d`.
+Fetching is off on an upgraded host. To turn it on: create `samples/` in the deployment directory and give it to the container user (`sudo chown 10001:10001 samples`), add `COMPOSE_PROFILES=fetch` to `.env`, run `docker compose up -d`, then turn on **Settings, Payload fetching, Fetch payloads** (or add `[fetch]` with `enabled = true` to `manager/manager.toml`).

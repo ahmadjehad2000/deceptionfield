@@ -12,7 +12,7 @@
 curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.1/install.sh | sh
 ```
 
-That is the whole install. The script checks Docker, downloads four Compose files for the same tag, pulls the published image `ghcr.io/ahmadjehad2000/deceptionfield:0.2.4-rc.1` (linux/amd64 and linux/arm64), creates the configuration and secrets in `~/deceptionfield`, starts the stack, waits for the manager and prints a setup code. Nothing is built on your machine and no source checkout is needed. The image also carries the agent for Windows, Linux and macOS, so the manager hands out agents to endpoints by itself.
+That is the whole install. The script checks Docker, downloads the Compose file and its companion files from `deploy/` for the same tag, pulls the published image `ghcr.io/ahmadjehad2000/deceptionfield:0.2.4-rc.1` (linux/amd64 and linux/arm64), creates the configuration and secrets in `~/deceptionfield`, starts the stack, waits for the manager and prints a setup code. Nothing is built on your machine and no source checkout is needed. The image also carries the agent for Windows, Linux and macOS, so the manager hands out agents to endpoints by itself.
 
 The URL names the release tag, so the script, the Compose files and the image are all the same version.
 
@@ -40,7 +40,7 @@ less install.sh
 sh install.sh
 ```
 
-The script is about 200 lines. The same file is attached to the GitHub release with a cosign bundle, `install.sh.cosign.bundle`; see [Verify a release](#verify-a-release).
+The script is about 300 lines. The same file is attached to the GitHub release with a cosign bundle, `install.sh.cosign.bundle`; see [Verify a release](#verify-a-release).
 
 ## Build from a checkout
 
@@ -57,9 +57,9 @@ Run from a checkout, the installer copies the Compose files from `deploy/` and d
 
 ## What it does
 
-1. Creates `$DF_HOME` (default `~/deceptionfield`) with `.env`, `compose.yaml`, `manager/` (config and secrets), `sensor/` and `out/`.
+1. Creates `$DF_HOME` (default `~/deceptionfield`) with `.env`, `compose.yaml` and the other files of `deploy/`, Cowrie's own identity (`cowrie.env`), `manager/` (config and secrets), `sensor/`, `out/`, and the folders `samples/`, `enrich/`, `captures/` and `backups/`.
 2. Runs `init --first-run`, then `setup --first-run`, which migrates the database and creates a first site and a sensor from a sample workspace. It creates no user and no password file.
-3. Starts PostgreSQL, manager, worker, sensor and an nginx ingress, bound to `127.0.0.1` only.
+3. Starts PostgreSQL, the manager, worker, sensor, enrich worker and backup service, and an nginx ingress bound to `127.0.0.1` only; with `DF_FETCH=1` (the default) also the fetch worker and its Tor client, and whatever the options below add.
 4. Writes `$DF_HOME/.installed` last. Running the installer again never changes a finished install, and resumes an unfinished one.
 
 When it finishes it prints a one-time setup code:
@@ -117,14 +117,14 @@ The demo switches the organization to `mssp` mode and creates "Northwind Dental 
 
 ## Files and permissions
 
-Everything under the install directory that holds secrets or configuration (`manager/`, `sensor/`, `out/`) belongs to the container user (uid 10001): directories are mode 0700 and files 0600. Your own user cannot read or edit them directly. Use `sudo`, or a one-off root container as in the examples below. The examples below assume:
+Everything under the install directory that holds secrets, configuration or captured data (`manager/`, `sensor/`, `out/`, `samples/`, `enrich/`, `captures/`, `backups/`) belongs to the container user (uid 10001): directories are mode 0700 and files 0600. Your own user cannot read or edit them directly. Use `sudo`, or a one-off root container as in the examples below. The examples below assume:
 
 ```sh
 DF_HOME=$HOME/deceptionfield
 IMAGE=ghcr.io/ahmadjehad2000/deceptionfield:0.2.4-rc.1
 ```
 
-Edit `manager/manager.toml` (the sensor config is `sensor/sensor.toml`, edited the same way). With `sudo`:
+Most manager settings are edited in the console, in **Settings** ([Configuration](configuration.md#settings-in-the-console)); only `secret_file` and `[postgres]` need the file. A value you set in the file pins that setting: the console then shows it locked. To edit `manager/manager.toml` (the sensor config is `sensor/sensor.toml`, edited the same way) with `sudo`:
 
 ```sh
 sudo "${EDITOR:-vi}" "$DF_HOME/manager/manager.toml"
@@ -155,8 +155,8 @@ See [configuration](configuration.md#backup) for the database dump that goes wit
 
 - SSH decoy: `docker compose --profile ssh up -d cowrie`, then set `cowrie_host`, `cowrie_port` and `cowrie_log` in the sensor config ([Configuration](configuration.md)).
 - TAXII export: `docker compose --profile intelligence up -d intel-worker`.
-- AI summaries: `docker compose --profile ai up -d ai-worker`, after adding a provider to the [manager config](configuration.md#ai-providers). See [AI](ai.md).
-- Cloud connectors: `docker compose --profile cloud up -d cloud-worker`, once the manager config has a `[cloud.NAME]` block; see [Cloud tripwires](cloud-tripwires.md).
+- AI summaries: `docker compose --profile ai up -d ai-worker`, after adding a provider in Settings, AI or the [manager config](configuration.md#ai-providers). See [AI](ai.md).
+- Cloud connectors: `docker compose --profile cloud up -d cloud-worker`, once a connector is set in Settings, Cloud connectors or as a `[cloud.NAME]` block; see [Cloud tripwires](cloud-tripwires.md).
 
 ## Verify the image
 
@@ -188,8 +188,9 @@ Each GitHub release has:
 
 - the wheel and the source archive, `sbom.cdx.json`, and `SHA256SUMS`, which lists those three;
 - the agent for five platforms (`deceptionfield-agent-windows-amd64.exe`, `-linux-amd64`, `-linux-arm64`, `-darwin-amd64`, `-darwin-arm64`) and `agent-SHA256SUMS`, which lists them. These are the binaries inside the image, so a manager's `/agent/download/SHA256SUMS` shows the same checksums;
+- the [web app trap](web-deception.md) packages (`deceptionfield-web-python-X.tar.gz`, `deceptionfield-web-node-X.tgz`, `deceptionfield-web-X.js`) and `sdk-SHA256SUMS`, which lists them;
 - `install.sh`;
-- a cosign bundle for each of `SHA256SUMS`, `agent-SHA256SUMS` and `install.sh`, named `<file>.cosign.bundle`.
+- a cosign bundle for each of `SHA256SUMS`, `agent-SHA256SUMS`, `sdk-SHA256SUMS` and `install.sh`, named `<file>.cosign.bundle`.
 
 To check an agent binary, download it with `agent-SHA256SUMS` and `agent-SHA256SUMS.cosign.bundle`, then verify the list and the file against it:
 
@@ -200,7 +201,7 @@ cosign verify-blob agent-SHA256SUMS --bundle agent-SHA256SUMS.cosign.bundle \
 sha256sum --ignore-missing -c agent-SHA256SUMS
 ```
 
-`SHA256SUMS` and `install.sh` are checked the same way with their own bundles. `gh attestation verify FILE --repo ahmadjehad2000/deceptionfield` checks the build provenance of the wheel, the source archive or an agent binary.
+`SHA256SUMS`, `sdk-SHA256SUMS` and `install.sh` are checked the same way with their own bundles. `gh attestation verify FILE --repo ahmadjehad2000/deceptionfield` checks the build provenance of the wheel, the source archive or an agent binary.
 
 ### The Ed25519 release key
 

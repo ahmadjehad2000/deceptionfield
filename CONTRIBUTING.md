@@ -29,6 +29,17 @@ uv run ruff check .
 
 CI also runs `shellcheck -s sh install.sh` and `shellcheck scripts/public-snapshot.sh`.
 
+## Console and agent
+
+The console (`console/`, React and TypeScript) needs Node; the agent (`agent/`) needs the Go toolchain that `agent/go.mod` names. CI runs:
+
+```sh
+(cd console && npm ci && npm run typecheck && npm test && npm run build)
+(cd agent && go vet ./... && go test ./...)
+```
+
+The console's browser journeys are `npm run e2e` after `npx playwright install chromium`; see [Console](docs/console.md).
+
 ## Installer end-to-end test
 
 `tests/install/run.sh` runs `install.sh` against a real Docker Compose stack. Its first install is the one-line install: `install.sh` piped from a local web server, with the published image name tagged onto the image built here. It needs Linux, Docker with Compose v2, curl, python3 and free ports 19720, 19721 and 19729. It builds the image by default; set `DF_E2E_SKIP_BUILD=1` to reuse an existing `deceptionfield:e2e` image.

@@ -124,9 +124,9 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 **Settings in the console** ([docs](docs/configuration.md#settings-in-the-console))
 
 - A **Settings** page for MSSP admins edits everything the manager reads while it runs, by tab: public address and host names, single sign-on, capture and research, payload fetching, enrichment, AI providers, cloud connectors, destination profiles, threat-intel feeds, the report font, and the agent download base and sensor image.
-- A value set in `manager.toml` (or the environment) still wins. It is shown locked, with where it comes from. Only `secret_file` and `[postgres]` stay on the host.
+- A value set in `manager.toml` (or the environment) still wins. It is shown locked, with where it comes from. Only `secret_file` and `[postgres]` stay on the host; the volume paths, the canary DNS zone and install-wide `[destinations]` are shown but set by the deployment.
 - Secrets typed in the console (API keys, client secrets, webhook URLs, CA certificates) are stored encrypted under `secret_file` and never shown again. Every change is audited.
-- A change reaches every manager and worker process within 10 seconds, without a restart.
+- A change reaches every manager and worker process within 10 seconds, without a restart; the few that need a service restarted say so.
 
 **A second factor for every account** ([docs](docs/sign-in.md))
 
@@ -154,7 +154,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 **Reachable tokens** ([docs](docs/reachability.md))
 
 - `DF_PUBLIC_HOST=df.example.com` at install runs Caddy on ports 80 and 443 with automatic HTTPS from Let's Encrypt, serving only token paths, agent sync and agent downloads (`DF_PUBLIC_CONSOLE=1` adds the console). `DF_TUNNEL=1` with a token runs a Cloudflare named tunnel instead, with no open ports.
-- **Settings, Reachability** has the public address, allowed names, trusted proxies and the canary link base and zone, and a self-test the worker runs from outside: the name resolves, the certificate is valid, a token path answers as this manager (a signed nonce, never a finding) and a public resolver reaches the DNS zone. Each failed check says what to fix.
+- **Settings, Reachability** has the public address, allowed names, trusted proxies and the canary link base and zone, and a self-test the worker runs over its own egress: the name resolves, the certificate is valid, a token path answers as this manager (a signed nonce, never a finding) and a public resolver reaches the DNS zone. Each failed check says what to fix.
 - A token hit through a trusted proxy (the bundled Caddy and tunnel set theirs) is credited to the caller's address, not the proxy's.
 
 **Easier to set up and to keep running** ([docs](docs/backups.md))
@@ -171,7 +171,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **Automatic agent updates.** An agent older than the one its manager bundles fetches the new binary, checks its SHA-256 against the manager's list, swaps it in and restarts. It puts its previous binary back if the new one does not sync within 5 minutes or 3 starts, and says so; that version is not offered to it again. On by default; off for everyone in **Settings, Agents**, or paused per client from its Agents section.
 - **Health history.** Every minute the worker records each change of a sensor, decoy listener, packet capture or destination. An agent's Status tab shows a 7-day strip and the changes.
 - **Health notices.** A sensor silent, a decoy not serving or a destination failing for 5 minutes sends a notice to the organization's chat, email and webhook destinations (or the client's too, or none), and another when it recovers.
-- **Reports by email.** Name an organization email destination in **Settings, Reports**, list recipients on a client's Reports section, and each monthly report arrives as a PDF.
+- **Reports by email.** Name an organization email destination in **Settings, Reports**, list recipients on a client's Reports section, and each scheduled monthly report arrives as a PDF.
 
 **Sharing what the decoys saw, by pull only** ([feeds](docs/feeds.md))
 
@@ -235,6 +235,18 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 - **Pushing intel anywhere.** Blocklists, MISP, Suricata and metrics are pulled; nothing is sent to a MISP instance, a firewall or a sharing community.
 - **Output in Cowrie's session replays.** Cowrie's JSON log holds what was typed, not what it answered, so an SSH replay shows the typing only.
 
+### Known issues
+
+Found by this release candidate's end-to-end testing; to be fixed before 0.2.4.
+
+- Trusted proxies have no effect: the manager's web server drops `X-Forwarded-For`, so a hit through Caddy, a tunnel or another proxy is credited to the proxy's address. On a Compose install the list is also locked, because `compose.yaml` sets it.
+- A destination profile or AI provider saved in the console can name a host file in a `*_file` field (MSSP admins only). Type secrets in; never enter paths.
+- Saving the destination profiles again with their secrets retyped breaks destinations saved earlier; their notices stay delayed. Save each destination again afterwards.
+- **Make new recovery codes** does not show the new codes, and the old ones stop working. An MSSP admin can reset the user's second factors.
+- A client identifier of 50 characters leaves no room for a site name. Keep identifiers under 40 characters.
+- An event dated in the future is accepted and holds its incident's last-seen time there.
+- On a Compose install, decoy replies most likely cannot reach a self-hosted provider: the manager makes the call and has no outbound network. Decoys fall back to their scripted replies.
+
 ### Upgrading from 0.2.3
 
 1. **Decide on research capture first.** After the upgrade every deployment captures for research unless you say otherwise. To keep 0.2.3's behaviour, add this to `manager/manager.toml` before restarting:
@@ -249,8 +261,8 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 3. Update `ingress.conf` and `compose.yaml` from the release's `deploy/` if you want the loopback SSH decoy port; nothing else needs them.
 4. **Payload fetching stays off on an upgraded host.** To turn it on:
    - create `samples/` and give it to the container user (`sudo chown 10001:10001 samples`);
-   - add `[fetch]` with `enabled = true` to `manager/manager.toml`;
-   - add `COMPOSE_PROFILES=fetch` to `.env`, then `docker compose up -d`.
+   - add `COMPOSE_PROFILES=fetch` to `.env`, then `docker compose up -d`;
+   - turn on **Settings, Payload fetching, Fetch payloads** (or add `[fetch]` with `enabled = true` to `manager/manager.toml`).
 5. Enrolled agents keep running and keep their decoys. To serve protocol decoys, decoy hosts and the poison watch, replace the agent binary with this release's. An agent says what it serves, and the manager waits for that.
 6. **Every account sets a second factor at its next sign-in**, the administrator included: have an authenticator app or a passkey ready. If an administrator is locked out, run `docker compose run --rm manager --config /config/manager.toml mfa-reset USERNAME` on the host.
 7. **Enrichment and packet capture need two new directories.** Create them and give them to the container user, then take the release's `deploy/compose.yaml` (the `enrich-worker` service and the `captures` volume):
@@ -266,7 +278,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
    mkdir -p backups && sudo chown 10001:10001 backups && docker compose up -d backup
    ```
 
-9. **Behind your own reverse proxy**, token hits were credited to the proxy's address. List the proxy under **Settings, Reachability, Trusted proxies** to credit the caller; or switch to the bundled Caddy ([Reachability](docs/reachability.md)).
+9. **Behind your own reverse proxy**, token hits were credited to the proxy's address. Listing the proxy under **Settings, Reachability, Trusted proxies** is meant to credit the caller, but does not work in this release candidate (see [Known issues](#known-issues)); until it is fixed, let token traffic reach the manager without a proxy if source addresses matter.
 10. Bookmarks of the older pages keep working: they redirect into the console. Scripts that scraped those HTML pages must use `/api/v1/operations/` instead.
 11. Packet capture stays off for every agent until you turn it on. Agents need this release's binary to capture; run the setup script from the agent's **Setup** tab first.
 12. **Agents update themselves from this release on**, but only agents of this release do: replace 0.2.3 agents by hand once (step 5). To hold them at their version, turn off **Settings, Agents, Update agents automatically** before upgrading the manager, or pause it per client.

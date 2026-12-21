@@ -38,6 +38,8 @@ The export has one row per client and month, for the months in which the worker 
 | `peak_decoys` | The highest day of the month |
 | `peak_tokens` | The highest day of the month |
 | `complete` | `true` when every day of the month has a closed row. The row can then no longer change. Until then the figures can still rise |
+| `ai_calls` | Calls made to an AI provider for the client in the month (UTC): incident summaries and report narratives, failed calls included, calls refused for the [daily budget](ai.md#budget) not. `0` without AI. [Decoy replies](llm-replies.md) have their own budget and are not counted here |
+| `ai_tokens` | The tokens of those calls, sent and received, as the provider reported them |
 
 Rows are ordered by month, then client. A range covers at most 36 months.
 

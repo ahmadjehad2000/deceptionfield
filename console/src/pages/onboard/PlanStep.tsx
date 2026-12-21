@@ -189,7 +189,7 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
             <li key={c.surface}>{surface(c.surface)}: {c.status}</li>
           ))}
         </ul>
-        <p className="muted">Network decoys are served by a sensor. Decoy files are placed on endpoints by the agent. Surfaces marked planned are not deployed yet.</p>
+        <p className="muted">Network decoys are served by a sensor. Decoy files are placed on endpoints by the agent. Surfaces marked planned are covered by tripwires from the client page's Canary tokens, not by this plan.</p>
       </section>
       <p>
         <button type="button" onClick={recommend} disabled={busy}>Recommend order</button>{" "}

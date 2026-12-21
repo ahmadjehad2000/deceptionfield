@@ -340,12 +340,12 @@ def main():
     canary_smtp.add_argument("--bind", default="0.0.0.0:2525", help="HOST:PORT or [V6]:PORT (default 0.0.0.0:2525)")
     commands.add_parser("worker").add_argument("--once",action="store_true")
     commands.add_parser("intel-worker").add_argument("--once",action="store_true")
-    commands.add_parser("fetch-worker", help="Fetch the payloads research sessions asked for, through [fetch] egress"
+    commands.add_parser("fetch-worker", help="Fetch the payloads research sessions asked for, through the fetch egress"
                         ).add_argument("--once", action="store_true")
     commands.add_parser("enrich-worker", help="Keep open GeoIP/ASN data and feeds current and profile every source"
                         ).add_argument("--once", action="store_true")
     commands.add_parser("ai-worker").add_argument("--once",action="store_true")
-    commands.add_parser("cloud-worker", help="Poll the [cloud.*] connectors for uses of honey credentials"
+    commands.add_parser("cloud-worker", help="Poll the cloud connectors for uses of honey credentials"
                         ).add_argument("--once", action="store_true")
     search = commands.add_parser("verify")
     for field in ("destination","sensor","event_id"):

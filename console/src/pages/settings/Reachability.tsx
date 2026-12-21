@@ -19,7 +19,7 @@ const ENTRY: Record<ReachabilityView["entry"]["mode"], string> = {
 const MARK: Record<Check["state"], string> = { ok: "✓", warn: "!", fail: "✗", skip: "–" };
 const TONE: Record<Check["state"], string> = { ok: "tone-ok", warn: "tone-warn", fail: "tone-fail", skip: "tone-muted" };
 
-/** Settings, Reachability: how the internet reaches the tokens, and a self-test the worker runs from outside. */
+/** Settings, Reachability: how the internet reaches the tokens, and a self-test the worker runs over its own egress. */
 export function Reachability() {
   const { result, reload } = useLoad<ReachabilityView>("/settings/reachability");
   const [error, setError] = useState("");
@@ -53,7 +53,7 @@ export function Reachability() {
       <p>
         <button type="button" onClick={start} disabled={running}>{running ? "Running the self-test…" : "Run the self-test"}</button>
       </p>
-      <p className="muted small">The worker fetches a token path from outside, the way an intruder would, checks the certificate and asks a public resolver for a name in the DNS zone. Nothing it does raises a finding.</p>
+      <p className="muted small">The worker fetches a token path at the public address over this host's own internet connection, checks the certificate and asks a public resolver for a name in the DNS zone. Nothing it does raises a finding.</p>
       {error && <p role="alert" className="fail">{error}</p>}
       {r.latest && r.latest.completed && (
         <>

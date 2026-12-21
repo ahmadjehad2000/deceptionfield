@@ -9,13 +9,13 @@ Nothing is sent by the request that raised or moved the incident. The notice is 
 | Scope | Carries | Edited in | Types |
 |---|---|---|---|
 | Install-wide `[destinations]` in `manager.toml` | records, every client | the config file | `elastic`, `ndjson`, `splunk_hec`, `syslog` |
-| Site | records of that site | the manager's Destinations page | `elastic`, `ndjson`, `splunk_hec`, `syslog` |
+| Site | records of that site | the console (Operations, Site destinations) | `elastic`, `ndjson`, `splunk_hec`, `syslog` |
 | Organization (`org`) | notices of every client | the console, the [API](api.md#destinations-routing-and-the-delivery-log) | every notice type below |
 | Client | notices of that client | the console, the API | every notice type below |
 
 A site, organization or client destination is built from two parts:
 
-- A **profile** in `manager.toml` under `[destination_profiles.NAME]`, written by whoever administers the host. It holds the endpoint and the paths of the secret files. See [Configuration](configuration.md#destination-profiles).
+- A **profile**, set by an MSSP admin in **Settings, Destinations** or by whoever administers the host in `manager.toml` under `[destination_profiles.NAME]`. It holds the endpoint and the secrets (in the file, the paths of the secret files). See [Configuration](configuration.md#destination-profiles).
 - **Options**, edited in the console or the API: the filter and the fields listed under [Options](#options). Options can never set an endpoint, a secret or a file path; a save that tries is refused.
 
 Notice destination names are one namespace across the organization scope and every client scope.
@@ -105,7 +105,7 @@ Type fields:
 
 ## Secrets
 
-A secret is always a file named by a `*_file` field of the profile: the webhook signing secret, a Slack or Teams URL, an SMTP password, a routing or API key, a PSA key or client secret. The worker reads the file each time it sends. The secret is never stored in the database, returned by the API, shown in the console, written to the audit log or logged; the worker drops the HTTP client's request lines from its log because a Slack or Teams URL is itself a secret. Give the files the same owner and mode as `manager.toml`.
+A secret is always named by a `*_file` field of the profile: the webhook signing secret, a Slack or Teams URL, an SMTP password, a routing or API key, a PSA key or client secret. In `manager.toml` the field names a file, which the worker reads each time it sends; in **Settings, Destinations** it takes the secret itself, stored encrypted under the manager's secret. The secret is never stored in the database in the clear, returned by the API, shown in the console, written to the audit log or logged; the worker drops the HTTP client's request lines from its log because a Slack or Teams URL is itself a secret. Give the files the same owner and mode as `manager.toml`.
 
 The API and the console show a destination's profile by name only. A delivery's `reason` and a test's result come from a fixed list of sentences (`HTTP 503`, `Bulk HTTP 401`, `Destination unavailable`, `Destination certificate not trusted`, `Destination address refused`, `Ticket busy`, `Test delivered` and so on), never from what the remote end said.
 
@@ -155,7 +155,7 @@ Receivers should treat delivery as at-least-once. A webhook receiver deduplicate
 }
 ```
 
-`id` is the destination's name and the delivery's number, the same on every retry. `snapshot` is the incident as it was when the event happened. `incident.url` is absolute only when `public_url` is set in `manager.toml`; without it the URL is a path, and chat, email and paging messages leave the link out. A test send has `"test": true`, incident `INC-0` and source `192.0.2.1`.
+`id` is the destination's name and the delivery's number, the same on every retry. `snapshot` is the incident as it was when the event happened. `incident.url` is absolute only when the public address (`public_url`, Settings, Reachability) is set; without it the URL is a path, and chat, email and paging messages leave the link out. A test send has `"test": true`, incident `INC-0` and source `192.0.2.1`.
 
 ### OCSF Detection Finding
 

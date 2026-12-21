@@ -102,7 +102,7 @@ The header band carries the organization's branding (see [Console](console.md#br
 
 ## Fonts
 
-By default the report uses the built-in Helvetica, which draws Latin-1 text (Western European languages). For other scripts, set [`report_font`](configuration.md#manager) to a TrueType file. Any character the active font cannot draw is replaced with `?`; a name in another script never stops a report.
+By default the report uses the built-in Helvetica, which draws Latin-1 text (Western European languages). For other scripts, upload a TrueType font in **Settings, Reports** (or set [`report_font`](configuration.md#manager) in `manager.toml`), then restart the worker. Any character the active font cannot draw is replaced with `?`; a name in another script never stops a report.
 
 ## The portal
 
@@ -123,5 +123,5 @@ This renders a finished month at once and writes the PDF (by default `<client>-<
 - **Short retention.** A report counts the incidents still stored when it is rendered. If retention is shorter than a month, incidents from the start of the month may already be gone, and the report does not say so. Regenerating an old month later has the same effect.
 - **Incidents created by an upgrade.** An upgrade of a database that predates incidents creates them all at once, so they all count in the month of the upgrade.
 - **Coverage and fleet are not historical.** They describe the moment of rendering, and a regenerated report shows today's.
-- **No email delivery.** The PDF is downloaded; notification channels carry incident notices only.
+- **Only scheduled reports are emailed.** A report someone requested or regenerated is downloaded, not emailed, and a failed send is not retried; see [Email](#email).
 - **One report per client.** There are no per-site reports and no custom templates.

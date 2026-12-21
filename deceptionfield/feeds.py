@@ -334,7 +334,7 @@ def metrics() -> str:
            [({"state": st}, n) for st, n in Delivery.objects.values_list("state").annotate(n=Count("pk"))
             .order_by("state")])
     fresh = now - timedelta(minutes=10)
-    metric("deceptionfield_sensors", "gauge", "Sensors, and those seen in the last 10 minutes.",
+    metric("deceptionfield_sensors", "gauge", "Sensors that reported in the last 10 minutes (recent) and the rest (stale).",
            [({"seen": "recent"}, Sensor.objects.filter(seen__gte=fresh).count()),
             ({"seen": "stale"}, Sensor.objects.exclude(seen__gte=fresh).count())])
     beats = Heartbeat.objects.order_by("service").values_list("service", "at")

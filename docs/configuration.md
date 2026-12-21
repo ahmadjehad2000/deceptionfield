@@ -25,13 +25,15 @@ Secrets typed in the console (API keys, client secrets, webhook URLs, CA certifi
 | `[ai.*]`, `ai_daily_calls`, `[replies]` | Settings, AI |
 | `[cloud.*]` | Settings, Cloud connectors |
 | `[destination_profiles.*]` | Settings, Destinations |
-| `[intelligence.*]` | Settings, Threat intel |
+| `[intelligence.*]`, `[feeds]` | Settings, Threat intel |
 | `report_font` | Settings, Reports (upload the font) |
 | `agent_download_base`, `sensor_image`, `[agents] auto_update` | Settings, Agents |
 
-Set only in the console (no TOML key): the health notice settings (`health.notify`, `health.hold_minutes`, `health.history_days`), the destination reports are emailed through (`reports.email_destination`), session recording for replay (`research.replay`, Capture and research; [Session replay](session-replay.md)), the pull-only exports (`feeds.*`, Threat intel; [Feeds](feeds.md)) with their blocklists and feed tokens, and the campaign settings (`campaigns.*`, Threat intel; [Campaigns](campaigns.md)).
+Set only in the console (no TOML key): the health notice settings (`health.notify`, `health.hold_minutes`, `health.history_days`) and the backup schedule (`backups.keep`, `backups.hour`), both under Health and backups; the self-test's resolver (`reachability.resolver`, Reachability); the destination reports are emailed through (`reports.email_destination`); session recording for replay (`research.replay`, Capture and research; [Session replay](session-replay.md)); the campaign settings (`campaigns.*`, Threat intel; [Campaigns](campaigns.md)); and the blocklists and feed tokens of the pull-only exports ([Feeds](feeds.md)), which are records rather than settings.
 
 Shown but set only by the deployment: the volume paths (`pcap_dir`, `samples_dir`, `data_dir`), `DF_CANARY_DNS_ZONE` and install-wide `[destinations]`.
+
+The `manager.toml` that `init` writes already sets `hosts`, and on a default install (`DF_FETCH=1`) `[fetch] enabled` and `egress`, so these start locked. So do `public_url` and `secure_cookies` with a public entry point, and `[capture] default` with `DF_CAPTURE=standard`. Remove a line from the file and restart the manager and the workers to manage that value in the console.
 
 ## Manager
 
@@ -82,7 +84,7 @@ Each `[cloud.NAME]` block is a read-only connector to one client's AWS, Azure or
 
 ### Destination profiles
 
-Each `[destination_profiles.NAME]` approves one endpoint that people may then use for a destination in the console, the manager's Destinations page or the API. They choose the profile by name and never see or change what it holds.
+Each `[destination_profiles.NAME]` approves one endpoint that people may then use for a destination in the console (a client's Destinations and routing, or Operations, Site destinations) or the API. They choose the profile by name and never see or change what it holds.
 
 ```toml
 [destination_profiles.soc-hook]          # organization scope: incident notices of every client
@@ -108,14 +110,14 @@ sites = ["example-hq"]
 
 - `type` and its fields: see [Channels and profile fields](notifications.md#channels-and-profile-fields). An unknown field is refused when a destination is saved.
 - Scope: a profile with `sites` serves those sites' record destinations; one with `clients` serves those clients' notice destinations; one with neither serves organization notice destinations, and in single mode also any site's record destinations.
-- `*_file` fields name files holding one secret each, relative to this file's directory. They are read at send time and never stored or shown.
+- `*_file` fields name files holding one secret each, relative to this file's directory. They are read at send time and never stored or shown. In **Settings, Destinations** such a field takes the secret itself, stored encrypted and never shown again.
 - `allow_private = true` lets the destination resolve to a loopback, RFC 1918, CGNAT or IPv6 unique-local address; `allow_http = true` lets its URL be `http://`. Both are `false` unless set. See [Outbound rules](notifications.md#outbound-rules).
-- The manager and the worker read the file at start: restart both after changing a profile. A destination keeps the profile's values as they were when it was last saved, so save it again to take up a changed endpoint. Removing a profile does not stop a destination that uses it; disable the destination.
+- The manager and the worker read `manager.toml` at start: restart both after changing a profile there. A profile changed in Settings needs no restart. A destination keeps the profile's values as they were when it was last saved, so save it again to take up a changed endpoint. Removing a profile does not stop a destination that uses it; disable the destination.
 - `public_url` (above) makes the incident link in a notice absolute.
 
 ### AI providers
 
-Optional. Each `[ai.<name>]` table is a provider the organization may pick on its page (or `PATCH /api/v1/org`); none is used until someone does. What is sent, and when, is in [AI](ai.md).
+Optional. Each `[ai.<name>]` table (or a profile added in **Settings, AI, AI providers**) is a provider the organization may pick under **Settings, AI, Provider in use** (or `PATCH /api/v1/org`); none is used until someone does. What is sent, and when, is in [AI](ai.md).
 
 ```toml
 ai_daily_calls = 200          # per client per UTC day; this is the default
@@ -141,7 +143,7 @@ allow_http = true
 | `hosted` | default `true` | default `false` |
 
 - `<name>` follows the manifest name rule, at most 50 characters, and is not `none`.
-- `key_file` is a path relative to the config file's directory. The key is read for each call and is never stored, logged, audited or returned by the API.
+- `key_file` is a path relative to the config file's directory; in Settings it takes the key itself, stored encrypted. The key is read for each call and is never logged, audited or returned by the API.
 - `hosted = true` means someone else runs the provider: its input is always redacted and carries no free-text evidence. Set `hosted = false` only for a provider you run.
 - `redact = false` sends real names to a provider that is not hosted. It is refused together with `hosted = true`.
 - `allow_private` and `allow_http` are as for destination profiles; see [Outbound rules](notifications.md#outbound-rules). Calls follow no redirects and wait at most 10 seconds to connect and 60 for the answer.

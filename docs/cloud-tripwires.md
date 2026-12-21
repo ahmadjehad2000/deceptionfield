@@ -4,10 +4,10 @@ A cloud tripwire is a honey credential: an AWS access key, an Azure application 
 
 Two things make it work, and they are set up separately:
 
-- **A token** of kind `aws_key`, `azure_app` or `gcp_key`, created in the console's tokens page or with the [API](api.md#canary-tokens). It names the honey credential by its `match` (the access key id, the application id, the service-account email) and holds what to plant.
-- **A connector**, a `[cloud.<name>]` block in the manager config. It holds read-only credentials for one client's provider account. The `cloud-worker` process polls it once a minute.
+- **A token** of kind `aws_key`, `azure_app` or `gcp_key`, created in the **Canary tokens** section of the client page (under **Cloud**) or with the [API](api.md#canary-tokens). It names the honey credential by its `match` (the access key id, the application id, the service-account email) and holds what to plant.
+- **A connector**, added in **Settings, Cloud connectors** or as a `[cloud.<name>]` block in `manager.toml`. It holds read-only credentials for one client's provider account. The `cloud-worker` process polls it once a minute.
 
-Connectors are polled by their own process, so a slow provider never delays alert delivery. Start it once the first block is in the config: `docker compose --profile cloud up -d cloud-worker` (or `deceptionfield --config manager.toml cloud-worker`). Without it no connector is polled and every connector stays `new`. With no block configured it makes no outbound call.
+Connectors are polled by their own process, so a slow provider never delays alert delivery. Start it once the first connector is set: `docker compose --profile cloud up -d cloud-worker` (or `deceptionfield --config manager.toml cloud-worker`). Without it no connector is polled and every connector stays `new`. With no block configured it makes no outbound call.
 
 The manager never creates, changes or disables anything at the provider. You create the honey principal yourself with the snippets below, and remediation stays with you.
 
@@ -75,7 +75,7 @@ secret_access_key_file = "secrets/acme-aws-reader"
 regions = ["us-east-1", "eu-west-1"]
 ```
 
-`secret_access_key_file` is relative to the manager config, like every `*_file`. List every region the account uses, and always `us-east-1`: the global services (IAM, the global STS endpoint) log there. Each poll makes one `LookupEvents` call per region and honey key (more when a result has several pages), signed with Signature Version 4; CloudTrail allows two such calls a second per region, so the connector waits half a second between calls to one region; keep the list to the regions that matter. A poll has 20 seconds. When the queries do not fit, the connector stays `ok` and the next poll goes on from the region and key it stopped at, so every pair is still read; it shows `failing` (`Poll time spent`) only when a poll got no further than the one before. When CloudTrail throttles it shows `failing` (`Provider unavailable`) and resumes the same way. `url` replaces `https://cloudtrail.<region>.amazonaws.com/` for a VPC endpoint; an endpoint serves one region, so a block with `url` and more than one region is `Config invalid`: write one block per region.
+`secret_access_key_file` is relative to the manager config, like every `*_file`; in Settings it takes the secret itself, stored encrypted. List every region the account uses, and always `us-east-1`: the global services (IAM, the global STS endpoint) log there. Each poll makes one `LookupEvents` call per region and honey key (more when a result has several pages), signed with Signature Version 4; CloudTrail allows two such calls a second per region, so the connector waits half a second between calls to one region; keep the list to the regions that matter. A poll has 20 seconds. When the queries do not fit, the connector stays `ok` and the next poll goes on from the region and key it stopped at, so every pair is still read; it shows `failing` (`Poll time spent`) only when a poll got no further than the one before. When CloudTrail throttles it shows `failing` (`Provider unavailable`) and resumes the same way. `url` replaces `https://cloudtrail.<region>.amazonaws.com/` for a VPC endpoint; an endpoint serves one region, so a block with `url` and more than one region is `Config invalid`: write one block per region.
 
 ### What to expect
 
@@ -129,7 +129,7 @@ The connector signs a ten-minute JWT with the key (RS256), trades it for a token
 
 ## Connector settings and states
 
-Every block has `type`, `client` (the client slug) and the provider's fields above. `enabled = false` switches a connector off without removing it. `allow_private` and `allow_http` are off by default and mean what they mean for a [destination profile](configuration.md): leave them off. The cloud worker reads a credential file at each poll, so a rotated credential is picked up within a minute; a changed block needs a `cloud-worker` restart, as any config change needs a restart of the processes that read it.
+Every block has `type`, `client` (the client slug) and the provider's fields above. `enabled = false` switches a connector off without removing it. `allow_private` and `allow_http` are off by default and mean what they mean for a [destination profile](configuration.md): leave them off. The cloud worker reads a credential file at each poll, so a rotated credential is picked up within a minute; a connector changed in Settings is picked up at the next poll, and a block changed in `manager.toml` needs a `cloud-worker` restart.
 
 **The cursor rule.** A connector's cursor is a watermark: everything before it has been read and recorded. A successful poll moves it to 15 minutes before that poll began, and nothing else moves it. So every poll reads the last 15 minutes again, to catch events the provider delivered late, and an event is counted once by its provider event id however often it is read. A failed poll leaves the cursor where it was. For AWS a round of queries (every region and key) may take several polls: the cursor moves when the round is complete, to 15 minutes before the round began. A fault in the connector itself is logged by the cloud worker, shows as `Provider answer malformed`, and stops neither the worker nor the other connectors.
 

@@ -18,7 +18,7 @@ export interface AlertChannel {
 }
 
 export type AiState = "on" | "off";
-/** An AI profile from the host config. Keys are never part of this. */
+/** An AI profile from Settings or the host config. Keys are never part of this. */
 export interface AiProviderProfile {
   name: string;
   type: string;
@@ -679,7 +679,7 @@ export type NoticeEvent = "opened" | "raised" | "reopened" | "acknowledged" | "r
 export type RoutingMode = "inherit" | "override" | "off";
 export type DestinationScope = "org" | "client";
 
-/** A host-approved profile: the endpoint and secrets stay on the host, only its name and type are shown. */
+/** An approved profile (Settings or manager.toml): the endpoint and secrets are never shown here, only its name and type. */
 export interface DestinationProfile {
   name: string;
   type: DestinationType;

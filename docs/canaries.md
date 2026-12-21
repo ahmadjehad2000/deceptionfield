@@ -8,7 +8,7 @@ Create, copy, disable and re-enable tokens on the client page in the [console](c
 
 ## URL tokens
 
-A URL token is `<base>/c/<ident>`, served by the manager itself. Anything may follow the ident (`<base>/c/<ident>/q3-payroll.pdf`), so the link can look like a document. The base is `DF_CANARY_BASE_URL` if set, else `public_url` from the [manager config](configuration.md#manager), else the address the console was opened on. Set `DF_CANARY_BASE_URL` to give tokens a less obvious host name that reaches the same manager through your proxy, and list that host name in `hosts` in the manager config.
+A URL token is `<base>/c/<ident>`, served by the manager itself. Anything may follow the ident (`<base>/c/<ident>/q3-payroll.pdf`), so the link can look like a document. The base is `DF_CANARY_BASE_URL` if set, else the public address (`public_url`, Settings, Reachability; see [Configuration](configuration.md#manager)), else the address the console was opened on. Set `DF_CANARY_BASE_URL` to give tokens a less obvious host name that reaches the same manager through your proxy, and list that host name in `hosts` in the manager config.
 
 - `GET` and `HEAD` are answered; every other method gets the same 405.
 - The answer is either a 1x1 transparent GIF (`gif`, the default, for use as a web bug in a page or a mail) or a plain 404 page (`notfound`, which looks like a dead link).
@@ -54,7 +54,7 @@ Check the delegation from outside with `dig +trace <ident>.canary.example.com`: 
 
 ### Settings
 
-All are environment variables. The manager reads `DF_CANARY_DNS_ZONE` and `DF_CANARY_BASE_URL`; `canary-dns` reads the `DF_CANARY_DNS_*` ones. See also [configuration](configuration.md#canary-tokens).
+All are environment variables. The manager reads `DF_CANARY_DNS_ZONE` and `DF_CANARY_BASE_URL`; `canary-dns` reads the `DF_CANARY_DNS_*` ones. The link base can also be set in **Settings, Reachability, Canary link base**, which the variable, when set, pins. See also [configuration](configuration.md#canary-tokens).
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -114,7 +114,9 @@ Not offered: a credit-card token. Card use can only be seen through a card issue
 
 What a hit never records: cookies, the `Authorization` header, query parameter values, the referer's query, fragment or user name and password, and any other header. Values in a query string can carry secrets from whoever triggered the token, so only the names are kept. Request data is never written to the log either: a failure is logged by its error class only.
 
-**The source address.** For a URL hit it is the address that connected to the manager. Behind a reverse proxy or a load balancer that is the proxy's address: there is no trusted-proxy setting yet, so `X-Forwarded-For` is kept as evidence (as received, it can be forged) and never used as the source. Trusted-proxy support is deferred. For a DNS hit the source is always a resolver (the target's own, their ISP's or a public one), not the person who looked the name up, and the finding says so.
+**The source address.** For a URL hit it is the address that connected to the manager. Behind a reverse proxy or a load balancer that is the proxy's address, unless the proxy is listed under **Settings, Reachability, Trusted proxies** (the bundled Caddy and tunnel set theirs; see [Reachability](reachability.md)): then it is the right-most `X-Forwarded-For` address, the one that proxy appended. The rest of `X-Forwarded-For` is kept as evidence only (as received, it can be forged). For a DNS hit the source is always a resolver (the target's own, their ISP's or a public one), not the person who looked the name up, and the finding says so.
+
+> **Known issue in 0.2.4rc1.** Trusted proxies do not work yet: the manager's web server drops `X-Forwarded-For` before the manager reads it, so every hit through Caddy, a tunnel or your own proxy is credited to the proxy's address. On a Compose install the list is also locked, because `compose.yaml` sets it. Both are to be fixed before 0.2.4; until then, if source addresses matter, let token traffic reach the manager without a proxy.
 
 **Link previews.** Chat and mail services fetch links to draw a preview, which also triggers a URL token. A preview is not suppressed, because it means someone pasted the token into that service; the evidence says "link preview by <service>", and the attribution says the user agent names that service's fetcher, so the address is likely the service's. The user agent is chosen by the client and can be forged, so this is a likely reading, not proof. Previews are told by user agent from a fixed table: Slack (`Slackbot-LinkExpanding`, `Slack-ImgProxy`), Microsoft Teams (`SkypeUriPreview`), Microsoft Outlook or Teams (`MicrosoftPreview`), Discord, Telegram, WhatsApp, Facebook, X (`Twitterbot`), LinkedIn and Mattermost. Outlook Safe Links has no user agent of its own and is not matched: its fetches look like any other client's.
 

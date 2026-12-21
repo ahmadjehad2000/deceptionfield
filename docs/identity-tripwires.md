@@ -7,7 +7,7 @@ An identity tripwire is a honey account: a user nobody uses, in Microsoft Entra 
 | `entra_user` | The user principal name | An Azure [cloud connector](cloud-tripwires.md#azure) reads the sign-in log | `honey-identity-signin` (high, ATT&CK T1078, T1110) |
 | `ad_user` | The account as `DOMAIN\name` | A forwarder on each domain controller posts Security events to the manager | `honey-identity-signin`, and `kerberoast-lure` (high, T1558.003) for event 4769 |
 
-Create the token in the console's tokens page or with the [API](api.md#canary-tokens). A `match` is compared without regard to case and can belong to one token only.
+Create the token in the **Canary tokens** section of the client page (under **Identity**) or with the [API](api.md#canary-tokens). A `match` is compared without regard to case and can belong to one token only.
 
 ## Entra ID
 

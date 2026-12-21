@@ -11,18 +11,20 @@ A URL token, a canary document, an AI-agent tripwire or an agent on a client net
 | Who sees a hit | only you | Cloudflare relays every hit and can read it | depends |
 | Source address of a hit | the caller's | the caller's (from Cloudflare's header) | the proxy's, unless you add it to **Trusted proxies** |
 
+> **Known issue in 0.2.4rc1.** Trusted proxies do not work yet: the manager's web server drops `X-Forwarded-For` before the manager reads it, so every hit through Caddy, a tunnel or your own proxy is credited to the proxy's address. On a Compose install the list is also locked, because `compose.yaml` sets it. Both are to be fixed before 0.2.4; until then, if source addresses matter, let token traffic reach the manager without a proxy.
+
 Both bundled entry points serve only what the internet needs: the token paths (`/c/`, `/d/`, `/k/`, `/l/`, `/m/`, `/a/`, `/t/`, `/w/`), agent sync (`/wire/`) and agent downloads (`/agent/download/`). The console stays on the loopback port (`http://127.0.0.1:19720/app/`) unless you choose otherwise.
 
 ### Caddy
 
 ```bash
-DF_PUBLIC_HOST=df.example.com curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.1/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.1/install.sh | DF_PUBLIC_HOST=df.example.com sh
 ```
 
 Before you run it, point an A (or AAAA) record for the name at this host and open ports 80 and 443 to it: Let's Encrypt checks the name over port 80 before it issues the certificate. The installer:
 
 - runs the `caddy` service (compose profile `public`) with `deploy/caddy/Caddyfile`;
-- writes `public_url = "https://df.example.com"` and adds the name to `hosts` in `manager.toml`;
+- writes `public_url = "https://df.example.com"` and adds the name to `hosts` in `manager.toml` (so **Settings, Reachability** shows both locked; remove them from the file to edit them there);
 - saves `DF_ENTRY=caddy` and `DF_PUBLIC_HOST` in `.env`.
 
 Options: `DF_PUBLIC_CONSOLE=1` serves the console and sign-in pages too (`Caddyfile.console`) and turns on secure cookies; every account has a second factor, but decide this on purpose. `DF_HTTP_PUBLISH` and `DF_HTTPS_PUBLISH` change the host ports, for example behind a load balancer.
@@ -36,7 +38,7 @@ On an existing install, take `compose.yaml` and the `caddy/` folder from the rel
 3. Install with:
 
    ```bash
-   DF_TUNNEL=1 DF_TUNNEL_TOKEN=... DF_PUBLIC_HOST=df.example.com curl -fsSL .../install.sh | sh
+   curl -fsSL .../install.sh | DF_TUNNEL=1 DF_TUNNEL_TOKEN=... DF_PUBLIC_HOST=df.example.com sh
    ```
 
 The token is saved in `.env`, which the installer then makes readable by its owner only. The `tunnel` service (compose profile `tunnel`) runs `cloudflared`; nothing listens on the host.
@@ -49,7 +51,7 @@ Set the public address in **Settings, Reachability** and forward the paths above
 
 ## The self-test
 
-**Settings, Reachability, Run the self-test** (MSSP admins). The manager has no route to the internet, so the worker runs it, from outside, the way an intruder would, and the page shows each check:
+**Settings, Reachability, Run the self-test** (MSSP admins). The manager has no route to the internet, so the worker runs it over its own egress, from the manager's host, and the page shows each check:
 
 | Check | Passes when | When it fails |
 |---|---|---|
@@ -61,7 +63,7 @@ Set the public address in **Settings, Reachability** and forward the paths above
 
 The fetch uses a signed nonce that only this manager can answer and that expires after five minutes; outside the test the path looks like any unknown token. The self-test never raises a finding.
 
-**Hairpin NAT.** On a home or office network, the host may be unable to reach its own public address through the router, although the internet can. The token-path check then fails here only. Try a URL token from a phone off Wi-Fi to tell the two apart.
+**Hairpin NAT.** The token path is fetched from the manager's own host, not from somewhere else on the internet. On a home or office network, the host may be unable to reach its own public address through the router, although the internet can: the token-path check then fails here only. The other way round, a firewall rule or a local DNS answer can let the host reach itself where the internet cannot. A pass shows the public address leads to this manager; to know the internet gets through, try a URL token from a phone off Wi-Fi.
 
 ## API
 
