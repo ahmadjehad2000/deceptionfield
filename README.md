@@ -46,7 +46,7 @@ Deceptionfield gives you that signal without a vendor, a cloud account or a per-
 
 ## New in 0.2.4
 
-0.2.4rc1 is a release candidate: read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) and the [known issues](#known-issues-in-024rc1) before you put it in front of clients.
+0.2.4rc2 is a release candidate: read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) (or [from 0.2.4rc1](CHANGELOG.md#upgrading-from-024rc1)) and [what is left before 0.2.4](#before-024) before you put it in front of clients.
 
 - **Catch lateral movement, not just a touch.** [29 protocol decoys](docs/protocol-decoys.md), including SMB, RDP, LDAP, SQL Server, PostgreSQL, Docker, Elasticsearch and fake Ollama and OpenAI-compatible servers; [breadcrumbs](docs/breadcrumbs.md) that lead to them; [decoy hosts](docs/decoy-hosts.md) on Linux, Windows and macOS, IPv4 and IPv6; and [poisoner detection](docs/name-poisoning.md).
 - **Keep what the intruder did.** [Research capture](docs/research.md) on by default, [session replay](docs/session-replay.md), [payloads fetched through Tor](docs/payload-fetching.md) and opt-in [packet capture](docs/packet-capture.md).
@@ -214,7 +214,7 @@ The manager and the database have no route to the internet. Only the workers sen
 You need Linux with Docker (Compose v2) and curl.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.1/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.2/install.sh | sh
 ```
 
 The installer pulls the signed image, starts PostgreSQL, the manager, the workers, a sensor and the backup service in `~/deceptionfield`, bound to `127.0.0.1`, and prints a one-time setup code:
@@ -248,21 +248,15 @@ docker compose up -d
 
 From 0.2.3, every local account sets a second factor at its next sign-in, research capture becomes the default, and settings move into the console (values in `manager.toml` keep working, as pins). Agents from 0.2.3 keep running; replace their binary once to get the new decoys, and from then on they update themselves. Read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) first.
 
-## Known issues in 0.2.4rc1
+## Before 0.2.4
 
-Found by the release candidate's end-to-end testing, to be fixed before 0.2.4:
+No known defect is open. 0.2.4rc2 fixes everything 0.2.4rc1's end-to-end testing found, and running the real install, backup and restore, Let's Encrypt (against its test server), Suricata, Samba, MISP's library and a self-hosted model in containers found four more, also fixed ([verification](docs/verification.md)).
 
-- Behind the bundled Caddy or a Cloudflare tunnel, token hits are credited to the proxy's address: `trusted_proxies` has no effect yet.
-- A destination profile saved in the console can name a host file in a `*_file` field (MSSP admins only). Type secrets in; never enter paths.
-- Saving the destination profiles again with their secrets retyped breaks destinations saved earlier. Save each destination again afterwards.
-- **Make new recovery codes** does not show the new codes. An MSSP admin can reset a user's second factors instead.
-- A client identifier of 50 characters leaves no room for a site. Keep identifiers under 40 characters.
-- On a Compose install, decoy replies from a self-hosted model most likely cannot reach the provider: the manager makes that call and has no outbound network. Decoys fall back to their scripted replies.
-- On a Compose install, **Trusted proxies** shows locked, because `compose.yaml` sets it.
+What is left is checking it on real systems, with [the runbooks](docs/verification.md#on-your-own-systems-the-checks-before-024): Let's Encrypt and a Cloudflare tunnel on a public server, agent updates through the Windows service and launchd, decoy hosts on a live LAN, macOS file-open detection, registry breadcrumbs, Microsoft Sentinel in Azure, MISP and firewalls pulling the feeds, a hardware security key, and managers on hosts of their own.
 
 ## Roadmap
 
-Next, after the fixes above:
+Next, after 0.2.4:
 
 - The newest MCP protocol revision, alongside the one supported today.
 - AI-assisted decoy planning that tailors each client's plan to its environment.

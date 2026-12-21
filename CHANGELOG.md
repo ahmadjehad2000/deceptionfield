@@ -1,5 +1,75 @@
 # Changelog
 
+## 0.2.4rc2
+
+The second release candidate. It fixes everything 0.2.4rc1's end-to-end testing found (the gap register's 98 code rows) and four defects that running the real install, backup and restore, Let's Encrypt, Suricata and others in containers found. No feature was added: what is left before 0.2.4 is checking it on real systems ([verification](docs/verification.md)).
+
+### Fixed: security
+
+- **Trusted proxies work.** The manager's web server passed `X-Forwarded-For` only from a trusted peer it did not know about, so hits through Caddy, a tunnel or your own proxy were credited to the proxy. Now the manager alone decides which peer is a trusted proxy. On Compose, Caddy's and cloudflared's addresses are built in and merged with the console's list, which is no longer locked; Settings shows the addresses in effect. Run end to end through Caddy with a forged header.
+- A `*_file` field entered in the console takes a typed secret, never a host path, and an archive path must be under `exports/`. Values 0.2.4rc1 stored are refused, not read.
+- **Install settings change only after a recent second factor**: a console session whose code or passkey was used in the last 15 minutes. The console asks once and retries. API tokens can still read settings, and get `403 step_up_required` for a change.
+- Wrong passwords are throttled per address and user name (10) and per address (30) for 15 minutes, audited as `signin.lockout`; the account itself is never locked.
+- `sensor_image` must be an image reference, and kits quote it. Research CSV cells cannot start a formula. MCP returns reverse DNS, AS name, city and region under `untrusted`. Bidirectional overrides are stripped from notes.
+- A NUL byte in a path, query or body answers 400 or 422, never 500.
+
+### Fixed: data
+
+- Retyping a destination profile's secret no longer breaks destinations saved earlier; migration 0054 repairs those 0.2.4rc1 left, and a secret that is gone is a clear delivery error.
+- Events dated over 10 minutes ahead of the manager or 90 days behind are refused, with a reason that names the clock.
+- Enrolment reuses an existing site by name, and a long client identifier still leaves room for its sites.
+- **Make new recovery codes** shows the codes, and **Saved** stays on screen: a page keeps its data while it reloads.
+
+### Fixed: deployment
+
+- **Every install with `DF_PUBLIC_HOST` failed to start Caddy**: the manager, which starts first, took Caddy's fixed address. Dynamic addresses on the `public` network now come from `.128` up, on a /24.
+- **Decoy replies on Compose** go through the ai-worker, on a new internal network `ai` that only it and the manager join; the manager still has no route out. Health says when replies are on and the ai-worker is not running.
+- **A restore on a new host** works as documented: the restore gives the database the backup's password, backups hold the bundled sensor's key, and the steps copy `sensor/` too. A sensor whose key is refused says so in its log.
+
+### Fixed: operations and console
+
+- Audits for site quotas and retention purges; none for a change that changes nothing; a pinned setting cannot be reset from the console.
+- Health: a failed reachability self-test is a problem, a sensor's `healthy` follows its problems, **Back up now** says when there is no backup service, and recent errors come from every service.
+- Settings shows the value a `manager.toml` pin shadows, checks the email destination, says range errors inline and names fields as people read them.
+- Destinations refuse private and plain-HTTP addresses at save, honour `Retry-After` up to five minutes, keep test results across edits and show test sends in the delivery log.
+- Feeds fold hits per token and source, Suricata content rules match any port, and the **adb rule fires on a real adb client** (it never did). Deleting a blocklist and revoking a token ask first.
+- Reports: a font uploaded in the console applies without a restart.
+- Incidents can be reopened; an incident under an expected-source mark shows it with **Withdraw**; a detection lists every error at once; an MSSP admin can deactivate an account.
+- The console fits a phone, has one not-found page, guards organization pages by role, names every row button, and formats every date one way.
+- The setup wizard's alert step makes a real organization destination.
+- The API answers an unknown method with a JSON 405, refuses forged pagination cursors and out-of-range `days`, and applies one rule for who sees `/org` and the setup checklist.
+
+### Fixed: agent and decoys
+
+- Five values every deployment answered alike (Redis's key count, memcached's memory limit, Ollama's models, ComfyUI's server header, a printer URI naming localhost) now come from each sensor's persona. The fingerprint suite compares every decoy's answers under eight personas, token by token.
+- Decoy paths may contain dots (`/.env`, `/.git/config`); `..` is refused. The default plan gains both.
+- On Linux the default plan's decoy files land on a fresh server (`/srv/share` is made when `/srv` exists).
+- A refused event batch says which field and why, never the value, on both sides.
+
+### Fixed: command line
+
+- An expected failure is one `error:` line and exit 1, never a traceback (`DF_DEBUG=1` shows it). A bad `--config` is named. Every command has help and says what it changed.
+- A client name cannot be blank; a client's quota, like a site's, is at least 1; retention is 1 to 36,500 days.
+- `check` also reports unapplied migrations, destination profiles that do not validate and secret files it cannot read. `worker --once` runs the minute jobs too. A detection file that is not UTF-8 is that file's problem.
+
+### Verified
+
+Run against the real software in containers, each recorded with its versions in [verification](docs/verification.md): the Compose install, backup and restore on a new host (`scripts/verify-restore.sh`); Let's Encrypt through Caddy against Pebble; Cowrie's personas; Suricata over traffic from redis-cli, the docker CLI, curl, psql, MySQL and adb (now in CI); Samba's smbclient; a self-hosted Ollama through the relay; the MISP feed against PyMISP; two managers behind the ingress. Runbooks for a Linux server, Windows, a Mac and Azure cover the rest, with `scripts/azure-sentinel-setup.sh` for Sentinel.
+
+### Upgrading from 0.2.4rc1
+
+1. **Back up**: `docker compose run --rm backup now`.
+2. Take the release's `deploy/compose.yaml` and `deploy/backup.sh` into `DF_HOME`. They add the `ai` network, widen the `public` network (Compose recreates it on `up`), and give the backup service the bundled sensor's folder.
+3. Set `DF_VERSION=0.2.4-rc.2` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d`. The migrations are 0054 (repair destinations whose secret 0.2.4rc1 dropped), 0055 (sign-in failures) and 0056 (heartbeats).
+4. **Settings changes need a recent second factor.** A script that changed settings with an API token gets `403 step_up_required`: change those settings in the console, or pin them in `manager.toml`.
+5. **A `*_file` path typed into the console** in 0.2.4rc1 is no longer read: such a destination's deliveries say so. Enter the secret itself in the console, or name the file in `manager.toml`.
+6. **Decoy replies from a self-hosted model** need the ai-worker: add `ai` to `COMPOSE_PROFILES` in `.env`, then `docker compose up -d`.
+7. **Trusted proxies**: on Compose, Caddy and the tunnel are trusted without a setting. Remove any workaround you put in front of token traffic, and keep only your own proxies in the console's list.
+8. **Clocks**: agents and sensors whose clock is more than 10 minutes off have their events refused; the sensor's status shows its clock skew. Set their clocks (NTP).
+9. **Command-line scripts**: commands now print a line saying what they changed, failures are one `error:` line with exit 1, and `client quota` refuses 0.
+10. Agents of 0.2.4rc1 update themselves to 0.2.4rc2 unless updates are off. The new default decoys (`/.env`, `/.git/config`) go only into new plans.
+11. **A backup from 0.2.4rc1 restored on a new host** has no `sensor/`: after the restore, give the bundled sensor a new key with `docker compose run --rm -v "$DF_HOME/sensor:/sensor" manager --config /config/manager.toml rotate build --out /sensor/sensor.key.new`, move `sensor.key.new` over `sensor.key` and `docker compose restart sensor`. Backups taken by 0.2.4rc2 hold it.
+
 ## 0.2.4rc1
 
 A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch into decoys that catch lateral movement and keep what an intruder does: protocol decoys for the services intruders move through, breadcrumbs that lead to them, decoy hosts and poisoner detection on the LAN, file tokens and web app traps, and research capture on by default. It also adds what an analyst needs next: who is behind an address, what one address did across every client, insights, custom detections, playbook packs, agent health and opt-in packet capture. **Read [Upgrading from 0.2.3](#upgrading-from-023) before you upgrade: research capture changes what is kept.**
@@ -237,7 +307,7 @@ A release candidate. 0.2.4 turns Deceptionfield from decoys that notice a touch 
 
 ### Known issues
 
-Found by this release candidate's end-to-end testing; to be fixed before 0.2.4.
+Found by this release candidate's end-to-end testing. All fixed in [0.2.4rc2](#024rc2).
 
 - Trusted proxies have no effect: the manager's web server drops `X-Forwarded-For`, so a hit through Caddy, a tunnel or another proxy is credited to the proxy's address. On a Compose install the list is also locked, because `compose.yaml` sets it.
 - A destination profile or AI provider saved in the console can name a host file in a `*_file` field (MSSP admins only). Type secrets in; never enter paths.

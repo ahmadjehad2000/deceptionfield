@@ -16,7 +16,7 @@ Deceptionfield is maintained by one person, in the open. There is **no paid supp
 - Issues and discussions are read, usually within a week. Answers are best effort.
 - Security reports get a first answer sooner than other issues, and fixes go out in a patch release.
 - The latest 0.2.x release is the one supported; earlier releases are not patched. Upgrade first if you can.
-- Release candidates (such as 0.2.4rc1) are for trying out. Run one in production only if you can roll back ([Backups](docs/backups.md)).
+- Release candidates (such as 0.2.4rc2) are for trying out. Run one in production only if you can roll back ([Backups](docs/backups.md)).
 
 ## Helping yourself
 

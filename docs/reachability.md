@@ -18,7 +18,7 @@ Both bundled entry points serve only what the internet needs: the token paths (`
 ### Caddy
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.1/install.sh | DF_PUBLIC_HOST=df.example.com sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.2/install.sh | DF_PUBLIC_HOST=df.example.com sh
 ```
 
 Before you run it, point an A (or AAAA) record for the name at this host and open ports 80 and 443 to it: Let's Encrypt checks the name over port 80 before it issues the certificate. This path was run end to end against Pebble, Let's Encrypt's test server, with the real installer and Caddyfile ([verification](verification.md)). The installer:
