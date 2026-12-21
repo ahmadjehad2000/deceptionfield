@@ -95,6 +95,9 @@ def test_expected_source_resolves_and_silences_it(world):
     incident.refresh_from_db()
     assert (incident.state, incident.resolution) == ("resolved", "expected")
     assert IncidentNote.objects.filter(kind="expected").exists()
+    # The incident shows the mark it is under, so it is withdrawn, not marked twice (UI-124).
+    shown = local.get(f"{API}/incidents/{incident.pk}").json()["expected"]
+    assert (shown["id"], shown["reason"], shown["active"]) == (mark.pk, "Quarterly scan", True)
     # The same address again, within the week: stored with the mark as its exception, and no finding.
     at = mark.created + timedelta(hours=1)
     services.ingest(sensor, [event(sensor.desired_id, at=at)])
@@ -107,6 +110,7 @@ def test_expected_source_resolves_and_silences_it(world):
     assert [row["id"] for row in listed] == [mark.pk]
     assert as_(people["viewer"]).delete(f"{API}/expected-sources/{mark.pk}").status_code == 403
     assert local.delete(f"{API}/expected-sources/{mark.pk}").status_code == 204
+    assert local.get(f"{API}/incidents/{incident.pk}").json()["expected"] is None
     services.ingest(sensor, [event(sensor.desired_id, at=at + timedelta(minutes=1))])
     assert Finding.objects.count() == 3
     assert {"expected-source.add", "expected-source.withdraw"} <= set(AuditEvent.objects.values_list("action", flat=True))

@@ -57,21 +57,23 @@ export function Feeds() {
 
       <h3>Blocklists</h3>
       {lists.result.state === "ready" && lists.result.data.length > 0 && (
-        <table>
-          <thead><tr><th>Name</th><th>Lowest severity</th><th>Days</th><th>Clients</th><th>Addresses now</th><th>URL</th><th /></tr></thead>
-          <tbody>
-            {lists.result.data.map((b) => (
-              <tr key={b.slug}>
-                <td>{b.slug}</td><td>{b.min_severity}</td><td>{b.days}</td>
-                <td>{b.clients ? b.clients.join(", ") : "All"}</td><td>{b.count}</td>
-                <td><code>{base}/blocklist/{b.slug}.txt</code></td>
-                <td><button type="button" disabled={busy} aria-label={`Delete blocklist ${b.slug}`}
-                  onClick={() => window.confirm(`Delete the blocklist ${b.slug}? Firewalls reading it get 404 from now on.`)
-                    && void run(() => api("DELETE", `/feeds/settings/blocklists/${b.slug}`), lists.reload)}>Delete</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Lowest severity</th><th>Days</th><th>Clients</th><th>Addresses now</th><th>URL</th><th /></tr></thead>
+            <tbody>
+              {lists.result.data.map((b) => (
+                <tr key={b.slug}>
+                  <td>{b.slug}</td><td>{b.min_severity}</td><td>{b.days}</td>
+                  <td>{b.clients ? b.clients.join(", ") : "All"}</td><td>{b.count}</td>
+                  <td><code>{base}/blocklist/{b.slug}.txt</code></td>
+                  <td><button type="button" disabled={busy} aria-label={`Delete blocklist ${b.slug}`}
+                    onClick={() => window.confirm(`Delete the blocklist ${b.slug}? Firewalls reading it get 404 from now on.`)
+                      && void run(() => api("DELETE", `/feeds/settings/blocklists/${b.slug}`), lists.reload)}>Delete</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <form className="inline" noValidate onSubmit={(e) => {
         e.preventDefault();
@@ -102,23 +104,25 @@ export function Feeds() {
         </>
       )}
       {tokens.result.state === "ready" && tokens.result.data.length > 0 && (
-        <table>
-          <thead><tr><th>Name</th><th>Made by</th><th>Last used</th><th>Expires</th><th /></tr></thead>
-          <tbody>
-            {tokens.result.data.map((t) => (
-              <tr key={t.id}>
-                <td>{t.name}</td><td>{t.user}</td><td>{t.last_used ? <Time at={t.last_used} /> : "Never"}</td>
-                <td>{t.revoked ? "Revoked" : t.expires ? <Time at={t.expires} /> : "Never"}</td>
-                <td>{!t.revoked && <button type="button" disabled={busy} aria-label={`Revoke feed token ${t.name}`}
-                  onClick={() => window.confirm(`Revoke the feed token ${t.name}? Whatever reads with it stops at once.`)
-                    && void run(() => api("DELETE", `/feeds/settings/tokens/${t.id}`), () => {
-                      if (issued?.id === t.id) setIssued(null);  // Never leave a revoked token on screen (UI-157).
-                      tokens.reload();
-                    })}>Revoke</button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Name</th><th>Made by</th><th>Last used</th><th>Expires</th><th /></tr></thead>
+            <tbody>
+              {tokens.result.data.map((t) => (
+                <tr key={t.id}>
+                  <td>{t.name}</td><td>{t.user}</td><td>{t.last_used ? <Time at={t.last_used} /> : "Never"}</td>
+                  <td>{t.revoked ? "Revoked" : t.expires ? <Time at={t.expires} /> : "Never"}</td>
+                  <td>{!t.revoked && <button type="button" disabled={busy} aria-label={`Revoke feed token ${t.name}`}
+                    onClick={() => window.confirm(`Revoke the feed token ${t.name}? Whatever reads with it stops at once.`)
+                      && void run(() => api("DELETE", `/feeds/settings/tokens/${t.id}`), () => {
+                        if (issued?.id === t.id) setIssued(null);  // Never leave a revoked token on screen (UI-157).
+                        tokens.reload();
+                      })}>Revoke</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       <form className="inline" onSubmit={(e) => {
         e.preventDefault();

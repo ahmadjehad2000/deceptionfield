@@ -51,3 +51,13 @@ test.each(["/", "/clients/acme", "/clients/new", "/clients/acme/onboard"])("a po
   expect(document.querySelector('a[href$="/new"], a[href$="/onboard"], a[href="/clients/acme"]')).toBeNull();
   expect(calls.every((c) => c.method === "GET")).toBe(true);
 });
+
+// UI-101: the menu hides these from a client's admin; typed in, they lead to the start page, not a page that cannot load.
+test.each(["/campaigns", "/destinations", "/destinations/999"])("a client admin at %s is sent to their start page", async (path) => {
+  const ADMIN_OF_ACME = { username: "nadmin", org_role: null, clients: { acme: "client_admin" }, sites: {}, portal: false };
+  const calls = stub((c) => server(c) ?? (c.path === "/clients" ? json(200, [CLIENT]) : undefined), ADMIN_OF_ACME, null);
+  renderAt(path);
+  await screen.findByRole("navigation", { name: "Main" });
+  await new Promise((r) => setTimeout(r, 50));
+  expect(calls.some((c) => c.path.startsWith("/campaigns") || c.path.startsWith("/destinations"))).toBe(false);
+});

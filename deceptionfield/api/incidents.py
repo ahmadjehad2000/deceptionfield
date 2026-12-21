@@ -143,7 +143,13 @@ def detail(user, incident_id):
                 for f in findings]
     moves = list(incident.moves.order_by("at", "pk").values("at", "actor", "event", "state", "reason"))
     notes = list(incident.notes.order_by("created", "pk").values("id", "kind", "author", "text", "created"))
-    return {**_out(incident), "attack": attack, "attack_names": {t: insights.technique(t)[0] for t in attack},
+    mark = None
+    if incident.source_kind == "peer":
+        now = timezone.now()
+        mark = ExpectedSource.objects.filter(
+            Q(site=incident.site_id) | Q(site=None), Q(until=None) | Q(until__gt=now), client=incident.client_id,
+            address=incident.source, withdrawn=None).order_by("-created", "-pk").first()
+    return {**_out(incident), "expected": mark and _expected_out(mark), "attack": attack, "attack_names": {t: insights.technique(t)[0] for t in attack},
             "timeline": timeline, "moves": moves, "notes": notes, "can_act": can_act,
             "can_expect": can_act and _expects_for_client(user, incident.client_id)}
 
@@ -179,6 +185,13 @@ def acknowledge_incident(request, incident_id: int):
 @router.post("/incidents/{incident_id}/resolve", response=IncidentOut)
 def resolve_incident(request, incident_id: int, body: ResolveIn):
     return act(request.auth, incident_id, "resolve", body.reason)
+
+
+@router.post("/incidents/{incident_id}/reopen", response=IncidentOut)
+def reopen_incident(request, incident_id: int):
+    """Reopen a resolved incident (UI-122): its findings reopen with it, the move is in its history and the audit
+    log, and its reopened notice goes out. 422 unless it is resolved."""
+    return act(request.auth, incident_id, "reopen")
 
 
 def explanation(incident, can_act):
@@ -243,7 +256,7 @@ def assign_incident(request, incident_id: int, body: AssignIn):
     a line in its history. 422 for anyone else."""
     incident = _acting(request.auth, incident_id)
     user = None
-    if body.username:
+    if body.username is not None:  # Only null unassigns; "" is no one who can act, so 422 (API-513).
         from django.contrib.auth import get_user_model
         name = request.auth.get_username() if body.username == "me" else body.username
         user = get_user_model().objects.filter(username=name, is_active=True).first()

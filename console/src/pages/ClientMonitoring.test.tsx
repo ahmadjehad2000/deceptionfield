@@ -43,7 +43,7 @@ function renderPage() {
 const rowOf = (table: string, text: string) => within(within(screen.getByRole("table", { name: table })).getByText(text).closest("tr")!);
 
 test("each decoy shows the state the server gave it: drifted is drifted, unknown says the sensor is not reporting", async () => {
-  stub((c) => (c.path === "/clients/acme/monitoring" ? json(200, MONITORING) : undefined));
+  stub((c) => (c.path === "/clients/acme/monitoring" ? json(200, MONITORING) : c.path === "/clients/acme" ? json(200, { slug: "acme", name: "Acme" }) : undefined));
   renderPage();
   await screen.findByRole("table", { name: "Decoys" });
   const drifted = rowOf("Decoys", "passwords.xlsx");
@@ -59,8 +59,8 @@ test("each decoy shows the state the server gave it: drifted is drifted, unknown
 });
 
 test("a client the user cannot see is reported as not found, with no tables", async () => {
-  stub((c) => (c.path === "/clients/acme/monitoring" ? json(404, { detail: "Not found" }) : undefined));
+  stub((c) => (c.path === "/clients/acme/monitoring" || c.path === "/clients/acme" ? json(404, { detail: "Not found" }) : undefined));
   renderPage();
-  expect((await screen.findByRole("alert")).textContent).toMatch(/could not be found/);
+  expect(await screen.findByRole("heading", { level: 1, name: "Client not found" })).toBeTruthy();  // UI-098: one page, no title from the URL.
   expect(screen.queryByRole("table")).toBeNull();
 });

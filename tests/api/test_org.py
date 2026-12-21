@@ -91,11 +91,12 @@ def test_bad_alert_target_is_400_without_echo(tenants, kind, target):
     assert r.status_code == 400 and "s3cret" not in r.content.decode(), r.content
 
 
-def test_non_admin_gets_403(tenants):
-    for name in ("viewer_a", "admin_a", "analyst"):
+def test_non_admin_is_refused_by_the_one_rule(tenants):
+    """An analyst sees the organization, so a too-weak role is 403; a client's user does not, so 404 (API-186)."""
+    for name, code in (("viewer_a", 404), ("admin_a", 404), ("analyst", 403)):
         http = login(tenants.users[name])
-        assert http.get(f"{API}/org").status_code == 403
-        assert patch(http, {"name": "Mine"}).status_code == 403
+        assert http.get(f"{API}/org").status_code == code, name
+        assert patch(http, {"name": "Mine"}).status_code == code, name
         with pytest.raises(PermissionError):
             orgsettings.update(tenants.users[name], name="Mine")
     assert HttpClient().get(f"{API}/org").status_code == 401
@@ -147,7 +148,8 @@ def test_null_alert_channel_clears_and_audits(tenants):
 
 
 def test_null_alert_channel_needs_org_admin(tenants):
-    assert patch(login(tenants.users["viewer_a"]), {"alert_channel": None}).status_code == 403
+    assert patch(login(tenants.users["viewer_a"]), {"alert_channel": None}).status_code == 404
+    assert patch(login(tenants.users["analyst"]), {"alert_channel": None}).status_code == 403
 
 
 def test_refused_patch_does_not_clear_the_channel(tenants):

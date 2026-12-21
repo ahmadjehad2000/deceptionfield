@@ -123,7 +123,7 @@ def test_detail_timeline_attack_and_links(tenants):
     incident = incident_of(first)
     assert incident_of(late) == incident and incident_of(drift) != incident
     body = login(tenants.users["viewer_a"]).get(f"{API}/incidents/{incident.pk}").json()
-    assert set(body) == OUT | {"attack", "attack_names", "timeline", "moves", "notes", "can_act", "can_expect"}
+    assert set(body) == OUT | {"attack", "attack_names", "timeline", "moves", "notes", "can_act", "can_expect", "expected"}
     assert body["attack"] == ["T1083", "T1213"] and body["can_act"] is False and body["moves"] == []
     assert [row["id"] for row in body["timeline"]] == [late.pk, first.pk]  # Observed ascending.
     row = body["timeline"][1]
@@ -190,7 +190,13 @@ def test_illegal_move_is_422(tenants):
                      post(http, f"{API}/incidents/{incident.pk}/resolve", {"reason": "benign"})):
         assert response.status_code == 422 and isinstance(response.json()["detail"], str)
     assert assert_agrees(incident).resolution == "duplicate" and incident.moves.count() == 1
-    assert post(http, f"{API}/incidents/{incident.pk}/reopen").status_code in (404, 405)  # People never reopen.
+    reopened = post(http, f"{API}/incidents/{incident.pk}/reopen")  # A person may reopen a resolved one (UI-122).
+    assert reopened.status_code == 200 and reopened.json()["state"] == "open" and reopened.json()["reopened"] == 1
+    assert post(http, f"{API}/incidents/{incident.pk}/reopen").status_code == 422  # Only a resolved one.
+    assert list(incident.moves.order_by("pk").values_list("event", "actor")) == [("resolve", "boss"), ("reopen", "boss")]
+    assert AuditEvent.objects.filter(action="incident.reopen", actor="boss").exists()
+    viewer = login(tenants.users["viewer_a"])
+    assert post(viewer, f"{API}/incidents/{incident.pk}/resolve", {"reason": "benign"}).status_code == 403
 
 
 def test_client_counts_open_incidents(tenants):

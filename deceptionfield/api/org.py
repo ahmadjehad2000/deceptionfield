@@ -1,5 +1,6 @@
 """Organization settings, and the public branding used by the login page."""
 from django.db import transaction
+from django.http import Http404
 from ninja import Router
 
 from .. import access, orgsettings
@@ -13,8 +14,12 @@ router = Router()
 
 
 def _require_org_admin(request):
+    """As everywhere (docs/api.md, Access and errors): an analyst sees the organization, so a too-weak role is 403;
+    a client's user does not, so it is 404 (API-186)."""
     if not access.is_org_admin(request.auth):
-        forbid()
+        if access.org_role(request.auth):
+            forbid()
+        raise Http404
 
 
 def _organization():

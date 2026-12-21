@@ -5,7 +5,7 @@ from django.db.models import Count, IntegerField, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
 from django.http import Http404
 from django.utils import timezone
-from ninja import Router
+from ninja import Query, Router
 
 from .. import access, agentupdate, config, health, tenancy
 from ..ai import config as ai_config
@@ -104,6 +104,8 @@ def checklist(request, slug: str):
     reachability self-test. `done` is true when every item is; `link` is the console page that finishes an item."""
     from ..models import CanaryToken, SelfTest, Sensor
     client = _client(request.auth, slug)
+    if not (access.is_org_admin(request.auth) or access.client_roles(request.auth).get(slug) == "client_admin"):
+        raise Http404  # As documented: only who can finish the setup sees what is left of it (API-079).
     now = timezone.now()
     deliveries = health.delivery_health([client], now).get(client.slug, [])
     test = SelfTest.objects.exclude(completed=None).order_by("-pk").first()
@@ -210,13 +212,13 @@ def set_agent_updates(request, slug: str, body: AgentUpdatesIn):
 
 
 @router.get("/{slug}/health-history", response=list[HealthEventOut])
-def health_history(request, slug: str, days: int = 7, subject: str | None = None):
+def health_history(request, slug: str, days: int = Query(7, ge=1, le=90), subject: str | None = None):
     """The client's health changes, newest first: at most 500 from the last `days` (1 to 90). `subject` narrows it
     to one sensor (with its decoys) or one destination."""
     from .. import healthlog
 
     _client(request.auth, slug)
-    since = timezone.now() - timedelta(days=min(max(days, 1), 90))
+    since = timezone.now() - timedelta(days=days)  # 1 to 90, else 422 like every other range (API-442)
     return healthlog.history(slug, since, subject)
 
 

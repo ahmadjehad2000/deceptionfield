@@ -14,6 +14,7 @@ import {
 import { Time } from "../time";
 import { usePageTitle } from "../title";
 import { surface } from "../labels";
+import { NotFound } from "../components/NotFound";
 
 const KIND: Record<DecoyHealth["kind"], string> = { listener: "Listener", file: "File" };
 const MODE: Record<SensorHealth["mode"], string> = { network: "Network", endpoint: "Endpoint" };
@@ -195,6 +196,8 @@ function Page({ slug }: { slug: string }) {
   const portal = me?.portal ?? false;
   const several = portal && Object.keys(me?.clients ?? {}).length > 1;
 
+  if (client.result.state === "error" && client.result.status === 404)
+    return <NotFound title="Client not found" back={{ to: "/", label: "Back to the start page" }}>No client has this name, or you do not have access to it.</NotFound>;
   return (
     <div>
       <p className="crumbs">

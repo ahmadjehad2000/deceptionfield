@@ -163,7 +163,9 @@ function PackCard({ pack, data, clients, reload }: { pack: Pack; data: Packs; cl
             <option value="">Choose a client</option>
             {without.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
           </select>
-          <button type="button" disabled={!adding || busy} onClick={() => { void save(adding, modeOf(pack.org) === "off" ? "on" : "off", pack.org?.settings); setAdding(""); }}>
+          <button type="button" disabled={!adding || busy}
+            aria-label={`${modeOf(pack.org) === "off" ? "Turn on" : "Turn off"} ${pack.title} for ${adding ? without.find((c) => c.slug === adding)?.name ?? adding : "the chosen client"}`}
+            onClick={() => { void save(adding, modeOf(pack.org) === "off" ? "on" : "off", pack.org?.settings); setAdding(""); }}>
             {modeOf(pack.org) === "off" ? "Turn on for it" : "Turn off for it"}
           </button>
         </div>

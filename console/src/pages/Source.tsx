@@ -16,6 +16,7 @@ import { usePageTitle } from "../title";
 import { useLoad } from "../useLoad";
 import { attackUrl } from "./incident/Evidence";
 import { RANGES, sourcePath } from "./Sources";
+import { NotFound } from "../components/NotFound";
 
 const WHY = { password: "Same password", tool: "Same tool", network: "Same network", asn: "Same AS" } as const;
 const PTR_STATE = { off: "Off", pending: "Pending (needs the fetch profile's Tor)", done: "None", failed: "Lookup failed" } as const;
@@ -32,6 +33,8 @@ export function Source() {
   useEffect(() => heading.current?.focus(), [ip]);
 
   if (result.state === "loading") return <p role="status">Loading</p>;
+  if (result.state === "error" && result.status === 404)
+    return <NotFound title="Source not seen" back={{ to: "/sources", label: "Back to sources" }}>None of your decoys saw this address.</NotFound>;
   if (result.state === "error") {
     return (
       <div role="alert">

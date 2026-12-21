@@ -54,19 +54,21 @@ export function PersonaSection({ slug, canAct }: { slug: string; canAct: boolean
       )}
       {error && <p role="alert" className="fail">{error}</p>}
       {p.sensors.length > 0 && (
-        <table>
-          <thead><tr><th>Sensor</th>{SHOWN.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
-          <tbody>
-            {p.sensors.map((s) => (
-              <tr key={s.sensor}>
-                <td>{s.sensor}</td>
-                {s.persona
-                  ? SHOWN.map(([key]) => <td key={key}>{s.persona?.[key] ?? ""}</td>)
-                  : <td colSpan={SHOWN.length} className="muted">Not reported yet</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Sensor</th>{SHOWN.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead>
+            <tbody>
+              {p.sensors.map((s) => (
+                <tr key={s.sensor}>
+                  <td>{s.sensor}</td>
+                  {s.persona
+                    ? SHOWN.map(([key]) => <td key={key}>{s.persona?.[key] ?? ""}</td>)
+                    : <td colSpan={SHOWN.length} className="muted">Not reported yet</td>}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

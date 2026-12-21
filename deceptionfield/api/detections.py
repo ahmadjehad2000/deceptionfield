@@ -70,9 +70,15 @@ class DetectionsOut(Schema):
     can_edit: bool
 
 
+class ProblemOut(Schema):
+    message: str
+    line: int | None
+
+
 class InvalidOut(Schema):
     detail: str
     line: int | None
+    problems: list[ProblemOut] = []  # Every error found at once, the first being `detail` (UI-165).
 
 
 class ValidOut(Schema):
@@ -114,7 +120,7 @@ def _editor(user):
 
 
 def _invalid(error):
-    return Status(422, {"detail": str(error), "line": error.line})
+    return Status(422, {"detail": str(error), "line": error.line, "problems": error.problems})
 
 
 def _outs(rows):

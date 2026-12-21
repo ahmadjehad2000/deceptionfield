@@ -5,7 +5,7 @@ import { CopyBox } from "../../components/CopyBox";
 import { Empty } from "../../components/Empty";
 import { Field } from "../../components/Field";
 import { Table } from "../../components/Table";
-import { Time } from "../../time";
+import { shortTime, Time } from "../../time";
 import { usePageTitle } from "../../title";
 import { useLoad } from "../../useLoad";
 import { deploymentPath, enc, observationPath, OpsNav, problem, Show } from "./shared";
@@ -175,7 +175,7 @@ export function OpsDeployment() {
             <p className="filters">
               <Field label="Roll back to">{(id) => <select id={id} value={rollback} onChange={(e) => setRollback(e.target.value)}>
                   <option value="">Choose a revision</option>
-                  {d.revisions.filter((r) => r.id !== d.desired).map((r) => <option key={r.id} value={r.id}>Revision {r.id} · {new Date(r.created).toLocaleString()}</option>)}
+                  {d.revisions.filter((r) => r.id !== d.desired).map((r) => <option key={r.id} value={r.id}>Revision {r.id} · {shortTime(r.created)}</option>)}
                 </select>}</Field>
               <button type="button" disabled={busy || !rollback} onClick={() => act("rollback", { revision: Number(rollback) })}>Roll back</button>
             </p>

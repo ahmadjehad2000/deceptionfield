@@ -641,6 +641,8 @@ export interface IncidentDetail extends Incident {
   attack_names: Record<string, string>;
   notes: IncidentNote[];
   can_expect: boolean;
+  /** The active mark that covers its source at its site, if any. */
+  expected?: ExpectedSource | null;
   timeline: IncidentFinding[];
   moves: IncidentMove[];
   can_act: boolean;
@@ -879,7 +881,9 @@ export type BuiltinRule = { rule: string; title: string; severity: Severity; att
 export type Detections = {
   items: Detection[]; builtin: BuiltinRule[]; fields: { name: string; about: string }[]; modifiers: string[]; can_edit: boolean;
 };
-export type DetectionInvalid = { detail: string; line: number | null };
+export type DetectionProblem = { message: string; line: number | null };
+/** `problems`: every error found at once, the first being `detail` (UI-165). */
+export type DetectionInvalid = { detail: string; line: number | null; problems?: DetectionProblem[] };
 export type DetectionValid = { rule: string; title: string; severity: Severity; fields: string[] };
 export type BacktestHit = {
   observation: number; observed: string; client: string; site: string; sensor: string; peer: string;

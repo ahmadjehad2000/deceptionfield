@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { ACTIONS, actionReducer, type ActionState } from "./actions";
 
 test("each state offers its actions", () => {
-  expect(ACTIONS).toEqual({ open: ["acknowledge", "resolve"], acknowledged: ["resolve"], resolved: [] });
+  expect(ACTIONS).toEqual({ open: ["acknowledge", "resolve"], acknowledged: ["resolve"], resolved: ["reopen"] });
 });
 
 test("the happy paths", () => {

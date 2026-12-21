@@ -5,8 +5,8 @@ incident move takes its findings with it (`move` calls `move_finding`), so after
 a resolved incident has only resolved findings, an open one only open findings, an acknowledged one acknowledged
 findings plus open ones that joined after. One exception: findings acknowledged before incidents existed,
 keep that state in an incident the 0028 backfill left open (it never claims an acknowledgement nobody gave); the
-incident's first acknowledge or resolve brings them in line. Only a later finding reopens a resolved incident
-(actor `system`).
+incident's first acknowledge or resolve brings them in line. A resolved incident reopens when a later finding
+arrives (actor `system`) or when a person reopens it (UI-122).
 
 Each move, and each incident that `attach` opens or raises, enqueues its notices (notify.enqueue) in the same
 transaction, so they commit or roll back with it. So does the outdating of the incident's AI summary
@@ -112,9 +112,8 @@ def move(incident: Incident, event: str, actor: str, reason: str = "") -> int:
 
 
 def act(actor: str, incident_id: int, event: str, reason: str = "") -> Incident:
-    """A person's acknowledge or resolve. Incident.DoesNotExist for an unknown id; ValueError for an illegal move."""
-    if event == "reopen":
-        raise ValueError("Only a later finding reopens an incident")
+    """A person's acknowledge, resolve or reopen. Incident.DoesNotExist for an unknown id; ValueError for an illegal
+    move."""
     with transaction.atomic():
         incident = Incident.objects.select_for_update().get(pk=incident_id)
         move(incident, event, actor, reason)

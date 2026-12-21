@@ -1,13 +1,13 @@
 import type { IncidentState, ResolveReason } from "../../api/types";
 import { RESOLVE_REASON } from "../../labels";
 
-export type IncidentAction = "acknowledge" | "resolve";
+export type IncidentAction = "acknowledge" | "resolve" | "reopen";
 
-/** Which actions a person can take on an incident in each state. A resolved incident only a later finding reopens. */
+/** Which actions a person can take on an incident in each state. A resolved one a person reopens, or a later finding. */
 export const ACTIONS: Record<IncidentState, IncidentAction[]> = {
   open: ["acknowledge", "resolve"],
   acknowledged: ["resolve"],
-  resolved: [],
+  resolved: ["reopen"],
 };
 
 /** The reasons an incident can be resolved with, in the order offered; the words are the shared ones (labels.ts). */
@@ -22,6 +22,7 @@ export type ActionState =
 
 export type ActionEvent =
   | { type: "acknowledge" }
+  | { type: "reopen" }
   | { type: "startResolve" }
   | { type: "pick"; reason: ResolveReason | "" }
   | { type: "confirm" }
@@ -35,7 +36,8 @@ export type ActionEvent =
 export function actionReducer(state: ActionState, event: ActionEvent): ActionState {
   switch (event.type) {
     case "acknowledge":
-      return state.step === "idle" || state.step === "failed" ? { step: "saving", event: "acknowledge" } : state;
+    case "reopen":
+      return state.step === "idle" || state.step === "failed" ? { step: "saving", event: event.type } : state;
     case "startResolve":
       return state.step === "idle" || state.step === "failed" ? { step: "choosing", reason: "" } : state;
     case "pick":

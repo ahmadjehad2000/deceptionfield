@@ -98,9 +98,11 @@ BOOLEANS = {"credential.common", "source.listed", "source.internal"}
 class Invalid(ValueError):
     """A detection that does not parse or validate. `line` is 1-based where the YAML parser knows it."""
 
-    def __init__(self, message, line=None):
+    def __init__(self, message, line=None, problems=None):
         super().__init__(message)
         self.line = line
+        # Every error found at once, each {message, line}, the first being this one (UI-165).
+        self.problems = problems or [{"message": message, "line": line}]
 
 
 def _duration(text):
@@ -375,12 +377,13 @@ def parse(text):
     try:
         return Spec.model_validate(raw)
     except ValidationError as error:
-        first = error.errors()[0]
-        where = ".".join(str(part) for part in first["loc"])
-        message = first["msg"].removeprefix("Value error, ")
-        if where:
-            raise Invalid(f"{where}: {message}", _line_of(text, first["loc"])) from None
-        raise Invalid(message, _line_of_entry(text, message)) from None
+        problems = []
+        for each in error.errors():
+            where = ".".join(str(part) for part in each["loc"])
+            message = each["msg"].removeprefix("Value error, ")
+            problems.append({"message": f"{where}: {message}", "line": _line_of(text, each["loc"])} if where else
+                            {"message": message, "line": _line_of_entry(text, message)})
+        raise Invalid(problems[0]["message"], problems[0]["line"], problems) from None
 
 
 def _line_of(text, loc):

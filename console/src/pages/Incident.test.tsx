@@ -200,11 +200,12 @@ test("buttons follow the state, and none without can_act", async () => {
   renderPage();
   await screen.findByRole("heading", { name: "INC-12" });
   expect(screen.queryByRole("button", { name: /Acknowledge|Resolve/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "Reopen" })).toBeTruthy();
   cleanup();
   stub(serve(() => ({ ...DETAIL, can_act: false })));
   renderPage();
   await screen.findByRole("heading", { name: "INC-12" });
-  expect(screen.queryByRole("button", { name: /Acknowledge|Resolve/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Acknowledge|Resolve|Reopen/ })).toBeNull();
 });
 
 test("acknowledge posts, reloads and shows the new state", async () => {
@@ -303,7 +304,8 @@ test("a refused resolve keeps the chooser open with the reason, focuses the aler
 test("an unknown incident says so", async () => {
   stub((c) => (c.path === "/incidents/12" ? json(404, { detail: "Not found" }) : undefined));
   renderPage();
-  expect((await screen.findByRole("alert")).textContent).toContain("This incident could not be found.");
+  expect(await screen.findByRole("heading", { level: 1, name: "Incident not found" })).toBeTruthy();
+  expect(screen.getByRole("link", { name: "Back to incidents" })).toBeTruthy();
 });
 
 test("the buttons stay disabled from the post until the reload settles", async () => {
@@ -463,4 +465,39 @@ test("an analyst takes the incident, adds a note and marks the source as expecte
   fireEvent.change(screen.getByLabelText("Why"), { target: { value: "Quarterly scan" } });
   fireEvent.click(screen.getByRole("button", { name: "Mark as expected" }));
   await waitFor(() => expect(calls.find((c) => c.path === "/incidents/12/expected")?.body).toEqual({ scope: "client", duration: "30d", reason: "Quarterly scan" }));
+});
+
+test("reopen posts with no body and the incident is open again (UI-122)", async () => {
+  let current: IncidentDetail = { ...DETAIL, state: "resolved", resolution: "benign" };
+  const calls = stub(serve(() => current, (c) => {
+    if (c.method === "POST" && c.path === "/incidents/12/reopen") {
+      current = { ...DETAIL, state: "open", reopened: 2 };
+      return json(200, current);
+    }
+  }));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Reopen" }));
+  await screen.findByRole("button", { name: "Acknowledge" });
+  expect(calls.find((c) => c.method === "POST")!.body).toBeUndefined();
+  expect(screen.queryByRole("button", { name: "Reopen" })).toBeNull();
+  expect(screen.getByText("2 times")).toBeTruthy();
+});
+
+test("a source under an expected mark shows it with Withdraw, not a second mark (UI-124)", async () => {
+  const mark = { id: 5, address: "203.0.113.9", site: "hq", reason: "Quarterly scan", until: null, created_by: "pat",
+    created: "2030-01-01T00:00:00Z", incident: 12, active: true };
+  let current: IncidentDetail = { ...DETAIL, state: "resolved", resolution: "expected", expected: mark };
+  const calls = stub(serve(() => current, (c) => {
+    if (c.method === "DELETE" && c.path === "/expected-sources/5") {
+      current = { ...current, expected: null };
+      return new Response(null, { status: 204 });
+    }
+  }));
+  renderPage();
+  await screen.findByText("Expected source");
+  expect(screen.queryByRole("button", { name: "Mark source as expected" })).toBeNull();
+  expect(screen.getByText(/until withdrawn/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Withdraw" }));
+  await screen.findByRole("button", { name: "Mark source as expected" });
+  expect(calls.some((c) => c.method === "DELETE" && c.path === "/expected-sources/5")).toBe(true);
 });

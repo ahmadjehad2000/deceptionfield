@@ -25,6 +25,7 @@ import { useHashScroll } from "../hash";
 import { CLIENT_ROLE, siteName, sourceOf } from "../labels";
 import { Time } from "../time";
 import { usePageTitle } from "../title";
+import { NotFound } from "../components/NotFound";
 
 interface Site { name: string; client: string }
 interface Member { username: string; role: string }
@@ -61,8 +62,10 @@ function ClientPage({ slug }: { slug: string }) {
   const base = `/clients/${encodeURIComponent(slug)}`;
   const client = useLoad<Client>(base);
   const sites = useLoad<Site[]>(`${base}/sites`);
-  const members = useLoad<Member[]>(`${base}/members`);
-  const invites = useLoad<Invitation[]>(`${base}/invitations`);
+  // Members and invitations are the client admin's and the MSSP admin's: no one else asks, so no one else gets a 403 (UI-101).
+  const mayManage = isOrgAdmin || me?.clients[slug] === "client_admin";
+  const members = useLoad<Member[]>(mayManage ? `${base}/members` : null);
+  const invites = useLoad<Invitation[]>(mayManage ? `${base}/invitations` : null);
   const incidents = useLoad<IncidentPage>(`${base}/incidents?state=open&state=acknowledged&limit=5`);
   // The server answers 404 for the incidents of a client that has no site yet: such a client has none.
   const incidentsLoad: Loaded<IncidentPage> = incidents.result.state === "error" && incidents.result.status === 404 ? { state: "ready", data: { items: [], next_cursor: null } } : incidents.result;
@@ -78,13 +81,15 @@ function ClientPage({ slug }: { slug: string }) {
   useHashScroll(headed); // After the heading has focus, a link to one section (#reports, say) brings it into view.
 
   const canManage = members.result.state === "ready" && invites.result.state === "ready";
-  const denied = members.result.state === "error" && members.result.status === 403;
+  const denied = !mayManage || (members.result.state === "error" && members.result.status === 403);
 
   if (client.result.state === "loading") return <p role="status">Loading</p>;
+  if (client.result.state === "error" && client.result.status === 404)
+    return <NotFound title="Client not found" back={{ to: "/", label: "Back to clients" }}>No client has this name, or you do not have access to it.</NotFound>;
   if (client.result.state === "error")
     return (
       <p role="alert">
-        {client.result.status === 404 ? "This client could not be found." : "The client could not be loaded."} <Link to="/">Back to clients</Link>
+        The client could not be loaded. <Link to="/">Back to clients</Link>
       </p>
     );
   const c = client.result.data;

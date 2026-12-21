@@ -223,7 +223,7 @@ The installer pulls the signed image, starts PostgreSQL, the manager, the worker
 Open http://127.0.0.1:19720/app/setup and enter this setup code: <code>
 ```
 
-The setup wizard has four steps: the first administrator and their second factor, your brand, an alert channel, and done. Then add a client: its profile and decoy plan on one page, the agent or sensor kit, a trip test. Anything you skip waits on the client's **Finish setting up** checklist. To see a detection end to end, open `http://127.0.0.1:19721/build-inventory` and watch the request appear in the console.
+The setup wizard has four steps: the first administrator and their second factor, your brand, a Slack or Teams channel for alerts (a real destination), and done. Then add a client: its profile and decoy plan on one page, the agent or sensor kit, a trip test. Anything you skip waits on the client's **Finish setting up** checklist. To see a detection end to end, open `http://127.0.0.1:19721/build-inventory` and watch the request appear in the console.
 
 | Option | What it does |
 |---|---|

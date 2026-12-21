@@ -172,7 +172,7 @@ def test_resolve_requires_reason(hq):
     with pytest.raises(ValueError):
         incidents.act("ana", pk, "acknowledge", "benign")
     with pytest.raises(ValueError):
-        incidents.act("ana", pk, "reopen")  # Only a later finding reopens.
+        incidents.act("ana", pk, "reopen")  # Only a resolved incident reopens.
     assert assert_agrees(Incident.objects.get()).state == "open"
     assert not IncidentMove.objects.exists() and not AuditEvent.objects.exists() and not Review.objects.exists()
 

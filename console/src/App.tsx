@@ -36,6 +36,13 @@ function StaffOnly() {
   return me?.portal ? <Navigate to="/" replace /> : <Outlet />;
 }
 
+/** Organization pages the menu shows only to MSSP roles: anyone else who types the address goes to their start page
+ * instead of a page that cannot load (UI-101). */
+function OrgOnly() {
+  const { me } = useSession();
+  return me && !me.org_role ? <Navigate to="/" replace /> : <Outlet />;
+}
+
 /** Someone with only site roles has no clients to list: their home is the operations overview. */
 function Home() {
   const { me } = useSession();
@@ -64,10 +71,12 @@ export function ConsoleRoutes() {
               <Route path="/clients/new" element={<Onboard />} />
               <Route path="/clients/:slug/onboard" element={<Onboard />} />
               <Route path="/clients/:slug/destinations" element={<Destinations />} />
-              <Route path="/destinations" element={<Destinations />} />
-              <Route path="/destinations/:id" element={<Destination />} />
+              <Route element={<OrgOnly />}>
+                <Route path="/destinations" element={<Destinations />} />
+                <Route path="/destinations/:id" element={<Destination />} />
+                <Route path="/campaigns" element={<CampaignsPage />} />
+              </Route>
               <Route path="/usage" element={<Usage />} />
-              <Route path="/campaigns" element={<CampaignsPage />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/settings/ai" element={<Navigate to="/settings?tab=ai" replace />} />
             </Route>

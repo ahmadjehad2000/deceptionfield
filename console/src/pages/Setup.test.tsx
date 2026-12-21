@@ -241,7 +241,7 @@ test("Brand sends valid values and moves to the alert channel", async () => {
   type(/primary colour/i, "#112233");
   type(/accent colour/i, "#AABBCC");
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
-  await screen.findByLabelText(/channel type/i);
+  await screen.findByLabelText(/send alerts to/i);
   const patches = mock.calls.filter((c: any[]) => c[1]?.method === "PATCH").map((c: any[]) => JSON.parse(c[1].body));
   expect(patches[0]).toEqual({ name: "Acme Security", branding: { display_name: "Acme Security", primary: "#112233", accent: "#AABBCC" } });
 });
@@ -266,27 +266,43 @@ async function toAlert(mode: "single" | "mssp" = "mssp") {
     if (s) return s;
     if (c.path === "/setup/complete") return json(200, { complete: true, admin_created: true });
     if (c.path === "/org" && c.method === "GET") return json(200, { ...ORG, mode, name: "Acme", branding: { display_name: "Acme" } });
+    if (c.path === "/settings" && c.method === "GET") return json(200, { tabs: [], keys: [], sections: [{ name: "destination_profiles", editable: true, value: { mail: { type: "email" } } }] });
+    if (c.path === "/settings/sections/destination_profiles" && c.method === "PUT") return json(200, { name: "destination_profiles", value: c.body.value, source: "console" });
+    if (c.path === "/destinations" && c.method === "POST") return json(201, { id: 1 });
     if (c.path === "/org" && c.method === "PATCH")
       return json(200, { ...ORG, mode, name: "Acme", alert_channel: c.body.alert_channel ? { type: c.body.alert_channel.type, target_hint: "example.com" } : null });
     return undefined;
   });
   renderSetup();
-  await screen.findByLabelText(/channel type/i);
+  await screen.findByLabelText(/send alerts to/i);
   return calls;
 }
 
-test("Alert channel validates the target and shows only the hint after saving", async () => {
+test("A Slack channel becomes a profile and an organization destination; the URL is checked first (UI-023)", async () => {
   const calls = await toAlert();
-  type(/channel type/i, "email");
-  type(/target/i, "not-an-address");
+  type(/send alerts to/i, "slack");
+  type(/incoming webhook url/i, "http://hooks.example");
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
-  expect(await screen.findByText(/email address/i)).toBeTruthy();
-  type(/target/i, "soc@example.com");
+  expect(await screen.findByText("Use an https:// URL.")).toBeTruthy();
+  type(/incoming webhook url/i, "https://hooks.slack.example/services/T0/B0/x");
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
   await screen.findByRole("button", { name: /finish later/i });
-  const patch = calls.find((c) => c.method === "PATCH")!;
-  expect(patch.body).toEqual({ alert_channel: { type: "email", target: "soc@example.com" } });
-  expect(document.body.textContent).not.toContain("soc@example.com");
+  const put = calls.find((c) => c.method === "PUT")!;
+  expect(put.path).toBe("/settings/sections/destination_profiles");
+  expect(put.body).toEqual({ value: { mail: { type: "email" }, "alerts-slack": { type: "slack", url_file: { secret: "https://hooks.slack.example/services/T0/B0/x" } } } });
+  expect(calls.find((c) => c.method === "POST" && c.path === "/destinations")!.body).toEqual(
+    { scope: "org", name: "alerts-slack", profile: "alerts-slack", options: {}, enabled: true, previous: 0 });
+  expect(calls.some((c) => c.method === "PATCH")).toBe(false);
+  expect(document.body.textContent).not.toContain("hooks.slack.example");
+});
+
+test("Something else links to Settings and Destinations and stores nothing", async () => {
+  const calls = await toAlert();
+  type(/send alerts to/i, "other");
+  expect(screen.getByRole("link", { name: "Destinations" }).getAttribute("href")).toBe("/destinations");
+  fireEvent.click(screen.getByRole("button", { name: /next/i }));
+  await screen.findByRole("button", { name: /finish later/i });
+  expect(calls.some((c) => c.method !== "GET" && c.path !== "/setup/complete")).toBe(false);
 });
 
 test("Skip for now moves on without saving", async () => {
@@ -403,7 +419,7 @@ test("while /me is still pending after redeeming, the page says it is signing in
 test("resumes at Alert channel when the name and display name are set", async () => {
   stub((c) => status(true)(c) ?? (c.path === "/org" && c.method === "GET" ? json(200, { ...ORG, name: "Acme", branding: { display_name: "Acme" } }) : undefined));
   renderSetup();
-  await screen.findByLabelText(/channel type/i);
+  await screen.findByLabelText(/send alerts to/i);
   expect(current()).toMatch(/Alert/);
 });
 
@@ -506,7 +522,7 @@ test("a rejected logo does not block Next and says no logo is kept", async () =>
   pick(new File(["x"], "logo.jpg", { type: "image/jpeg" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/not used.*no logo/i);
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
-  await screen.findByLabelText(/channel type/i);
+  await screen.findByLabelText(/send alerts to/i);
   const patches = mock.calls.filter((c: any[]) => c[1]?.method === "PATCH").map((c: any[]) => JSON.parse(c[1].body));
   expect(patches[0].branding.logo).toBeUndefined();
 });
@@ -519,7 +535,7 @@ test("a rejected logo keeps the previous valid one and says so", async () => {
   pick(new File(["x"], "logo.jpg", { type: "image/jpeg" }));
   expect((await screen.findByRole("alert")).textContent).toMatch(/keeping the previous logo/i);
   fireEvent.click(screen.getByRole("button", { name: /next/i }));
-  await screen.findByLabelText(/channel type/i);
+  await screen.findByLabelText(/send alerts to/i);
   const patches = mock.calls.filter((c: any[]) => c[1]?.method === "PATCH").map((c: any[]) => JSON.parse(c[1].body));
   expect(patches[0].branding.logo).toMatch(/^data:image\/png;base64,/);
 });
@@ -538,17 +554,26 @@ test("Remove logo and cancelling the file dialog clear the logo error", async ()
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a saved alert channel is described and can be replaced", async () => {
-  stub((c) => {
+test("a channel stored by an earlier version is cleared once a destination takes its place", async () => {
+  const calls = stub((c) => {
     const s = status(true)(c);
     if (s) return s;
     if (c.path === "/org" && c.method === "GET")
       return json(200, { ...ORG, name: "Acme", branding: { display_name: "Acme" }, alert_channel: { type: "slack", target_hint: "hooks.slack.com" } });
+    if (c.path === "/settings" && c.method === "GET") return json(200, { tabs: [], keys: [], sections: [{ name: "destination_profiles", editable: true, value: null }] });
+    if (c.method === "PUT") return json(200, {});
+    if (c.path === "/destinations" && c.method === "POST") return json(201, { id: 1 });
+    if (c.path === "/org" && c.method === "PATCH") return json(200, { ...ORG, name: "Acme", alert_channel: null });
     return undefined;
   });
   renderSetup();
-  await screen.findByLabelText(/channel type/i);
-  expect(document.body.textContent).toMatch(/A channel is saved \(slack, hooks\.slack\.com\)\. Enter a new target to replace it, or skip\./);
+  await screen.findByLabelText(/send alerts to/i);
+  type(/send alerts to/i, "teams");
+  type(/incoming webhook url/i, "https://example.webhook.office.com/x");
+  fireEvent.click(screen.getByRole("button", { name: /next/i }));
+  await screen.findByRole("button", { name: /finish later/i });
+  expect(calls.find((c) => c.method === "PATCH")!.body).toEqual({ alert_channel: null });
+  expect(calls.find((c) => c.method === "POST" && c.path === "/destinations")!.body.name).toBe("alerts-teams");
 });
 
 test("Back and Skip are disabled while the alert channel is saving, and a double click sends one request", async () => {
@@ -559,16 +584,16 @@ test("Back and Skip are disabled while the alert channel is saving, and a double
   vi.stubGlobal(
     "fetch",
     vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
-      if ((init?.method ?? "GET") === "PATCH") {
-        calls.push({ method: "PATCH", path: "/org", body: JSON.parse(init!.body as string) });
+      if ((init?.method ?? "GET") === "PUT") {
+        calls.push({ method: "PUT", path: "/settings/sections/destination_profiles", body: JSON.parse(init!.body as string) });
         await gate;
-        return json(200, { ...ORG, name: "Acme", alert_channel: { type: "webhook", target_hint: "example.com" } });
+        return json(200, {});
       }
       return previous(url, init);
     }),
   );
-  type(/channel type/i, "webhook");
-  type(/target/i, "https://example.com/hook");
+  type(/send alerts to/i, "slack");
+  type(/incoming webhook url/i, "https://hooks.slack.example/x");
   const next = screen.getByRole("button", { name: /next/i });
   fireEvent.click(next);
   fireEvent.click(next);
@@ -576,5 +601,5 @@ test("Back and Skip are disabled while the alert channel is saving, and a double
   expect((screen.getByRole("button", { name: /back/i }) as HTMLButtonElement).disabled).toBe(true);
   release();
   await screen.findByRole("button", { name: /finish later/i });
-  expect(calls.filter((c) => c.method === "PATCH")).toHaveLength(1);
+  expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
 });

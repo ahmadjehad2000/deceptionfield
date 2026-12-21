@@ -100,6 +100,33 @@ export function MarkExpected({ incident, reload }: { incident: IncidentDetail; r
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   if (!incident.can_act || incident.source_kind !== "peer") return null;
+  const active = incident.expected?.active ? incident.expected : null;
+  async function withdraw() {
+    if (!active) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api("DELETE", `/expected-sources/${active.id}`);
+      reload();
+    } catch (e) {
+      setError(problem(e, "The mark could not be withdrawn."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  // One mark at a time (UI-124): while one covers this source, it is shown with Withdraw instead of a second mark.
+  if (active) {
+    return (
+      <div className="expected-mark">
+        <p>
+          <strong>Expected source</strong> {active.site ? "on this site" : `on every site of ${incident.client_name}`},{" "}
+          {active.until ? <>until <Time at={active.until} /></> : "until withdrawn"}. Marked by {active.created_by}: <bdi>{active.reason}</bdi>{" "}
+          <button type="button" className="link" disabled={busy} onClick={() => void withdraw()}>Withdraw</button>
+        </p>
+        {error && <p role="alert" className="fail small">{error}</p>}
+      </div>
+    );
+  }
   async function mark(event: FormEvent) {
     event.preventDefault();
     if (!reason.trim()) return setError("Say why this source is expected.");

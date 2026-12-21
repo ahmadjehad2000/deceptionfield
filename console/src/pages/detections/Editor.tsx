@@ -11,6 +11,7 @@ import { useLoad } from "../../useLoad";
 import { sourcePath } from "../Sources";
 import { useSaving } from "../setup/stepKit";
 import { DetectionState, detectionPath } from "./Detections";
+import { NotFound } from "../../components/NotFound";
 
 export const TEMPLATE = `id: my-detection
 title: Describe what it found
@@ -38,7 +39,10 @@ const DAYS = [7, 30, 90];
 function problemOf(e: unknown): DetectionInvalid | null {
   if (!(e instanceof ApiError) || typeof e.detail !== "string") return null;
   const body = e.body as Partial<DetectionInvalid> | undefined;
-  return { detail: e.detail, line: typeof body?.line === "number" ? body.line : null };
+  const problems = Array.isArray(body?.problems)
+    ? body.problems.filter((p) => typeof p?.message === "string").map((p) => ({ message: p.message, line: typeof p.line === "number" ? p.line : null }))
+    : undefined;
+  return { detail: e.detail, line: typeof body?.line === "number" ? body.line : null, problems };
 }
 
 export function DetectionEditor() {
@@ -54,7 +58,8 @@ function EditorPage({ slug }: { slug: string | null }) {
   usePageTitle(slug ? "Detection" : "New detection");
   if (list.result.state === "error" || one.result.state === "error") {
     const missing = one.result.state === "error" && one.result.status === 404;
-    return <p role="alert" className="fail">{missing ? "No such detection." : "The detection could not be loaded."}</p>;
+    if (missing) return <NotFound title="Detection not found" back={{ to: "/detections", label: "Back to detections" }}>No detection has this id.</NotFound>;
+    return <p role="alert" className="fail">The detection could not be loaded.</p>;
   }
   if (list.result.state !== "ready" || (slug && one.result.state !== "ready")) return <p role="status">Loading</p>;
   const detection = one.result.state === "ready" ? one.result.data : null;
@@ -71,7 +76,7 @@ function Form({ data, detection, reload }: { data: Detections; detection: Detect
   const { busy, run } = useSaving();
   const heading = useRef<HTMLHeadingElement>(null);
   const gutter = useRef<HTMLPreElement>(null);
-  const alertRef = useRef<HTMLParagraphElement>(null);
+  const alertRef = useRef<HTMLDivElement>(null);
   useEffect(() => heading.current?.focus(), []);
   useEffect(() => {
     if (check.step === "invalid" || check.step === "failed") alertRef.current?.focus();
@@ -80,7 +85,10 @@ function Form({ data, detection, reload }: { data: Detections; detection: Detect
   const fromFiles = detection?.source === "file";
   const canSave = data.can_edit && !fromFiles;
   const lines = useMemo(() => Math.max(text.split("\n").length, 12), [text]);
-  const badLine = check.step === "invalid" ? check.problem.line : null;
+  const badLines = new Set(check.step === "invalid"
+    ? (check.problem.problems?.length ? check.problem.problems.map((p) => p.line) : [check.problem.line]).filter((n): n is number => n !== null)
+    : []);
+  const badLine = badLines.size > 0;
   const edit = (value: string) => {
     setText(value);
     setCheck({ step: "idle" });
@@ -152,7 +160,7 @@ function Form({ data, detection, reload }: { data: Detections; detection: Detect
           <div className={`code-editor${badLine ? " has-error" : ""}`}>
             <pre ref={gutter} className="gutter" aria-hidden="true">
               {Array.from({ length: lines }, (_, i) => (
-                <span key={i} className={i + 1 === badLine ? "bad" : undefined}>{i + 1}{"\n"}</span>
+                <span key={i} className={badLines.has(i + 1) ? "bad" : undefined}>{i + 1}{"\n"}</span>
               ))}
             </pre>
             <textarea
@@ -162,11 +170,20 @@ function Form({ data, detection, reload }: { data: Detections; detection: Detect
             />
           </div>
           {check.step === "invalid" && (
-            <p id="detection-problem" ref={alertRef} tabIndex={-1} role="alert" className="fail">
-              {check.problem.line ? `Line ${check.problem.line}: ` : ""}{check.problem.detail}
-            </p>
+            <div id="detection-problem" ref={alertRef} tabIndex={-1} role="alert" className="fail">
+              {(check.problem.problems?.length ?? 0) > 1 ? (
+                <>
+                  <p>{check.problem.problems!.length} problems:</p>
+                  <ul>
+                    {check.problem.problems!.map((p, i) => <li key={i}>{p.line ? `Line ${p.line}: ` : ""}{p.message}</li>)}
+                  </ul>
+                </>
+              ) : (
+                <p>{check.problem.line ? `Line ${check.problem.line}: ` : ""}{check.problem.detail}</p>
+              )}
+            </div>
           )}
-          {check.step === "failed" && <p ref={alertRef} tabIndex={-1} role="alert" className="fail">{check.message}</p>}
+          {check.step === "failed" && <div ref={alertRef} tabIndex={-1} role="alert" className="fail"><p>{check.message}</p></div>}
           {check.step === "valid" && (
             <p role="status" className="tone-ok">
               Valid: raises <span className="mono">{check.result.rule}</span> <SeverityBadge severity={check.result.severity} /> on{" "}

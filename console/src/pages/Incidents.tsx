@@ -12,6 +12,7 @@ import { Time } from "../time";
 import { usePageTitle } from "../title";
 import { useLoad } from "../useLoad";
 import type { Client, Incident, IncidentPage, IncidentState, Severity } from "../api/types";
+import { NotFound } from "../components/NotFound";
 
 const STATES: IncidentState[] = ["open", "acknowledged", "resolved"];
 const SEVERITIES: Severity[] = ["low", "medium", "high", "critical"];
@@ -146,6 +147,9 @@ export function Incidents() {
   const client = useLoad<Client>(slug ? `/clients/${encodeURIComponent(slug)}` : null);
   const name = slug && client.result.state === "ready" ? client.result.data.name : slug;
   usePageTitle(slug ? `Incidents for ${name}` : "Incidents");
+  // A client you cannot see is one page, never a heading made from the address with empty filters (UI-098).
+  if (slug && client.result.state === "error" && client.result.status === 404)
+    return <NotFound title="Client not found" back={{ to: "/incidents", label: "Back to incidents" }}>No client has this name, or you do not have access to it.</NotFound>;
   return (
     <div>
       {slug && <p className="crumbs"><Link to={`/clients/${encodeURIComponent(slug)}${me?.portal ? "/monitoring" : ""}`}>Back to client</Link></p>}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../api/client";
 import { useSession } from "../../session";
+import { Time } from "../../time";
 import { usePageTitle } from "../../title";
 import { useLoad } from "../../useLoad";
 import { createPasskey, passkeysAvailable } from "../../passkey";
@@ -10,7 +11,8 @@ type Factors = { factors: Factor[]; recovery_left: number; session: string | nul
 type App = { secret: string; uri: string; qr: string };
 
 const KIND: Record<Factor["kind"], string> = { totp: "Authenticator app", passkey: "Passkey" };
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "Never");
+// The console's one date format (UI-148).
+const when = (iso: string | null) => (iso ? <Time at={iso} /> : "Never");
 const problem = (e: unknown, fallback: string) => (e instanceof ApiError && typeof e.detail === "string" ? e.detail : fallback);
 
 /** The signed-in person's own account: their second factors and recovery codes. */
@@ -67,18 +69,20 @@ function FactorList({ data, reload }: { data: Factors; reload: () => void }) {
   }
   return (
     <>
-      <table className="table">
-        <caption className="visually-hidden">Your second factors</caption>
-        <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-        <tbody>
-          {data.factors.map((f) => (
-            <tr key={f.id}>
-              <td>{f.name}</td><td>{KIND[f.kind]}</td><td>{when(f.created)}</td><td>{when(f.last_used)}</td>
-              <td>{data.factors.length > 1 && <button type="button" className="link" disabled={busy} onClick={() => remove(f)}>Remove</button>}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="table-wrap">
+        <table className="table">
+          <caption className="visually-hidden">Your second factors</caption>
+          <thead><tr><th scope="col">Name</th><th scope="col">Kind</th><th scope="col">Added</th><th scope="col">Last used</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            {data.factors.map((f) => (
+              <tr key={f.id}>
+                <td>{f.name}</td><td>{KIND[f.kind]}</td><td>{when(f.created)}</td><td>{when(f.last_used)}</td>
+                <td>{data.factors.length > 1 && <button type="button" className="link" disabled={busy} onClick={() => remove(f)}>Remove</button>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       {data.factors.length === 1 && <p className="muted small">Add a second one (a spare key, or another phone) before removing this one.</p>}
       {error && <p role="alert" className="fail">{error}</p>}
       <AddApp onAdded={reload} />
@@ -116,16 +120,18 @@ function AddApp({ onAdded }: { onAdded: () => void }) {
   }
   async function confirm(event: FormEvent) {
     event.preventDefault();
+    // Said in words before asking the server, whose answer to an empty code is its validator's text (UI-192).
+    if (!/^\d{6}$/.test(code.replace(/\s/g, ""))) return setError("Enter the 6-digit code your app shows.");
     setBusy(true);
     setError("");
     try {
-      await api("POST", "/me/mfa/app/confirm", { code: code.trim(), name: name.trim() });
+      await api("POST", "/me/mfa/app/confirm", { code: code.replace(/\s/g, ""), name: name.trim() });
       setApp(null);
       setCode("");
       setName("");
       onAdded();
     } catch (e) {
-      setError(problem(e, "That code does not match."));
+      setError(e instanceof ApiError && e.status === 422 ? "That code does not match. Enter the 6-digit code your app shows now." : problem(e, "That code does not match."));
     } finally {
       setBusy(false);
     }

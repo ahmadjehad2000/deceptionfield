@@ -1,10 +1,13 @@
 """Helpers shared by the resource routers: error mapping and opaque keyset cursors."""
-import base64
-import json
 from contextlib import contextmanager
 from datetime import datetime
 
+from django.core import signing
 from ninja.errors import HttpError
+
+# Cursors are signed with the manager's secret: one the API did not issue is a 400 (API-489), so a caller cannot
+# start a page at a position of its choosing. A cursor outlives neither a SECRET_KEY change nor this salt.
+CURSOR_SALT = "deceptionfield.api.cursor"
 
 FORBIDDEN = "You do not have permission to do that"
 
@@ -25,18 +28,18 @@ def service_errors():
 
 
 def _encode(values):
-    return base64.urlsafe_b64encode(json.dumps(values).encode()).decode().rstrip("=")
+    return signing.dumps(values, salt=CURSOR_SALT)
 
 
 def _decode(value, ints):
     """The JSON list in a cursor: `ints` leading ints, then an aware ISO time, then an int id; else a 400."""
     try:
-        *leading, at, pk = json.loads(base64.urlsafe_b64decode(value + "=" * (-len(value) % 4)))
+        *leading, at, pk = signing.loads(value, salt=CURSOR_SALT)
         at = datetime.fromisoformat(at)
         if (len(leading) != ints or at.tzinfo is None or type(pk) is not int
                 or any(type(n) is not int for n in leading)):
             raise ValueError
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, signing.BadSignature):
         raise HttpError(400, "Invalid cursor") from None
     return (*leading, at, pk)
 

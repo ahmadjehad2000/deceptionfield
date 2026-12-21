@@ -152,6 +152,33 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     expect(plan.saved).toBe(true);
     expect(plan.items.map((item: { title: string }) => item.title)).toContain("Quarterly patient export");
 
+    // The trip's incident: resolve it, then reopen it by hand (UI-122).
+    await page.goto("/app/clients/acme-dental/incidents");
+    await page.getByRole("link", { name: /^INC-\d+$/ }).first().click();
+    await page.getByRole("button", { name: "Resolve" }).click();
+    await page.getByLabel("Reason").selectOption("benign");
+    await page.getByRole("button", { name: "Resolve incident" }).click();
+    await page.getByRole("button", { name: "Reopen" }).click();
+    await expect(page.getByRole("button", { name: "Acknowledge" })).toBeVisible();
+    await expect(page.getByText("Once", { exact: true })).toBeVisible();
+
+    // On a phone the page never scrolls sideways: the menu wraps and scrolls within its own row (UI-109).
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const path of ["/app/", "/app/incidents", "/app/clients/acme-dental", "/app/settings"]) {
+      await page.goto(path);
+      await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+      const [scroll, client] = (await page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")) as number[];
+      // On failure, name the outermost elements that reach past the screen with no scrolling box around them.
+      const wide = scroll > client ? await page.evaluate(`(() => {
+        const vw = ${client};
+        const clipped = (e) => { for (let a = e.parentElement; a; a = a.parentElement) if (["auto", "scroll", "hidden", "clip"].includes(getComputedStyle(a).overflowX)) return true; return false; };
+        const out = [...document.querySelectorAll("body *")].filter((e) => e.getBoundingClientRect().right > vw + 1 && !clipped(e) && !(e.parentElement && e.parentElement.getBoundingClientRect().right > vw + 1));
+        return out.slice(0, 6).map((e) => e.tagName + "." + e.className + " w=" + Math.round(e.getBoundingClientRect().width) + " " + (e.textContent || "").slice(0, 40));
+      })()`) : [];
+      expect(scroll, `${path}: ${JSON.stringify(wide)}`).toBeLessThanOrEqual(client);
+    }
+    await page.setViewportSize({ width: 1280, height: 800 });
+
     // Sign out from the console header, then sign back in through /login/.
     await page.getByRole("banner").getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login\/$/);

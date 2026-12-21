@@ -34,7 +34,15 @@ class NulGuard:
             return HttpResponseBadRequest(NUL_REFUSED, content_type="text/plain; charset=utf-8")
         if _nul_in_json(request):
             return JsonResponse({"detail": NUL_REFUSED}, status=422)
-        return self.get_response(request)
+        response = self.get_response(request)
+        if response.status_code == 405 and request.path.startswith("/api/") and \
+                "json" not in response.get("Content-Type", ""):
+            # Ninja answers a method no route has in plain text; the API answers JSON everywhere (API-662).
+            answer = JsonResponse({"detail": "Method not allowed"}, status=405)
+            if response.has_header("Allow"):
+                answer["Allow"] = response["Allow"]
+            return answer
+        return response
 
 
 def _nul_in_json(request):

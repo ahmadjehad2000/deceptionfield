@@ -41,7 +41,10 @@ test("one factor cannot be removed; an authenticator app is added with its first
   expect(screen.getByText(/7 of 10 left/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /add an authenticator app/i }));
   expect((await screen.findByAltText(/QR code/)).getAttribute("src")).toMatch(/^data:image\/svg/);
-  fireEvent.change(screen.getByLabelText(/6-digit code/), { target: { value: "123456" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add the app" }));  // No code yet: said in words, nothing sent (UI-192).
+  expect(await screen.findByText("Enter the 6-digit code your app shows.")).toBeTruthy();
+  expect(calls.some((c) => c.path === "/me/mfa/app/confirm")).toBe(false);
+  fireEvent.change(screen.getByLabelText(/6-digit code/), { target: { value: "123 456" } });
   fireEvent.change(screen.getByLabelText(/name it/i), { target: { value: "Spare" } });
   fireEvent.click(screen.getByRole("button", { name: "Add the app" }));
   expect(await screen.findByText("Spare")).toBeTruthy();
@@ -81,7 +84,7 @@ test("an MSSP admin resets someone else's second factor", async () => {
     return undefined;
   });
   expect(await screen.findByText("None yet: set at next sign-in")).toBeTruthy();
-  const resets = screen.getAllByRole("button", { name: /reset second factor/i });
+  const resets = screen.getAllByRole("button", { name: /^reset .+ second factor$/i });
   expect(resets).toHaveLength(1); // Not your own; not someone with none.
   fireEvent.click(resets[0]);
   expect(await screen.findByRole("status")).toHaveProperty("textContent", "kim sets a new second factor at their next sign-in.");

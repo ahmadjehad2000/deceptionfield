@@ -232,7 +232,7 @@ test("an archive failure shows the server's reason", async () => {
 test("an unknown client is said in words", async () => {
   stub((c) => (c.path === "/clients/acme" ? json(404, { detail: "Not found" }) : undefined));
   renderPage();
-  expect((await screen.findByRole("alert")).textContent).toContain("could not be found");
+  expect(await screen.findByRole("heading", { level: 1, name: "Client not found" })).toBeTruthy();  // A page, with its h1 (UI-102).
 });
 
 const created = (c: Call) => (c.method === "POST" && c.path === "/clients/acme/invitations" ? json(201, { token: "dfi_TOK", expires: "2030-01-08T00:00:00Z" }) : undefined);
@@ -366,7 +366,7 @@ test("client admins see canary tokens after the agents; viewers do not and never
   const viewer = stub(base(), VIEWER);
   renderPage();
   await screen.findByRole("heading", { name: "Acme Corp" });
-  await screen.findByText("pat");
+  await screen.findByText("Only client admins can see members and invitations.");  // Asked of no one else (UI-101).
   expect(screen.queryByRole("heading", { name: "Canary tokens" })).toBeNull();
   expect(viewer.some((c) => c.path.includes("canaries"))).toBe(false);
 });
@@ -426,7 +426,7 @@ test("cloud connectors show each state in words with the reason of a failing one
   stub(base((c) => (c.path === "/clients/acme/connectors" ? json(403, { detail: "Forbidden" }) : undefined)), { ...ADMIN, org_role: "mssp_analyst" });
   renderPage();
   await screen.findByRole("heading", { name: "Acme Corp" });
-  await screen.findByText("pat");
+  await screen.findByText("Only client admins can see members and invitations.");  // Asked of no one else (UI-101).
   expect(screen.queryByRole("heading", { name: "Cloud connectors" })).toBeNull();
   expect(screen.queryByText(/Cloud connectors could not be loaded/)).toBeNull();
 });

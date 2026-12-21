@@ -4,7 +4,9 @@ import { api } from "../api/client";
 import type { SetupStatus } from "../api/types";
 import { useSession } from "../session";
 
-/** Sends administrators to the setup wizard until setup is complete; anyone else is told to wait for one. */
+/** Sends MSSP administrators to the setup wizard until setup is complete. Anyone else uses the console meanwhile,
+ * under a notice (UI-018): setup only settles the organization's own details, and every page asks the server what
+ * the person may see, so locking them out behind a step only an administrator can take helps no one. */
 export function SetupGate() {
   const { me } = useSession();
   const [state, setState] = useState<"checking" | "incomplete" | "open">("checking");
@@ -21,7 +23,15 @@ export function SetupGate() {
   }, []);
 
   if (state === "checking") return <p role="status">Loading</p>;
-  if (state === "incomplete" && me?.org_role !== "mssp_admin") return <p role="alert">An administrator must finish setting up deceptionfield.</p>;
+  if (state === "incomplete" && me?.org_role !== "mssp_admin")
+    return (
+      <>
+        <p role="status" className="org-banner">
+          Setup is not finished: an MSSP administrator still has to complete it. Some pages may be empty until then.
+        </p>
+        <Outlet />
+      </>
+    );
   if (state === "incomplete") return <Navigate to="/setup" replace />;
   return <Outlet />;
 }

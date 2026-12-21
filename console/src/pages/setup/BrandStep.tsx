@@ -78,7 +78,7 @@ export function BrandStep({ org, save, onNext, onBack }: { org: Org; save: (patc
     <div ref={root}>
       <h2 ref={heading} tabIndex={-1}>Brand it</h2>
       <Field label="Display name" error={errors.name}>
-        {(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} aria-invalid={errors.name ? true : undefined} />}
+        {(id) => <input id={id} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-invalid={errors.name ? true : undefined} />}
       </Field>
       <Field label="Primary colour" hint="Hex, for example #1a3c5e." error={errors.primary}>
         {(id) => (

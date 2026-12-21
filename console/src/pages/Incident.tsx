@@ -16,6 +16,7 @@ import { SourceChip } from "../components/SourceChip";
 import { sourcePath } from "./Sources";
 import { Time } from "../time";
 import { usePageTitle } from "../title";
+import { NotFound } from "../components/NotFound";
 
 const EVENT: Record<string, string> = { acknowledge: "Acknowledged", resolve: "Resolved", reopen: "Reopened" };
 
@@ -75,10 +76,12 @@ function IncidentPage({ id }: { id: string }) {
   }, [shown]);
 
   if (!current && result.state === "loading") return <p role="status">Loading</p>;
+  if (!current && result.state === "error" && result.status === 404)
+    return <NotFound title="Incident not found" back={{ to: "/incidents", label: "Back to incidents" }}>It may have been removed by retention, or you may not have access to it.</NotFound>;
   if (!current && result.state === "error")
     return (
       <p role="alert">
-        {result.status === 404 ? "This incident could not be found. It may have been removed by retention, or you may not have access to it." : "The incident could not be loaded."} <Link to="/incidents">Back to incidents</Link>
+        The incident could not be loaded. <Link to="/incidents">Back to incidents</Link>
       </p>
     );
   const i = current!;
@@ -193,7 +196,7 @@ function Actions({ incident, state, dispatch, reload, seen }: { seen: object; in
   return (
     <section>
       <h2>Respond</h2>
-      {allowed.length === 0 && <p className="muted">A resolved incident reopens when a later finding arrives.</p>}
+      {allowed.includes("reopen") && <p className="muted">It also reopens by itself when a later finding from the same source arrives within 24 hours.</p>}
       {message && <p ref={alert} tabIndex={-1} role="alert" id="incident-error" className="fail">{message}</p>}
       {!choosing && allowed.length > 0 && (
         <p className="links">
@@ -202,6 +205,9 @@ function Actions({ incident, state, dispatch, reload, seen }: { seen: object; in
           )}
           {allowed.includes("resolve") && (
             <button ref={resolveButton} type="button" className={allowed.includes("acknowledge") ? undefined : "primary"} disabled={saving} aria-describedby={failed} onClick={() => dispatch({ type: "startResolve" })}>Resolve</button>
+          )}
+          {allowed.includes("reopen") && (
+            <button type="button" disabled={saving} aria-describedby={failed} onClick={() => { dispatch({ type: "reopen" }); void run("reopen"); }}>Reopen</button>
           )}
           {saving && <span role="status">Saving</span>}
         </p>

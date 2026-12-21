@@ -112,5 +112,6 @@ test("one source: where, whose network, the clients it reached and what it tried
 
 test("an address none of your decoys saw", async () => {
   renderAt("/sources/198.51.100.1");
-  expect((await screen.findByRole("alert")).textContent).toMatch(/None of your decoys saw/);
+  expect(await screen.findByRole("heading", { level: 1, name: "Source not seen" })).toBeTruthy();
+  expect(screen.getByText(/None of your decoys saw/)).toBeTruthy();
 });

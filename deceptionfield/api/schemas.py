@@ -977,6 +977,8 @@ class IncidentDetail(IncidentOut):
     notes: list[IncidentNoteOut]  # Created ascending.
     can_act: bool  # The caller may acknowledge and resolve: site analyst or operator.
     can_expect: bool  # The caller may also mark the source as expected on every site of the client.
+    # The active mark that covers its source at its site (UI-124): shown with Withdraw, instead of a second mark.
+    expected: "ExpectedSourceOut | None" = None
 
 
 class AssignIn(Schema):
@@ -1003,6 +1005,9 @@ class ExpectedSourceOut(Schema):
     created: datetime
     incident: int | None
     active: bool
+
+
+IncidentDetail.model_rebuild()
 
 
 class ResolveIn(Schema):

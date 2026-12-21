@@ -40,6 +40,17 @@ header nav a { display: inline-flex; align-items: center; text-decoration: none;
 header nav a:hover { color: var(--df-text); }
 header nav a.active { color: var(--df-text); border-bottom-color: var(--df-accent); }
 .signout { margin: 0; }
+/* Narrow screens (UI-109): the header wraps, the menu takes its own line and scrolls sideways within it, and only
+   the header stays pinned. */
+@media (max-width: 60rem) {
+  .wrap { width: min(100% - 2rem, 86rem); }
+  .top { flex-wrap: wrap; gap: 0.25rem 1rem; padding-block: 0.4rem; }
+  header nav { order: 3; flex: 1 0 100%; overflow-x: auto; gap: 1.1rem; margin-inline-end: 0; scrollbar-width: thin; }
+  header nav a { white-space: nowrap; padding-block: 0.4rem; }
+  .account { margin-inline-start: auto; }
+  .subnav { position: static; }
+  html { scroll-padding-top: 6rem; }
+}
 .crumbs { display: flex; flex-wrap: wrap; gap: 0.25rem 0.6rem; font-size: 0.875rem; color: var(--df-muted); margin: 0 0 0.75rem; }
 .titlebar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem 0.85rem; margin-bottom: 0.85rem; }
 .titlebar > .button, .titlebar > .push { margin-inline-start: auto; }
@@ -89,7 +100,9 @@ fieldset.plain > legend { position: absolute; width: 1px; height: 1px; overflow:
 .colour { display: flex; align-items: center; gap: 0.75rem; }
 .swatch { width: 2.25rem; height: 2.25rem; border: 1px solid var(--df-control); border-radius: 4px; flex: none; }
 .preview { display: flex; align-items: center; gap: 1rem; padding: 1rem; margin-top: 1rem; max-width: 26rem; background: var(--df-surface); border: 1px solid var(--df-line); }
-.preview-accent { width: 2rem; height: 0.25rem; }
+/* A long name wraps inside the preview instead of pushing it off the page (UI-020). */
+.preview > * { min-width: 0; overflow-wrap: anywhere; }
+.preview-accent { width: 2rem; height: 0.25rem; flex-shrink: 0; }
 .narrow { max-width: 30rem; }
 
 /* Tables */
@@ -137,6 +150,8 @@ tr.opened > * { border-bottom-color: transparent; }
 .panel > :last-child { margin-bottom: 0; }
 .invite { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; max-width: 44rem; }
 .invite .field { margin: 0; }
+/* A field in a row shrinks to the screen: a select is as wide as its longest option otherwise (UI-109). */
+.invite > *, .field { min-width: 0; max-width: 100%; }
 .invite h3, .invite > p, .invite > ol, .invite > ul { flex-basis: 100%; margin-bottom: 0; }
 .token textarea, .token input { display: block; width: 100%; max-width: none; margin-bottom: 0.6rem; font-family: var(--df-data); font-size: 0.8125rem; white-space: pre; overflow: auto; resize: vertical; }
 .token p[role="status"] { display: inline; margin-inline-start: 0.75rem; }
@@ -156,6 +171,8 @@ div[role="alert"] > p { margin-bottom: 0.6rem; }
 div[role="alert"] > :last-child { margin-bottom: 0; }
 p[role="status"], span[role="status"] { color: var(--df-muted); }
 .note { color: var(--df-warning); max-width: 60rem; }
+/* A note of one unbroken word or a long URL wraps inside the page instead of widening it (UI-118). */
+.notes li > span:first-child, .note-text, .expected-mark { overflow-wrap: anywhere; min-width: 0; }
 details > summary { cursor: pointer; color: var(--df-evidence); }
 
 /* Lists of things */

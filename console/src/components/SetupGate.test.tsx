@@ -28,11 +28,11 @@ function renderGate() {
   );
 }
 
-test("a signed-in non-admin is told an administrator must finish setup, with no Retry", async () => {
+test("a signed-in non-admin uses the console under a notice, never the wizard (UI-018)", async () => {
   stub(unfinished, VIEWER, null);
   renderGate();
-  expect((await screen.findByRole("alert")).textContent).toBe("An administrator must finish setting up deceptionfield.");
-  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+  await screen.findByText("dashboard");
+  expect(screen.getByRole("status").textContent).toMatch(/Setup is not finished: an MSSP administrator still has to complete it/);
   expect(screen.queryByText("wizard")).toBeNull();
 });
 

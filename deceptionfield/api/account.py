@@ -195,3 +195,34 @@ def reset_factors(request, username: str):
         raise HttpError(400, "Another MSSP admin resets your own second factor")
     mfa.reset(request.auth, user)
     return Status(204, None)
+
+
+def _set_active(request, username, active):
+    """Turn an account off or back on (API-661). Off, it cannot sign in, its sessions end and its API tokens stop
+    working (every check reads `is_active`); its roles stay, so turning it back on restores them. Audited as
+    `user.deactivate` or `user.activate`; no change, no audit. Not your own account."""
+    from .. import audit
+    _admin(request)
+    user = get_user_model().objects.filter(username=username).first()
+    if user is None:
+        raise Http404
+    if user.pk == request.auth.pk:
+        raise HttpError(400, "Another MSSP admin turns your own account off or on")
+    if user.is_active != active:
+        user.is_active = active
+        user.save(update_fields=["is_active"])
+        audit.record(request.auth.get_username(), "user.activate" if active else "user.deactivate", client=None,
+                     target_type="user", target_id=user.get_username(), detail={})
+    if not active:
+        mfa.end_sessions(user)
+    return Status(204, None)
+
+
+@router.post("/users/{username}/deactivate", response={204: None}, auth=[SessionAuth()])
+def deactivate(request, username: str):
+    return _set_active(request, username, False)
+
+
+@router.post("/users/{username}/activate", response={204: None}, auth=[SessionAuth()])
+def activate(request, username: str):
+    return _set_active(request, username, True)
