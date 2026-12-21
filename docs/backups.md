@@ -4,7 +4,7 @@
 
 The `backup` service (on the `postgres:16` image, `deploy/backup.sh`) writes one archive a day to `DF_HOME/backups`:
 
-- `df-YYYYMMDDTHHMMSSZ.tar.gz`, holding `database.dump` (`pg_dump -Fc`) and `manager/`: the manager's configuration and its secrets (`manager.key`, the database password, any key files). Each archive is mode 0600. Anyone with one can read everything the install holds: copy them off the host, encrypted.
+- `df-YYYYMMDDTHHMMSSZ.tar.gz`, holding `database.dump` (`pg_dump -Fc`), `manager/` (the manager's configuration and its secrets: `manager.key`, the database password, any key files) and `sensor/` (the bundled sensor's `sensor.key` and `sensor.toml`, whose credential the database holds; not its event queue). Each archive is mode 0600. Anyone with one can read everything the install holds: copy them off the host, encrypted.
 - `status.json`: when the last backup ran, whether it worked, its file and size, or its error.
 
 **Settings, Health and backups** sets how many to keep (14 by default; older ones are deleted after each new one) and the hour, in UTC, at which the daily one runs (02:00 by default), shows the last backup and its error, lists the archives, and has **Back up now**: the service takes one within a minute.
@@ -21,11 +21,13 @@ docker compose logs backup                  # what it did
 
 1. Stop everything but the database: `docker compose stop manager worker sensor ingress enrich-worker fetch-worker intel-worker ai-worker cloud-worker caddy tunnel` (the services you do not run are skipped).
 2. Wait two minutes: the restore refuses while a service has reported in that time or holds a connection.
-3. `docker compose run --rm backup restore df-20300101T020000Z.tar.gz`. The database is replaced by the backup's (`pg_restore --clean`). The backup's `manager/` is unpacked next to it in `backups/restore-.../manager`.
-4. On the same host, the manager's files have not changed and nothing else is needed. On a new host, install first, then copy that `manager/` over `DF_HOME/manager` (as root; it belongs to uid 10001) before starting.
+3. `docker compose run --rm backup restore df-20300101T020000Z.tar.gz`. The database is replaced by the backup's (`pg_restore --clean`), and its password becomes the one in the backup's `manager/pg.pass`. The backup's `manager/` and `sensor/` are unpacked next to it in `backups/restore-.../`.
+4. On the same host, these files have not changed and nothing else is needed. On a new host, install first, then copy that `manager/` over `DF_HOME/manager` and that `sensor/` over `DF_HOME/sensor` (as root; both belong to uid 10001) before starting anything: the services read the database password from `manager/`, and the bundled sensor's key must be the one the restored database knows. Agents on other hosts keep their own keys and need nothing.
 5. `docker compose up -d`, then run `migrate` if the backup is from an older version.
 
-Test a restore before you need it, on another host.
+Test a restore before you need it, on another host. This procedure was run end to end on a new host with the real installer: [verification](verification.md).
+
+A sensor whose key the manager refuses (HTTP 403) stops its decoys and logs it once: `docker compose logs sensor`.
 
 ## Install health
 

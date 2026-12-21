@@ -26,6 +26,7 @@ jobs:
       - run: uv run ruff check .
       - run: shellcheck -s sh install.sh
       - run: shellcheck scripts/public-snapshot.sh
+      - run: shellcheck scripts/verify-restore.sh scripts/azure-sentinel-setup.sh deploy/backup.sh
       # Every RMM script and the install commands' scripts, with placeholder values (agentkit.write_samples).
       - run: uv run python -m deceptionfield.agentkit --samples samples
       - run: shellcheck -s bash samples/*.sh
@@ -136,7 +137,11 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --locked
+      # Suricata runs the feed's rules over captured attack traffic (tests/test_suricata_traffic.py, VER-012).
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends suricata
       - run: uv run pytest -q -m "not agent_e2e"
+        env:
+          DF_REQUIRE_SURICATA: "1"
 
   agent:
     strategy:

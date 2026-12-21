@@ -6,6 +6,8 @@
 set -eu
 DIR=${DF_BACKUPS:-/backups}
 MANAGER=${DF_MANAGER_DIR:-/data/manager}
+# The bundled sensor's key and config: its credential is in the database, so a restore needs the key that matches.
+SENSOR=${DF_SENSOR_DIR:-/data/sensor}
 export PGHOST="${PGHOST:-postgres}" PGUSER="${PGUSER:-df}" PGDATABASE="${PGDATABASE:-deceptionfield}"
 PGPASSWORD=${PGPASSWORD:-$(cat /run/secrets/db)}
 export PGPASSWORD
@@ -33,8 +35,14 @@ backup() {
   name="df-$stamp.tar.gz"
   umask 077
   mkdir -p "$work"
+  sensor_files=
+  for f in sensor.key sensor.toml; do
+    [ -f "$SENSOR/$f" ] && sensor_files="$sensor_files $(basename "$SENSOR")/$f"
+  done
+  # shellcheck disable=SC2086 # sensor_files: our own words, split on purpose
   if err=$(pg_dump -Fc -f "$work/database.dump" 2>&1) &&
-     err=$(tar -czf "$DIR/.$name" -C "$work" database.dump -C "$(dirname "$MANAGER")" "$(basename "$MANAGER")" 2>&1); then
+     err=$(tar -czf "$DIR/.$name" -C "$work" database.dump -C "$(dirname "$MANAGER")" "$(basename "$MANAGER")" \
+           ${sensor_files:+-C "$(dirname "$SENSOR")"} $sensor_files 2>&1); then
     mv "$DIR/.$name" "$DIR/$name"
     rm -rf "$work"
     bytes=$(wc -c < "$DIR/$name" | tr -d ' ')
@@ -76,9 +84,18 @@ restore() {
   tar -xzf "$file" -C "$out"
   pg_restore --clean --if-exists --no-owner -d "$PGDATABASE" "$out/database.dump"
   rm -f "$out/database.dump"
+  # The backup's manager/ holds the password its install used (pg.pass). On a new host the database was made with
+  # the new install's: give the role the backup's, so the manager/ copied over DF_HOME/manager works whole (VER-003).
+  saved="$out/$(basename "$MANAGER")/pg.pass"
+  if [ -s "$saved" ] && [ "$(cat "$saved")" != "$PGPASSWORD" ]; then
+    printf '%s\n' "ALTER ROLE \"$PGUSER\" PASSWORD :'pw';" | psql -X -q -v ON_ERROR_STOP=1 -v pw="$(cat "$saved")"
+    echo "restore: the database password is now the backup's (its manager/pg.pass)."
+    echo "Copy the backup's manager/ over DF_HOME/manager before starting anything: the services read the password there."
+  fi
   echo "restore: the database is back as of $(basename "$file")."
-  echo "The manager's configuration and secrets of that backup are in $out/$(basename "$MANAGER") on the host's backups folder."
-  echo "If they differ from DF_HOME/manager (for example on a new host), copy them there, then: docker compose up -d"
+  echo "The manager's configuration and secrets of that backup are in $out/$(basename "$MANAGER") on the host's backups folder,"
+  echo "and the bundled sensor's key in $out/$(basename "$SENSOR") (backups from 0.2.4rc2 on)."
+  echo "If they differ from DF_HOME/manager and DF_HOME/sensor (for example on a new host), copy them there, then: docker compose up -d"
 }
 
 # Polls the console's "Back up now" requests; marks each done with the backup's result.

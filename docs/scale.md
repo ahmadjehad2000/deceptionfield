@@ -44,4 +44,19 @@ python scripts/loadtest.py report --since <the "started" time the run printed>
 
 `sensors.json` holds live sensor credentials: delete it afterwards.
 
-Not measured here: several manager processes behind a load balancer, PostgreSQL on its own host, and the console's read paths under load.
+`prepare --sites N` spreads the sensors over N sites. One site takes its events one batch at a time (admission holds the site's lock, for its quota and to drop events it already has), so a single-site run measures one site's ceiling.
+
+## Several managers, and reads under load
+
+On the same kind of host (4 vCPU, December 2026, 0.2.4rc2), with the Compose stack's nginx ingress in front of one and then two `manager` replicas and PostgreSQL in its own container ([verification](verification.md)):
+
+| Managers | Sites | Events stored a second | Batch latency p50 | Console reads p50 while loaded |
+|---|---|---|---|---|
+| 1 | 1 | 310 | 5.1 s | 3.7 to 4.0 s |
+| 2 | 1 | 298 | 5.0 s | 3.0 to 4.5 s |
+| 1 | 10 | 316 | 5.0 s | 3.5 to 4.0 s |
+| 2 | 10 | 222 | 6.8 s | 3.3 to 4.4 s |
+
+No request failed, and both managers served. On one 4-core host a second manager adds nothing: the load generator, both managers and PostgreSQL share the cores. Run several managers for availability, and on hosts of their own for capacity. While ingest saturates the host, console reads wait seconds (they answer in 25 ms to 1 s when idle): give the database and the managers headroom rather than run at the ceiling.
+
+Not yet measured: managers and PostgreSQL on separate hosts. [Verification](verification.md) has the steps.

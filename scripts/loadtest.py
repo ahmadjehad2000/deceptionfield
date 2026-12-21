@@ -46,13 +46,18 @@ def prepare(args):
     from deceptionfield.models import Client, Sensor, Site
     organization = ensure_default_client().organization
     client, _ = Client.objects.get_or_create(slug=CLIENT, defaults={"name": "Load test", "organization": organization})
-    Site.objects.get_or_create(name=SITE, defaults={"client": client})
+    # One site takes its events one batch at a time (admission holds the site's lock), so --sites N spreads the
+    # sensors over N sites to measure what several managers add.
+    sites = _sites(args.sites)
+    for site in sites:
+        Site.objects.get_or_create(name=site, defaults={"client": client})
     out = []
     for n in range(args.sensors):
-        name = f"load-{n:04d}"
+        site = sites[n % len(sites)]
+        name = f"load-{n:04d}" if len(sites) == 1 else f"{site}-{n:04d}"
         Sensor.objects.filter(pk=name).delete()
-        token = services.enroll(SITE, name, "default")
-        manifest = {"schema_version": 1, "site": SITE, "sensor": name, "assets": {"page": "Synthetic."},
+        token = services.enroll(site, name, "default")
+        manifest = {"schema_version": 1, "site": site, "sensor": name, "assets": {"page": "Synthetic."},
                     "listeners": [{"id": "web", "protocol": "http", "port": 18721}],
                     "placements": [{"id": "payroll", "listener": "web", "asset": "page", "title": "Payroll export",
                                     "audience": "restricted", "owner": "Finance", "path": "/payroll"}]}
@@ -62,6 +67,10 @@ def prepare(args):
         json.dump(out, f)
     os.chmod(args.out, 0o600)
     print(f"{len(out)} sensors enrolled; credentials in {args.out}")
+
+
+def _sites(count):
+    return [SITE] if count <= 1 else [f"{SITE}-{n}" for n in range(1, count + 1)]
 
 
 def _peers(count, seed):
@@ -132,11 +141,11 @@ def report(args):
 
     from deceptionfield.models import Delivery, Finding, Incident, Observation
     since = datetime.fromisoformat(args.since)
-    rows = Observation.objects.filter(sensor__site_id=SITE, ingested__gte=since)
+    rows = Observation.objects.filter(sensor__site__client_id=CLIENT, ingested__gte=since)
     print(json.dumps({
         "observations": rows.count(),
         "findings": Finding.objects.filter(evidence__in=rows).count(),
-        "incidents": Incident.objects.filter(site_id=SITE, last_seen__gte=since).count(),
+        "incidents": Incident.objects.filter(site__client_id=CLIENT, last_seen__gte=since).count(),
         "deliveries": dict(Delivery.objects.filter(due__gte=since).values_list("state").annotate(n=Count("pk"))),
     }, indent=2, default=str))
 
@@ -147,6 +156,7 @@ def main(argv=None):
     p = sub.add_parser("prepare")
     p.add_argument("--sensors", type=int, default=50)
     p.add_argument("--out", default="sensors.json")
+    p.add_argument("--sites", type=int, default=1, help="Spread the sensors over this many sites")
     r = sub.add_parser("run")
     r.add_argument("--url", required=True)
     r.add_argument("--sensors-file", default="sensors.json")

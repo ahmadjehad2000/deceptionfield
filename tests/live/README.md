@@ -42,6 +42,19 @@ skipped, so a partial stack is fine. The tests use the test database like every 
 Using Splunk's image means accepting Splunk's general terms for a trial licence; leave `splunk` out if you do
 not.
 
+## Other software on your machine
+
+- **A self-hosted model.** With Ollama running and a model pulled, `DF_LIVE_OLLAMA_URL=http://127.0.0.1:11434
+  DF_LIVE_OLLAMA_MODEL=qwen2.5:0.5b uv run pytest -q -s tests/api/test_reply_relay.py -k real_self_hosted` asks it for a
+  reply on every decoy surface through the ai-worker's relay, within the decoys' 3-second budget, and prints each.
+- **A MISP feed.** `python -I tests/live/misp_feed_check.py FOLDER` holds a feed's `manifest.json`, events and
+  `hashes.csv`, saved in FOLDER, against PyMISP (install it in a virtual environment of its own).
+- **Attack tools.** `DF_ATTACK_TOOLS=1 go test -run TestAttackToolsForSuricata -v ./internal/listener/` (in `agent/`)
+  runs redis-cli, the docker CLI, curl, psql, the MySQL client and adb against the decoys; capture the loopback
+  interface meanwhile to renew `tests/fixtures/suricata/`.
+- **Backup and restore.** `sh scripts/verify-restore.sh . WORKDIR` installs, backs up, destroys and restores two stacks
+  ([verification](../../docs/verification.md)).
+
 ## Real accounts
 
 Set the variables of the accounts you have and run:

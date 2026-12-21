@@ -146,3 +146,33 @@ def test_compose_puts_the_manager_and_the_ai_worker_alone_on_an_internal_network
     port = compose["services"]["ai-worker"]["environment"]["DF_AI_RELAY_LISTEN"].rsplit(":", 1)[1]
     assert compose["services"]["manager"]["environment"]["DF_AI_RELAY"] == f"http://ai-worker:{port}{replyrelay.PATH}"
     assert "egress" not in compose["services"]["manager"]["networks"]
+
+
+def test_a_real_self_hosted_model_answers_every_surface_through_the_relay(tenants, relay, monkeypatch):
+    """VER-009: a real Ollama behind the real relay, each surface within the decoy's 3-second budget. Skipped unless
+    DF_LIVE_OLLAMA_URL names one (e.g. http://127.0.0.1:11434) and DF_LIVE_OLLAMA_MODEL a model it has pulled."""
+    import os
+    import time
+
+    url, model = os.environ.get("DF_LIVE_OLLAMA_URL"), os.environ.get("DF_LIVE_OLLAMA_MODEL")
+    if not url or not model:
+        pytest.skip("set DF_LIVE_OLLAMA_URL and DF_LIVE_OLLAMA_MODEL")
+    replies._cache.clear()
+    monkeypatch.setitem(settings.CONFIG, "ai", {"lab": {"type": "ollama", "url": url, "model": model, "hosted": False,
+                                                        "allow_private": True, "allow_http": True}})
+    orgsettings.update(SYSTEM, ai_provider="lab")
+    row = sensor()
+    persona = {"host": "web01", "os": "Ubuntu 22.04.4 LTS", "user": "deploy", "server": "nginx/1.24.0", "model": model}
+    for n, (surface, text) in enumerate((("shell", "uname -a"), ("http", "GET /admin/backup.php HTTP/1.1"), ("pop3", "RETR 1"),
+                          ("ai-api", "Write a haiku about servers."))):
+        started = time.monotonic()
+        answer = HttpClient().post("/wire/replies/", json.dumps({"surface": surface, "session": f"0b1c2d3e-{n:04x}",
+                                                                "input": text, "persona": persona}),
+                                   content_type="application/json",
+                                   HTTP_AUTHORIZATION=f"Bearer {row.name.ljust(64, 'x')}")
+        took = time.monotonic() - started
+        reply = answer.json()["text"]
+        print(f"{surface} ({took:.1f} s): {reply[:200]!r}")
+        assert answer.status_code == 200 and reply.strip(), surface
+        assert took < replies.TIMEOUT + 1, (surface, took)
+

@@ -8,6 +8,7 @@ import re
 import secrets
 import sqlite3
 import ssl
+import sys
 import tomllib
 from datetime import UTC, datetime
 from pathlib import Path
@@ -192,6 +193,7 @@ class Engine:
         self.reached = {}
         self.snapshots = {int(k):Manifest.model_validate(v) for k,v in self.spool.get("snapshots",{}).items()}
         self.last_render = "disabled"
+        self.refused = False  # The manager answered 403 to the last sync: logged once, when it starts and ends.
         # Whether the manager takes an event's `detail` and a refused method (its sync answer says so). Events
         # are spooled with their detail either way; the loop strips what the manager does not take.
         self.detail = False
@@ -523,10 +525,18 @@ class Engine:
                         runtime_supported = False
                         self.commissioning = False
                     if res.status_code == 403:
+                        if not self.refused:  # Said once, when it starts: the decoys go dark, silently otherwise (VER-003).
+                            print("sensor: the manager refused this sensor's key (HTTP 403); its decoys are stopped until "
+                                  "the key is accepted. After a restore on a new host, copy the backup's sensor/ over "
+                                  "DF_HOME/sensor (docs/backups.md).", file=sys.stderr, flush=True)
+                        self.refused = True
                         await self.reconcile({})
                         with self.spool.db:
                             self.spool.put("desired",{})
                     res.raise_for_status()
+                    if self.refused:
+                        print("sensor: the manager accepts this sensor's key again", file=sys.stderr, flush=True)
+                        self.refused = False
                     desired = res.json()
                     runtime_supported = desired.get("runtime_supported", False)
                     requested = desired.get("runtime")

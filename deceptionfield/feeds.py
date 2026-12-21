@@ -272,10 +272,21 @@ EXPLOIT_RULES = {
                               'content:"PROGRAM"; nocase; pcre:"/(FROM|TO)\\s+PROGRAM/i";', "attempted-admin"),
     "mysql-file-access": ("tcp", "any", "MySQL INTO OUTFILE or LOAD_FILE", 'pcre:"/(INTO\\s+OUTFILE|LOAD_FILE\\s*\\()/i";',
                           "attempted-admin"),
-    "adb-shell-exec": ("tcp", "any", "Android debug bridge shell download", 'content:"OPEN"; depth:4; content:"shell:"; distance:0;',
-                       "attempted-admin"),
+    # An adb OPEN message: the command, 16 bytes on its magic (the command's complement), then the service. A real
+    # client sends CNXN first, and "shell,v2,...:" for a v2 shell, so neither is anchored (VER-012).
+    "adb-shell-exec": ("tcp", "any", "Android debug bridge shell download",
+                       'content:"OPEN"; content:"|b0 af ba b1|"; distance:16; within:4; content:"shell"; distance:0; '
+                       'within:5; pcre:"/^[^\\x00]{0,1024}?(wget|curl|pm install)/R";', "attempted-admin"),
 }
 IP_RULE_CHUNK = 200
+
+
+def content_rule(name: str, base: int, rev: int) -> str:
+    """The content rule for the attack `name` (an EXPLOIT_RULES key)."""
+    n = list(EXPLOIT_RULES).index(name)
+    proto, port, msg, body, classtype = EXPLOIT_RULES[name]
+    return (f'alert {proto} $EXTERNAL_NET any -> $HOME_NET {port} (msg:"Deceptionfield: {msg}"; '
+            f'flow:to_server,established; {body} classtype:{classtype}; sid:{base + 1000 + n}; rev:{rev};)')
 
 
 def suricata_rules() -> str:
@@ -298,10 +309,7 @@ def suricata_rules() -> str:
     for detail in Observation.objects.filter(observed__gte=since, detail__session__exploit__isnull=False).values_list(
             "detail__session__exploit", flat=True).distinct():
         seen.add(detail)
-    for n, (name, (proto, port, msg, body, classtype)) in enumerate(EXPLOIT_RULES.items()):
-        if name in seen:
-            out.append(f'alert {proto} $EXTERNAL_NET any -> $HOME_NET {port} (msg:"Deceptionfield: {msg}"; '
-                       f'flow:to_server,established; {body} classtype:{classtype}; sid:{base + 1000 + n}; rev:{rev};)')
+    out.extend(content_rule(name, base, rev) for name in EXPLOIT_RULES if name in seen)
     return "\n".join(out) + "\n"
 
 

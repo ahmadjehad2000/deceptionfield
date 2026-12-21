@@ -113,7 +113,9 @@ services:
     entrypoint: ["sh","/backup.sh"]
     command: ["loop"]
     secrets: [db]
-    volumes: ["${DF_HOME}/backup.sh:/backup.sh:ro","${DF_HOME}/backups:/backups","${DF_HOME}/manager:/data/manager:ro"]
+    # sensor: the bundled sensor's key and config, whose credential the database holds (a restore needs both).
+    volumes: ["${DF_HOME}/backup.sh:/backup.sh:ro","${DF_HOME}/backups:/backups","${DF_HOME}/manager:/data/manager:ro",
+              "${DF_HOME}/sensor:/data/sensor:ro"]
     depends_on:
       postgres: {condition: service_healthy}
     networks: [database]
@@ -244,7 +246,10 @@ networks:
   # The manager and its public entry points only, at fixed addresses (DF_PUBLIC_PREFIX if 172.31.250.0/29 is taken).
   public:
     internal: true
-    ipam: {config: [{subnet: "${DF_PUBLIC_PREFIX:-172.31.250}.0/29"}]}
+    # Caddy (.2) and cloudflared (.3) have fixed addresses, which DF_TRUSTED_PROXIES names. The managers' (and any
+    # `run manager`) are dynamic, from .128 up only: one took .2 first (Caddy starts after it) and Caddy could not
+    # start (VER-001).
+    ipam: {config: [{subnet: "${DF_PUBLIC_PREFIX:-172.31.250}.0/24", ip_range: "${DF_PUBLIC_PREFIX:-172.31.250}.128/25"}]}
   egress: {}  # The workers send outbound (notices, tickets, SIEM, AI and cloud providers); nothing listens on it.
   dns: {}
   fetch: {internal: true}

@@ -326,3 +326,68 @@ def test_doc_002_decoy_replies_reach_the_model_from_compose():
     assert "ai" in services["manager"]["networks"] and {"ai", "egress"} <= set(services["ai-worker"]["networks"])
     assert compose["networks"]["ai"] == {"internal": True}
     assert "COMPOSE_PROFILES" in replies.RELAY_DOWN
+
+
+def test_ver_001_fixed_addresses_are_outside_the_dynamic_range():
+    """Caddy's fixed address on the public network was handed to the manager, which starts first: every install
+    with DF_PUBLIC_HOST failed to start Caddy. A network with fixed addresses gives dynamic ones from a range that
+    holds none of them."""
+    import ipaddress
+    from pathlib import Path
+
+    import yaml
+    compose = yaml.safe_load((Path(__file__).resolve().parents[1] / "deploy" / "compose.yaml").read_text("utf-8"))
+
+    def resolve(text):
+        return text.replace("${DF_PUBLIC_PREFIX:-172.31.250}", "172.31.250")
+    fixed = {}
+    for service in compose["services"].values():
+        networks = service.get("networks") or {}
+        for net, conf in (networks.items() if isinstance(networks, dict) else ()):
+            if conf and conf.get("ipv4_address"):
+                fixed.setdefault(net, []).append(ipaddress.ip_address(resolve(conf["ipv4_address"])))
+    assert fixed, "no fixed addresses found"
+    for net, addresses in fixed.items():
+        ipam = compose["networks"][net]["ipam"]["config"][0]
+        assert "ip_range" in ipam, f"{net}: fixed addresses but no ip_range for the dynamic ones"
+        dynamic = ipaddress.ip_network(resolve(ipam["ip_range"]))
+        assert all(address in ipaddress.ip_network(resolve(ipam["subnet"])) for address in addresses)
+        assert not any(address in dynamic for address in addresses), (net, addresses, dynamic)
+
+
+def test_ver_003_a_restore_on_a_new_host_brings_the_install_back_whole():
+    """Restored on a new host as docs/backups.md says, the manager could not reach the database (the copied pg.pass
+    was not the database's) and the bundled sensor's key was refused without a word."""
+    from pathlib import Path
+
+    import yaml
+    root = Path(__file__).resolve().parents[1]
+    script = (root / "deploy" / "backup.sh").read_text("utf-8")
+    assert "ALTER ROLE" in script and "pg.pass" in script and "sensor.key" in script
+    compose = yaml.safe_load((root / "deploy" / "compose.yaml").read_text("utf-8"))
+    assert any(v.endswith("/sensor:/data/sensor:ro") for v in compose["services"]["backup"]["volumes"])
+    assert "manager refused this sensor's key" in (root / "deceptionfield" / "sensor.py").read_text("utf-8")
+
+
+def test_no_tracked_file_mixes_line_endings():
+    """Edits appended LF lines to CRLF files three times in 0.2.4rc2; one ending per file keeps diffs and tools sane."""
+    import subprocess
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    try:
+        names = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True).stdout.split(b"\0")
+    except (OSError, subprocess.CalledProcessError):
+        import pytest
+        pytest.skip("not a git checkout")
+    mixed = []
+    for name in filter(None, names):
+        path = root / name.decode()
+        if not path.is_file():
+            continue
+        data = path.read_bytes()
+        if b"\0" in data[:4096]:
+            continue
+        crlf = data.count(b"\r\n")
+        if crlf and data.count(b"\n") != crlf:
+            mixed.append(name.decode())
+    assert not mixed, mixed

@@ -85,6 +85,35 @@ PostgreSQL, not against a vendor.
 | The two rules on what a client sent | The same | `decoy-credential-tried` for a sign-in, `decoy-service-data` for data sent to a TCP decoy, nothing for a connection that sends nothing, and neither for an address covered by a `scheduled scanner` exception | Passed |
 | Upgrade from 0.2.1 | PostgreSQL 16, a database written by the 0.2.1 code (`tests/upgrade/0.2.1.sql`: two clients, a site, sensors, observations with their findings and incidents, audit events, a canary token and its hit) | `migrate` on that database: every table, sequence, index, constraint, trigger and trigger function renamed in one transaction, then the schema compared with a fresh install's; every row counted, foreign keys and uniqueness enforced, sequences continued, the usage triggers and the append-only audit trigger fired against the renamed tables; a second run renames nothing | Passed (`tests/test_adoption.py`) |
 
+## The deployment and the decoys, run here (0.2.4rc2)
+
+Run on 2026-12-21 on a Linux host with 4 vCPU and 15 GB, Docker 29.9.3. The stack is the real one: `install.sh` from
+this repository, `deploy/compose.yaml`, and the image built from this repository's `Dockerfile`. The console was built on
+the host (`npm run build`, the same output); the sandbox's TLS interception broke `npm ci` inside the build. Nothing
+here used an account, so anyone can repeat it.
+
+| Check | Run against | What was exercised | Result |
+|---|---|---|---|
+| Compose install, backup and restore on a new host (VER-003) | `install.sh` (research profile), PostgreSQL 16, the `backup` service; `scripts/verify-restore.sh` | Install, an SSH session to the Cowrie decoy, **Back up now**, the stack and its volumes destroyed, a second install in another folder, then the restore as [Backups](backups.md) says | Passed after two fixes (below): the restore refused while services ran; the incident and the session's commands came back; login answered 200; the bundled sensor reported again and recorded a second session |
+| Let's Encrypt through the bundled Caddy (VER-001) | Pebble (Let's Encrypt's test ACME server, `ghcr.io/letsencrypt/pebble@sha256:0c81f05d…`) and its DNS test server (`pebble-challtestsrv@sha256:0152c8cb…`); Caddy 2.10.2 as `deploy/compose.yaml` pins it, with `DF_PUBLIC_HOST=df.test` | `install.sh` with the public profile. Caddy's global options pointed at Pebble (`acme_ca`, `acme_ca_root`), nothing else changed. Pebble validated over port 80 or 443 like Let's Encrypt | Passed after one fix (below). Certificate issued by Pebble's intermediate for `df.test`. Over it, Caddy answered 404 for `/`, `/login/`, `/app/` and `/api/`, and passed `/wire/` and `/c/` to the manager. Without Pebble's root the TLS check failed. A URL token hit through Caddy with a forged `X-Forwarded-For` recorded the address Caddy saw, not the forged one and not Caddy's (OPS-090) |
+| Cowrie personas (VER-014) | `cowrie/cowrie:3.1.8` as pinned, `cowrie.env` written by `deploy/cowrie-persona.sh` | `ssh` with a password through the ingress and the sensor's relay | Passed: SSH banner `SSH-2.0-OpenSSH_9.2p1 Debian-2+deb12u2`; `uname -a` printed the persona's host name, kernel and build string; the session reached the manager with its commands and credential |
+| Suricata rules over real attack traffic (VER-012) | Suricata 7.0.3; traffic of redis-cli 7.0.15, the docker CLI 29.9.3, curl 8.5.0, psql 16.15, the MySQL client 8.0.46 and adb 1.0.41 attacking the agent's decoys, captured with tcpdump | Each attack on its own connection; each decoy named the attack (`agent/internal/listener/attacktools_test.go`, `DF_ATTACK_TOOLS=1`); `suricata -r` over each capture with the feed's content rules | Passed after one fix (below): each rule fires on its attack and none on another protocol's. The captures are `tests/fixtures/suricata/*.pcap` and `tests/test_suricata_traffic.py` runs them in CI |
+| SMB uploads (VER-008) | Samba's `smbclient` 4.19.5 and impacket | `mkdir` and `put` into the decoy share as a domain user, under research capture | Passed: the file arrived whole, named with its folder, with the credential (`TestSambaSmbclientPutsAFile`, `TestImpacketPutsAFile`). A Windows Explorer copy is in the Windows runbook |
+| Decoy replies from a real model (VER-009) | Ollama 0.40.25 on the same 4 CPU cores, `qwen2.5:0.5b` and `qwen2.5:1.5b`, through the ai-worker's relay | The wire's reply request for each surface (`shell`, `http`, `pop3`, `ai-api`), the relay, the provider (`test_a_real_self_hosted_model_answers_every_surface_through_the_relay`, `DF_LIVE_OLLAMA_URL`) | The path works and holds the 3-second budget. On CPU only the 0.5B model answers in time (0.9 to 2.3 s, the first call loading the model), and its answers are weak: it echoed the command and the chat, and wrote a one-line mail with a placeholder. The 1.5B model took over 3 s even when loaded, so the decoys answered from their scripts, as designed. Useful replies need a GPU; see [Decoy replies](llm-replies.md) |
+| MISP feed (VER-011) | PyMISP 3.0.0, the library MISP's feed generator is built on (`tests/live/misp_feed_check.py`) | Every event of the feed loaded as a `MISPEvent`; `manifest.json` compared with `MISPEvent.manifest`; `hashes.csv` with `attributes_hashes("md5")` | Passed: identical, apart from PyMISP's defaults on tags and its integer `timestamp` where the feeds MISP servers publish carry a string. Ingestion by a running MISP instance is in the Linux runbook |
+| Several managers (VER-017) | Two `manager` replicas behind the stack's nginx ingress (`docker compose up --scale manager=2`), PostgreSQL in its own container, `scripts/loadtest.py`, console API reads sampled every second | 60 s of finding-raising ingest from 16 senders, 50 sensors in one site and then over 10 sites (`prepare --sites`), with one and with two managers | Both managers served (about 43% CPU each) and nothing failed. On one 4-core host the second manager added no throughput: about 300 events a second either way, the load generator, both managers and PostgreSQL sharing the cores; and one site takes one batch at a time, because admission holds the site's lock. Console reads waited 3 to 5 s while ingest saturated the host. Capacity across hosts is in the Linux runbook; see [Scale](scale.md) |
+| govulncheck in source mode (VER-018) | govulncheck v1.11.0, still the newest | `govulncheck ./...` on the agent | Still fails to type-check Go 1.27's standard library; CI keeps binary mode on the five agent builds |
+| Registry breadcrumbs (VER-007) | The Windows CI runner | `TestRealRegistrySessionsArePlacedAndWithdrawnWithoutATrace`: a PuTTY and a WinSCP session placed in the current user's own hive, read back, withdrawn, every key on their paths compared before and after | Runs in CI's `windows-latest` agent job from 0.2.4rc2 |
+
+### What these runs changed
+
+| Found by | What was wrong | Now |
+|---|---|---|
+| The restore on a new host | The backup's `manager/pg.pass` (the old install's database password) was copied in as the docs said, but the new database had the new install's: the manager could not connect and every page answered 500 | `restore` gives the database role the backup's password, so the whole `manager/` folder can be copied |
+| The restore on a new host | The bundled sensor's key was the new install's, but the restored database knew the old one: the sensor was refused, stopped its decoys and said nothing | Backups hold the bundled sensor's `sensor.key` and `sensor.toml`, the restore steps copy `sensor/` too, and a sensor whose key is refused logs it once |
+| Let's Encrypt through Caddy | Caddy's fixed address on the `public` network was handed to the manager, which starts first: **every install with `DF_PUBLIC_HOST` failed to start Caddy** | The network gives dynamic addresses from `.128` up only, and is a /24, so managers can be scaled and `run` beside them |
+| Suricata over adb's own traffic | The adb rule never fired: it wanted `OPEN` as the stream's first bytes and `shell:`, but a real client sends `CNXN` first and `shell,v2,...:` | The rule matches an `OPEN` message by its magic, then `shell` and a download |
+
 ## Live test available (needs an account)
 
 Each of these is one command once its variables are set: `uv run pytest -q tests/live -k live -rs`.
@@ -135,3 +164,81 @@ Facts the runs established that an operator should know:
 - **Entra ID** makes its sign-in log available through Graph only to tenants with Entra ID P1 or P2.
 - **Google Cloud** writes a read call by a service account to the Data Access audit log, which is off until it
   is enabled for the service.
+
+## On your own systems: the checks before 0.2.4
+
+What a container or a hosted CI runner cannot do needs a real machine. Each list below is for one system; run it
+top to bottom and send back the lines marked **Paste back**. Use throwaway accounts and names: everything here can be
+deleted afterwards.
+
+### Linux server with a domain (VER-001, VER-002, VER-003, VER-011, VER-013, VER-017)
+
+Needs a VPS (2 vCPU, 4 GB) with ports 80 and 443 open, Docker with Compose, and a DNS name you control. For the
+Cloudflare part, a Cloudflare account with the name on it.
+
+1. Point an A record, for example `df.example.com`, at the server. Then install with automatic HTTPS:
+   `curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.1/install.sh | DF_PUBLIC_HOST=df.example.com DF_PROFILE=research sh`
+2. Finish the setup in the console (through an SSH tunnel to port 19720), then **Settings, Reachability, Run the self-test**.
+   **Paste back:** the self-test result, and `echo | openssl s_client -connect df.example.com:443 -servername df.example.com 2>/dev/null | openssl x509 -noout -issuer -dates`.
+3. From another machine: make a URL token in the console and open it with `curl`. **Paste back:** the source address the
+   token's hit shows, and the other machine's public address (`curl -s https://ifconfig.me`). They must be the same.
+4. Backup and restore on a second, empty server (or a second folder): `sh scripts/verify-restore.sh . /tmp/df-restore` from a
+   checkout of the tag, with `sshpass` installed and ports 19720 to 19722 free. **Paste back:** its whole output.
+5. Cloudflare Tunnel: make a named tunnel in the Cloudflare dashboard with the public hostname's service
+   `http://manager:18720`, then install a second stack with `DF_TUNNEL=1 DF_TUNNEL_TOKEN=... DF_PUBLIC_HOST=<that name>`.
+   Repeat steps 2 and 3 through the tunnel. **Paste back:** the self-test result and both addresses.
+6. MISP, if you run one: **Settings, Feeds**, make a feed token, add the feed in MISP (**Sync Actions, Feeds, Add Feed**, type
+   MISP, URL `https://df.example.com/api/v1/feeds/misp/`, header `Authorization: Bearer <token>`), then **Fetch and
+   store all feed data**. **Paste back:** the number of events MISP shows for the feed, and one event's tags.
+7. A firewall, if you have one: PAN-OS (**Objects, External Dynamic Lists**, type IP List) or FortiGate (**Security Fabric,
+   External Connectors, IP Address**) pointed at `https://df.example.com/api/v1/feeds/blocklist/<name>.txt` with Basic
+   authentication (any user name, the feed token as password). **Paste back:** the list's entry count and any error the
+   firewall shows.
+8. Capacity across hosts: a second server running only PostgreSQL, two manager servers behind one load balancer, and
+   `scripts/loadtest.py` from a fourth machine with `prepare --sites 10` ([Scale](scale.md)). **Paste back:** the `run`
+   output for one manager and for two.
+
+### Windows PC or VM (VER-004, VER-005, VER-007, VER-008, VER-015, VER-016)
+
+Needs Windows 10 or 11 with an administrator account, on the same LAN as a spare IPv4 address, and Npcap
+(<https://npcap.com>) for decoy hosts. The manager is the Linux server above.
+
+1. In the console, **Agents, Add**, Windows: run the script in an elevated PowerShell. Then pin the rc1 agent so the
+   manager updates it: stop the service, replace `deceptionfield-agent.exe` with the 0.2.4rc1 release asset, start it.
+   **Paste back:** after two minutes, the agent's **Status** tab: **Last update** and the version.
+2. A bad download: **Settings, Agents, Download mirror** pointed at a folder that serves any other program under the
+   agent's name, then pin rc1 again. The hash comes from the manager, so the agent must refuse the file before it swaps
+   anything. **Paste back:** **Last update** and `Get-Content $env:ProgramData\Deceptionfield\agent.log -Tail 20`. Clear the
+   mirror afterwards. (Rolling back a binary that runs but never syncs is covered by `internal/update`'s tests on all
+   three systems in CI; it cannot be provoked from the console.)
+3. Decoy hosts: in the client's plan, add a decoy host on a free LAN address, apply, then from another machine on the LAN
+   `ping` it and `nmap -sS -p 22,445,3389 <address>`. **Paste back:** both outputs, and the incident's evidence.
+4. Persona TTL: from the other machine, `ping -c 3 <decoy host>` (Linux) or `ping -n 3` (Windows). **Paste back:** the TTL.
+5. Registry breadcrumbs: add a PuTTY and a WinSCP breadcrumb to the plan. Before applying, run
+   `reg export HKCU\Software\SimonTatham before.reg`; apply, check the sessions in PuTTY and WinSCP, then remove them
+   from the plan and run `reg export HKCU\Software\SimonTatham after.reg`. **Paste back:** `fc /b before.reg after.reg`.
+6. SMB: with an SMB decoy and research capture, from another Windows machine `copy C:\Windows\win.ini \\<decoy>\backups\`.
+   **Paste back:** the incident's evidence and whether the upload is under **Payloads**.
+7. A hardware security key: **Account, Add a security key**, then sign out and in with it. **Paste back:** the key's model
+   and whether both worked.
+
+### Mac (VER-004, VER-005, VER-006, VER-015)
+
+Needs macOS 14 or later with an administrator account.
+
+1. Install the agent from **Agents, Add**, macOS, then pin the rc1 binary as for Windows (step 1).
+   **Paste back:** **Last update** and `sudo launchctl print system/com.deceptionfield.agent | head -20`.
+2. File-open detection: give the agent's binary **Full Disk Access** (System Settings, Privacy and Security), place a decoy
+   file through the plan, and open it in TextEdit (Full Disk Access goes to `/usr/local/bin/deceptionfield-agent`). **Paste back:** the incident and `log show --last 5m --predicate 'process == "eslogger"' | tail -5`.
+3. Decoy hosts and the persona TTL as for Windows (steps 3 and 4). **Paste back:** the same.
+
+### Azure (VER-010)
+
+Needs a subscription with a Log Analytics workspace (Sentinel's), the az CLI and the right to register an app.
+
+1. `az login`, then `sh scripts/azure-sentinel-setup.sh <resource group> <workspace>` from a checkout of the tag. It prints
+   a `[destination_profiles.sentinel]` table and writes `sentinel.secret`.
+2. Put the table in `manager.toml`, the secret in `secrets/sentinel.secret` next to it, restart the stack, add the
+   destination in the console and press **Send test**. Wait five minutes, then in the workspace run
+   `DeceptionfieldEvents_CL | take 5`. **Paste back:** the test's result line and the query's rows (or its error).
+3. Trip a decoy and run `DeceptionfieldEvents_CL | where Kind == "notice" | take 5`. **Paste back:** the rows.
