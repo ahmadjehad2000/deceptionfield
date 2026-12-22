@@ -128,6 +128,19 @@ docker compose --project-directory "$HOME_A" -f "$HOME_A/compose.yaml" stop >/de
 stopped=$(DF_IMAGE=deceptionfield DF_VERSION=e2e DF_HOME=$HOME_A ./install.sh 2>&1)
 check "installed_reports_not_running" sh -c 'echo "$1" | grep -q "not running" && echo "$1" | grep -q "up -d"' _ "$stopped"
 
+echo "== your own Compose file and changed deploy files"
+printf 'services:\n  worker:\n    labels: {e2e.override: "yes"}\n' > "$HOME_A/compose.override.yaml"
+echo "# mine" >> "$HOME_A/compose.yaml"
+differs=$(DF_IMAGE=deceptionfield DF_VERSION=e2e DF_HOME=$HOME_A ./install.sh 2>&1)
+check "changed_file_is_named" sh -c 'echo "$1" | grep -q "compose.yaml: differs"' _ "$differs"
+check "changed_file_is_kept" grep -q "^# mine" "$HOME_A/compose.yaml"
+check "release_file_is_beside_it" cmp -s deploy/compose.yaml "$HOME_A/compose.yaml.new"
+check "printed_command_keeps_the_override" sh -c 'echo "$1" | grep -q "docker compose run" && ! echo "$1" | grep -q -- " -f "' _ "$differs"
+check "override_counts_in_its_folder" sh -c 'cd "$1" && docker compose config | grep -q e2e.override' _ "$HOME_A"
+DF_UPDATE_FILES=1 DF_IMAGE=deceptionfield DF_VERSION=e2e DF_HOME=$HOME_A ./install.sh >/dev/null 2>&1
+check "asked_to_it_takes_the_release_file" cmp -s deploy/compose.yaml "$HOME_A/compose.yaml"
+check "and_keeps_yours" sh -c 'grep -q "^# mine" "$1"/compose.yaml.old-*' _ "$HOME_A"
+
 echo "== port_in_use"
 docker compose --project-directory "$HOME_A" -f "$HOME_A/compose.yaml" down -v >/dev/null 2>&1
 newhome; HOME_B=$NEWHOME

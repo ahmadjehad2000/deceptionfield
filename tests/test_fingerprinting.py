@@ -58,7 +58,7 @@ def test_cowrie_gets_its_own_identity_per_install(tmp_path):
     compose = (ROOT / "deploy" / "compose.yaml").read_text("utf-8")
     assert 'env_file: [{path: "${DF_HOME}/cowrie.env", required: false}]' in compose
     install = (ROOT / "install.sh").read_text("utf-8")
-    assert "cowrie-persona.sh" in install.split("FILES=", 1)[1].split("\n", 1)[0]
+    assert "cowrie-persona.sh" in install.split("\nFILES=", 1)[1].split("\n", 1)[0]
     assert 'sh "$DF_HOME/cowrie-persona.sh" "$DF_HOME/cowrie.env"' in install
 
 

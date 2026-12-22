@@ -15,8 +15,9 @@ def _slug(value):
 
 def run_tenancy(args):
     from django.contrib.auth import get_user_model
-    from . import tenancy
-    from .models import Client
+    from django.utils import timezone
+    from . import health, tenancy
+    from .models import Client, Sensor
 
     actor = tenancy.SystemActor(f"cli:{getpass.getuser()}")
     try:
@@ -28,6 +29,23 @@ def run_tenancy(args):
             else:
                 for row in rows:
                     print(f"{row['slug']}\t{row['name']}\t{'archived' if row['archived'] else 'active'}\t{len(row['sites'])} sites")
+        elif args.action == "sensors":
+            if args.client and not Client.objects.filter(pk=args.client).exists():
+                raise ValueError(f"There is no client called {args.client}")
+            now = timezone.now()
+            sensors = Sensor.objects.exclude(credential__startswith="!").select_related("site").order_by("site__client_id", "name")
+            if args.client:
+                sensors = sensors.filter(site__client_id=args.client)
+            rows = [{"name": s.pk, "client": s.site.client_id, "site": s.site_id, "group": s.group,
+                     "state": health.sensor_state(s, now), "mode": health.sensor_mode(s),
+                     "seen": s.seen.isoformat() if s.seen else None,
+                     "version": (health.agent_block(s) or {}).get("version")} for s in sensors]
+            if args.json:
+                print(json.dumps(rows))
+            else:
+                for row in rows:
+                    print("\t".join(str(row[key] or "-") for key in ("name", "client", "site", "group", "state", "mode",
+                                                                     "seen", "version")))
         elif args.action == "client":
             if args.sub == "create":
                 tenancy.create_client(actor, args.slug, args.name)
@@ -337,6 +355,11 @@ def _parser():
     client_quota = client.add_parser("quota", help="Set a client's retained-observation quota (all its sites together)")
     client_quota.add_argument("slug")
     client_quota.add_argument("quota", type=int)
+    sensors_list = commands.add_parser("sensors", help="List the sensors and agents, their state and version").add_subparsers(
+        dest="sub", required=True, metavar="ACTION").add_parser("list", help="One line each: name, client, site, group,"
+                                                                " state, mode, last seen, version")
+    sensors_list.add_argument("--client", help="Only this client's")
+    sensors_list.add_argument("--json", action="store_true")
     site_cmd = commands.add_parser("site", help="Create a client's sites").add_subparsers(dest="sub", required=True,
                                                                                        metavar="ACTION")
     site_create = site_cmd.add_parser("create", help="Create a site of a client")
@@ -511,7 +534,7 @@ def _run(parser, args):
     from django.db import transaction
     from .models import Sensor
     from .services import change, digest, enroll, parse_manifest, preview, revoke_credential
-    if args.action in ("client", "site", "grant", "org", "revoke-access"):
+    if args.action in ("client", "sensors", "site", "grant", "org", "revoke-access"):
         return run_tenancy(args)
     if args.action == "migrate":
         call_command(args.action)

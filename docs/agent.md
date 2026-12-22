@@ -180,7 +180,7 @@ The manager finds these problems in a report (`health.agent_problems`):
 
 | Problem | Level |
 |---|---|
-| No report for 30 seconds / 15 minutes | Warning / failure |
+| No report for 90 seconds / 15 minutes | Warning / failure |
 | A decoy listener is not serving (with the OS's reason, such as a port in use) | Failure |
 | A decoy file could not be placed, or was changed and is being restored | Failure / warning |
 | File access watching is unavailable | Warning |

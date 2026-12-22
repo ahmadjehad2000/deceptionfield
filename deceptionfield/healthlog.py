@@ -44,7 +44,7 @@ NAMESPACE = uuid.UUID("5d0b8c62-3c0e-4d55-9f3a-7f3b1d0c4e21")
 def _text(kind: str, subject: str, state: str) -> str:
     if kind == "sensor":
         return {"healthy": f"Sensor {subject} is reporting", "stale": f"Sensor {subject} has not reported for over "
-                "30 seconds", "silent": f"Sensor {subject} has not reported for over 15 minutes"}[state]
+                "90 seconds", "silent": f"Sensor {subject} has not reported for over 15 minutes"}[state]
     if kind == "listener":
         sensor, _, name = subject.partition("/")
         return f"Decoy {name} on {sensor} is " + ("serving" if state == "ok" else "not serving")

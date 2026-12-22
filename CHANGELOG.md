@@ -30,6 +30,14 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - **An agent can start with nothing**, or with a manifest you give with its token, and join a group. It always opened the plan's port and wrote its files at once.
 - **AWS, Azure and Google Cloud bait keys can be placed on agents** from the token's row, so opening the file raises a finding as well as using the key.
 
+### Daily operation
+
+- **A sensor counts as healthy for 90 seconds** after a report, not 30. An agent on a busy host flickered between healthy and stale, with a notice each time.
+- **The installer honours `compose.override.yaml`** (and `COMPOSE_FILE` in `.env`), and so do the commands it prints: they named `compose.yaml` with `-f`, which leaves the override out.
+- **Run on a finished install, it names each deploy file that differs** from the release and writes the new one beside it as `FILE.new`; `DF_UPDATE_FILES=1` takes the release's and keeps yours ([details](docs/install.md#your-own-changes-and-the-releases-files)).
+- **`deceptionfield sensors list`** prints every sensor and agent with its client, group, state, last report and version (`--client`, `--json`).
+- **An agent that serves no port counts as an endpoint** in coverage, the health page and the API, those already deployed included.
+
 ### Safety and accounts
 
 - **Change your password** on **Your account**, or anyone's on the host with `deceptionfield passwd USERNAME`. Either ends the account's other sessions. There was no way to before.

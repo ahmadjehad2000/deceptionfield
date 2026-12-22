@@ -233,7 +233,7 @@ export interface SensorOut {
   retired: boolean;
   /** Reporting, with no fail-level problem. */
   healthy: boolean;
-  /** Reported within 30 seconds, whatever it reported. */
+  /** Reported within 90 seconds, whatever it reported. */
   reporting?: boolean;
   agent: AgentInfo | null;
   /** What its protocol decoys capture, and its own setting (null follows the host default). */

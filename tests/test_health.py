@@ -19,8 +19,8 @@ def sensor(name="s", seen=NOW, retired=False, **report):
 
 @pytest.mark.parametrize("seen, retired, expected", [
     (NOW, False, "healthy"),
-    (AGO(seconds=29), False, "healthy"),
-    (AGO(seconds=30), False, "stale"),  # The healthy window is open at its far end, as the fleet page always counted it.
+    (AGO(seconds=89), False, "healthy"),
+    (AGO(seconds=90), False, "stale"),  # The healthy window is open at its far end, as the fleet page always counted it.
     (AGO(minutes=14, seconds=59), False, "stale"),
     (AGO(minutes=15), False, "silent"),
     (AGO(days=30), False, "silent"),
@@ -52,7 +52,7 @@ def test_decoy_state(block, row, expected):
         {"sensor": "s", "decoy": "d", "kind": kind, "state": state, "reason": reason}]
     assert state in health.DECOY_STATES
     # A sensor that is not healthy is no evidence: the same report reads as unknown. A retired one has no decoys.
-    for seen in (AGO(seconds=31), AGO(hours=2)):
+    for seen in (AGO(seconds=91), AGO(hours=2)):
         assert [d["state"] for d in health.decoys(sensor(seen=seen, **{block: {"d": row}}), NOW)] == ["unknown"]
     assert health.decoys(sensor(retired=True, **{block: {"d": row}}), NOW) == []
 
@@ -127,3 +127,25 @@ def test_ranking():
             row("high-1", "high", 1, 0), row("high-2", "high", 2, 0), row("crit", "critical", 1, 0)]
     assert [r["slug"] for r in health.ranked(rows)] == [
         "crit", "high-2", "high-1", "many-low", "noisy", "quiet-a", "quiet-b"]
+
+
+@pytest.mark.parametrize("report,mode", [
+    # Agents always say `network`; what they serve decides, so it is right for those already deployed too.
+    ({"agent": {**ENDPOINT, "mode": "network"}, "listeners": {}, "files": {"f": {"state": "present"}}}, "endpoint"),
+    ({"agent": {**ENDPOINT, "mode": "network"}, "listeners": {}, "files": {}}, "endpoint"),
+    ({"agent": {**ENDPOINT, "mode": "network"}, "listeners": {"web": {"ready": False}}}, "network"),  # It should serve one.
+    ({"agent": {**ENDPOINT, "mode": "network"}}, "network"),  # No list at all says nothing.
+    ({"agent": ENDPOINT, "listeners": {"web": {"ready": True}}}, "endpoint"),
+    ({"listeners": {}}, "network"),  # The Docker sensor.
+    (None, "network")])
+def test_mode_is_what_an_agent_serves(report, mode):
+    row = sensor()
+    row.report = report
+    assert health.sensor_mode(row) == mode
+    assert (health.agent_block(row) or {"mode": mode})["mode"] == mode
+
+
+def test_an_agent_that_started_with_nothing_is_no_missing_decoy():
+    idle = sensor(agent={**ENDPOINT, "mode": "network"}, listeners={}, files={})
+    for surface in ("network", "endpoint"):
+        assert health._decoy_surface(surface, [idle], NOW)["state"] == "unprotected"

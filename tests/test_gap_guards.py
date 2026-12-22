@@ -488,3 +488,15 @@ def test_mssp_b16_every_token_that_places_a_file_takes_it_back():
     from deceptionfield import canaries, tripwires
     assert tripwires.key_file("gcp_key", {"key_json": "{}", "client_email": "a@b"}) == ("Google Cloud service account key", "a.json")
     assert 'if to == "disabled" and file_name(row):' in inspect.getsource(canaries)
+
+
+def test_mssp_012_013_016_020_daily_operation():
+    from datetime import timedelta
+    from pathlib import Path
+
+    from deceptionfield import cli, health
+    from deceptionfield.api import operations
+    assert health.HEALTHY_WINDOW == operations.FRESH == timedelta(seconds=90)
+    script = (Path(__file__).resolve().parents[1] / "install.sh").read_text("utf-8")
+    assert '--project-directory "$DF_HOME"' not in script and "compare_files" in script
+    assert "sensors" in cli._parser().format_help()

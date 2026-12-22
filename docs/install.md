@@ -60,7 +60,7 @@ Run from a checkout, the installer copies the Compose files from `deploy/` and d
 1. Creates `$DF_HOME` (default `~/deceptionfield`) with `.env`, `compose.yaml` and the other files of `deploy/`, Cowrie's own identity (`cowrie.env`), `manager/` (config and secrets), `sensor/`, `out/`, and the folders `samples/`, `enrich/`, `captures/` and `backups/`.
 2. Runs `init --first-run`, then `setup --first-run`, which migrates the database and creates a first site and a sensor from a sample workspace. It creates no user and no password file.
 3. Starts PostgreSQL, the manager, worker, sensor, enrich worker and backup service, and an nginx ingress bound to `127.0.0.1` only; with `DF_FETCH=1` (the default) also the fetch worker and its Tor client, and whatever the options below add.
-4. Writes `$DF_HOME/.installed` last. Running the installer again never changes a finished install, and resumes an unfinished one.
+4. Writes `$DF_HOME/.installed` last. Running the installer again resumes an unfinished install, and on a finished one compares the deploy files with the release ([below](#your-own-changes-and-the-releases-files)).
 
 When it finishes it prints a one-time setup code:
 
@@ -71,7 +71,7 @@ Open http://127.0.0.1:19720/app/setup and enter this setup code: <code>
 Open that address and create the first administrator with the code. The code is valid for 24 hours and works once. Running the installer again on a finished install never prints a code; it prints the command that issues a new one (until an administrator exists):
 
 ```sh
-docker compose --project-directory "$HOME/deceptionfield" -f "$HOME/deceptionfield/compose.yaml" run --rm manager --config /config/manager.toml setup-code
+cd ~/deceptionfield && docker compose run --rm manager --config /config/manager.toml setup-code
 ```
 
 To check the sensor, open `http://127.0.0.1:19721/build-inventory`. The sample workspace places a decoy there, and the request appears as an observation in the console.
@@ -103,6 +103,18 @@ Set these environment variables before running the installer.
 The result is saved in `$DF_HOME/.env`. Edit it and run `docker compose up -d` in that directory to apply a change.
 
 To make tokens and agents reach the manager from the internet, install with `DF_PUBLIC_HOST` (Caddy) or `DF_TUNNEL=1` (Cloudflare Tunnel), or put your own TLS proxy in front of it; then run the self-test in **Settings, Reachability**. See [Reachability](reachability.md).
+
+### Your own changes and the release's files
+
+Put your changes (a port, a volume, a proxy, resource limits) in **`compose.override.yaml`** in `$DF_HOME`. Compose merges it by itself, the installer uses it too, and no upgrade touches it. A `COMPOSE_FILE` in `.env` works as well, for more files than one. Run `docker compose` from inside the folder and without `-f`: with `-f compose.yaml` Compose leaves the override out.
+
+To upgrade the deploy files, run the new release's installer again. On a finished install it changes nothing of yours: it adds files the release has and yours has not, names each file that differs, and writes the release's beside it as `FILE.new`.
+
+```
+  compose.yaml: differs from 0.2.4. The release's is beside it: compose.yaml.new
+```
+
+Compare the two, move what is yours into `compose.override.yaml`, and run it once more with `DF_UPDATE_FILES=1`: each file that differs is replaced, and yours is kept as `FILE.old-DATE`. Then `docker compose up -d`.
 
 ## Demo data
 

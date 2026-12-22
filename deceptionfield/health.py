@@ -17,7 +17,8 @@ from .models import CanaryToken, ClientRouting, CloudConnector, Delivery, Destin
 from .rules import highest, rank
 from . import config as install
 
-HEALTHY_WINDOW = timedelta(seconds=30)
+# Three missed reports of an agent whose host is busy: at 30 seconds a loaded host flickered between healthy and stale.
+HEALTHY_WINDOW = timedelta(seconds=90)
 STALE_WINDOW = timedelta(minutes=15)
 BACKLOG_AFTER = timedelta(minutes=5)
 REJECTED_WINDOW = timedelta(hours=24)
@@ -47,7 +48,7 @@ AI_SURFACE = "ai"  # Covered by AI-agent tripwires (tripwires.AI_KINDS).
 
 
 def sensor_state(sensor, now) -> str:
-    """One of SENSOR_STATES: retired; never reported; reported within 30 seconds; within 15 minutes; or longer ago."""
+    """One of SENSOR_STATES: retired; never reported; reported within 90 seconds; within 15 minutes; or longer ago."""
     if sensor.retired:
         return "retired"
     if sensor.seen is None:
@@ -66,9 +67,24 @@ def _part(report, key) -> dict:
 
 
 def sensor_mode(sensor) -> str:
-    """`network` or `endpoint`, as the agent's last report says; a sensor that is not an agent is a network sensor."""
-    mode = _part(sensor.report, "agent").get("mode")
-    return mode if mode in ("network", "endpoint") else "network"
+    """`network` or `endpoint`. An agent that serves no port is an endpoint: agents always report `network`, and leave
+    decoy files out of `listeners`. A sensor that is not an agent is a network sensor."""
+    agent = _part(sensor.report, "agent")
+    if agent.get("mode") == "endpoint" or agent and sensor.report.get("listeners") == {}:
+        return "endpoint"
+    return "network"
+
+
+def agent_block(sensor) -> dict | None:
+    """The agent block of the last report with the mode of sensor_mode; None for a sensor that is not an agent."""
+    agent = _part(sensor.report, "agent")
+    return {**agent, "mode": sensor_mode(sensor)} if agent else None
+
+
+def _idle(sensor) -> bool:
+    """An agent with nothing to serve, as one that started empty: neither a decoy missing nor one working."""
+    return bool(_part(sensor.report, "agent")) and sensor.report.get("listeners") == {} \
+        and not _part(sensor.report, "files") and _part(sensor.report, "agent").get("mode") != "endpoint"
 
 
 def _reported(kind, row) -> tuple[str, str]:
@@ -104,6 +120,7 @@ def decoys(sensor, now) -> list[dict]:
 def _decoy_surface(surface, sensors, now) -> dict:
     """A surface decoys cover: protected by one healthy sensor with a working decoy of the surface's kind."""
     kind = SURFACE_DECOY[surface]
+    sensors = [s for s in sensors if not _idle(s)]
     if surface == "network":
         candidates = [s for s in sensors if sensor_mode(s) == "network"]
     else:
@@ -449,7 +466,7 @@ def agent_problems(sensor, now) -> list[dict]:
 
     if state in ("silent", "stale"):
         add("fail" if state == "silent" else "warn", "silent", "No report for over 15 minutes" if state == "silent"
-            else "No report for over 30 seconds")
+            else "No report for over 90 seconds")
     if state in ("retired", "never", "silent"):
         return found
     for name, row in sorted(_part(report, "listeners").items()):

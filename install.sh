@@ -8,6 +8,7 @@ PUBLISHED_IMAGE=ghcr.io/$REPO
 DF_VERSION=${DF_VERSION:-0.2.4-rc.2}
 DF_IMAGE=${DF_IMAGE:-$PUBLISHED_IMAGE}
 DF_HOME=${DF_HOME:-$HOME/deceptionfield}
+case $DF_HOME in /*) ;; *) DF_HOME=$PWD/$DF_HOME ;; esac  # Commands below run from inside it.
 DF_MANAGER_PORT=${DF_MANAGER_PORT:-19720}
 DF_SENSOR_PORT=${DF_SENSOR_PORT:-19721}
 DF_REF=${DF_REF:-v$DF_VERSION}
@@ -38,6 +39,9 @@ case $DF_DEMO in 0|1) ;; *) echo "deceptionfield: DF_DEMO must be 0 or 1" >&2; e
 # HTTPS for that name, serving token paths and agent sync (DF_PUBLIC_CONSOLE=1 adds the console). DF_TUNNEL=1 with
 # DF_TUNNEL_TOKEN uses a Cloudflare named tunnel instead of open ports; DF_PUBLIC_HOST is then the tunnel's hostname.
 DF_PUBLIC_HOST=${DF_PUBLIC_HOST:-}
+# On a finished install, DF_UPDATE_FILES=1 replaces the deploy files that differ from this release (see compare_files).
+DF_UPDATE_FILES=${DF_UPDATE_FILES:-0}
+case $DF_UPDATE_FILES in 0|1) ;; *) echo "deceptionfield: DF_UPDATE_FILES must be 0 or 1" >&2; exit 1 ;; esac
 DF_PUBLIC_CONSOLE=${DF_PUBLIC_CONSOLE:-0}
 DF_TUNNEL=${DF_TUNNEL:-0}
 DF_TUNNEL_TOKEN=${DF_TUNNEL_TOKEN:-}
@@ -73,11 +77,13 @@ docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required: in
 docker info >/dev/null 2>&1 || die "Cannot talk to the Docker daemon: start it, or add your user to the docker group."
 command -v curl >/dev/null 2>&1 || die "curl is required to check the manager and download files."
 
-compose() { docker compose --project-directory "$DF_HOME" -f "$DF_HOME/compose.yaml" "$@"; }
+# From its folder and with no -f, so your compose.override.yaml, or COMPOSE_FILE in .env, counts here as it does when you
+# run docker compose there yourself. A COMPOSE_FILE of the calling shell is some other project's.
+compose() { (unset COMPOSE_FILE; cd "$DF_HOME" && docker compose "$@"); }
 
 # The setup code is never printed for an installed home: it may be stale or already used.
 setup_code_command() {
-  echo "docker compose --project-directory \"$DF_HOME\" -f \"$DF_HOME/compose.yaml\" run --rm manager --config /config/manager.toml setup-code"
+  echo "cd \"$DF_HOME\" && docker compose run --rm manager --config /config/manager.toml setup-code"
 }
 
 show_ready() {
@@ -93,6 +99,52 @@ show_ready() {
   fi
 }
 
+# The deploy files of this release: from the checkout the script is in, else downloaded.
+here=
+if [ -f "$0" ] && [ -f "$(dirname "$0")/deploy/compose.yaml" ]; then
+  here=$(cd "$(dirname "$0")" && pwd)
+fi
+# Writes the release's copy of deploy file $1 to a temporary file beside its place and names it in $tmp.
+fetch_deploy_file() {
+  mkdir -p "$DF_HOME/$(dirname "$1")"
+  tmp=$(mktemp "$DF_HOME/$(dirname "$1")/.$(basename "$1").XXXXXX")
+  if [ -n "$here" ]; then
+    cp "$here/deploy/$1" "$tmp" || { rm -f "$tmp"; return 1; }
+  else
+    curl -fsSL "$DF_DEPLOY_URL/$1" -o "$tmp" || { rm -f "$tmp"; return 1; }
+  fi
+  chmod 644 "$tmp"
+}
+
+# On a finished install: name each deploy file that is not this release's. It may be your change or an older
+# release's file, so it is kept and the new one goes beside it as FILE.new; DF_UPDATE_FILES=1 puts the new one in place
+# and keeps yours as FILE.old-DATE.
+compare_files() {
+  stamp=$(date +%Y%m%d-%H%M%S)
+  differ=0
+  for f in $FILES; do
+    if ! fetch_deploy_file "$f"; then
+      echo "  The deploy files were not compared with $DF_VERSION: could not get $f."
+      return 0
+    fi
+    if [ ! -e "$DF_HOME/$f" ]; then
+      mv "$tmp" "$DF_HOME/$f"; echo "  $f: new in this release, added."
+    elif cmp -s "$tmp" "$DF_HOME/$f"; then
+      rm -f "$tmp"
+    elif [ "$DF_UPDATE_FILES" = 1 ]; then
+      cp -p "$DF_HOME/$f" "$DF_HOME/$f.old-$stamp" || { rm -f "$tmp"; die "Could not keep a copy of $DF_HOME/$f; it was not changed."; }
+      mv "$tmp" "$DF_HOME/$f"; echo "  $f: replaced. Yours is kept as $f.old-$stamp"
+    else
+      mv "$tmp" "$DF_HOME/$f.new"; echo "  $f: differs from $DF_VERSION. The release's is beside it: $f.new"
+      differ=1
+    fi
+  done
+  if [ "$differ" -eq 1 ]; then
+    echo "  Nothing of yours was changed. Keep your own changes in compose.override.yaml, which no upgrade touches,"
+    echo "  then take the release's files with DF_UPDATE_FILES=1 (it keeps a copy of each)."
+  fi
+}
+
 # 2. Is there an install here? Never touch an existing one.
 # .installed is written last, only after setup succeeded and the stack answered.
 resume=0
@@ -101,8 +153,9 @@ if [ -f "$DF_HOME/.installed" ]; then
   if compose ps --status running --services 2>/dev/null | grep -q '^manager$'; then
     echo "  The stack is running."
   else
-    echo "  The stack is not running. Start it with: docker compose --project-directory \"$DF_HOME\" up -d"
+    echo "  The stack is not running. Start it with: cd \"$DF_HOME\" && docker compose up -d"
   fi
+  compare_files
   show_ready
   exit 0
 fi
@@ -169,7 +222,7 @@ fi
 on_exit() {
   rc=$?
   if [ "$rc" -ne 0 ] && [ -f "$DF_HOME/compose.yaml" ]; then
-    echo "deceptionfield: install did not finish. Look at: docker compose --project-directory \"$DF_HOME\" logs" >&2
+    echo "deceptionfield: install did not finish. Look at: cd \"$DF_HOME\" && docker compose logs" >&2
     echo "Run this installer again to resume; it will not redo finished steps." >&2
   fi
 }
@@ -177,22 +230,10 @@ on_exit() {
 # 4. Deploy files (kept as they are when resuming)
 mkdir -p "$DF_HOME"
 trap on_exit EXIT
-here=
-if [ -f "$0" ] && [ -f "$(dirname "$0")/deploy/compose.yaml" ]; then
-  here=$(cd "$(dirname "$0")" && pwd)
-fi
 for f in $FILES; do
   [ "$resume" -eq 1 ] && [ -f "$DF_HOME/$f" ] && continue
-  # Write to a temporary file and move it into place only on success, so a truncated
-  # download is never kept (a resume would skip an existing file).
-  mkdir -p "$DF_HOME/$(dirname "$f")"
-  tmp=$(mktemp "$DF_HOME/$(dirname "$f")/.$(basename "$f").XXXXXX")
-  if [ -n "$here" ]; then
-    cp "$here/deploy/$f" "$tmp" || { rm -f "$tmp"; die "Could not copy $here/deploy/$f"; }
-  else
-    curl -fsSL "$DF_DEPLOY_URL/$f" -o "$tmp" || { rm -f "$tmp"; die "Could not download $DF_DEPLOY_URL/$f"; }
-  fi
-  chmod 644 "$tmp"
+  # Moved into place only on success, so a truncated download is never kept (a resume would skip an existing file).
+  fetch_deploy_file "$f" || die "Could not get $f from ${here:-$DF_DEPLOY_URL}"
   mv "$tmp" "$DF_HOME/$f"
 done
 # Cowrie's own host name, kernel and OpenSSH build for this install; an existing one is kept.

@@ -417,7 +417,7 @@ class SensorOut(Schema):
     seen: datetime | None
     retired: bool
     healthy: bool  # Reporting, with no fail-level problem.
-    reporting: bool  # Reported within 30 seconds, whatever it reports.
+    reporting: bool  # Reported within 90 seconds, whatever it reports.
     agent: dict | None = None
     capture: str  # What its protocol decoys capture: research or standard.
     capture_own: str | None = None  # Its own setting; null follows the host default.

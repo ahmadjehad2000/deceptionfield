@@ -12,7 +12,7 @@ A sensor is a Docker sensor or an enrolled agent.
 |---|---|
 | `retired` | The sensor was retired or revoked. Checked first, so a retired sensor is never healthy |
 | `never` | It has not reported yet |
-| `healthy` | Its last report is less than 30 seconds old |
+| `healthy` | Its last report is less than 90 seconds old |
 | `stale` | Its last report is less than 15 minutes old |
 | `silent` | Its last report is older than that |
 
@@ -47,8 +47,8 @@ The coverage map has one row per surface: `network`, `endpoint` and `tokens`; th
 | `unprotected` | `network` or `endpoint`: no sensor for the surface. `tokens`: no active URL or DNS token. `identity`, `cloud`, `ai`: no active tripwire |
 | `planned` | A surface the profile names that nothing can cover yet. No surface is in this state in this release |
 
-- A network sensor is a Docker sensor or an agent in network mode. The listeners of an agent in endpoint mode do not count toward `network`.
-- A sensor counts for `endpoint` when it is an agent in endpoint mode or its report lists decoy files.
+- A network sensor is a Docker sensor or an agent that serves a port. An agent that serves none is an endpoint, whatever it reports as its mode. One that has nothing to serve at all (it [started with nothing](agent.md#install-from-the-console)) counts for neither.
+- A sensor counts for `endpoint` when it is an endpoint or its report lists decoy files.
 - Retired sensors are left out.
 - The detail column says how many sensors have a working decoy, for example `1 of 3 sensors healthy with a working decoy`.
 

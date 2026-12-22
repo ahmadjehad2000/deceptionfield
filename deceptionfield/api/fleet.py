@@ -27,7 +27,7 @@ def _out(sensor, now):
     healthy = reporting and not any(problem["level"] == "fail" for problem in problems)
     return {"name": sensor.name, "client": sensor.site.client_id, "site": sensor.site_id, "group": sensor.group,
             "seen": sensor.seen, "retired": sensor.retired, "healthy": healthy, "reporting": reporting,
-            "agent": (sensor.report or {}).get("agent"), "capture": sensor.capture_level,
+            "agent": health.agent_block(sensor), "capture": sensor.capture_level,
             "capture_own": sensor.capture, "problems": problems,
             "packet_capture": packets.settings_of(sensor)}
 

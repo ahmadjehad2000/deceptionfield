@@ -36,7 +36,7 @@ from .common import forbid
 
 router = Router(tags=["operations"])
 PAGE = 30
-FRESH = timedelta(seconds=30)
+FRESH = HEALTHY_WINDOW
 
 
 # --- Access ------------------------------------------------------------------------------------------------------
