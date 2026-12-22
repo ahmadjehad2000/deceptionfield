@@ -441,3 +441,32 @@ def test_mssp_005_a_dead_decoy_reaches_the_record_destinations():
     from deceptionfield.models import Delivery
     assert "enqueue(row)" in inspect.getsource(healthlog.tick) and config.KEYS["health.records"].default is True
     assert any(c.name == "delivery_health_unique" for c in Delivery._meta.constraints)
+
+
+def test_mssp_007_a_password_can_be_changed_in_the_console_and_on_the_host():
+    from pathlib import Path
+
+    from deceptionfield import cli
+    from deceptionfield.api import account
+    root = Path(__file__).resolve().parents[1]
+    assert account.change_password and "/me/password" in (root / "console/src/pages/account/Account.tsx").read_text("utf-8")
+    assert "passwd" in cli._parser().format_help()
+
+
+def test_mssp_008_the_agent_service_is_limited_and_only_root_can_replace_it():
+    from deceptionfield import agentkit
+    unit = _agent("linuxsvc/unit.go")
+    for line in ("NoNewPrivileges=yes", "ProtectSystem=strict", "CapabilityBoundingSet=", "SystemCallFilter=", "guard --dir"):
+        assert line in unit, line
+    script = agentkit.install_commands(*agentkit._SAMPLE)["linux"]
+    assert "service install" in script and "\numask 022\n" in script and "[Service]" not in script
+    assert "rootOnly(o.Exe)" in _agent("linuxsvc/install_linux.go")
+
+
+def test_mssp_009_015_021_no_key_file_a_private_authority_and_a_name_of_its_own():
+    from deceptionfield import agentkit, cloud, netguard
+    assert "identity" in cloud.GcpConnector.model_fields and "169.254.169.254" in str(netguard.METADATA)
+    commands = agentkit.install_commands(*agentkit._SAMPLE)
+    for os_name in ("linux", "macos"):
+        assert "DF_AGENT_CA_FILE" in commands[os_name] and "DF_AGENT_NAME" in commands[os_name]
+    assert "DF_AGENT_NAME" in commands["windows"]["script"] and "ca_file" in _agent("state/state.go")

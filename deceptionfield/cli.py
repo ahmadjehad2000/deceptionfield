@@ -293,6 +293,17 @@ def run_detections(args):
         print(f"{detections.export(args.directory)} detections written to {args.directory}")
 
 
+def _new_password():
+    """A new password: DF_NEW_PASSWORD, or typed twice."""
+    given = os.environ.get("DF_NEW_PASSWORD")
+    if given:
+        return given
+    first = getpass.getpass("New password: ")
+    if first != getpass.getpass("Again: "):
+        raise ValueError("The two passwords differ")
+    return first
+
+
 def _parser():
     parser = argparse.ArgumentParser(prog="deceptionfield", epilog="An expected failure prints one `error:` line and "
                                      "exits 1; set DF_DEBUG=1 for the traceback.")
@@ -350,6 +361,8 @@ def _parser():
     commands.add_parser("sensor", help="Run the Python sensor with --config sensor.toml")
     commands.add_parser("check", help="Check the install: Django's checks, migrations, destination profiles, files")
     commands.add_parser("setup-code", help="Print a one-time code for creating the first administrator")
+    commands.add_parser("passwd", help="Set an account's password (from DF_NEW_PASSWORD or asked) and end its sessions"
+                        ).add_argument("username")
     commands.add_parser("mfa-reset", help="Clear an account's second factors; its next sign-in sets a new one").add_argument("username")
     legacy=commands.add_parser("legacy-import", help="Import a legacy SQLite copy's events into a site")
     legacy.add_argument("copy",type=Path)
@@ -521,6 +534,17 @@ def _run(parser, args):
             raise SystemExit(1)
         mfa.reset(SystemActor(f"cli:{getpass.getuser()}"), user)
         print(f"{args.username}: second factors cleared; the next sign-in sets a new one")
+    elif args.action == "passwd":
+        from django.contrib.auth import get_user_model
+        from . import passwords
+        user = get_user_model().objects.filter(username=args.username).first()
+        if user is None:
+            raise ValueError(f"no account named {args.username}")
+        if not user.has_usable_password():
+            raise ValueError(f"{args.username} signs in through the organization's identity provider and has no password here")
+        ended = passwords.reset(f"cli:{getpass.getuser()}", user, _new_password())
+        print(f"{args.username}: password changed, {ended} session{'' if ended == 1 else 's'} ended; "
+              "the second factor is unchanged")
     elif args.action == "setup-code":
         from .firstrun import issue_code
         try:

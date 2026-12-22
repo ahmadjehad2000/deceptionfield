@@ -247,6 +247,16 @@ type Report struct {
 	// Persona is who the decoys say they are (listener.Persona.Summary).
 	// Sent only to a manager whose last sync answer carried a persona.
 	Persona map[string]string `json:"persona,omitempty"`
+	// Service is how the agent's service is confined. Sent only to a manager
+	// whose last sync answer took it (Desired.Service).
+	Service *Service `json:"service,omitempty"`
+}
+
+// Service is whether the agent's Linux service is limited to what its decoys
+// need, and whether it may edit users' profiles.
+type Service struct {
+	Limited  bool `json:"limited"`
+	Profiles bool `json:"profiles"`
 }
 
 // UpdateStatus is the outcome of the agent's last self-update
@@ -323,6 +333,8 @@ type Desired struct {
 	// Updates is whether the manager takes the report's update block; false
 	// from a manager older than automatic agent updates.
 	Updates bool `json:"updates,omitempty"`
+	// Service is whether the manager takes the report's service block.
+	Service bool `json:"service,omitempty"`
 	// Uploads is whether the manager takes files written to the SMB decoy
 	// (POST /wire/uploads/); false from an older manager.
 	Uploads bool `json:"uploads,omitempty"`

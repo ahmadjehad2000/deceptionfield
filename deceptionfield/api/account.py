@@ -10,7 +10,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import Field
 
-from .. import access, mfa
+from .. import access, canaryhttp, mfa, passwords, throttle
 from ..models import ClientMembership, Membership, OrgMembership
 from .auth import SessionAuth
 
@@ -30,6 +30,7 @@ class FactorsOut(Schema):
     factors: list[FactorOut]
     recovery_left: int
     session: str | None  # How this session gave its second factor (sso: the identity provider); None for a token.
+    password: bool  # Whether the account has a password here to change.
 
 
 class AppOut(Schema):
@@ -46,6 +47,11 @@ class AppConfirm(Schema):
 class PasskeyIn(Schema):
     credential: dict[str, Any]
     name: str = Field(default="", max_length=80, pattern=TEXT)
+
+
+class PasswordIn(Schema):
+    current: str = Field(min_length=1, max_length=128)
+    new: str = Field(min_length=1, max_length=256)  # passwords.check says what is wrong with it, in words.
 
 
 class StepUpIn(Schema):
@@ -79,7 +85,19 @@ def _refused(error):
 @router.get("/me/mfa", response=FactorsOut)
 def my_factors(request):
     return {"factors": mfa.factors(request.auth), "recovery_left": mfa.recovery_left(request.auth),
-            "session": request.session.get(mfa.SESSION_KEY)}
+            "session": request.session.get(mfa.SESSION_KEY), "password": request.auth.has_usable_password()}
+
+
+@router.post("/me/password", response={204: None}, auth=[SessionAuth()])
+def change_password(request, body: PasswordIn):
+    """Change your own password. Needs the current one and a second factor given in the last 15 minutes (403
+    `step_up_required`). Your other sessions end; API tokens stay. Audited (`user.password`)."""
+    mfa.require_recent(request)
+    try:
+        passwords.change(request, body.current, body.new, canaryhttp.client_address(request) or "unknown")
+    except passwords.Refused as error:
+        raise HttpError(429 if str(error) == throttle.REFUSED else 400, str(error)) from None
+    return Status(204, None)
 
 
 @router.post("/me/mfa/app", response=AppOut, auth=[SessionAuth()])

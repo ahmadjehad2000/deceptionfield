@@ -22,6 +22,7 @@ import (
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
+	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
 	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
@@ -50,6 +51,7 @@ type Enrolment struct {
 	Token    string
 	Hostname string
 	Force    bool
+	CA       []byte // PEM of a private authority, kept in Dir as ca.pem
 }
 
 // Enroll redeems the token, then writes agent.json and the credential into
@@ -106,7 +108,14 @@ func Enroll(ctx context.Context, client *wire.Client, e Enrolment, out io.Writer
 	// credential with the previous manager's address.
 	// A forced re-enrolment keeps the operator's decoy folder.
 	prev, _ := state.Load(e.Dir)
-	if err := state.Save(state.Config{Manager: e.Manager, Bind: e.Bind, SharedDir: prev.SharedDir, Dir: e.Dir}); err != nil {
+	cfg := state.Config{Manager: e.Manager, Bind: e.Bind, SharedDir: prev.SharedDir, Dir: e.Dir}
+	if len(e.CA) > 0 {
+		cfg.CAFile = "ca.pem"
+		if err := state.WriteFile(filepath.Join(e.Dir, cfg.CAFile), e.CA, 0o600); err != nil {
+			return fmt.Errorf("agent: save certificate authority: %w", err)
+		}
+	}
+	if err := state.Save(cfg); err != nil {
 		return fmt.Errorf("agent: save config: %w", err)
 	}
 	if err := state.SaveCredential(e.Dir, res.Credential); err != nil {
@@ -293,6 +302,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			}
 			sh.detail = d.Detail >= 1
 			s.health = d.Health
+			s.reportService = d.Service
 			s.applyPersona(d.Persona, credential)
 			s.serve(plan(d))
 			slices.apply(d.PacketCapture, d.Manifest)
@@ -356,6 +366,9 @@ type surfaces struct {
 	// takes it.
 	updates      *updater
 	reportUpdate bool
+
+	// reportService is whether the manager takes the service block.
+	reportService bool
 
 	// persona is the seed of the persona the engine has; reportPersona is
 	// set once the manager sends one, which is when it takes the summary.
@@ -444,6 +457,9 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	}
 	if s.health {
 		r.Health = health(s.dir, s.started, s.capture)
+	}
+	if s.reportService && runtime.GOOS == "linux" {
+		r.Service = &wire.Service{Limited: linuxsvc.Limits(), Profiles: crumbs.CanEdit()}
 	}
 	if s.reportUpdate && s.updates != nil {
 		r.Update = s.updates.status()

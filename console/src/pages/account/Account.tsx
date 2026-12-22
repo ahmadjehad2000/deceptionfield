@@ -7,7 +7,7 @@ import { useLoad } from "../../useLoad";
 import { createPasskey, passkeysAvailable } from "../../passkey";
 
 type Factor = { id: number; kind: "totp" | "passkey"; name: string; created: string; last_used: string | null };
-type Factors = { factors: Factor[]; recovery_left: number; session: string | null };
+type Factors = { factors: Factor[]; recovery_left: number; session: string | null; password: boolean };
 type App = { secret: string; uri: string; qr: string };
 
 const KIND: Record<Factor["kind"], string> = { totp: "Authenticator app", passkey: "Passkey" };
@@ -33,7 +33,58 @@ export function Account() {
         <p className="muted">You signed in through your organization. Its identity provider asks for your second factor; nothing to set here.</p>
       )}
       {result.state === "ready" && result.data.session !== "sso" && <FactorList data={result.data} reload={reload} />}
+      {result.state === "ready" && result.data.session !== "sso" && result.data.password && <Password username={me?.username ?? ""} />}
     </div>
+  );
+}
+
+const MIN = 12;
+
+/** The person's own password: the current one, the new one twice. The console asks for the second factor when it was
+ * given more than 15 minutes ago (StepUp). */
+function Password({ username }: { username: string }) {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  async function change(event: FormEvent) {
+    event.preventDefault();
+    setDone(false);
+    if (!current) return setError("Enter the password you have now.");
+    if (next.length < MIN) return setError(`Use at least ${MIN} characters for the new password.`);
+    if (next !== again) return setError("The two new passwords differ.");
+    setBusy(true);
+    setError("");
+    try {
+      await api("POST", "/me/password", { current, new: next });
+      setCurrent("");
+      setNext("");
+      setAgain("");
+      setDone(true);
+    } catch (e) {
+      setError(problem(e, "The password could not be changed."));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="add-factor" onSubmit={change}>
+      <h2>Password</h2>
+      <p className="muted">Changing it signs you out everywhere else. API tokens keep working.</p>
+      <input type="text" name="username" autoComplete="username" value={username} readOnly hidden />
+      <label htmlFor="password-current">Current password</label>
+      <input id="password-current" type="password" autoComplete="current-password" maxLength={128} value={current} onChange={(e) => setCurrent(e.target.value)} />
+      <label htmlFor="password-new">New password</label>
+      <input id="password-new" type="password" autoComplete="new-password" maxLength={128} value={next} onChange={(e) => setNext(e.target.value)} aria-describedby="password-rule" />
+      <p id="password-rule" className="muted small">12 to 128 characters.</p>
+      <label htmlFor="password-again">New password again</label>
+      <input id="password-again" type="password" autoComplete="new-password" maxLength={128} value={again} onChange={(e) => setAgain(e.target.value)} />
+      {error && <p role="alert" className="fail">{error}</p>}
+      {done && <p role="status">Password changed. Your other sessions have ended.</p>}
+      <p><button type="submit" disabled={busy}>Change password</button></p>
+    </form>
   );
 }
 

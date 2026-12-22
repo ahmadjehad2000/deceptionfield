@@ -929,6 +929,8 @@ export type SensorStatus = {
   backlog: number | null; oldest_pending: string | null; loss: { count: number; first: string; last: string } | null;
   problems: AgentProblem[];
   update?: UpdateStatus | null;
+  /** How a Linux agent's service is confined; null for any other. */
+  service?: { limited: boolean; profiles: boolean } | null;
 };
 
 /** Whether a client's decoys answer with the self-hosted model (GET/PUT /clients/{slug}/llm-replies). */

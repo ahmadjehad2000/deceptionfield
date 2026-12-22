@@ -790,3 +790,6 @@ func (m *Manager) notPlain(path string, fi fs.FileInfo) bool {
 	p.close()
 	return false
 }
+
+// Documents is the folder of `documents` decoy files on this OS.
+func Documents() string { return documentsDir }

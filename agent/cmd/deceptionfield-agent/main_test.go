@@ -33,7 +33,7 @@ func TestEnrollValidatesBind(t *testing.T) {
 }
 
 func TestServiceUsage(t *testing.T) {
-	if !strings.Contains(usage, "deceptionfield-agent service install [--dir DIR] | uninstall | start | stop") {
+	if !strings.Contains(usage, "deceptionfield-agent service install [--dir DIR] [--profiles] [--unconfined] | uninstall | start | stop") {
 		t.Errorf("usage lacks the service commands:\n%s", usage)
 	}
 	if strings.Contains(usage, "service run") {

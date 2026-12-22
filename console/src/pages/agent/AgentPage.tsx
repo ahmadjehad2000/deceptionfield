@@ -93,6 +93,11 @@ function Status({ status }: { status: SensorStatus }) {
           <div><dt>Free for its state</dt><dd>{h ? bytes(h.disk_free_bytes) : "Unknown"}</dd></div>
           <div><dt>Clock</dt><dd>{skew(status.clock_skew_s)}</dd></div>
           <div><dt>Events waiting</dt><dd>{status.backlog ?? "Unknown"}{status.oldest_pending && <> (oldest <Time at={status.oldest_pending} />)</>}</dd></div>
+          {status.service && (
+            <div><dt>Service</dt><dd className={status.service.limited ? undefined : "tone-warn"}>
+              {status.service.limited ? `Limited to its decoys${status.service.profiles ? " and users' profiles" : ""}` : <>Root without limits. Run <code>deceptionfield-agent service install</code> on the host</>}
+            </dd></div>
+          )}
           {status.loss && <div><dt>Events lost</dt><dd className="tone-warn">{status.loss.count}</dd></div>}
           {status.update && (
             <div><dt>Last update</dt><dd className={status.update.state === "updated" ? undefined : "tone-warn"}>

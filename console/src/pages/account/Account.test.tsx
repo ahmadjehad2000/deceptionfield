@@ -25,6 +25,37 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+test("the password is changed with the current one and the new one twice", async () => {
+  let session = "totp";
+  const calls = show(<Account />, (c) => {
+    if (c.path === "/me/mfa") return json(200, { factors: [APP_FACTOR], recovery_left: 7, session, password: true });
+    if (c.path === "/me/password") return c.body.current === "old password 1" ? noContent() : json(400, { detail: "The current password is not right" });
+    return undefined;
+  });
+  const fill = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label, { exact: true }), { target: { value } });
+  await screen.findByRole("heading", { name: "Password" });
+  const submit = () => fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+  fill("Current password", "wrong");
+  fill("New password", "correct horse battery");
+  fill("New password again", "correct horse batterx");
+  submit();
+  expect((await screen.findByRole("alert")).textContent).toBe("The two new passwords differ.");
+  expect(calls.some((c) => c.path === "/me/password")).toBe(false);
+  fill("New password again", "correct horse battery");
+  submit();
+  await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("The current password is not right"));
+  fill("Current password", "old password 1");
+  submit();
+  expect(await screen.findByText(/Password changed/)).toBeTruthy();
+  expect(calls.filter((c) => c.path === "/me/password").at(-1)?.body).toEqual({ current: "old password 1", new: "correct horse battery" });
+  expect((screen.getByLabelText("New password", { exact: true }) as HTMLInputElement).value).toBe("");
+  session = "sso";
+  cleanup();
+  show(<Account />, (c) => (c.path === "/me/mfa" ? json(200, { factors: [], recovery_left: 0, session, password: false }) : undefined));
+  await screen.findByText(/identity provider/);
+  expect(screen.queryByLabelText("Current password")).toBeNull();
+});
+
 test("one factor cannot be removed; an authenticator app is added with its first code", async () => {
   let factors = [APP_FACTOR];
   const calls = show(<Account />, (c) => {

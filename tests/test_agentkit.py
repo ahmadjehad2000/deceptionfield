@@ -167,7 +167,7 @@ def test_windows_registers_the_service_not_a_task(commands):
     assert script.index("Stop-Service $n") < move
     assert script.index("Disable-ScheduledTask $t") < script.index("Stop-ScheduledTask $t") < move
     assert move < script.index("Agent $exe $s", move) < script.index("Agent $exe 'service','start'")
-    assert "$n='DeceptionfieldAgent'" in script and "$t='Deceptionfield Agent'" in script
+    assert "else{'DeceptionfieldAgent','deceptionfield-agent'}" in script and "$t='Deceptionfield Agent'" in script
     assert '"already enrolled; moved to the $n service"' in script
     assert "2>&1" in script  # The agent's stderr is folded into stdout.
 

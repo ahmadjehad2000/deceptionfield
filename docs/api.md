@@ -73,6 +73,7 @@ Paths are relative to `https://df.example.com`.
 | `POST /api/v1/me/mfa/passkey` | Session only. Body `{credential, name?}`: the browser's answer, verified (origin, relying party, challenge). Audited |
 | `DELETE /api/v1/me/mfa/{factor_id}` | Session only. Removes one of your factors; 400 for your last one. Audited (`mfa.remove`) |
 | `POST /api/v1/me/mfa/recovery-codes` | Session only. Ten new recovery codes, returned once; the old ones stop working. Audited |
+| `POST /api/v1/me/password` | Session only, with a second factor under 15 minutes old (403 `step_up_required`). Body `{current, new}`. Changes your own password and ends your other sessions: 204. 400 with the reason for a wrong current password or one that will not do, 429 while the address is locked out. Audited (`user.password`) |
 | `POST /api/v1/me/mfa/step-up/options` | Session only. The options for `navigator.credentials.get()`, to confirm a step-up with a passkey |
 | `POST /api/v1/me/mfa/step-up` | Session only. Body `{code}` (an authenticator app or recovery code) or `{credential}` (a passkey's answer): install settings can change for the next 15 minutes; answers `{until}`. 400 for a wrong code (counted toward the lockout) or a single sign-on session. Audited (`mfa.step-up`). See [Changing install settings](sign-in.md#changing-install-settings) |
 | `GET /api/v1/users` | MSSP admin (404 otherwise). Everyone with a role: username, organization role, clients, number of second factors and passkeys, last sign-in, active |

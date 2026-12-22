@@ -1,5 +1,10 @@
 """Google Cloud: calls made as a honey service account, from Cloud Logging's audit logs.
 
+Its identity is a service account's JSON key, or, with `identity = "metadata"`, the service account of the Google Cloud
+machine the manager runs on, for whoever may not keep long-lived keys: the metadata server hands out its access token.
+That address is fixed here and asked by nothing else (netguard refuses it to every configured URL), without following
+redirects, and an answer that does not say it is the metadata server's is not used.
+
 The connector is a service account with `roles/logging.privateLogViewer` on the project (Data Access logs, where
 refused calls are written, need it; `roles/logging.viewer` reads Admin Activity only). At each poll it signs a
 short-lived JWT with the key in its JSON key file (RS256), trades it for an access token with the read-only
@@ -46,7 +51,23 @@ def assertion(account: dict, audience: str, now: int) -> str:
     return f"{signed}.{_b64(key.sign(signed.encode(), padding.PKCS1v15(), hashes.SHA256()))}"
 
 
+METADATA = "http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token"  # Never configured.
+
+
+def _machine_token(session) -> str:
+    """An access token of the machine's own service account."""
+    response = session.http.get(METADATA, headers={"Metadata-Flavor": "Google"}, follow_redirects=False)
+    if response.headers.get("metadata-flavor", "").lower() != "google" or response.status_code == 404:
+        raise Failure(CREDENTIALS)  # Not a Google Cloud machine, or one with no service account.
+    token = answer(response).get("access_token")
+    if not isinstance(token, str) or not token:
+        raise Failure(MALFORMED)
+    return token
+
+
 def _token(session, config) -> str:
+    if config.identity == "metadata":
+        return _machine_token(session)
     try:
         account = json.loads(secret(config, "service_account_file"))
     except ValueError:

@@ -14,6 +14,7 @@ const STATUS: SensorStatus = {
   state: "healthy", seen: "2026-12-20T10:00:00Z", agent: { version: "0.2.4-rc.1", os: "windows", arch: "amd64", mode: "endpoint", capabilities: ["smb", "file-decoy"] },
   health: { uptime_s: 93784, memory_bytes: 31457280, goroutines: 20, disk_free_bytes: 524288000, clock: "2026-12-20T10:07:00Z", addresses: ["10.20.4.37"] },
   clock_skew_s: 420,
+  service: { limited: false, profiles: false },
   listeners: [{ id: "smb", state: "failed", reason: "Port in use", port: 445, reached: null }],
   files: [{ id: "payroll", state: "ok", reason: "" }], watch: { state: "watching", reason: "" },
   backlog: 0, oldest_pending: null, loss: null,
@@ -38,6 +39,18 @@ function renderAt(path: string, status = STATUS) {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+test("the status says whether a Linux agent runs with limits", async () => {
+  renderAt("/clients/acme/agents/fs01", STATUS);
+  expect((await screen.findByText("Service")).parentElement?.textContent).toContain("Root without limits");
+  cleanup();
+  renderAt("/clients/acme/agents/fs01", { ...STATUS, service: { limited: true, profiles: true } });
+  expect((await screen.findByText("Service")).parentElement?.textContent).toContain("Limited to its decoys and users' profiles");
+  cleanup();
+  renderAt("/clients/acme/agents/fs01", { ...STATUS, service: null });
+  await screen.findByText("Version");
+  expect(screen.queryByText("Service")).toBeNull();
 });
 
 test("the status tab opens first with its problems, figures and decoys", async () => {

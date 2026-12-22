@@ -460,6 +460,66 @@ def test_gcp_audit_entries_of_a_honey_service_account_raise_findings(gcp):
     assert CanaryToken.objects.get(pk=token.pk).hits == 2
 
 
+def test_gcp_reads_with_the_machines_own_identity_and_no_key(gcp, monkeypatch):
+    """Ledger #9: many policies forbid a long-lived key. The metadata server's address is fixed: the outbound guard
+    refuses it to every configured URL, and nothing in a connector's block can name another."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from deceptionfield import netguard
+    from deceptionfield.cloud import gcp as reader
+    asked, answers = [], {"flavor": "Google", "status": 200}
+
+    class Metadata(BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append((self.path, self.headers.get("Metadata-Flavor")))
+            token = f"gcp-token-{len(gcp.tokens) + 1}"
+            gcp.tokens.append(token)
+            body = json.dumps({"access_token": token, "expires_in": 3599, "token_type": "Bearer"}).encode()
+            self.send_response(answers["status"])
+            if answers["flavor"]:
+                self.send_header("Metadata-Flavor", answers["flavor"])
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Metadata)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    path = "/computeMetadata/v1/instance/service-accounts/default/token"
+    assert reader.METADATA == f"http://169.254.169.254{path}"
+    monkeypatch.setattr(reader, "METADATA", f"http://127.0.0.1:{server.server_port}{path}")
+    block = {k: v for k, v in settings.CONFIG["cloud"]["audit"].items() if k != "service_account_file"}
+    monkeypatch.setitem(settings.CONFIG["cloud"], "audit", {**block, "identity": "metadata"})
+    try:
+        token = log_token("gcp_key", HONEY_ROBOT)
+        now = timezone.now()
+        gcp.add(HONEY_ROBOT, now - 2 * MINUTE)
+        cloud.tick(now)
+        row = CloudConnector.objects.get(name="audit")
+        assert (row.state, row.reason) == ("ok", "") and CanaryToken.objects.get(pk=token.pk).hits == 1
+        assert asked == [(path, "Google")] and gcp.claims == []  # No key was signed with.
+        # Something that answers on that address and is not the metadata server is not believed.
+        for flavor, status in ((None, 200), ("Google", 404)):
+            answers.update(flavor=flavor, status=status)
+            now += 2 * MINUTE
+            cloud.tick(now)
+            assert CloudConnector.objects.get(name="audit").reason == cloud.CREDENTIALS
+    finally:
+        server.shutdown()
+    with pytest.raises(netguard.Refused):
+        netguard.check_url("http://169.254.169.254/", allow_private=True, allow_http=True)
+
+
+@pytest.mark.parametrize("fields", [{}, {"identity": "metadata", "service_account_file": "x.json"}, {"identity": "other"}])
+def test_a_gcp_connector_has_exactly_one_identity(fields):
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError):
+        cloud.ConnectorConfig.validate_python({"type": "gcp", "client": "a", "project": "acme-prod-1", **fields})
+
+
 def test_no_connector_credential_reaches_a_row_a_log_or_an_answer(trail, fake_aws, graph, gcp, gcp_key, caplog):
     """Three connectors read, then fail against providers that echo the request back, then one is led astray."""
     caplog.set_level(logging.DEBUG)

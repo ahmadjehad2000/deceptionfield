@@ -22,6 +22,14 @@ Ten wrong codes in a row lock the account's second step for 15 minutes. A right 
 
 Password guessing is slowed the same way. Ten wrong passwords for one user name from one address in 15 minutes lock that name from that address; thirty from one address, whatever the names, lock the address. Either lasts 15 minutes, and a right password is refused meanwhile. The account itself is never locked, so nobody can keep a person out from elsewhere. Behind the bundled proxy, the address is the one the proxy saw. The lockout is audited (`signin.lockout`).
 
+## Changing a password
+
+- **Your own:** **Your account**, **Password**. It asks for the current password and the new one twice (12 to 128 characters), and for your second factor when you gave it more than 15 minutes ago. Your other sessions end at once; API tokens keep working.
+- **Someone else's, or one you forgot:** on the manager's host, `docker compose run --rm manager --config /config/manager.toml passwd USERNAME` (or `deceptionfield --config manager.toml passwd USERNAME` outside Docker). It asks for the new password twice, or takes it from `DF_NEW_PASSWORD`, and ends every session of the account. The second factor stays; `mfa-reset` clears that.
+- **Single sign-on accounts** have no password here: change it at the identity provider.
+
+Both are audited (`user.password`). Wrong current passwords count toward the lockout above.
+
 ## Managing factors
 
 - **Your account** (the username at the top right of the console) lists your factors. From there you can add an authenticator app or a passkey, remove one, and make new recovery codes. You cannot remove your last factor.

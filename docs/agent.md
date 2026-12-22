@@ -35,7 +35,47 @@ The onboarding wizard's Kit step offers the agent as the recommended choice (the
 
 **Revoke.** The client page lists the client's enrolment tokens (kind, uses, and state unused, used, active, exhausted, expired or revoked; never the token) and can revoke an unused or active one. A token's state is stored explicitly and changes only through guarded transitions, one table per kind: a single token goes `unused` to `used` or `revoked`; a fleet token goes `unused` to `active` or `revoked`, and `active` to `active`, `exhausted` or `revoked`. `expired` is derived at read time for unused and active tokens. A token that has already expired can still be revoked. An enrolled agent is revoked from the same page, which replaces its credential so its next sync is refused with 403 (see Behaviour), and also retires the sensor, so it leaves the live Agents table and no longer counts as live.
 
-**Test-only overrides.** The commands read `DF_AGENT_BIN_DIR`, `DF_AGENT_STATE_DIR`, `DF_AGENT_BIND` and `DF_AGENT_SKIP_SERVICE=1` from the environment of the shell that runs them. They exist so the end-to-end tests can install into a scratch directory without root and without a supervisor; do not use them in production. The test launcher also has `DF_E2E_PLAN_PORT` and `DF_E2E_AGENT_DIR` (`console/e2e/support/manager.py`), which exist nowhere in the product. A sample of the generated Windows script for linting: `uv run python -m deceptionfield.agentkit --sample windows`; `--samples DIR` writes every RMM script and the install commands' scripts.
+**Install options.** Set these in the shell before pasting the command (`export NAME=value`; in PowerShell `$env:NAME='value'`):
+
+| Variable | What it does |
+|---|---|
+| `DF_AGENT_BIND` | The one IP address the decoys listen on, instead of all |
+| `DF_AGENT_CA_FILE` | A PEM file with your private certificate authority ([below](#a-private-certificate-authority)). Linux and macOS |
+| `DF_AGENT_NAME` | A name of your own for the program, its service and its folders ([below](#a-name-of-your-own)) |
+| `DF_AGENT_PROFILES=1` | Linux: let the agent write in users' home folders, for bait in shell histories and SSH configs ([below](#the-linux-service)) |
+| `DF_AGENT_UNCONFINED=1` | Linux: run the service as root without limits, as before 0.2.4 |
+
+**Test-only overrides.** The commands also read `DF_AGENT_BIN_DIR`, `DF_AGENT_STATE_DIR` and `DF_AGENT_SKIP_SERVICE=1` from the environment of the shell that runs them. They exist so the end-to-end tests can install into a scratch directory without root and without a supervisor; do not use them in production. The test launcher also has `DF_E2E_PLAN_PORT` and `DF_E2E_AGENT_DIR` (`console/e2e/support/manager.py`), which exist nowhere in the product. A sample of the generated Windows script for linting: `uv run python -m deceptionfield.agentkit --sample windows`; `--samples DIR` writes every RMM script and the install commands' scripts.
+
+## The Linux service
+
+The agent is the program on the host that is meant to be attacked, so its systemd service may do what its decoys need and nothing else. `systemd-analyze security` rates it 2.9 (OK); a plain root service is 9.6 (UNSAFE).
+
+- **It writes** in its state folder, in its own program folder (`/usr/local/lib/deceptionfield-agent`, for updates; `/usr/local/bin/deceptionfield-agent` is a link to it), and where decoy files go (`/srv/share` and your `shared_dir`). The rest of the host is read-only to it.
+- **It keeps four capabilities**, and can gain none: `CAP_NET_BIND_SERVICE` (ports below 1024), `CAP_NET_RAW` and `CAP_NET_ADMIN` (packet capture, decoy hosts), and `CAP_SYS_ADMIN`, which Linux requires to see who opens a file.
+- System calls, address families, memory (1 GB) and tasks (512) are bounded; kernel settings, modules, devices and namespaces are closed to it.
+- **Users' home folders are read-only.** Bait in shell histories, SSH configs and saved sessions needs to write there: install with `DF_AGENT_PROFILES=1`. Without it the agent does not offer to place such bait, and the console does not send it any.
+
+```sh
+deceptionfield-agent service install [--dir DIR] [--profiles] [--unconfined]
+deceptionfield-agent service start | stop | uninstall
+```
+
+**An agent installed before 0.2.4** updates its program by itself, but not its service. Run `sudo deceptionfield-agent service install` once on the host: it keeps the enrolment, moves the program to a folder of its own, and restarts with the limits. The **Status** tab shows **Service**: *Limited to its decoys*, or *Root without limits*. Run it again after you change `shared_dir`.
+
+`service uninstall` stops the service and removes its unit; the enrolment and the program stay.
+
+## A private certificate authority
+
+When the manager's certificate comes from your own authority, give the agent its PEM file: `DF_AGENT_CA_FILE=/path/ca.pem` for the install command, or `--ca-file` for `enroll`. The agent keeps a copy in its state folder (`ca_file` in `agent.json`) and trusts it for the manager, updates and uploads, besides the system's authorities. To change it later, replace `ca.pem` and restart the agent. On Windows, import the authority into the machine's *Trusted Root* store before installing: the download uses that store, and so does the agent. The Docker sensor takes `ca_file` in `sensor.toml`, a path beside that file.
+
+## A name of your own
+
+Someone with root on a host sees `deceptionfield-agent` in the process list and knows at once. `DF_AGENT_NAME=node-metrics` names the program, its service and its folders that instead: `/usr/local/lib/node-metrics`, `/etc/node-metrics`, `node-metrics.service`. The unit's description says no more than the name, and the log goes to `agent.log` in the state folder, not to the journal. A name is 3 to 32 lower-case letters, digits and hyphens. One that a service on the host already has is refused before anything is installed. Updates keep it. On Windows, set `DF_AGENT_BIN_DIR` and `DF_AGENT_STATE_DIR` as well, for the folders.
+
+- **It stops a glance, not an inspection.** The program's own text still says what it is, and `agent.json` names the manager.
+- **Tell your colleagues.** An unknown service running as root is what they are taught to report. The console lists the agent by its host name whatever you call it.
+- An agent that is already installed keeps its name; to change it, uninstall it and enrol again.
 
 ## The Windows service
 
@@ -222,6 +262,8 @@ The manager bundles an agent for each OS and architecture, built with it. When a
 2. runs the downloaded binary with `version` and refuses it unless it prints the offered version: a binary that cannot run here (the wrong architecture, a corrupt file, a crash at start) would never reach the code that rolls back;
 3. keeps its running binary as `<binary>.previous`, moves the new one into its place and writes `update.json` in its state directory;
 4. restarts into the new binary: on Linux and macOS it re-executes itself in place (same PID, so systemd and launchd see one service); on Windows the service exits with an error and the service manager starts it again after a minute (its failure actions).
+
+On Linux the service has the *previous* binary look at a pending update before each start, so a new one that dies before it can count its own starts is put back as well (after 4 starts, about half a minute).
 
 The new binary must sync within 5 minutes and in at most 3 starts. Otherwise it puts `<binary>.previous` back (keeping the bad one as `<binary>.failed`), restarts into it and reports `rolled-back`; the manager does not offer that version to that agent again, and its Status tab shows the problem `update-rolled-back`. A failed download or hash is retried after an hour. Each report after the update carries `update: {state, from_version, to_version, reason, at}` (`updated`, `rolled-back` or `failed`), shown on the Status tab as **Last update**.
 

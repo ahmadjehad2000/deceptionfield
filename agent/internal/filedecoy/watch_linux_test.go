@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"sync"
 	"syscall"
 	"testing"
@@ -333,8 +332,9 @@ func TestFanotifyReportsOpen(t *testing.T) {
 	defer sh.Wait()
 	defer sh.Process.Kill()
 	evs = r.waitEvents(t, 3)
+	me := actorOf(os.Getpid()).User // the same session, so the same sign-in
 	if a := evs[2].Actor; evs[1].Action != "delete" || evs[2].Action != "read" || a.Pid != sh.Process.Pid ||
-		a.Process != "sh" || a.User != strconv.Itoa(os.Geteuid()) {
+		a.Process != "sh" || a.User != me {
 		t.Fatalf("%+v %+v", evs, evs[2].Actor)
 	}
 	if st := w.Watch(r.m.Paths()); st.State != "watching" {

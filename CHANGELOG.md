@@ -20,7 +20,19 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - **Canary tokens and bait cloud keys are named by their label**, not an internal id, in the title and in `token`.
 - **`finding.alert` tells a new or worsened incident from a repeat** (`opened`, `raised`, `repeat`), so a SIEM can send one email per incident without missing the moment a scan becomes a break-in.
 - **A dead decoy reaches every place that keeps records**: archive files, Elasticsearch, syslog, Splunk and Sentinel, not only chat, email and webhooks. Such records are queued and retried ([Health records](docs/monitoring.md#health-records)). An optional heartbeat record lets a SIEM notice that the manager itself is gone.
+- **Who opened a file on Linux is a name**, not a number, and it is the person who signed in, even through `sudo` (*j.doe as root*).
 - **[Wazuh rules](docs/wazuh.md)**, tested against Wazuh 4.14: one alert per incident, a headline that says what happened, and an alert when a decoy dies.
+
+### Safety and accounts
+
+- **Change your password** on **Your account**, or anyone's on the host with `deceptionfield passwd USERNAME`. Either ends the account's other sessions. There was no way to before.
+- **The agent's Linux service is limited to what its decoys need**: four capabilities, a read-only host, bounded system calls and memory ([The Linux service](docs/agent.md#the-linux-service)). It ran as root without limits. Existing hosts: run `deceptionfield-agent service install` once.
+- The installer sets its own `umask` and the service checks who can write its program: under an open `umask` any local user could have replaced a binary root runs.
+- **An update that dies at once is put back** on Linux. The code that rolls back was in the new binary, so one that never got that far was restarted forever.
+- **A Google Cloud connector needs no key file** on Google Cloud: `identity = "metadata"` uses the machine's own service account.
+- **A private certificate authority** for agents (`DF_AGENT_CA_FILE`, `enroll --ca-file`) and the Docker sensor (`ca_file`).
+- **A name of your own** for the agent's program, service and folders (`DF_AGENT_NAME`).
+- The agent's Status tab shows its last automatic update again; the API left it out.
 
 ## 0.2.4rc2
 

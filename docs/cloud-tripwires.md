@@ -125,7 +125,19 @@ project = "acme-prod-1"
 service_account_file = "secrets/acme-gcp-reader.json"
 ```
 
-The connector signs a ten-minute JWT with the key (RS256), trades it for a token with the `logging.read` scope, and lists entries whose `protoPayload.authenticationInfo.principalEmail` is a honey account.
+**Without a key file.** Where policy forbids long-lived keys and the manager runs on Google Cloud (Compute Engine, GKE), use the machine's own service account instead:
+
+```toml
+[cloud.acme-gcp]
+type = "gcp"
+client = "acme"
+project = "acme-prod-1"
+identity = "metadata"
+```
+
+Give that service account `roles/logging.privateLogViewer` on the project, and the machine the `logging.read` or `cloud-platform` access scope. On Compose the cloud worker reaches the metadata server through the host. Two things to know: it is the *manager's* identity, so anything else that account may do, a hole in the cloud worker could do too (give it that role and nothing else); and only an MSSP admin can set it, in Settings or `manager.toml`.
+
+With a key file, the connector signs a ten-minute JWT with the key (RS256), trades it for a token with the `logging.read` scope, and lists entries whose `protoPayload.authenticationInfo.principalEmail` is a honey account.
 
 ## Connector settings and states
 
@@ -147,7 +159,7 @@ The console's connectors panel and `GET /api/v1/clients/{slug}/connectors` show 
 | Reason | What to check |
 |---|---|
 | `Config invalid` | The block does not validate, or its `client` or `type` changed. The cloud worker's log names the field |
-| `Credentials unreadable` | The credential file is missing, empty or not a key |
+| `Credentials unreadable` | The credential file is missing, empty or not a key; with `identity = "metadata"`, this is no Google Cloud machine or it has no service account |
 | `Destination address refused` | The provider address resolves to an address the outbound guard refuses |
 | `Access refused` | The provider refused the credentials or they lack the permission above |
 | `Provider unavailable` | A timeout, a 429 or a 5xx; it will be tried again in a minute |

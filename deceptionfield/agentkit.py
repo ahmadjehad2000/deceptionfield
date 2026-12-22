@@ -45,6 +45,7 @@ _PLACEHOLDER = re.compile(r"@([A-Z0-9_]+)@")
 _POSIX_BODY = r"""# Deception Field agent install (@OS@). Run as root. Any failure exits non-zero.
 {
 set -eu
+umask 022
 DF_ENROLL_TOKEN=@TOKEN@
 manager=@MANAGER@
 die() { echo "deceptionfield-agent install: $*" >&2; exit 1; }
@@ -53,8 +54,13 @@ case "$(uname -m)" in
   aarch64|arm64) url=@URL_ARM64@; sum=@SUM_ARM64@ ;;
   *) die "unsupported architecture $(uname -m)" ;;
 esac
-bindir=${DF_AGENT_BIN_DIR:-/usr/local/bin}
+name=${DF_AGENT_NAME:-deceptionfield-agent}
+case "$name" in [!a-z]*|*[!a-z0-9-]*|*-) die "DF_AGENT_NAME is lower-case letters, digits and hyphens" ;; esac
+bindir=${DF_AGENT_BIN_DIR:-@BIN_DIR@}
 statedir=${DF_AGENT_STATE_DIR:-}
+if [ "$name" != deceptionfield-agent ]; then : "${statedir:=@NAMED_STATE@}"; fi
+ca=${DF_AGENT_CA_FILE:-}
+if [ -n "$ca" ] && [ ! -r "$ca" ]; then die "cannot read DF_AGENT_CA_FILE $ca"; fi
 service=1
 if [ "${DF_AGENT_SKIP_SERVICE:-}" = 1 ]; then service=0; fi
 if [ "$service" = 1 ]; then
@@ -65,7 +71,8 @@ fi
 args=(enroll --manager "$manager")
 if [ -n "$statedir" ]; then args+=(--dir "$statedir"); fi
 if [ -n "${DF_AGENT_BIND:-}" ]; then args+=(--bind "$DF_AGENT_BIND"); fi
-run=("$bindir/deceptionfield-agent" run)
+if [ -n "$ca" ]; then args+=(--ca-file "$ca"); fi
+run=("$bindir/$name" run)
 if [ -n "$statedir" ]; then run+=(--dir "$statedir"); fi
 state=${statedir:-@STATE_DIR@}
 host=fresh
@@ -75,47 +82,56 @@ tmp=$(mktemp "${TMPDIR:-/tmp}/deceptionfield-agent.XXXXXX")
 new=
 trap 'rm -f "$tmp" ${new:+"$new"}' EXIT
 trap 'exit 1' INT TERM
-curl -fsSL -o "$tmp" "$url" || die "download failed: $url"
+curl -fsSL ${ca:+--cacert "$ca"} -o "$tmp" "$url" || die "download failed: $url"
 if command -v sha256sum >/dev/null; then got=$(sha256sum "$tmp"); else got=$(shasum -a 256 "$tmp"); fi
 [ "${got%% *}" = "$sum" ] || die "checksum mismatch for $url; nothing was installed"
-mkdir -p "$bindir"
-new=$(mktemp "$bindir/.deceptionfield-agent.XXXXXX")
+@CHECK@mkdir -p "$bindir"
+new=$(mktemp "$bindir/.$name.XXXXXX")
 install -m 0755 "$tmp" "$new"
 DF_ENROLL_TOKEN=$DF_ENROLL_TOKEN "$new" "${args[@]}" || die "enrolment failed; the existing install, if any, is unchanged"
-mv -f "$new" "$bindir/deceptionfield-agent"
-if [ "$service" = 1 ]; then
+mv -f "$new" "$bindir/$name"
+@LINK@if [ "$service" = 1 ]; then
 @SUPERVISOR@
 fi
-echo "deceptionfield-agent installed in $bindir"
+echo "$name installed in $bindir"
 } </dev/null"""
 _POSIX = "bash <<'DF_AGENT_INSTALL'\n" + _POSIX_BODY + "\nDF_AGENT_INSTALL"
 
-_SYSTEMD = r"""  unit=/etc/systemd/system/deceptionfield-agent.service
-  exec=$(printf '"%s" ' "${run[@]}")
-  printf '%s\n' '[Unit]' 'Description=Deception Field agent' 'Wants=network-online.target' \
-    'After=network-online.target' '' '[Service]' "ExecStart=${exec% }" 'Restart=always' 'RestartSec=5' '' \
-    '[Install]' 'WantedBy=multi-user.target' >"$unit"
-  chmod 0644 "$unit"
-  systemctl daemon-reload
-  systemctl enable deceptionfield-agent.service
-  systemctl restart deceptionfield-agent.service"""
+# The agent writes its own unit, limited to what its decoys need (agent/internal/linuxsvc). DF_AGENT_PROFILES=1 lets it
+# edit users' profiles; DF_AGENT_UNCONFINED=1 leaves the limits out.
+_SYSTEMD = r"""  "$bindir/$name" service install --dir "$state" || die "the service could not be installed"
+"""
+# Checked before the token is spent: another service's name is never taken.
+_SYSTEMD_CHECK = r"""if [ "$service" = 1 ] && other=$(systemctl cat "$name.service" 2>/dev/null) &&
+  ! printf '%s' "$other" | grep -Eq 'Deception Field agent| guard --dir '; then
+  die "this host has a service called $name: choose another DF_AGENT_NAME"
+fi
+"""
+# The binary has a folder of its own, the only one updates write in; the usual path leads there.
+_LINUX_LINK = r"""if [ "$name" = deceptionfield-agent ] && [ -z "${DF_AGENT_BIN_DIR:-}" ]; then
+  mkdir -p /usr/local/bin
+  ln -sfn "$bindir/$name" /usr/local/bin/deceptionfield-agent
+fi
+"""
 
-_LAUNCHD = r"""  plist=/Library/LaunchDaemons/com.deceptionfield.agent.plist
+_LAUNCHD = r"""  label=com.deceptionfield.agent
+  if [ "$name" != deceptionfield-agent ]; then label=$name; run+=(--log); fi
+  plist=/Library/LaunchDaemons/$label.plist
   {
     printf '%s\n' '<?xml version="1.0" encoding="UTF-8"?>' \
       '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">' \
-      '<plist version="1.0"><dict>' '<key>Label</key><string>com.deceptionfield.agent</string>' \
+      '<plist version="1.0"><dict>' "<key>Label</key><string>$label</string>" \
       '<key>ProgramArguments</key><array>'
     printf '<string>%s</string>\n' "${run[@]}"
     printf '%s\n' '</array>' '<key>RunAtLoad</key><true/>' '<key>KeepAlive</key><true/>' '</dict></plist>'
   } >"$plist"
   chown root:wheel "$plist"
   chmod 0644 "$plist"
-  launchctl bootout system/com.deceptionfield.agent 2>/dev/null || true
-  launchctl enable system/com.deceptionfield.agent
+  launchctl bootout "system/$label" 2>/dev/null || true
+  launchctl enable "system/$label"
   launchctl bootstrap system "$plist"
   if [ -x /usr/bin/eslogger ]; then
-    echo "note: to watch decoy-file opens, give $bindir/deceptionfield-agent Full Disk Access (System Settings," \
+    echo "note: to watch decoy-file opens, give $bindir/$name Full Disk Access (System Settings," \
       "Privacy & Security) or push a PPPC profile from your MDM; the agent's Status shows whether it is watching" >&2
   else
     echo "note: decoy-file opens are watched on macOS 13 and later (eslogger); this Mac reports drift only" >&2
@@ -130,7 +146,7 @@ _LAUNCHD = r"""  plist=/Library/LaunchDaemons/com.deceptionfield.agent.plist
 # - IsInRole(544) is the Administrators group. The owner check reads the SDDL owner: SY is SYSTEM (S-1-5-18), BA is
 #   BUILTIN\Administrators (S-1-5-32-544).
 # - $n and $t are the service and the 2B task; $j and $k the agent.json path and whether it exists; $h the service;
-#   $z the ServicePointManager type. `$ProgressPreference=0` is SilentlyContinue and `-ea 0` is
+#   $z the ServicePointManager type; $x the program's name (DF_AGENT_NAME, which then names the service too). `$ProgressPreference=0` is SilentlyContinue and `-ea 0` is
 #   -ErrorAction SilentlyContinue; `$null=` discards output like `|Out-Null`. Staged copies are df-<guid>.exe.
 # - DF_ENROLL_TOKEN is set only for the enrolment and removed right after it.
 # - Agent folds the agent's stderr into stdout as plain lines; Windows PowerShell would make them error records,
@@ -155,13 +171,13 @@ if($PSEdition -ne 'Core'){$env:PSModulePath=($env:PSModulePath -split ';' -notma
 $ProgressPreference=0
 $z=[Net.ServicePointManager];$z::SecurityProtocol=$z::SecurityProtocol -bor 'Tls12'
 $url=@URL@
-$n='DeceptionfieldAgent'
+$n,$x=if($x=$env:DF_AGENT_NAME){$x,$x}else{'DeceptionfieldAgent','deceptionfield-agent'}
 $t='Deceptionfield Agent'
 $svc=$env:DF_AGENT_SKIP_SERVICE -ne '1'
 if($svc -and !([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(544)){throw 'Run this as Administrator.'}
 $dir=$env:DF_AGENT_BIN_DIR
 if(!$dir){$dir="$env:ProgramFiles\Deceptionfield"}
-$exe="$dir\deceptionfield-agent.exe"
+$exe="$dir\$x.exe"
 $sd=$env:DF_AGENT_STATE_DIR
 if(!$sd){$sd="$env:ProgramData\Deceptionfield\Agent"}
 $a='enroll','--manager',@MANAGER@
@@ -201,8 +217,8 @@ try{
 for($i=1;;$i++){try{Move-Item -Force -LiteralPath $new $exe;break}catch{if($i -ge 10){throw};Start-Sleep -m 500}}
 if($svc){Agent $exe $s 'Service install';Agent $exe 'service','start' 'Service start'}
 }catch{if($off -and !(Get-Service $n -ea 0)){try{$null=Enable-ScheduledTask $t -ea 1;Start-ScheduledTask $t -ea 1}catch{}};throw}
-if($state -eq 'legacy'){"already enrolled; moved to the $n service"}else{"deceptionfield-agent installed in $dir"}
-}finally{foreach($f in $tmp,$new){if(Test-Path -LiteralPath $f){[IO.File]::Delete($f)}}}
+if($state -eq 'legacy'){"already enrolled; moved to the $n service"}else{"$x installed in $dir"}
+}finally{Remove-Item -LiteralPath $tmp,$new -ea 0}
 }
 """
 
@@ -229,6 +245,10 @@ def _fill(template, values):
     return _PLACEHOLDER.sub(lambda match: values[match.group(1)], template)
 
 
+_BIN_DIRS = {"Linux": "/usr/local/lib/$name", "macOS": "/usr/local/bin"}
+_NAMED_STATE = {"Linux": "/etc/$name", "macOS": "/Library/Application Support/$name"}
+
+
 def _posix(template, os_label, target, state_dir, supervisor_tool, supervisor, manager_url, token, urls, sums,
            rerun_exit):
     """`token` is the shell word assigned to DF_ENROLL_TOKEN: a quoted literal, or the RMM wrapper's variable."""
@@ -238,6 +258,8 @@ def _posix(template, os_label, target, state_dir, supervisor_tool, supervisor, m
         "URL_AMD64": _sh(urls[f"{target}-amd64"]), "SUM_AMD64": _sh(sums[f"{target}-amd64"]),
         "URL_ARM64": _sh(urls[f"{target}-arm64"]), "SUM_ARM64": _sh(sums[f"{target}-arm64"]),
         "SUPERVISOR_TOOL": supervisor_tool, "SUPERVISOR": supervisor.rstrip("\n"),
+        "BIN_DIR": _BIN_DIRS[os_label], "NAMED_STATE": _NAMED_STATE[os_label],
+        "CHECK": _SYSTEMD_CHECK if os_label == "Linux" else "", "LINK": _LINUX_LINK if os_label == "Linux" else "",
     })
 
 

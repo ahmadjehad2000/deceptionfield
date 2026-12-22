@@ -801,7 +801,7 @@ func TestRunPlacesDecoyFilesAndReportsThem(t *testing.T) {
 		raw, err := os.ReadFile(path)
 		return err == nil && string(raw) == "Payroll export\n"
 	})
-	if _, err := os.Stat(filepath.Join(dir, "decoys.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(dir, "files.json")); err != nil {
 		t.Fatalf("placed decoy not recorded in the state dir: %v", err)
 	}
 	var rep map[string]any

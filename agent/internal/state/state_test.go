@@ -31,7 +31,7 @@ func TestSharedDirIsOptional(t *testing.T) {
 		t.Fatalf("an unset shared_dir was written: %s", raw)
 	}
 	c, err := Load(dir)
-	if err != nil || c.SharedDir != "" || c.LedgerPath() != filepath.Join(dir, "decoys.json") {
+	if err != nil || c.SharedDir != "" || c.LedgerPath() != filepath.Join(dir, "files.json") {
 		t.Fatalf("c=%+v err=%v", c, err)
 	}
 	other := filepath.Join(t.TempDir(), "share")

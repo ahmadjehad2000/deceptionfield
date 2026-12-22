@@ -47,9 +47,10 @@ func NewClient(base string, hc *http.Client) *Client {
 	return &Client{base: strings.TrimRight(base, "/"), hc: hc}
 }
 
-// NewEnrollClient returns a client for the manager at base with EnrollTimeout.
-func NewEnrollClient(base string) *Client {
-	return NewClient(base, &http.Client{Timeout: EnrollTimeout})
+// NewEnrollClient returns a client for the manager at base with EnrollTimeout,
+// trusting the authorities in ca (PEM) as well.
+func NewEnrollClient(base string, ca []byte) *Client {
+	return NewClient(base, HTTPClient(EnrollTimeout, ca))
 }
 
 func (c *Client) Enroll(ctx context.Context, token, hostname string, info AgentInfo) (EnrollResult, error) {

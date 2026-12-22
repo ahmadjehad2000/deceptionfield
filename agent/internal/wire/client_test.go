@@ -46,7 +46,7 @@ func TestEnrollSendsBodyAndParsesCredential(t *testing.T) {
 }
 
 func TestEnrollClientWaitsLongerThanSync(t *testing.T) {
-	if got := NewEnrollClient("http://m").hc.Timeout; got != 30*time.Second {
+	if got := NewEnrollClient("http://m", nil).hc.Timeout; got != 30*time.Second {
 		t.Errorf("enrol timeout %v, want 30s", got)
 	}
 	if got := NewClient("http://m", nil).hc.Timeout; got != 4*time.Second {

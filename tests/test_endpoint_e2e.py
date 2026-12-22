@@ -156,7 +156,10 @@ def test_linux_open_raises_finding_under_60s(host):
     assert elapsed < 60
     actor = detail["observation"]["actor"]
     assert detail["placement"]["id"] == DECOY["id"]
-    assert (actor["process"], actor["user"]) == ("cat", str(os.geteuid())), actor
+    # By name, and with the one who signed in in front when that is somebody else (sudo).
+    import pwd
+    me = pwd.getpwuid(os.geteuid()).pw_name
+    assert actor["process"] == "cat" and actor["user"].split(" as ")[-1] == me, actor
     print(f"restricted-file-opened {elapsed:.1f} s after cat (finding {detail['id']}, actor {actor})")
 
 

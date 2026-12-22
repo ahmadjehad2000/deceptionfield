@@ -127,10 +127,9 @@ def create_user(username: str, password: str, site: str, role: str, actor):
     """Create a user with one site role. The grant goes through tenancy.grant, so it is audited as `actor`."""
     from django.contrib.auth import get_user_model
     from django.db import transaction
-    from . import tenancy
+    from . import passwords, tenancy
 
-    if not 12 <= len(password) <= 128 or any(ord(ch) < 32 or ord(ch) == 127 for ch in password):
-        raise ValueError("Use a password of 12 to 128 characters, with no control characters")  # As the API's.
+    passwords.check(password)
     if not username or len(username) > 150 or any(ord(ch) < 32 or ord(ch) == 127 for ch in username):
         raise ValueError("Use a user name of 1 to 150 characters, with no control characters")
     with transaction.atomic():

@@ -26,12 +26,21 @@ type Config struct {
 	// a folder inside this restricted state directory would hide them from
 	// everyone else.
 	SharedDir string `json:"shared_dir,omitempty"`
-	Dir       string `json:"-"`
+	// CAFile is a PEM file of certificate authorities trusted for the
+	// manager besides the system's: a private authority's. A name without a
+	// folder is in Dir, where enrolment keeps its copy.
+	CAFile string `json:"ca_file,omitempty"`
+	Dir    string `json:"-"`
 }
 
-// LedgerPath is where the agent records the decoy files it placed.
+// LedgerPath is where the agent records the files it placed. An agent
+// enrolled before 0.2.4 keeps the name it had, which said what they are.
 func (c Config) LedgerPath() string {
-	return filepath.Join(c.Dir, "decoys.json")
+	old := filepath.Join(c.Dir, "decoys.json")
+	if _, err := os.Stat(old); err == nil {
+		return old
+	}
+	return filepath.Join(c.Dir, "files.json")
 }
 
 // WriteFile writes data to path atomically, through a fresh O_EXCL temp file

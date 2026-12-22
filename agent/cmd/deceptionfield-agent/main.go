@@ -9,7 +9,8 @@
 // process that stops on SIGINT or SIGTERM (Ctrl+C on Windows). On Windows,
 // service installs the agent as the DeceptionfieldAgent service, whose SCM
 // entry point is the hidden "service run [--dir DIR]"; it logs to agent.log in
-// the state directory. Linux and macOS keep systemd and launchd.
+// the state directory. On Linux it writes a systemd service limited to what the
+// decoys need (package linuxsvc). macOS keeps launchd.
 package main
 
 import (
@@ -26,15 +27,19 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/agent"
+	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
+	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
 	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
 	"github.com/deceptionfield/deceptionfield/agent/internal/state"
+	"github.com/deceptionfield/deceptionfield/agent/internal/update"
 	"github.com/deceptionfield/deceptionfield/agent/internal/winsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
@@ -43,9 +48,10 @@ import (
 var version = "dev"
 
 const usage = `usage:
-  deceptionfield-agent enroll --manager URL --token TOKEN [--dir DIR] [--bind ADDR] [--force]
-  deceptionfield-agent run [--dir DIR]
-  deceptionfield-agent service install [--dir DIR] | uninstall | start | stop
+  deceptionfield-agent enroll --manager URL --token TOKEN [--dir DIR] [--bind ADDR] [--ca-file PEM] [--force]
+  deceptionfield-agent run [--dir DIR] [--log]
+  deceptionfield-agent service install [--dir DIR] [--profiles] [--unconfined] | uninstall | start | stop
+                                               (--profiles and --unconfined: Linux)
   deceptionfield-agent decoys [--bind ADDR]   (protocol decoys for the Docker sensor; plans on stdin)
   deceptionfield-agent capture check          (whether packet capture can run here, as JSON)
   deceptionfield-agent version`
@@ -58,6 +64,7 @@ func main() {
 	// Taken before anything can rename this binary (an automatic update), so a
 	// restart runs whatever is then at this path.
 	agent.StartPath()
+	setName()
 	if len(os.Args) < 2 {
 		fmt.Fprintln(os.Stderr, usage)
 		os.Exit(2)
@@ -71,6 +78,8 @@ func main() {
 		err = enroll(os.Args[2:])
 	case "run":
 		err = run(os.Args[2:])
+	case "guard":
+		err = guard(os.Args[2:])
 	case "service":
 		err = service(os.Args[2:])
 	case "decoys":
@@ -89,28 +98,20 @@ func main() {
 		os.Exit(2)
 	}
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "deceptionfield-agent:", err)
+		fmt.Fprintln(os.Stderr, name+":", err)
 		os.Exit(1)
 	}
 }
 
 func defaultDir() string {
-	switch runtime.GOOS {
-	case "windows":
-		base := os.Getenv("ProgramData")
-		if base == "" {
-			base = `C:\ProgramData`
-		}
-		return filepath.Join(base, "Deceptionfield", "Agent")
-	case "darwin":
-		return "/Library/Application Support/Deceptionfield/agent"
-	default:
-		return "/etc/deceptionfield-agent"
-	}
+	return stateDir(name, func(path string) bool {
+		_, err := os.Stat(path)
+		return err == nil
+	})
 }
 
-func flags(name string) *flag.FlagSet {
-	fs := flag.NewFlagSet(name, flag.ContinueOnError)
+func flags(command string) *flag.FlagSet {
+	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	return fs
 }
@@ -122,6 +123,7 @@ func enroll(args []string) error {
 	dir := fs.String("dir", defaultDir(), "state directory")
 	bind := fs.String("bind", "0.0.0.0", "IP address the listeners bind (0.0.0.0 or :: for all)")
 	force := fs.Bool("force", false, "replace an existing enrolment")
+	caFile := fs.String("ca-file", os.Getenv("DF_AGENT_CA_FILE"), "PEM file of a private certificate authority to trust for the manager (or set DF_AGENT_CA_FILE)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -140,29 +142,68 @@ func enroll(args []string) error {
 	if *token == "" {
 		return errors.New("enroll: --token or DF_ENROLL_TOKEN is required")
 	}
+	var ca []byte
+	if *caFile != "" {
+		var err error
+		if ca, err = wire.ReadCA(*caFile); err != nil {
+			return fmt.Errorf("enroll: %w", err)
+		}
+	}
 	hostname, err := os.Hostname()
 	if err != nil {
 		return fmt.Errorf("enroll: hostname: %w", err)
 	}
-	return agent.Enroll(context.Background(), wire.NewEnrollClient(*manager), agent.Enrolment{
-		Dir: *dir, Manager: *manager, Bind: *bind, Token: *token, Hostname: hostname, Force: *force,
+	return agent.Enroll(context.Background(), wire.NewEnrollClient(*manager, ca), agent.Enrolment{
+		Dir: *dir, Manager: *manager, Bind: *bind, Token: *token, Hostname: hostname, Force: *force, CA: ca,
 	}, os.Stdout)
 }
 
 func run(args []string) error {
 	fs := flags("run")
 	dir := fs.String("dir", defaultDir(), "state directory")
+	toFile := fs.Bool("log", false, "log to agent.log in the state directory instead of standard error")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
 		return fmt.Errorf("run: unexpected argument %q", fs.Arg(0))
 	}
+	if *toFile {
+		w := newLazyLog(func() (io.WriteCloser, error) { return openServiceLog(*dir) })
+		log.SetOutput(w)
+		defer func() {
+			log.SetOutput(os.Stderr)
+			w.Close()
+		}()
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	err := runAgent(ctx, *dir)
 	if errors.Is(err, agent.ErrRestart) {
 		return restart()
+	}
+	return err
+}
+
+// guard is hidden: the systemd unit runs the previous binary with it before
+// each start, so an update that never gets going is put back (update.Guard).
+func guard(args []string) error {
+	fs := flags("guard")
+	dir := fs.String("dir", defaultDir(), "state directory")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	own, err := agent.StartPath()
+	if err != nil {
+		return err
+	}
+	exe, ok := strings.CutSuffix(own, ".previous")
+	if !ok {
+		return errors.New("guard: only the binary kept from before an update runs this")
+	}
+	back, err := update.Guard(*dir, exe, time.Now())
+	if back {
+		log.Printf("agent: the updated agent did not run; put the previous agent back")
 	}
 	return err
 }
@@ -181,9 +222,19 @@ func runAgent(ctx context.Context, dir string) error {
 	defer sp.Close()
 	engine := listener.New(cfg.Bind, agent.Sink(sp))
 	defer engine.Close() // runs before sp.Close: no event follows it
-	log.Printf("deceptionfield-agent %s running (manager %s, bind %s)", version, cfg.Manager, cfg.Bind)
-	err = agent.Run(ctx, cfg, wire.NewClient(cfg.Manager, nil), engine, sp)
-	log.Print("deceptionfield-agent stopping")
+	log.Printf("%s %s running (manager %s, bind %s)", name, version, cfg.Manager, cfg.Bind)
+	var ca []byte
+	if cfg.CAFile != "" {
+		path := cfg.CAFile
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(cfg.Dir, path)
+		}
+		if ca, err = wire.ReadCA(path); err != nil {
+			return fmt.Errorf("run: %w", err)
+		}
+	}
+	err = agent.Run(ctx, cfg, wire.NewClient(cfg.Manager, wire.HTTPClient(wire.Timeout, ca)), engine, sp)
+	log.Print(name + " stopping")
 	return err
 }
 
@@ -194,6 +245,9 @@ func service(args []string) error {
 	}
 	switch args[0] {
 	case "install", "run":
+		if runtime.GOOS == "linux" && args[0] == "install" {
+			return linuxInstall(args[1:])
+		}
 		fs := flags("service " + args[0])
 		dir := fs.String("dir", defaultDir(), "state directory")
 		if err := fs.Parse(args[1:]); err != nil {
@@ -213,6 +267,10 @@ func service(args []string) error {
 			return errUsage
 		}
 		op := map[string]func() error{"uninstall": winsvc.Uninstall, "start": winsvc.Start, "stop": winsvc.Stop}[args[0]]
+		if runtime.GOOS == "linux" {
+			do := map[string]func(string) error{"uninstall": linuxsvc.Uninstall, "start": linuxsvc.Start, "stop": linuxsvc.Stop}[args[0]]
+			op = func() error { return do(name) }
+		}
 		if err := op(); err != nil {
 			return err
 		}
@@ -220,6 +278,59 @@ func service(args []string) error {
 		return nil
 	}
 	return errUsage
+}
+
+// linuxInstall writes the systemd service, limited to what the decoys need,
+// and starts it. On a host that has one already it keeps its state directory.
+func linuxInstall(args []string) error {
+	fs := flags("service install")
+	dir := fs.String("dir", "", "state directory (default: the installed service's, else "+defaultDir()+")")
+	profiles := fs.Bool("profiles", os.Getenv("DF_AGENT_PROFILES") == "1",
+		"let it edit users' profiles, for bait in shell histories and SSH configs (or set DF_AGENT_PROFILES=1)")
+	unconfined := fs.Bool("unconfined", os.Getenv("DF_AGENT_UNCONFINED") == "1",
+		"run as root without limits, as before 0.2.4 (or set DF_AGENT_UNCONFINED=1)")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() > 0 {
+		return errUsage
+	}
+	if *dir == "" {
+		if *dir, _ = linuxsvc.Existing(name); *dir == "" {
+			*dir = defaultDir()
+		}
+	}
+	home, err := filepath.Abs(*dir)
+	if err != nil {
+		return fmt.Errorf("service install: %w", err)
+	}
+	cfg, err := state.Load(home)
+	if err != nil {
+		return fmt.Errorf("service install: not enrolled in %s: %w", home, err)
+	}
+	exe, err := agent.StartPath()
+	if err != nil {
+		return fmt.Errorf("service install: %w", err)
+	}
+	if err := linuxsvc.Install(linuxsvc.Options{Name: name, Exe: exe, Dir: home, Writable: decoyFolders(cfg.SharedDir),
+		Profiles: *profiles, Limited: !*unconfined, Quiet: name != defaultName}, os.Stdout); err != nil {
+		return fmt.Errorf("service install: %w", err)
+	}
+	return nil
+}
+
+// decoyFolders are where decoy files go. The agent makes /srv/share itself
+// when a plan puts a file there, which takes /srv until it exists.
+func decoyFolders(shared string) []string {
+	documents := "-" + filedecoy.Documents()
+	if _, err := os.Stat(filedecoy.Documents()); err != nil {
+		documents = "-" + filepath.Dir(filedecoy.Documents())
+	}
+	out := []string{documents}
+	if shared != "" {
+		out = append(out, "-"+shared)
+	}
+	return out
 }
 
 // serviceInstall registers this executable as the service. The service gets

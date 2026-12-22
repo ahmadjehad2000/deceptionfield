@@ -9,6 +9,7 @@ import (
 	"log"
 	"maps"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -323,8 +324,10 @@ func parseEvents(buf []byte) ([]fanEvent, error) {
 	return out, nil
 }
 
-// actorOf is who pid is: its command name and effective uid, as /proc has
-// them; names are not resolved. The event is read after the open, so a
+// actorOf is who pid is: its command name and its user, by name. The user is
+// the one who signed in, when the kernel knows (loginuid, which sudo and su
+// leave alone), with the one it acts as when they differ ("j.doe as root").
+// The event is read after the open, so a
 // process that has exited gives the pid only, and a pid reused in between
 // would name the new process: the pid is the one certain field.
 func actorOf(pid int) wire.Actor {
@@ -337,13 +340,32 @@ func actorOf(pid int) wire.Actor {
 		for _, line := range strings.Split(string(raw), "\n") {
 			if rest, ok := strings.CutPrefix(line, "Uid:"); ok {
 				if f := strings.Fields(rest); len(f) > 1 {
-					a.User = f[1] // real, effective, saved, fs: the effective uid
+					a.User = userName(f[1]) // real, effective, saved, fs: the effective uid
 				}
 				break
 			}
 		}
 	}
+	if raw, err := os.ReadFile(dir + "/loginuid"); err == nil && a.User != "" {
+		if id := strings.TrimSpace(string(raw)); id != "" && id != noLogin {
+			if name := userName(id); name != a.User {
+				a.User = name + " as " + a.User
+			}
+		}
+	}
 	return a
+}
+
+// noLogin is the loginuid of a process nobody signed in for: a service's.
+const noLogin = "4294967295"
+
+// userName is the account name of uid, or uid itself when this host has none
+// for it (a container's user, a directory the agent cannot ask).
+func userName(uid string) string {
+	if u, err := user.LookupId(uid); err == nil && u.Username != "" {
+		return u.Username
+	}
+	return uid
 }
 
 // folders is the identity of each decoy's folder. A folder that cannot be

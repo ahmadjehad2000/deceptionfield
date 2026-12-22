@@ -134,9 +134,18 @@ class AzureConnector(_Connector):
 class GcpConnector(_Connector):
     type: Literal["gcp"]
     project: Project
-    service_account_file: FilePath  # The service account's JSON key.
+    service_account_file: FilePath | None = None  # The service account's JSON key.
+    # Or no key at all: the service account of the Google Cloud machine this manager runs on. It is the manager's own,
+    # so whoever sets a connector to it lends that identity to a client's connector: Settings, so an MSSP admin only.
+    identity: Literal["metadata"] | None = None
     url: Url = "https://logging.googleapis.com"
     auth_url: Url = "https://oauth2.googleapis.com/token"
+
+    @model_validator(mode="after")
+    def one_identity(self):
+        if (self.service_account_file is None) == (self.identity is None):
+            raise ValueError("give service_account_file, or identity = \"metadata\" on a Google Cloud machine; one of them")
+        return self
 
 
 ConnectorConfig = TypeAdapter(Annotated[Union[AwsConnector, AzureConnector, GcpConnector],

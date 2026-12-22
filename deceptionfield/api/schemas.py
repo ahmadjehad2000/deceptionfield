@@ -503,6 +503,8 @@ class SensorStatusOut(Schema):
     backlog: int | None
     oldest_pending: datetime | None
     loss: dict | None
+    update: dict | None  # wire.UpdateStatus: how the last automatic update ended.
+    service: dict | None  # wire.ServiceLimits: {limited, profiles}; null but for a Linux agent from 0.2.4.
     problems: list[ProblemOut]
 
 

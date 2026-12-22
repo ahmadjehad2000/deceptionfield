@@ -48,6 +48,9 @@ const (
 	MaxBytes = 64 << 20
 	// MaxStarts is how many starts the new binary gets without a sync.
 	MaxStarts = 3
+	// GuardStarts is how many starts the previous binary allows the new one:
+	// one more than MaxStarts, so a new one that runs decides for itself.
+	GuardStarts = MaxStarts + 1
 	// RollbackAfter is how long the new binary gets to sync once.
 	RollbackAfter = 5 * time.Minute
 	stateFile     = "update.json"
@@ -97,6 +100,7 @@ type State struct {
 	To      string    `json:"to"`
 	At      time.Time `json:"at"`
 	Starts  int       `json:"starts"`
+	Guarded int       `json:"guarded,omitempty"` // starts the previous binary has seen (Guard)
 	Pending bool      `json:"pending"`
 	Result  string    `json:"result,omitempty"` // updated, rolled-back or failed
 	Reason  string    `json:"reason,omitempty"`
@@ -178,6 +182,27 @@ func Overdue(dir, exe string, deadline, now time.Time) error {
 		return err
 	}
 	return rollback(dir, exe, s, "no sync within 5 minutes")
+}
+
+// Guard is run by the previous binary before each start of the new one (the
+// systemd unit's ExecStartPre). Started counts starts too, but only a new
+// binary that gets that far: one that dies before it would be started forever.
+// Past GuardStarts, or RollbackAfter, the previous binary puts itself back; it
+// reports whether it did.
+func Guard(dir, exe string, now time.Time) (bool, error) {
+	s, ok, err := Load(dir)
+	if err != nil || !ok || !s.Pending {
+		return false, err
+	}
+	s.Guarded++
+	if s.Guarded <= GuardStarts && now.Sub(s.At) <= RollbackAfter {
+		return false, save(dir, s)
+	}
+	err = rollback(dir, exe, s, fmt.Sprintf("the new agent did not run after %d starts", s.Guarded-1))
+	if errors.Is(err, ErrRestart) {
+		return true, nil
+	}
+	return false, err
 }
 
 // Synced marks a pending update done after the first successful sync.

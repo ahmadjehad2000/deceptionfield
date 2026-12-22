@@ -104,6 +104,13 @@ class UpdateStatus(Contract):
     at: AwareDatetime
 
 
+class ServiceLimits(Contract):
+    """How an agent's Linux service is confined (docs/agent.md): `limited` to what its decoys need, or root without
+    limits; and whether it may edit users' `profiles`. Sent only once the sync answer said `service`."""
+    limited: bool
+    profiles: bool
+
+
 class CaptureUpload(Contract):
     """One packet slice an agent captured around an event (packets.receive)."""
     event: UUID
@@ -148,6 +155,7 @@ class Report(Contract):
     watch: WatchState | None = None
     health: Health | None = None
     update: UpdateStatus | None = None
+    service: ServiceLimits | None = None  # How the agent's Linux service is confined; sent once the answer said so.
     # What the decoys drew from the persona seed (persona.py), for the console.
     persona: dict[Annotated[str, Field(pattern=r"^[a-z_]{1,16}$")], Annotated[str, Field(max_length=120)]] | None = Field(
         default=None, max_length=12)
@@ -340,6 +348,7 @@ def wire(request, operation):
                                  "detail": capture.VERSION,  # The newest contracts.Detail an event may carry.
                                  "health": True,  # The report may carry Health.
                                  "updates": True,  # The report may carry UpdateStatus.
+                                 "service": True,  # The report may carry ServiceLimits.
                                  "uploads": True,  # Files written to the SMB decoy go to /wire/uploads/.
                                  "persona": persona.seed_for(sensor),  # Who its decoys say they are.
                                  # Decoys may ask the self-hosted model for replies (replies.py).

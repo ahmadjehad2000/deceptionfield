@@ -56,9 +56,11 @@ func Info() wire.AgentInfo {
 
 func capabilities() []string {
 	out := append([]string(nil), Capabilities...)
-	out = append(out, crumbs.Capability)
-	if crumbs.SystemRegistry() != nil {
-		out = append(out, crumbs.RegistryCapability)
+	if crumbs.CanEdit() {
+		out = append(out, crumbs.Capability)
+		if crumbs.SystemRegistry() != nil {
+			out = append(out, crumbs.RegistryCapability)
+		}
 	}
 	if canBindPrivileged() {
 		out = append(out, privilegedPorts)

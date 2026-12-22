@@ -6,11 +6,19 @@ import (
 	"time"
 )
 
-const (
-	// Name is the service name; DisplayName is what services.msc shows.
+// Name is the service name; DisplayName is what services.msc shows. Rename
+// changes them for a program installed under a name of its own.
+var (
 	Name        = "DeceptionfieldAgent"
 	DisplayName = "Deception Field agent"
 	Description = "Serves Deception Field decoys on this host and reports their use to the manager."
+)
+
+// Rename gives the service the program's own name, which then says nothing of
+// what it is.
+func Rename(name string) { Name, DisplayName, Description = name, name, name }
+
+const (
 	// LegacyTask is the scheduled task that ran the agent before the
 	// service; Install removes it once the service is registered.
 	LegacyTask = "Deceptionfield Agent"

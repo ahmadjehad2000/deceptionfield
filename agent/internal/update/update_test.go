@@ -289,3 +289,47 @@ func TestRollbackWithoutPreviousFails(t *testing.T) {
 		t.Fatalf("report = %+v", r)
 	}
 }
+
+// A new binary that dies before it can count its own starts is put back by the
+// one before it; one that runs is left alone.
+func TestGuardPutsBackAnUpdateThatNeverRuns(t *testing.T) {
+	dir := t.TempDir()
+	exe := filepath.Join(dir, "deceptionfield-agent")
+	now := time.Now()
+	setup := func(pending bool) {
+		os.WriteFile(exe, []byte("new"), 0o755)                  // #nosec G306
+		os.WriteFile(exe+".previous", []byte("previous"), 0o755) // #nosec G306
+		if err := save(dir, State{From: "0.2.4", To: "0.2.5", At: now, Pending: pending}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setup(true)
+	for i := range GuardStarts {
+		if back, err := Guard(dir, exe, now); back || err != nil {
+			t.Fatalf("start %d: %v %v", i, back, err)
+		}
+	}
+	back, err := Guard(dir, exe, now)
+	if !back || err != nil {
+		t.Fatalf("%v %v", back, err)
+	}
+	if raw, _ := os.ReadFile(exe); string(raw) != "previous" {
+		t.Fatalf("the binary is %q", raw)
+	}
+	if r := Report(dir); r == nil || r.State != "rolled-back" || !Refused(dir, "0.2.5") {
+		t.Fatalf("%+v", r)
+	}
+	setup(false)
+	for range 10 {
+		if back, err := Guard(dir, exe, now); back || err != nil {
+			t.Fatalf("a finished update: %v %v", back, err)
+		}
+	}
+	setup(true)
+	if back, _ := Guard(dir, exe, now.Add(RollbackAfter+time.Second)); !back {
+		t.Fatal("an update past its time was left")
+	}
+	if back, err := Guard(t.TempDir(), exe, now); back || err != nil {
+		t.Fatalf("with no update: %v %v", back, err)
+	}
+}

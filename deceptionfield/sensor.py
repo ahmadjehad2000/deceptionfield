@@ -460,6 +460,15 @@ class Engine:
                     for key in listeners}
         return {key: {k: v for k, v in state.items() if k != "reason" or v} for key, state in states.items()}
 
+    def trust(self):
+        """What the manager's certificate is checked against: the public authorities, and with `ca_file` (a PEM file
+        beside sensor.toml) a private one as well."""
+        if not self.config.get("ca_file"):
+            return True
+        context = ssl.create_default_context()
+        context.load_verify_locations(cafile=self.base/self.config["ca_file"])
+        return context
+
     async def loop(self):
         receivers = [url.rstrip("/") for url in [self.config["manager"], *self.config.get("manager_fallbacks", [])]]
         host_profile = dict(interval=self.config.get("interval",1), max_events=self.spool.capacity,
@@ -505,7 +514,7 @@ class Engine:
         if cached:
             await self.reconcile(cached)
             self.detail = cached.get("detail", 0) >= capture.VERSION
-        async with httpx.AsyncClient(timeout=4,trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=4,trust_env=False,verify=self.trust()) as client:
             while True:
                 try:
                     token = (self.base/self.config["credential_file"]).read_text().strip()
