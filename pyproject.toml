@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "deceptionfield"
-version = "0.2.4rc2"
+version = "0.2.4"
 description = "Open-source, self-hosted deception platform for MSSPs and security teams: decoys, canary tokens and tripwires that raise one incident per intrusion"
 license = "AGPL-3.0-only"
 requires-python = ">=3.12,<3.13"

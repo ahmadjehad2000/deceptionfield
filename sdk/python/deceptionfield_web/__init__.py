@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qsl
 
-__version__ = "0.2.4rc2"
+__version__ = "0.2.4"
 __all__ = ["Trap", "WSGIMiddleware", "ASGIMiddleware", "DjangoMiddleware"]
 
 FORM_MAX = 65536  # Bytes of a URL-encoded form the middleware reads to look for the honey field.

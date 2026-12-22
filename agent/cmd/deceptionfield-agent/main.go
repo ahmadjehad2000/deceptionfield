@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/agent"
+	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
 	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
@@ -311,6 +312,10 @@ func linuxInstall(args []string) error {
 	exe, err := agent.StartPath()
 	if err != nil {
 		return fmt.Errorf("service install: %w", err)
+	}
+	if !*profiles && !*unconfined && crumbs.Placed(home) {
+		*profiles = true // Without it the bait there could never be taken off again.
+		fmt.Println("bait is placed in users' profiles on this host: the service may go on writing there")
 	}
 	if err := linuxsvc.Install(linuxsvc.Options{Name: name, Exe: exe, Dir: home, Writable: decoyFolders(cfg.SharedDir),
 		Profiles: *profiles, Limited: !*unconfined, Quiet: name != defaultName}, os.Stdout); err != nil {

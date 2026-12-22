@@ -46,14 +46,14 @@ Deceptionfield gives you that signal without a vendor, a cloud account or a per-
 
 ## New in 0.2.4
 
-0.2.4rc2 is a release candidate: read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) (or [from 0.2.4rc1](CHANGELOG.md#upgrading-from-024rc1)) and [what is left before 0.2.4](#before-024) before you put it in front of clients.
+**0.2.4 is out.** An MSSP ran its release candidate at a customer and sent back 21 gaps; all are closed ([what changed](CHANGELOG.md#024)). Upgrading? Read the notes [from 0.2.4rc2](CHANGELOG.md#upgrading-from-024rc2) or [from 0.2.3](CHANGELOG.md#upgrading-from-023), and [what is not verified on real systems yet](#not-yet-verified-on-real-systems).
 
-- **Catch lateral movement, not just a touch.** [29 protocol decoys](docs/protocol-decoys.md), including SMB, RDP, LDAP, SQL Server, PostgreSQL, Docker, Elasticsearch and fake Ollama and OpenAI-compatible servers; [breadcrumbs](docs/breadcrumbs.md) that lead to them; [decoy hosts](docs/decoy-hosts.md) on Linux, Windows and macOS, IPv4 and IPv6; and [poisoner detection](docs/name-poisoning.md).
+- **Catch lateral movement, not just a touch.** [30 protocol decoys](docs/protocol-decoys.md), including SSH, SMB, RDP, LDAP, SQL Server, PostgreSQL, Docker, Elasticsearch and fake Ollama and OpenAI-compatible servers; [breadcrumbs](docs/breadcrumbs.md) that lead to them; [decoy hosts](docs/decoy-hosts.md) on Linux, Windows and macOS, IPv4 and IPv6; and [poisoner detection](docs/name-poisoning.md).
 - **Keep what the intruder did.** [Research capture](docs/research.md) on by default, [session replay](docs/session-replay.md), [payloads fetched through Tor](docs/payload-fetching.md) and opt-in [packet capture](docs/packet-capture.md).
-- **Decoys that pass a second look.** A [persona](docs/fingerprinting.md) per deployment, our own fingerprint suite in CI, an optional tarpit, and [replies from a self-hosted model](docs/llm-replies.md).
+- **Decoys that pass a second look.** A [persona](docs/fingerprinting.md) per deployment, or [one per address](docs/fingerprinting.md#several-servers-on-one-agent) so one agent looks like a rack of servers, our own fingerprint suite in CI, an optional tarpit, and [replies from a self-hosted model](docs/llm-replies.md).
 - **Work it as a team.** Assignees, notes, expected sources, [sources across clients](docs/sources.md), [campaigns](docs/campaigns.md), [insights](docs/insights.md), [YAML detections](docs/detections.md) and fourteen [playbook packs](docs/playbook-packs.md).
-- **Run it from the console.** Every setting in [Settings](docs/configuration.md), [a second factor](docs/sign-in.md) for every account, [scheduled backups, an install health page and a diagnostics bundle](docs/backups.md), agents that [update themselves](docs/agent.md), and [reachable tokens](docs/reachability.md) through Caddy or a Cloudflare tunnel.
-- **Share by pull only.** [Firewall blocklists, a MISP feed, Suricata rules and Prometheus metrics](docs/feeds.md), and a [Microsoft Sentinel](docs/notifications.md#microsoft-sentinel) destination.
+- **Run it from the console.** Every setting in [Settings](docs/configuration.md), [a second factor](docs/sign-in.md) for every account, [scheduled backups, an install health page and a diagnostics bundle](docs/backups.md), agents that [update themselves](docs/agent.md) and run [with only the rights their decoys need](docs/agent.md#the-linux-service), and [reachable tokens](docs/reachability.md) through Caddy or a Cloudflare tunnel.
+- **Share by pull only.** [Firewall blocklists, a MISP feed, Suricata rules and Prometheus metrics](docs/feeds.md), a [Microsoft Sentinel](docs/notifications.md#microsoft-sentinel) destination and [Wazuh rules](docs/wazuh.md).
 
 ## Pick your path
 
@@ -161,9 +161,9 @@ Not ready to deploy? `DF_DEMO=1` at install fills the console with two demo clie
 
 | | |
 |---|---|
-| **Protocol decoys** | A sensor or the agent serves [29 decoys](docs/protocol-decoys.md) that speak just enough of a protocol to read who signs in: SMB, RDP, LDAP, SQL Server, MySQL, PostgreSQL, MongoDB, Redis, Elasticsearch, Memcached, the Docker and Kubernetes APIs, Telnet, FTP, SMTP, POP3, SNMP, VNC, Git, MQTT, SIP, IPP printers, DICOM and HL7, ADB, TR-069, and Ollama, OpenAI-compatible and ComfyUI model servers. A Windows domain account on a fake file server is `decoy-lateral-movement`, with its domain, workstation and tool (impacket, NetExec, smbclient). A challenge-response is tested against your planted passwords and never stored. |
+| **Protocol decoys** | A sensor or the agent serves [30 decoys](docs/protocol-decoys.md) that speak just enough of a protocol to read who signs in: SSH, SMB, RDP, LDAP, SQL Server, MySQL, PostgreSQL, MongoDB, Redis, Elasticsearch, Memcached, the Docker and Kubernetes APIs, Telnet, FTP, SMTP, POP3, SNMP, VNC, Git, MQTT, SIP, IPP printers, DICOM and HL7, ADB, TR-069, and Ollama, OpenAI-compatible and ComfyUI model servers. A Windows domain account on a fake file server is `decoy-lateral-movement`, with its domain, workstation and tool (impacket, NetExec, smbclient). A challenge-response is tested against your planted passwords and never stored. |
 | **Decoy hosts and poisoner detection** | The agent claims [addresses no device has](docs/decoy-hosts.md), IPv4 and IPv6, on Linux, Windows and macOS: a sweep or a scan that reaches one is an incident. Every agent asks the LAN for [names that do not exist](docs/name-poisoning.md): an answer means Responder or another LLMNR, NetBIOS or mDNS poisoner. |
-| **Breadcrumbs** | [Credentials planted on endpoints](docs/breadcrumbs.md), each copy with its own password, that lead to a decoy: FileZilla, MySQL, SMB, Git and Redis files, `.rdp` files, PuTTY and WinSCP sessions, a marked block in `~/.ssh/config` and marked lines in shell history. Every edit is recorded and removed exactly on withdrawal. |
+| **Breadcrumbs** | [Credentials planted on endpoints](docs/breadcrumbs.md), each copy with its own password, on the agents and accounts you choose, that lead to a decoy: FileZilla, MySQL, SMB, Git and Redis files, `.rdp` files, PuTTY and WinSCP sessions, a marked block in `~/.ssh/config` and marked lines in shell history. Every edit is recorded and removed exactly on withdrawal. |
 | **Decoys on endpoints** | One Go agent for Windows, Linux and macOS places decoy files, aged and owned like real ones, and reports when one is changed, renamed, deleted or opened, with the user and process behind it. Deploy it with a one-time token or through your RMM. It follows the manager's version, checks the signature and rolls back a bad update. |
 | **Canary tokens** | Links, DNS names and [files](docs/canaries.md#file-tokens) you plant where no agent can go: Word, Excel and PDF documents, a QR code, a Windows folder, a WireGuard profile, a MySQL dump, a kubeconfig with its own decoy API, and an email address. [Reachable](docs/reachability.md) from anywhere through the bundled Caddy or a Cloudflare tunnel, with a self-test. |
 | **Web app traps** | A [middleware](docs/web-deception.md) for Python and Node puts decoy routes, a honey cookie and a hidden form field inside your own web application. |
@@ -214,7 +214,7 @@ The manager and the database have no route to the internet. Only the workers sen
 You need Linux with Docker (Compose v2) and curl.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.2/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4/install.sh | sh
 ```
 
 The installer pulls the signed image, starts PostgreSQL, the manager, the workers, a sensor and the backup service in `~/deceptionfield`, bound to `127.0.0.1`, and prints a one-time setup code:
@@ -248,11 +248,11 @@ docker compose up -d
 
 From 0.2.3, every local account sets a second factor at its next sign-in, research capture becomes the default, and settings move into the console (values in `manager.toml` keep working, as pins). Agents from 0.2.3 keep running; replace their binary once to get the new decoys, and from then on they update themselves. Read [Upgrading from 0.2.3](CHANGELOG.md#upgrading-from-023) first.
 
-## Before 0.2.4
+## Not yet verified on real systems
 
-No known defect is open. 0.2.4rc2 fixes everything 0.2.4rc1's end-to-end testing found, and running the real install, backup and restore, Let's Encrypt (against its test server), Suricata, Samba, MISP's library and a self-hosted model in containers found four more, also fixed ([verification](docs/verification.md)).
+No known defect is open. 0.2.4 was upgraded in place from 0.2.4rc2 with its data, and every gap an MSSP reported from running that release was shown on the old version and shown closed on the new one, with the real clients and systems concerned: MySQL and MariaDB, OpenSSH, Wazuh, Samba, systemd ([verification](docs/verification.md)).
 
-What is left is checking it on real systems, with [the runbooks](docs/verification.md#on-your-own-systems-the-checks-before-024): Let's Encrypt and a Cloudflare tunnel on a public server, agent updates through the Windows service and launchd, decoy hosts on a live LAN, macOS file-open detection, registry breadcrumbs, Microsoft Sentinel in Azure, MISP and firewalls pulling the feeds, a hardware security key, and managers on hosts of their own.
+*Final* does not mean everything was tried everywhere. Ten checks need systems a container or a CI runner cannot stand in for, and [have a runbook each](docs/verification.md#on-your-own-systems-what-is-not-verified-yet): Let's Encrypt and a Cloudflare tunnel on a public server, agent updates through the Windows service and launchd, decoy hosts on a live LAN, macOS file-open detection, registry breadcrumbs for real users, Microsoft Sentinel in Azure, MISP and firewalls pulling the feeds, a hardware security key, and managers on hosts of their own. If you run one, tell us what you saw.
 
 ## Roadmap
 

@@ -430,7 +430,7 @@ def test_mssp_002_018_019_a_record_says_who_where_and_what():
     import inspect
 
     from deceptionfield import export, services
-    source = inspect.getsource(export.record)
+    source = inspect.getsource(export.record) + inspect.getsource(export._actor)
     assert all(f'"{key}"' in source for key in ("actor", "planted", "token", "finding"))
     assert "stolen from" in inspect.getsource(services.titled) and "token_of" in inspect.getsource(services.titled)
 

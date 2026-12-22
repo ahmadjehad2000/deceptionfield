@@ -164,9 +164,17 @@ func limitsIn(status string) bool {
 	return noNew && bounded
 }
 
-// alone reports whether a folder holds only this program and what an update
-// keeps beside it.
+// shared are the folders many programs are installed in. One is never the
+// agent's own, even while nothing else is there yet.
+var shared = map[string]bool{"/bin": true, "/sbin": true, "/usr/bin": true, "/usr/sbin": true, "/usr/local/bin": true,
+	"/usr/local/sbin": true, "/usr/local/lib": true, "/opt": true, "/root": true, "/tmp": true, "/": true}
+
+// alone reports whether a folder is the program's own: not a shared one, and
+// holding only it and what an update keeps beside it.
 func alone(exe string) bool {
+	if shared[filepath.Dir(exe)] {
+		return false
+	}
 	entries, err := os.ReadDir(filepath.Dir(exe))
 	if err != nil {
 		return false

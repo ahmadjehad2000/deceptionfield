@@ -50,10 +50,10 @@ def test_deploy_creates_prefixed_site_sensor_and_revision(tenants, monkeypatch, 
     assert {item["owner"] for item in manifest["placements"]} == {"A"}
     assert body["try_path"] == manifest["placements"][0]["path"]
     assert body["command"] == (
-        'docker run --rm --user 0 --entrypoint sh -v "$PWD/sensor:/s" ghcr.io/ahmadjehad2000/deceptionfield:0.2.4-rc.2 '
+        'docker run --rm --user 0 --entrypoint sh -v "$PWD/sensor:/s" ghcr.io/ahmadjehad2000/deceptionfield:0.2.4 '
         "-c 'chown -R 10001:10001 /s && chmod 700 /s && chmod 600 /s/sensor.key' && "
         "docker run -d --name df-a-hq-net --restart unless-stopped "
-        '-p 18721:18721 -v "$PWD/sensor:/sensor" ghcr.io/ahmadjehad2000/deceptionfield:0.2.4-rc.2 '
+        '-p 18721:18721 -v "$PWD/sensor:/sensor" ghcr.io/ahmadjehad2000/deceptionfield:0.2.4 '
         "--config /sensor/sensor.toml sensor")
     event = AuditEvent.objects.get(action="sensor.enroll", client_id="a", target_id="a-hq-net")
     assert event.actor == "admin_a"
@@ -75,7 +75,7 @@ def test_the_sensor_image_is_an_image_reference_and_is_quoted(tenants, monkeypat
     from deceptionfield import config
     with pytest.raises(ValueError, match="image reference"):
         config.save("boss", "sensor_image", image)
-    for good in ("ghcr.io/owner/name:0.2.4-rc.2", "localhost:5000/df", "df@sha256:" + "a" * 64, ""):
+    for good in ("ghcr.io/owner/name:0.2.4", "localhost:5000/df", "df@sha256:" + "a" * 64, ""):
         config.save("boss", "sensor_image", good)
     monkeypatch.setitem(settings.CONFIG, "sensor_image", image)  # A host value is not checked: it is quoted.
     command = deploy(tenants.users["admin_a"]).json()["command"]

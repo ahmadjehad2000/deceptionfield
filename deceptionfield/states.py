@@ -2,6 +2,7 @@
 
 A leaf module: it imports nothing from the project, so both can import it without a cycle.
 """
+import re
 
 STATES = ("open", "acknowledged", "resolved")
 EVENTS = ("acknowledge", "resolve", "reopen")
@@ -16,11 +17,18 @@ def source_user(actor: dict | None) -> str:
     return "" if user is None else str(user)[:120]
 
 
+def repeats(actor: dict | None) -> int | None:
+    """How many more times a decoy file was opened, when `actor` is an agent's summary of that (`+4 more` where a
+    program's name would be); None for a person or a program."""
+    found = re.fullmatch(r"\+(\d{1,9}) more", str((actor or {}).get("process") or ""))
+    return int(found[1]) if found else None
+
+
 def source_process(actor: dict | None) -> dict:
     """The program an observation's `actor` names, as OCSF's `actor.process`: {name, pid}, each only when known."""
     actor = actor or {}
     out = {}
-    if actor.get("process") is not None:
+    if actor.get("process") is not None and repeats(actor) is None:
         out["name"] = str(actor["process"])[:120]
     if isinstance(actor.get("pid"), int):
         out["pid"] = actor["pid"]

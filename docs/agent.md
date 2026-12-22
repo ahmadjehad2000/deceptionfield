@@ -63,7 +63,7 @@ deceptionfield-agent service install [--dir DIR] [--profiles] [--unconfined]
 deceptionfield-agent service start | stop | uninstall
 ```
 
-**An agent installed before 0.2.4** updates its program by itself, but not its service. Run `sudo deceptionfield-agent service install` once on the host: it keeps the enrolment, moves the program to a folder of its own, and restarts with the limits. The **Status** tab shows **Service**: *Limited to its decoys*, or *Root without limits*. Run it again after you change `shared_dir`.
+**An agent installed before 0.2.4** updates its program by itself, but not its service. Run `sudo deceptionfield-agent service install` once on the host: it keeps the enrolment, moves the program to a folder of its own, and restarts with the limits. If bait is in users' profiles already, it may go on writing there, so that the bait can be taken off again. The **Status** tab shows **Service**: *Limited to its decoys*, or *Root without limits*. Run it again after you change `shared_dir`.
 
 `service uninstall` stops the service and removes its unit; the enrolment and the program stay.
 

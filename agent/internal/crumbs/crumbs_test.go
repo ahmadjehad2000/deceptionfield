@@ -283,6 +283,40 @@ func TestASignedOutUsersSessionIsRemovedWhenTheyReturn(t *testing.T) {
 	}
 }
 
+// A service limited after bait was placed cannot write in home folders: what
+// it cannot take off stays on record, and goes once it can.
+func TestBaitThatCannotBeRemovedStaysOnRecord(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("folder modes")
+	}
+	home, dir := t.TempDir(), t.TempDir()
+	history := filepath.Join(home, ".bash_history")
+	os.WriteFile(history, []byte("ls\n"), 0o600)
+	profiles := func() []Profile { return []Profile{{Name: "a", Home: home, UID: -1, GID: -1}} }
+	m := New(dir, profiles, nil)
+	m.Reconcile([]Edit{{ID: "h", Kind: "history", Content: `{"unix":["ssh deploy@10.0.0.9"],"powershell":["x"]}`}})
+	if !Placed(dir) {
+		t.Fatal("nothing on record")
+	}
+	// A folder in the file's place refuses even root, as a read-only one does.
+	held := history + ".held"
+	os.Rename(history, held)
+	os.Mkdir(history, 0o700)
+	m.Reconcile(nil)
+	if !Placed(dir) {
+		t.Fatal("the record of bait that is still there was dropped")
+	}
+	os.Remove(history)
+	os.Rename(held, history)
+	New(dir, profiles, nil).Reconcile(nil) // After a restart, even.
+	if raw, _ := os.ReadFile(history); string(raw) != "ls\n" || Placed(dir) {
+		t.Fatalf("%q, still on record: %v", raw, Placed(dir))
+	}
+	if Placed(t.TempDir()) {
+		t.Fatal("a host without a ledger")
+	}
+}
+
 // Bait goes to the accounts named, or to all but those named, and when that
 // changes every file returns to what its owner had, byte for byte.
 func TestEditsGoToTheAccountsNamed(t *testing.T) {

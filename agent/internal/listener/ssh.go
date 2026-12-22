@@ -37,9 +37,9 @@ import (
 // shell that records an intruder is Cowrie's work (docs/research.md).
 //
 // It offers only what it can do. Recent OpenSSH releases also offer a
-// post-quantum key exchange, ChaCha20-Poly1305 and UMAC, which the standard
+// post-quantum exchange, the ChaCha20 cipher and UMAC, which the standard
 // library lacks: a specialist who compares lists sees an sshd whose
-// administrator removed them (docs/fingerprinting.md).
+// administrator removed them (docs/protocol-decoys.md).
 
 const (
 	sshLife     = 120 * time.Second // sshd's LoginGraceTime

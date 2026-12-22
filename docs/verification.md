@@ -105,6 +105,23 @@ here used an account, so anyone can repeat it.
 | govulncheck in source mode (VER-018) | govulncheck v1.11.0, still the newest | `govulncheck ./...` on the agent | Still fails to type-check Go 1.27's standard library; CI keeps binary mode on the five agent builds |
 | Registry breadcrumbs (VER-007) | The Windows CI runner | `TestRealRegistrySessionsArePlacedAndWithdrawnWithoutATrace`: a PuTTY and a WinSCP session placed in the current user's own hive, read back, withdrawn, every key on their paths compared before and after | Runs in CI's `windows-latest` agent job from 0.2.4rc2 |
 
+## The gaps an MSSP reported, before and after (0.2.4)
+
+Run on 2026-12-22 on a Linux host with 4 vCPU. One enrolled agent (Ubuntu 24.04 with systemd in a container, seven addresses on one interface, 28 listeners, decoy files, breadcrumbs) on 0.2.4rc2 and its own manager; the same questions asked of it, the manager upgraded in place, and the questions asked again.
+
+| Check | Run against | What was exercised | Result |
+|---|---|---|---|
+| Upgrade in place | 0.2.4rc2's manager and agent | Migrations on the database with its data, then only the manager restarted | The agent updated itself five seconds after the manager was back, under its limits as before, on the same plan revision and persona, with every listener up and nothing lost |
+| UDP decoys on several addresses | Connected UDP sockets, `nmap -sU` | OPTIONS to four addresses, a REGISTER right after | rc2 answered on one address and dropped the REGISTER; 0.2.4 answers on all, from the address asked |
+| MySQL sign-in | The `mysql` clients of 8.0 and 8.4, MariaDB's 10.11 | Sign-in with and without TLS, then queries | Signed in with `caching_sha2_password` or `mysql_native_password`, as the claimed version does |
+| SSH decoy | OpenSSH 9.6p1, hydra 9.5, nmap 7.94, sshpass, libssh and libssh2 | Every key exchange, host key, cipher and MAC offered; a password list; `ssh2-enum-algos`, `ssh-hostkey`, `ssh-auth-methods` | All understood it as OpenSSH, none got in, every password was recorded. Half a million fuzzed conversations without a panic |
+| Limited agent service | systemd 255 | Every listener, file watching, decoy hosts, packet capture, self-update and the roll back of a build that dies at start | All work; `systemd-analyze security` 2.9 (OK), 9.6 (UNSAFE) before. Other distributions were not tried |
+| Planted share password | Samba's `smbclient` 4.19 | The password read from the placed file, used on the SMB decoy | `breadcrumb-followed`, critical, naming the host it was stolen from |
+| Ten minutes without a manager | The same agent, restarted halfway | 40 sign-ins with a user name each while the manager was down | All 40 arrived within a minute of its return, none twice, as one incident. The manager was away for 9 minutes 26 seconds |
+| Rolling back | 0.2.4rc2's manager on the backup taken before the upgrade, the agent left at 0.2.4 | Restore, start, every decoy asked again | Failed at first: the agent went on sending what 0.2.4 had asked for, and rc2 refused every report. Fixed: it is refused once, falls back and is healthy without a restart |
+| Wazuh rules | `wazuh/wazuh-manager:4.14.1` | The records of every kind through `wazuh-logtest` | One alert an incident; health records alert ([Wazuh](wazuh.md)) |
+| Google Cloud identity | A stand-in for the metadata server | The token request, its header, a server that is none | Passed. **Not run on Google Cloud** |
+
 ### What these runs changed
 
 | Found by | What was wrong | Now |
@@ -165,7 +182,7 @@ Facts the runs established that an operator should know:
 - **Google Cloud** writes a read call by a service account to the Data Access audit log, which is off until it
   is enabled for the service.
 
-## On your own systems: the checks before 0.2.4
+## On your own systems: what is not verified yet
 
 What a container or a hosted CI runner cannot do needs a real machine. Each list below is for one system; run it
 top to bottom and send back the lines marked **Paste back**. Use throwaway accounts and names: everything here can be
@@ -177,7 +194,7 @@ Needs a VPS (2 vCPU, 4 GB) with ports 80 and 443 open, Docker with Compose, and 
 Cloudflare part, a Cloudflare account with the name on it.
 
 1. Point an A record, for example `df.example.com`, at the server. Then install with automatic HTTPS:
-   `curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4-rc.2/install.sh | DF_PUBLIC_HOST=df.example.com DF_PROFILE=research sh`
+   `curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.4/install.sh | DF_PUBLIC_HOST=df.example.com DF_PROFILE=research sh`
 2. Finish the setup in the console (through an SSH tunnel to port 19720), then **Settings, Reachability, Run the self-test**.
    **Paste back:** the self-test result, and `echo | openssl s_client -connect df.example.com:443 -servername df.example.com 2>/dev/null | openssl x509 -noout -issuer -dates`.
 3. From another machine: make a URL token in the console and open it with `curl`. **Paste back:** the source address the

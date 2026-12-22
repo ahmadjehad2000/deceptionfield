@@ -274,6 +274,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			// Not transient, but retrying is the only way to recover once the
 			// manager is upgraded; back off rather than exit and crash-loop.
 			log.Printf("agent: manager refused the report as outside its contract (%v); check agent and manager versions", err)
+			s.plain()
 			failures++
 			wait = l.backoff(failures)
 			if err := updates.overdue(); err != nil {
@@ -379,6 +380,13 @@ type surfaces struct {
 	// set once the manager sends one, which is when it takes the summary.
 	persona       wire.PersonaSeed
 	reportPersona bool
+}
+
+// plain makes the next reports what every manager takes, until an answer says
+// again what else this one does. A manager put back to an older release does
+// not take what the newer one asked for, and would refuse every report.
+func (s *surfaces) plain() {
+	s.health, s.reportUpdate, s.reportPersona, s.reportService, s.reportIdentities = false, false, false, false, false
 }
 
 // applyPersona gives the engine the manager's persona, or one seeded from the

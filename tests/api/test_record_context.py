@@ -123,3 +123,12 @@ def test_what_is_shared_outside_never_holds_a_host_or_a_label():
     for path in (root / "feeds.py", root / "intelligence.py", *(root / "ai").glob("*.py")):
         text = path.read_text("utf-8")
         assert "finding.title" not in text and '"findings__title"' not in text, path.name
+
+
+def test_the_count_of_further_openings_is_no_programs_name():
+    """An agent sums up a file read many times as `+4 more` in place of a program; a SIEM read that as one."""
+    from deceptionfield import export, ocsf, states
+    assert export._actor({"process": "+4 more"}) == {"repeats": 4} and states.source_process({"process": "+4 more"}) == {}
+    for actor in ({"process": "cat", "pid": 7}, {"user": "j.doe"}, {"process": "+x more"}):
+        assert export._actor(actor) == {"actor": actor}
+    assert export._actor(None) == {} == export._actor({}) and ocsf.source_process is states.source_process

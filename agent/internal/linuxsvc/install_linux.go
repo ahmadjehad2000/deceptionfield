@@ -99,6 +99,8 @@ func ownFolder(exe, name string) (string, error) {
 	if err := os.Rename(to+".new", to); err != nil {
 		return "", err
 	}
+	os.Rename(real+".previous", to+".previous") // What an update kept goes along; without one there is nothing to move.
+	os.Remove(real + ".failed")
 	link := real + ".link"
 	os.Remove(link)
 	if err := os.Symlink(to, link); err != nil {

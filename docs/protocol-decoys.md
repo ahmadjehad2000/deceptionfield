@@ -64,7 +64,7 @@ From 0.2.4 an agent serves an SSH decoy itself (`{"id": "ssh", "protocol": "ssh"
 - **It is a sign-in decoy, not a shell.** With any capture level every password and key is refused, and there is no code behind it that could open a session. For whole sessions use [Cowrie](research.md#ssh-cowrie), which the Docker sensor serves as `ssh`.
 - It claims the persona's OpenSSH release, and keeps an RSA, an ECDSA and an Ed25519 host key of its own per persona in the agent's state folder, so a scanner that remembers host keys sees the same server after a restart. A `banner` such as `SSH-2.0-OpenSSH_8.4p1 Debian-5+deb11u3` names another release.
 - A wrong password takes about two seconds, as it does with PAM. A connection lasts two minutes at most.
-- **What a specialist can tell:** the decoy offers no post-quantum key exchange, ChaCha20-Poly1305 or UMAC, which recent OpenSSH offers by default. It reads as an sshd whose administrator limited its algorithms. `nmap`, `hydra` and OpenSSH itself take it for the real one.
+- **What a specialist can tell:** three things that recent OpenSSH offers by default are missing: the post-quantum exchange, the ChaCha20 cipher and the UMAC codes. It reads as an sshd whose administrator limited its algorithms. `nmap`, `hydra` and OpenSSH itself take it for the real one.
 - **The host's own sshd** has port 22 on most Linux hosts. Serve the decoy on addresses the real one does not use (`listen_on`, with `ListenAddress` in `sshd_config`), on a [decoy host's address](decoy-hosts.md), or on another port that the breadcrumb names.
 
 ## Ports

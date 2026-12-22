@@ -1,6 +1,6 @@
 [project]
 name = "deceptionfield-web"
-version = "0.2.4rc2"
+version = "0.2.4"
 description = "Decoy routes, a honey cookie and a honey form field for Python web applications, reporting to Deceptionfield"
 readme = "README.md"
 requires-python = ">=3.9"

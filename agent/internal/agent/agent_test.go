@@ -63,6 +63,8 @@ type manager struct {
 	updates     bool   // whether the sync answer says it takes the update block
 	offer       *wire.AgentUpdate
 	binary      []byte // served at /agent/download/<offer name>
+	takes       bool   // whether the answer says it takes every optional block
+	old         bool   // an older manager: refuses (422) a report with any of them
 }
 
 func newManager(t *testing.T, m *wire.Manifest) *manager {
@@ -106,6 +108,19 @@ func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		rev := 7
+		if f.old {
+			for _, block := range []string{"health", "update", "persona", "service", "identities"} {
+				if _, sent := rep[block]; sent {
+					w.WriteHeader(422)
+					return
+				}
+			}
+		}
+		if f.takes {
+			json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Health: true, Updates: true, Service: true,
+				Identities: true, Persona: &wire.PersonaSeed{Seed: "s", Domain: "D"}})
+			return
+		}
 		json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Detail: f.detail, Health: f.health,
 			PacketCapture: f.pcap, Updates: f.updates, AgentUpdate: f.offer})
 	case "/wire/captures/":
@@ -1162,4 +1177,49 @@ func TestCapabilitiesFitTheContract(t *testing.T) {
 	if most > 48 {
 		t.Fatalf("an agent may report %d capabilities", most)
 	}
+}
+
+// A manager restored to an older release refuses what the newer one had asked
+// the agent to report. The agent goes back to the plain report by itself: it
+// needs no restart, on any host of the fleet.
+func TestAManagerPutBackToAnOlderReleaseIsReportedToAgain(t *testing.T) {
+	port := freePort(t)
+	f := newManager(t, &wire.Manifest{SchemaVersion: 1, Assets: map[string]string{}, PerAddress: true,
+		Listeners: []wire.Listener{{ID: "ftp", Protocol: "ftp", Port: &port}}})
+	f.takes = true
+	start(t, enrolled(t, f.srv.URL), fast())
+	eventually(t, "a report with the optional blocks", func() (ok bool) {
+		f.get(func(f *manager) {
+			for _, rep := range f.reports {
+				_, health := rep["health"]
+				_, persona := rep["persona"]
+				ok = ok || health && persona
+			}
+		})
+		return ok
+	})
+	var before int
+	f.get(func(f *manager) { f.takes, f.old, before = false, true, len(f.reports) })
+	eventually(t, "a report the older manager takes", func() (ok bool) {
+		f.get(func(f *manager) {
+			for _, rep := range f.reports[before:] {
+				_, health := rep["health"]
+				_, persona := rep["persona"]
+				_, service := rep["service"]
+				ok = ok || !health && !persona && !service
+			}
+		})
+		return ok
+	})
+	// And with the newer one back, everything again.
+	f.get(func(f *manager) { f.takes, f.old, before = true, false, len(f.reports) })
+	eventually(t, "the optional blocks again", func() (ok bool) {
+		f.get(func(f *manager) {
+			for _, rep := range f.reports[before:] {
+				_, health := rep["health"]
+				ok = ok || health
+			}
+		})
+		return ok
+	})
 }

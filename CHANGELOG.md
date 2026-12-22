@@ -2,7 +2,7 @@
 
 ## 0.2.4
 
-The first final release of 0.2.4. It closes 21 gaps an MSSP reported from running 0.2.4rc2 at a customer, and the defects found while fixing them. Read [Upgrading from 0.2.4rc2](#upgrading-from-024rc2).
+The first final release of 0.2.4. It closes 21 gaps an MSSP reported from running 0.2.4rc2, and the defects found while fixing them. Read [Upgrading from 0.2.4rc2](#upgrading-from-024rc2).
 
 ### Decoys that answer correctly
 
@@ -58,7 +58,24 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - **A Google Cloud connector needs no key file** on Google Cloud: `identity = "metadata"` uses the machine's own service account.
 - **A private certificate authority** for agents (`DF_AGENT_CA_FILE`, `enroll --ca-file`) and the Docker sensor (`ca_file`).
 - **A name of your own** for the agent's program, service and folders (`DF_AGENT_NAME`).
+- **An agent keeps working when its manager is put back to an older release.** It went on sending what the newer one had asked for, and the older one refused every report until the agent was restarted.
+- **Bait an agent cannot take off at the moment stays on its record** and is taken off when it can. The record was dropped, and the bait would have stayed in the user's files.
 - The agent's Status tab shows its last automatic update again; the API left it out.
+
+### Upgrading from 0.2.4rc2
+
+Nothing your decoys do changes until you set it, except where they answered wrongly. Agents update themselves.
+
+1. **Back up**: `docker compose run --rm backup now`.
+2. **Take the deploy files**: run the new `install.sh` again. It changes nothing of yours, names each file that differs and writes the release's beside it as `FILE.new`. Move your own changes into `compose.override.yaml`, then run it with `DF_UPDATE_FILES=1`.
+3. Set `DF_VERSION=0.2.4` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d`. The migrations are 0057 (health records) and 0058 (what an enrolment token starts its agents with); both can be undone.
+4. **Agents** follow within a minute, unless updates are off. On each Linux host, once: `sudo deceptionfield-agent service install`. It limits the service and moves the program to a folder of its own. A host that already has bait in users' home folders keeps the right to write there, so that the bait can be taken off again; for new bait of that kind add `--profiles`.
+5. **Parsers and rules in a SIEM.** Records gain `actor`, `planted`, `token`, `repeats` and `finding`, and lines of a new kind, `"schema": "deceptionfield.health/1"`, arrive at every record destination. A rule that matches exact titles may need a change: a planted credential's title now ends with *(stolen from HOST)*, a token's with its label. **Settings, Health and backups** (`health.records`) turns the new lines off.
+6. **MySQL and HL7 decoys answer differently**: MySQL 8 personas ask for `caching_sha2_password`, HL7 acknowledgements carry the present time and the persona's or the banner's names. A test that expects the old answer needs a change.
+7. **`healthy` means a report in the last 90 seconds**, and an agent that serves no port counts as an endpoint, so a client's coverage may move.
+8. **An SSH listener in an agent's plan starts serving.** It was refused before.
+
+**Rolling back**: `docker compose down`, restore the backup, set `DF_VERSION=0.2.4-rc.2`, `docker compose up -d`. Leave the agents at 0.2.4: they work with an rc2 manager (tried), and what they fixed stays fixed.
 
 ## 0.2.4rc2
 

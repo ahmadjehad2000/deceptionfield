@@ -12,7 +12,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import OperationalError, close_old_connections
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
-from . import channels, destconfig, ocsf, sources
+from . import channels, destconfig, ocsf, sources, states
 from .deliveries import LEASE, PENDING, RESULT_EVENT, move_delivery
 from .models import Delivery, DestinationRevision, Finding
 from .targets import probe_once, search_once
@@ -71,6 +71,12 @@ def _finding(obs) -> dict | None:
             "alert": alert(found)}
 
 
+def _actor(actor):
+    """`actor` as reported, or `repeats` when it is only the count of further openings."""
+    count = states.repeats(actor)
+    return {"repeats": count} if count else {"actor": actor} if actor else {}
+
+
 def record(job):
     """An observation as every record destination gets it. `detail` (what a network decoy kept of the request or
     connection: contracts.Detail, bounded and never a password) is there only when the observation has one. So are
@@ -82,7 +88,7 @@ def record(job):
     planted, token = evidence.planted(obs), canaries.token_of(obs)
     if planted:
         planted = {"sensor": planted["host"], **{key: planted[key] for key in ("item", "title", "file") if planted[key]}}
-    return {**({"detail": obs.detail} if obs.detail else {}), **({"actor": obs.actor} if obs.actor else {}),
+    return {**({"detail": obs.detail} if obs.detail else {}), **_actor(obs.actor),
             **({"planted": planted} if planted else {}), **({"token": token} if token else {}),
             "id":f"{obs.sensor_id}-{obs.event_id}", "event_id":str(obs.event_id),
             "site":obs.sensor.site_id,"sensor":obs.sensor_id,"revision":obs.revision_id,

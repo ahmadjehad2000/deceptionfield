@@ -1,6 +1,6 @@
 name: ${COMPOSE_PROJECT_NAME:-deceptionfield}
 # The one image every deceptionfield service runs. install.sh writes DF_IMAGE and DF_VERSION to .env.
-x-image: &image ${DF_IMAGE:-ghcr.io/ahmadjehad2000/deceptionfield}:${DF_VERSION:-0.2.4-rc.2}
+x-image: &image ${DF_IMAGE:-ghcr.io/ahmadjehad2000/deceptionfield}:${DF_VERSION:-0.2.4}
 services:
   postgres:
     restart: unless-stopped

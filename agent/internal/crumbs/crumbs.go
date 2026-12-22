@@ -143,6 +143,25 @@ func (m *Manager) save() error {
 	return os.Rename(tmp, m.path)
 }
 
+// Placed is whether the ledger in dir holds an edit in some user's profile,
+// made or still to be undone.
+func Placed(dir string) bool {
+	raw, err := os.ReadFile(filepath.Join(dir, "crumbs.json"))
+	if err != nil {
+		return false
+	}
+	var ledger map[string]*entry
+	if json.Unmarshal(raw, &ledger) != nil {
+		return false
+	}
+	for _, e := range ledger {
+		if e != nil && len(e.Changes) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 func digest(e Edit) string {
 	text := e.Kind + "\x00" + e.Content
 	if e.Accounts != nil { // Only then, so edits made before 0.2.4 keep their digest.
@@ -254,10 +273,11 @@ func (m *Manager) apply(e Edit) wire.FileState {
 }
 
 // errLater means a change could not be undone now but can be later: the
-// user's registry hive is not loaded while they are signed out.
-var errLater = errors.New("the user's registry is not loaded")
+// user's registry hive is not loaded while they are signed out, or the agent
+// may not write in home folders at the moment (a service limited since).
+var errLater = errors.New("not now")
 
-// pending is the ledger prefix of edits left to undo once a hive is loaded.
+// pending is the ledger prefix of edits left to undo once that is possible.
 const pending = "removing:"
 
 // revert undoes every change of the entry, then forgets it. Changes in a hive
@@ -348,7 +368,7 @@ func cut(c Change) error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errLater, err)
 	}
 	at := bytes.LastIndex(data, []byte(c.Added))
 	if at < 0 {
@@ -356,11 +376,14 @@ func cut(c Change) error {
 	}
 	rest := append(append([]byte(nil), data[:at]...), data[at+len(c.Added):]...)
 	if c.Created && len(rest) == 0 {
-		return os.Remove(c.Path)
+		if err := os.Remove(c.Path); err != nil {
+			return fmt.Errorf("%w: %w", errLater, err)
+		}
+		return nil
 	}
 	f, err := os.OpenFile(c.Path, os.O_WRONLY|os.O_TRUNC, 0) // Keeps the file's owner and mode.
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", errLater, err)
 	}
 	defer f.Close()
 	_, err = f.Write(rest)

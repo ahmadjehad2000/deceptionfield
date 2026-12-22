@@ -188,6 +188,7 @@ A record (NDJSON, Elasticsearch, syslog, Splunk, Sentinel) carries these beside 
 |---|---|
 | `finding` | `rule`, `severity`, `title`, `incident` (`INC-7`) and `alert`: `opened` for the first finding of an incident, `raised` for one that makes it worse, `repeat` for the rest. Alert on the first two. `null` when the observation raised no finding |
 | `actor` | Who touched a decoy file: `user`, `process` (the program) and `pid`, as the host reported them |
+| `repeats` | Instead of `actor`: how many more times the file was opened in the last minutes, as one record |
 | `planted` | A planted password was used: `sensor` is the host it was stolen from, `item`, `title` and `file` the breadcrumb |
 | `token` | The `label` and `kind` of the canary token or honey account |
 | `ocsf` | The OCSF Detection Finding, below. `actor` is in it too, as `actor.user` and `actor.process` |

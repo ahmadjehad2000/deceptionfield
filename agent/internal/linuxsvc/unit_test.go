@@ -110,4 +110,11 @@ func TestABinaryAmongOthersGetsAFolderOfItsOwn(t *testing.T) {
 	if alone(exe) {
 		t.Fatal("another program is in the folder")
 	}
+	// The folder of a fresh host's /usr/local/bin is empty but for the agent, and
+	// still everyone's.
+	for _, exe := range []string{"/usr/local/bin/agent-x", "/usr/bin/agent-x", "/opt/agent-x"} {
+		if alone(exe) {
+			t.Fatalf("%s counts as the agent's own folder", exe)
+		}
+	}
 }

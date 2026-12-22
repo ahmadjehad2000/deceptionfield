@@ -1,6 +1,6 @@
 {
   "name": "@deceptionfield/web",
-  "version": "0.2.4-rc.2",
+  "version": "0.2.4",
   "description": "Decoy routes, a honey cookie and a honey form field for Node web applications, reporting to Deceptionfield",
   "main": "index.js",
   "types": "index.d.ts",
