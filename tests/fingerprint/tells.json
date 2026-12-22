@@ -211,6 +211,32 @@
         "python_version",
         "vram_total"
       ]
+    },
+    "ssh": {
+      "reason": "algorithm names every sshd of these releases offers, each list led by its length byte",
+      "tokens": [
+        "9rsa-sha2-512",
+        "aes128-gcm",
+        "aes256-ctr",
+        "aes256-gcm",
+        "curve25519-sha256",
+        "diffie-hellman-group14-sha256",
+        "diffie-hellman-group16-sha512",
+        "ecdh-sha2-nistp256",
+        "ecdh-sha2-nistp384",
+        "ecdh-sha2-nistp521",
+        "ecdsa-sha2-nistp256",
+        "hmac-sha1-etm",
+        "hmac-sha2-256",
+        "hmac-sha2-256-etm",
+        "hmac-sha2-512",
+        "hmac-sha2-512-etm",
+        "kex-strict-s-v00",
+        "libssh.org",
+        "openssh.com",
+        "rsa-sha2-256",
+        "ssh-ed25519"
+      ]
     }
   }
 }

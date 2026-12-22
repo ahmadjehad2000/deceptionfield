@@ -193,3 +193,14 @@ def test_the_api_takes_what_history_lines_sign_in_over(tenants):
     assert made.status_code == 201 and made.json()["item"]["breadcrumb"]["protocol"] == "mysql"
     assert boss.post(f"{API}/clients/a/breadcrumbs", {"kind": "winscp", "target": "10.20.0.5", "via": "mysql"},
                      content_type="application/json").status_code == 422
+
+
+def test_a_planted_password_tried_over_ssh_names_the_host_it_was_read_on(tenants):
+    """The agent's own SSH decoy (the MSSP ledger's #17), so bait in a shell history leads somewhere."""
+    agent("web-01"), agent("web-02")
+    item = breadcrumbs.item("history", "10.20.0.5")
+    onboarding.add_item(SYSTEM, "a", item)
+    secret = breadcrumbs.password("a", item["id"], "web-02")
+    obs = sign_in(capture.credential("ssh", "deploy", secret, research=False), name="decoy-ssh")
+    finding = Finding.objects.get(evidence=obs)
+    assert (finding.rule, finding.severity) == ("breadcrumb-followed", "critical") and "web-02" in finding.title

@@ -130,6 +130,7 @@ func fingerprintProbes() map[string]string {
 		"ipp":           httpRequest("POST", "/ipp/print", string(ippRequest(0x000B)), "Content-Type: application/ipp", "Connection: close"),
 		"adb":           string(adbPacket(adbCNXN, 0x01000000, 4096, []byte("host::\x00"))),
 		"kube-api":      get("/version"),
+		"ssh":           "SSH-2.0-OpenSSH_9.6\r\n",
 	}
 }
 

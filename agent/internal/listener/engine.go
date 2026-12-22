@@ -389,7 +389,7 @@ func (e *Engine) start(address string, p *plan) (*server, string) {
 		return nil, reasonBind
 	}
 	s.ln = ln
-	if l.Protocol == "mysql" {
+	if l.Protocol == "mysql" || l.Protocol == "ssh" {
 		go e.warm(l)
 	}
 	go e.accept(s)

@@ -70,13 +70,15 @@ var protocols = map[string]protocol{
 	"ollama":     {stream: serveOllama},
 	"openai-api": {stream: serveOpenAIAPI},
 	"comfyui":    {stream: serveComfyUI},
+	"ssh":        {stream: serveSSH},
 }
 
 // ProtocolOrder is the order protocols are listed in, as
-// contracts.SERVICE_PROTOCOLS has it.
+// contracts.SERVICE_PROTOCOLS has it, and ssh, which Cowrie serves for the
+// Docker sensor.
 var ProtocolOrder = []string{"smb", "rdp", "ldap", "mssql", "mysql", "redis", "telnet", "ftp", "snmp", "vnc", "git", "kube-api",
 	"elasticsearch", "postgres", "mongodb", "docker-api", "mqtt", "memcached", "sip", "ipp", "dicom", "hl7", "adb", "tr069",
-	"smtp", "pop3", "ollama", "openai-api", "comfyui"}
+	"smtp", "pop3", "ollama", "openai-api", "comfyui", "ssh"}
 
 // Protocols lists the protocol decoys this agent serves.
 func Protocols() []string {

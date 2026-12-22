@@ -572,11 +572,11 @@ func TestUnsupportedProtocolNotServed(t *testing.T) {
 	t.Cleanup(e.Close)
 	m := manifest()
 	m.Listeners = append(m.Listeners,
-		wire.Listener{ID: "ssh", Protocol: "ssh", Port: intPtr(0)},
+		wire.Listener{ID: "https", Protocol: "https", Port: intPtr(0)},
 		wire.Listener{ID: "tls", Protocol: "https", Port: intPtr(0)},
 		wire.Listener{ID: "odd", Protocol: "gopher", Port: intPtr(0)})
 	states := e.Reconcile(m, 1)
-	for _, id := range []string{"ssh", "tls", "odd"} {
+	for _, id := range []string{"https", "tls", "odd"} {
 		st := states[id]
 		if st.Ready || st.Actual != nil || st.Port != nil || st.Reason == "" || len(st.Reason) > 80 {
 			t.Fatalf("%s: %+v", id, st)

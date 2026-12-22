@@ -60,7 +60,9 @@ listeners:
 
 A decoy file is dated 20 to 400 days back, fixed per path and content so a restored copy keeps its date. On Linux and macOS, when the agent runs as root, it takes its folder's owner and group. On Windows it inherits the folder's ACL as it is written.
 
-## SSH (Cowrie)
+## SSH
+
+An agent's SSH decoy claims the persona's OpenSSH release and offers that distribution's algorithms, less those the agent does not implement ([SSH](protocol-decoys.md#ssh) says which, and what they give away).
 
 The Docker sensor's SSH decoy is Cowrie. Its stock host name and its `ssh -V`, which disagrees with its own banner, are known tells. `install.sh` runs `deploy/cowrie-persona.sh`, which writes `cowrie.env` in the install directory once: a host name, a Debian 12 kernel and build string, and an OpenSSH build whose banner and `ssh -V` agree. Compose hands them to Cowrie as its `COWRIE_<SECTION>_<OPTION>` overrides. The choices are all Debian 12, because Cowrie's file system is its own Debian tree, which Deceptionfield does not change: `ls /home` and the files Cowrie serves are Cowrie's.
 

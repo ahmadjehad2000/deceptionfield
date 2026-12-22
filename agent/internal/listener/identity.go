@@ -226,7 +226,7 @@ var ownAddresses = func() []netip.Addr {
 	return slices.Compact(out)
 }
 
-// warm makes the keys the MySQL decoy will be asked for, one persona after
+// warm makes the keys a MySQL or SSH decoy will be asked for, one persona after
 // another: an RSA key takes long enough that the first answer would be late.
 func (e *Engine) warm(l wire.Listener) {
 	people := []*Persona{e.whoAt(l.ID, nil)}
@@ -247,7 +247,11 @@ func (e *Engine) warm(l wire.Listener) {
 	for _, p := range people {
 		if !done[p.Seed] {
 			done[p.Seed] = true
-			warmMySQL(l.Banner, p)
+			if l.Protocol == "ssh" {
+				warmSSH(p)
+			} else {
+				warmMySQL(l.Banner, p)
+			}
 		}
 	}
 }

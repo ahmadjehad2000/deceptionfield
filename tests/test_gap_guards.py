@@ -125,7 +125,8 @@ def test_every_protocol_decoy_is_complete():
         assert f"| `{protocol}` |" in docs, f"{protocol}: not in docs/protocol-decoys.md"
         assert re.search(rf'(^|[\s{{,])"?{re.escape(protocol)}"?: "', console, re.M), f"{protocol}: no console name"
         assert detail_rule(protocol, {"stream": {"bytes_in": 10}}), f"{protocol}: its traffic raises nothing"
-    assert set(served) == set(SERVICE_PROTOCOLS)
+    # SSH as well, which is no service protocol: Cowrie serves it for the Docker sensor (docs/protocol-decoys.md).
+    assert set(served) == {*SERVICE_PROTOCOLS, "ssh"} and "func FuzzSSH(" in fuzzed and "| `ssh` |" in docs
 
 
 def test_decoy_replies_stay_self_hosted_and_cover_every_surface(monkeypatch, settings):
@@ -509,3 +510,10 @@ def test_mssp_006_one_agent_can_be_several_servers():
     engine = _agent("listener/engine.go")
     assert "e.whoAt(p.listener.ID, c.LocalAddr())" in engine and "e.whoAt(s.id, local)" in _agent("listener/udp.go")
     assert "KeepKeys(" in _agent("agent/agent.go")
+
+
+def test_mssp_017_an_agent_serves_ssh_and_lets_nobody_in():
+    import re
+    source = _agent("listener/ssh.go")
+    # No success message (52), channel (90 to 100) or session of any kind is written there.
+    assert "sshAuthFailure" in source and not re.search(r"sshAuthSuccess|\b52\b|channel", source, re.I)

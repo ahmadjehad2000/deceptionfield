@@ -24,7 +24,7 @@ These kinds change what users already have, in each user's profile, rather than 
 | `putty` | a PuTTY saved session (`HKCU\Software\SimonTatham\PuTTY\Sessions`) | an SSH decoy | 22 | `deploy` |
 | `winscp` | a WinSCP saved session with its stored password (`HKCU\Software\Martin Prikryl\WinSCP 2\Sessions`) | an SSH (SFTP) decoy | 22 | `deploy` |
 
-The target is the host name or IPv4 address of a sensor or agent that serves that protocol decoy, as the endpoints reach it. Add the decoy first: see [Protocol decoys](protocol-decoys.md).
+The target is the host name or IPv4 address of a sensor or agent that serves that protocol decoy, as the endpoints reach it. Add the decoy first: see [Protocol decoys](protocol-decoys.md). An agent serves every one of them, [SSH](protocol-decoys.md#ssh) included.
 
 ## Add one
 

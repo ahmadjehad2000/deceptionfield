@@ -267,8 +267,8 @@ def as_one_server(manifest):
 def for_capabilities(manifest, capabilities):
     """The manifest without the protocol decoys an agent does not say it serves, and without the listeners below
     port 1024 it does not say it can bind: an older agent is never sent what it would refuse. A decoy-host or
-    poison-watch listener goes only to an agent that names it too. HTTP, TCP and SSH listeners are left to the
-    agent to refuse, as before."""
+    poison-watch listener goes only to an agent that names it too. HTTP and TCP listeners are left to the agent to
+    refuse, as before; an SSH one never gets here for an agent that does not serve it (`compatible`)."""
     def served(row):
         if row["protocol"] in (*SERVICE_PROTOCOLS, *HOST_PROTOCOLS) and row["protocol"] not in capabilities:
             return False
@@ -347,8 +347,10 @@ def wire(request, operation):
             revision=sensor.desired
             manifest=revision.manifest if revision and not sensor.retired else None
             if manifest and report.contract==1:
+                # An agent serves SSH from 0.2.4 on, and says so.
+                ssh = report.agent is not None and "ssh" in report.agent.capabilities
                 def compatible(m):
-                    return all(l["protocol"]!="ssh" for l in m["listeners"]) and not any(
+                    return (ssh or all(l["protocol"]!="ssh" for l in m["listeners"])) and not any(
                         p.get("repeat_asset") or p.get("render") for p in m["placements"])
                 if not compatible(manifest):
                     # Keep the actual compatible revision while the sensor awaits an upgrade.

@@ -30,6 +30,10 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - **The decoys' keys and certificates survive a restart**, in the agent's state folder. They were new each time.
 - The SMB decoy keeps its server GUID. It gave another on every connection.
 
+### SSH bait has somewhere to lead
+
+- **An agent serves an SSH decoy** (`ssh`): it records every password tried, the client's version and HASSH and the keys offered, and refuses them all ([SSH](docs/protocol-decoys.md#ssh)). History lines, SSH configs and saved sessions led to a decoy only the Docker sensor could serve. No session can be opened on it; Cowrie stays for that.
+
 ### Bait where you want it
 
 - **Breadcrumbs go on the agents you choose**, by name or group, and can be moved later ([On which agents](docs/breadcrumbs.md#on-which-agents-in-whose-profiles)). They went on every agent of the client.

@@ -15,6 +15,7 @@ The [agent](agent.md) serves them on Windows, Linux and macOS, and the Docker se
 | `mysql` | 3306 | HandshakeResponse: user, database, the client's connect attributes (library, version, OS, program) and the scramble of either method. With full authentication, the password's length and digest too, and the password itself with research capture | `ER_ACCESS_DENIED` (1045) |
 | `redis` | 6379 | `AUTH` and `HELLO`, and the commands sent | `-NOAUTH` and `-WRONGPASS` |
 | `telnet` | 23 | Telnet options, then login and password (three attempts) | `Login incorrect` |
+| `ssh` | 22 | The client's version and HASSH, the user name, **every password tried** (an event each) and the fingerprints of the public keys offered | As sshd: `Permission denied`, and `Too many authentication failures` after six. [It never lets anyone in](#ssh) |
 | `ftp` | 21 | `USER`, `PASS` and the commands sent | `530 Login incorrect.` |
 | `snmp` | 161/udp | A v1 or v2c request's community string and the OIDs asked for; a v3 request's version | Nothing, as an agent does to a wrong community |
 | `vnc` | 5900 | RFB version, security type and the VNC authentication response | `Authentication failure` |
@@ -55,6 +56,16 @@ Add one to a sensor's plan as a listener with that protocol, for example `{"id":
 **MySQL's version decides how it signs a client in**, as it does on a real server. `8.0` and later offers `caching_sha2_password` and TLS with the certificate a new server makes itself; MariaDB (`10.11.6-MariaDB`) and older versions offer `mysql_native_password`. Set `banner: "8.4.3"` to match the servers you run. A planted password is recognised with either method, and a client that starts with the other one is switched, as a server does.
 
 **UDP decoys (`sip`, `snmp`) answer from the address that was asked**, on a host with any number of addresses. A repeat within 10 seconds is answered but not recorded again; a sign-in or an attack that was not seen yet always is. One sender gets at most 64 answers in 10 seconds, so a forged address cannot turn the decoy against someone else.
+
+### SSH
+
+From 0.2.4 an agent serves an SSH decoy itself (`{"id": "ssh", "protocol": "ssh", "port": 22}`). It is what [breadcrumbs](breadcrumbs.md) that lead to SSH need: history lines, SSH configs, PuTTY and WinSCP sessions. A planted password tried on it is `breadcrumb-followed`, critical, and names the host it was read on.
+
+- **It is a sign-in decoy, not a shell.** With any capture level every password and key is refused, and there is no code behind it that could open a session. For whole sessions use [Cowrie](research.md#ssh-cowrie), which the Docker sensor serves as `ssh`.
+- It claims the persona's OpenSSH release, and keeps an RSA, an ECDSA and an Ed25519 host key of its own per persona in the agent's state folder, so a scanner that remembers host keys sees the same server after a restart. A `banner` such as `SSH-2.0-OpenSSH_8.4p1 Debian-5+deb11u3` names another release.
+- A wrong password takes about two seconds, as it does with PAM. A connection lasts two minutes at most.
+- **What a specialist can tell:** the decoy offers no post-quantum key exchange, ChaCha20-Poly1305 or UMAC, which recent OpenSSH offers by default. It reads as an sshd whose administrator limited its algorithms. `nmap`, `hydra` and OpenSSH itself take it for the real one.
+- **The host's own sshd** has port 22 on most Linux hosts. Serve the decoy on addresses the real one does not use (`listen_on`, with `ListenAddress` in `sshd_config`), on a [decoy host's address](decoy-hosts.md), or on another port that the breadcrumb names.
 
 ## Ports
 
