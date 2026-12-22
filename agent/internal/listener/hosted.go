@@ -117,11 +117,15 @@ func (d *decoyAddresses) put(id string, held map[string]bool) {
 
 // local is the address a connection reached, when it is a decoy host's.
 func (d *decoyAddresses) local(a net.Addr) string {
-	t, ok := a.(*net.TCPAddr)
-	if !ok {
+	var ip string
+	switch t := a.(type) {
+	case *net.TCPAddr:
+		ip = ipString(t.IP)
+	case *net.UDPAddr:
+		ip = ipString(t.IP)
+	default:
 		return ""
 	}
-	ip := ipString(t.IP)
 	d.mu.RLock()
 	defer d.mu.RUnlock()
 	for _, held := range d.set {

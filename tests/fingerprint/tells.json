@@ -26,7 +26,12 @@
     {"text": "STAT pid 1123\r", "source": "memcached's fixed process id"},
     {"text": "uptime_in_days:41\r", "source": "Redis's fixed uptime"},
     {"text": "3rd floor, finance", "source": "the printer's fixed location"},
-    {"text": "10.0.0.5\r", "source": "the Telnet shell's fixed last sign-in address"}
+    {"text": "10.0.0.5\r", "source": "the Telnet shell's fixed last sign-in address"},
+    {"text": "|MAIN-HOSP|", "source": "the HL7 decoy's fixed facility (reported from the field)"},
+    {"text": "|20241201120000|", "source": "the HL7 decoy's fixed clock (reported from the field)"},
+    {"text": "5.15.0-91-generic", "source": "the Docker decoy's fixed kernel, which its own /info contradicted"},
+    {"text": "Xk3pQ9", "source": "the Elasticsearch decoy's fixed index uuid"},
+    {"text": "j.haddad@example.com", "source": "the Elasticsearch decoy's fixed search result"}
   ],
   "constants": {
     "about": "Tokens of 10 or more characters that the fingerprint suite allows in every persona's answer (WIRE-031): protocol keywords, field and header names, and values every real install sends alike. Any other long token alike under all personas fails the suite.",
@@ -41,9 +46,12 @@
       ]
     },
     "mysql": {
-      "reason": "the authentication plugin every MySQL 8 server offers by default",
+      "reason": "the authentication methods MySQL 8 and MariaDB offer by default, and the databases every server has",
       "tokens": [
-        "mysql_native_password"
+        "caching_sha2_password",
+        "information_schema",
+        "mysql_native_password",
+        "performance_schema"
       ]
     },
     "redis": {
@@ -69,8 +77,17 @@
       ]
     },
     "elasticsearch": {
-      "reason": "the root endpoint's field names and product header",
+      "reason": "the field names of the root, search and health endpoints, and the product header",
       "tokens": [
+        "active_primary_shards",
+        "active_shards",
+        "initializing_shards",
+        "number_of_data_nodes",
+        "number_of_nodes",
+        "relocating_shards",
+        "successful",
+        "text/plain",
+        "unassigned_shards",
         "Elasticsearch",
         "X-elastic-product:",
         "build_date",
@@ -110,8 +127,14 @@
       ]
     },
     "docker-api": {
-      "reason": "Docker Engine API header and field names",
+      "reason": "Docker Engine API header, field and component names",
       "tokens": [
+        "ApiVersion",
+        "Components",
+        "Experimental",
+        "MinAPIVersion",
+        "containerd",
+        "docker-init",
         "Api-Version:",
         "Architecture",
         "Containers",

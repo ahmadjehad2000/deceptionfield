@@ -1,6 +1,7 @@
 import difflib
 import hashlib
 import json
+import re
 import secrets
 
 import yaml
@@ -17,10 +18,23 @@ from . import config
 
 
 
+# What the banner of these decoys may say, and an example. The agent ignores any other text, so a person who writes one
+# is told; a stored manifest is not refused for it.
+BANNERS = {
+    "mysql": (re.compile(r"\d{1,2}\.\d{1,2}\.\d{1,3}[A-Za-z0-9.+~_-]{0,48}"), "the server's version, such as 8.4.3"),
+    "hl7": (re.compile(r"[A-Za-z0-9 ._-]{1,20}\|[A-Za-z0-9 ._-]{1,20}"), "APPLICATION|FACILITY, such as LAB|MAIN"),
+}
+
+
 def parse_manifest(source):
     if len(source) > 128000:
         raise ValueError("Manifest exceeds 128 KB")
-    return validate_manifest(yaml.safe_load(source))
+    manifest = validate_manifest(yaml.safe_load(source))
+    for row in manifest["listeners"]:
+        form, says = BANNERS.get(row["protocol"], (None, ""))
+        if form and row["banner"] and not form.fullmatch(row["banner"]):
+            raise ValueError(f"The banner of listener {row['id']} ({row['protocol']}) is {says}")
+    return manifest
 
 
 def validate_manifest(data):

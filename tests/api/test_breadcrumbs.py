@@ -111,15 +111,15 @@ def test_a_breadcrumb_password_on_a_decoy_is_critical_and_names_the_host_it_was_
     assert Finding.objects.get(evidence=other).rule != "breadcrumb-followed"
 
 
-def test_a_challenge_response_is_matched_without_the_password_ever_reaching_the_manager(tenants):
+@pytest.mark.parametrize("scheme,answer", [("mysql-native", credentials.mysql_native), ("mysql-sha2", credentials.mysql_sha2)])
+def test_a_challenge_response_is_matched_without_the_password_ever_reaching_the_manager(tenants, scheme, answer):
     agent("ws-17")
     item = breadcrumbs.item("mysql", "db01.corp.internal")
     onboarding.add_item(SYSTEM, "a", item)
     secret = breadcrumbs.password("a", item["id"], "ws-17")
     challenge = bytes(range(20))
     credential = capture.credential("mysql", "app_reporting", None, challenge={
-        "scheme": "mysql-native", "challenge": challenge.hex(),
-        "response": credentials.mysql_native(secret, challenge).hex()})
+        "scheme": scheme, "challenge": challenge.hex(), "response": answer(secret, challenge).hex()})
     obs = sign_in(credential)
     stored = Observation.objects.get(pk=obs.pk).detail["credential"]
     assert stored["match"] == f"breadcrumb:{item['id']}:ws-17" and "challenge" not in stored

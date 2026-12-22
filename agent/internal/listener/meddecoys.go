@@ -2,7 +2,11 @@ package listener
 
 import (
 	"encoding/binary"
+	"regexp"
+	"strconv"
 	"strings"
+	"sync/atomic"
+	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
@@ -228,6 +232,35 @@ func dicomEchoResponse(ctx byte, id uint16) []byte {
 // type. The decoy acknowledges (AA with research capture, AR without) and
 // keeps only the segment names and the header: never a patient's data.
 
+// hl7Name is what a listener's banner may name the HL7 decoy: its application
+// and its facility (MSH-3 and MSH-4), "LAB|MAIN".
+var hl7Name = regexp.MustCompile(`^([A-Za-z0-9 ._-]{1,20})\|([A-Za-z0-9 ._-]{1,20})$`)
+
+// hl7Sent counts the messages this run has sent, for their control numbers.
+var hl7Sent atomic.Int64
+
+// hl7Ack acknowledges the message whose MSH fields get reads, as an interface
+// engine does: from the application and facility the plan names, else the
+// persona's, at the time it is, under a control number of its own.
+func hl7Ack(banner string, p *Persona, get func(int) string, code string, now time.Time) string {
+	app, site := p.HL7App, p.HL7Site
+	if m := hl7Name.FindStringSubmatch(banner); m != nil {
+		app, site = m[1], m[2]
+	}
+	version := firstOf(get(11), "2.5")
+	kind := "ACK"
+	if _, trigger, ok := strings.Cut(get(8), "^"); ok {
+		trigger, _, _ = strings.Cut(trigger, "^")
+		kind += "^" + trigger
+		if version >= "2.3.1" {
+			kind += "^ACK"
+		}
+	}
+	return strings.Join([]string{"MSH", "^~\\&", app, site, get(2), get(3), now.Format("20060102150405"), "", kind,
+		strconv.FormatInt(int64(p.HL7Control)+hl7Sent.Add(1), 10), firstOf(get(10), "P"), version}, "|") +
+		"\rMSA|" + code + "|" + get(9) + "\r"
+}
+
 func serveHL7(cv *conv, h hit) *wire.Detail {
 	var s session
 	sender, facility, kind, version := "", "", "", ""
@@ -271,7 +304,6 @@ func serveHL7(cv *conv, h hit) *wire.Detail {
 			return ""
 		}
 		sender, facility, kind, version = get(2), get(3), get(8), get(11)
-		control := get(9)
 		for _, seg := range segs {
 			if len(seg) >= 3 && len(segments) < 16 {
 				segments = append(segments, printable([]byte(seg[:3]), 3))
@@ -283,9 +315,7 @@ func serveHL7(cv *conv, h hit) *wire.Detail {
 			s.loggedIn = true
 			s.command(kind + " from " + sender + "@" + facility)
 		}
-		ack := strings.Join([]string{"MSH", "^~\\&", "EPIC", "MAIN-HOSP", sender, facility, "20241201120000", "",
-			"ACK^" + strings.Split(kind, "^")[len(strings.Split(kind, "^"))-1], "ACK" + control, "P", firstOf(version, "2.5")}, "|") +
-			"\rMSA|" + code + "|" + control + "\r"
+		ack := hl7Ack(h.p.listener.Banner, cv.persona(), get, code, time.Now())
 		if cv.write(append(append([]byte{0x0b}, ack...), 0x1c, 0x0d)) != nil {
 			return finish()
 		}

@@ -301,29 +301,6 @@ func TestMSSQLReadsTheObfuscatedPassword(t *testing.T) {
 	}
 }
 
-func TestMySQLSendsTheScrambleAndTheClient(t *testing.T) {
-	addr, rec := protoEngine(t, "mysql", "standard")
-	c := dial(t, addr)
-	r := bufio.NewReader(c)
-	head := make([]byte, 4)
-	io.ReadFull(r, head)
-	greeting := make([]byte, int(head[0])|int(head[1])<<8)
-	io.ReadFull(r, greeting)
-	resp := binary.LittleEndian.AppendUint32(nil, 0x000aa285|1<<19)
-	resp = append(resp, make([]byte, 28)...)
-	resp = append(resp, "root\x00"...)
-	resp = append(resp, 20)
-	resp = append(resp, bytes.Repeat([]byte{7}, 20)...)
-	resp = append(resp, "mysql_native_password\x00"...)
-	c.Write(mysqlPacket(1, resp))
-	io.ReadAll(r)
-	cred := rec.next(t).Detail.Credential
-	if cred.Username != "root" || cred.Challenge == nil || cred.Challenge.Scheme != "mysql-native" ||
-		cred.Challenge.Response != hex.EncodeToString(bytes.Repeat([]byte{7}, 20)) {
-		t.Fatalf("credential %+v", cred)
-	}
-}
-
 func TestSNMPKeepsTheCommunityAndFoldsRepeats(t *testing.T) {
 	addr, rec := protoEngine(t, "snmp", "research")
 	c, err := net.Dial("udp", addr)

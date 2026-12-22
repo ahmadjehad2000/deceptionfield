@@ -39,7 +39,7 @@ func TestRealClients(t *testing.T) {
 	}
 	if _, err := exec.LookPath("curl"); err == nil {
 		addr, rec := protoEngine(t, "elasticsearch", "research")
-		if out := run("curl", "-s", "-m", "3", "http://"+addr+"/_cat/indices?v"); !strings.Contains(out, "customers") {
+		if out := run("curl", "-s", "-m", "3", "http://"+addr+"/_cat/indices?v"); !strings.Contains(out, "docs.count") || strings.Count(out, "green") < 3 {
 			t.Errorf("curl elasticsearch: %s", out)
 		}
 		rec.next(t)
@@ -51,7 +51,7 @@ func TestRealClients(t *testing.T) {
 			t.Errorf("ollama %+v", f)
 		}
 		addr, _ = protoEngine(t, "docker-api", "research")
-		if out := run("curl", "-s", "-m", "3", "http://"+addr+"/v1.43/version"); !strings.Contains(out, `"ApiVersion":"1.43"`) {
+		if out := run("curl", "-s", "-m", "3", "http://"+addr+"/v1.43/version"); !strings.Contains(out, `"ApiVersion":"1.4`) || !strings.Contains(out, `"Components"`) {
 			t.Errorf("curl docker: %s", out)
 		}
 	}

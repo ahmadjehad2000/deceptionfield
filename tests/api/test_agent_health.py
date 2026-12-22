@@ -27,8 +27,15 @@ def block(**extra):
             "clock": NOW.isoformat(), "addresses": ["10.20.4.37", "fd00::5"], **extra}
 
 
-def sensor_with(sensor, rep, seen=NOW):
-    Sensor.objects.filter(pk=sensor.pk).update(report=rep, seen=seen)
+@pytest.fixture(autouse=True)
+def now():
+    """Each test's own now, not when this file was imported: other tests may have run for minutes since."""
+    global NOW
+    NOW = timezone.now()
+
+
+def sensor_with(sensor, rep, seen=None):
+    Sensor.objects.filter(pk=sensor.pk).update(report=rep, seen=seen or NOW)
     return Sensor.objects.get(pk=sensor.pk)
 
 

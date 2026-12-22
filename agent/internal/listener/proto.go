@@ -227,24 +227,44 @@ func serveProtocol(c net.Conn, h hit, p protocol) {
 	}
 }
 
+// certMax is how many certificates one agent keeps: more than its listeners
+// and identities can ask for, so none is ever made twice in a run (a server
+// whose certificate changes between two connections is not one).
+const certMax = 1024
+
 var (
 	certMu sync.Mutex
 	certs  = map[string]tls.Certificate{}
 )
 
+// certFor is the certificate kept under key, made by build at first use.
+func certFor(key string, build func() (tls.Certificate, error)) (tls.Certificate, error) {
+	certMu.Lock()
+	defer certMu.Unlock()
+	if cert, ok := certs[key]; ok {
+		return cert, nil
+	}
+	cert, err := build()
+	if err != nil {
+		return cert, err
+	}
+	if len(certs) >= certMax {
+		clear(certs)
+	}
+	certs[key] = cert
+	return cert, nil
+}
+
 // serverTLS is the TLS configuration of the decoys that need one (RDP with
 // NLA, the Kubernetes API): a self-signed certificate for host, made once per
-// host name and run. Its dates are back-dated by a random 1 to 300 days, as a
+// host name and run. Its dates are back-dated by a random 1 to 150 days, as a
 // certificate in use for a while would be; Windows renews an RDP certificate
 // every six months, so it is valid for 180 days.
 func serverTLS(host string) (*tls.Config, error) {
-	certMu.Lock()
-	defer certMu.Unlock()
-	cert, ok := certs[host]
-	if !ok {
+	cert, err := certFor("self|"+host, func() (tls.Certificate, error) {
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
-			return nil, err
+			return tls.Certificate{}, err
 		}
 		serial, _ := rand.Int(rand.Reader, big.NewInt(1<<62))
 		age, _ := rand.Int(rand.Reader, big.NewInt(150*24))
@@ -255,13 +275,12 @@ func serverTLS(host string) (*tls.Config, error) {
 			DNSNames: []string{host}}
 		der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
 		if err != nil {
-			return nil, err
+			return tls.Certificate{}, err
 		}
-		cert = tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
-		if len(certs) >= 16 {
-			clear(certs)
-		}
-		certs[host] = cert
+		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+	})
+	if err != nil {
+		return nil, err
 	}
 	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS10}, nil // #nosec G402 -- a decoy answers the old clients intruders use
 }

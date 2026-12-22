@@ -115,6 +115,7 @@ func fingerprintProbes() map[string]string {
 	get := func(path string) string { return httpRequest("GET", path, "", "Connection: close") }
 	return map[string]string{
 		"ftp": "", "telnet": "", "mysql": "",
+		"hl7":           "\x0bMSH|^~\\&|SCAN|PROBE|||20260101||ADT^A01|1|P|2.5\r\x1c\r",
 		"smtp":          "EHLO probe.example\r\nQUIT\r\n",
 		"pop3":          "QUIT\r\n",
 		"redis":         "INFO\r\nQUIT\r\n",
@@ -144,12 +145,22 @@ var sameEverywhere = map[string]string{
 	"git":   "a git server says nothing of itself before the client asks",
 	"mqtt":  "MQTT has no server identity: every broker's CONNACK is alike",
 	"dicom": "the implementation UID and name are the toolkit's own, the same on every real install",
-	"hl7":   "an MLLP acknowledgement echoes the sender and carries no server identity",
 	"tr069": "the ACS answers what the device sent",
 	"snmp":  "it answers no request", "sip": "a packet decoy, in TestSIPServerIsThePersonas",
 	"ftp": "vsftpd greets with its version only, as every real install of it does; the version is the persona's " +
 		"distro's (3.0.5 or 3.0.3)",
 	"vnc": "the RFB version line is the protocol's, the same on every server",
+}
+
+// moreProbes ask a decoy a second question, where another answer names the
+// host as well: each is judged as a decoy of its own.
+func moreProbes() map[string][]string {
+	get := func(path string) string { return httpRequest("GET", path, "", "Connection: close") }
+	return map[string][]string{
+		"docker-api":    {get("/version")},
+		"elasticsearch": {get("/_cat/indices"), get("/customers/_search"), get("/_cluster/health")},
+		"mysql":         {string(mysqlSignIn("app", "select version()")), string(mysqlSignIn("app", "show databases"))},
+	}
 }
 
 // probeOnce sends input and reads until the decoy closes or is quiet, over
@@ -205,6 +216,14 @@ func TestNoDecoyGivesItselfAwayUnderAnyPersona(t *testing.T) {
 	for _, name := range stream {
 		m.Listeners = append(m.Listeners, wire.Listener{ID: name, Protocol: name, Port: intPtr(0)})
 	}
+	type question struct{ name, label, input string }
+	var asked []question
+	for _, name := range stream {
+		asked = append(asked, question{name, name, probes[name]})
+		for i, input := range moreProbes()[name] {
+			asked = append(asked, question{name, name + " question " + strconv.Itoa(i+2), input})
+		}
+	}
 	const personas = 8
 	answers := map[string][]string{}
 	var mu sync.Mutex
@@ -216,20 +235,21 @@ func TestNoDecoyGivesItselfAwayUnderAnyPersona(t *testing.T) {
 			e.SetCapture(2, "research")
 			e.SetPersona(NewPersona(SeedFrom("fingerprint-"+string(rune('a'+i))), "", now))
 		})
-		for _, name := range stream {
+		for _, q := range asked {
 			wg.Add(1)
-			go func(name, addr string) {
+			go func(q question, addr string) {
 				defer wg.Done()
-				got := withoutDate(probeOnce(addr, probes[name], overTLS[name]))
+				got := withoutDate(probeOnce(addr, q.input, overTLS[q.name]))
 				mu.Lock()
-				answers[name] = append(answers[name], got)
+				answers[q.label] = append(answers[q.label], got)
 				mu.Unlock()
-			}(name, e.addr(name))
+			}(q, e.addr(q.name))
 		}
 	}
 	wg.Wait()
-	for _, name := range stream {
-		for _, answer := range answers[name] {
+	for _, q := range asked {
+		name, answers := q.name, answers[q.label]
+		for _, answer := range answers {
 			for _, tl := range tells {
 				hay, needle := answer, tl.Text
 				if tl.CaseInsensitive {
@@ -248,22 +268,25 @@ func TestNoDecoyGivesItselfAwayUnderAnyPersona(t *testing.T) {
 			continue
 		}
 		distinct := map[string]bool{}
-		for _, answer := range answers[name] {
+		for _, answer := range answers {
 			distinct[answer] = true
 		}
 		if len(distinct) < 2 {
-			t.Errorf("%s answers alike under %d personas: %q", name, personas, answers[name][0])
+			t.Errorf("%s answers alike under %d personas: %q", q.label, personas, answers[0])
 		}
-		if answers[name][0] == "" {
-			t.Errorf("%s said nothing to its probe", name)
+		if answers[0] == "" {
+			t.Errorf("%s said nothing to its probe", q.label)
 		}
-		for _, tok := range alikeTokens(answers[name]) {
+		for _, tok := range alikeTokens(answers) {
 			if secs, err := strconv.ParseInt(tok, 10, 64); err == nil && secs > now.Unix()-600 && secs < now.Unix()+600 {
 				continue // the clock: every server says the same time in the same second
 			}
-			if !allowed[name][tok] && !(strings.HasPrefix(answers[name][0], "HTTP/") && allowed["http"][tok]) {
+			if at, err := time.ParseInLocation("20060102150405", tok, time.Local); err == nil && at.Sub(now).Abs() < 10*time.Minute {
+				continue // the same, as HL7 writes it
+			}
+			if !allowed[name][tok] && !(strings.HasPrefix(answers[0], "HTTP/") && allowed["http"][tok]) {
 				t.Errorf("%s says %q under every persona: draw it from the persona, or list it under constants.%s "+
-					"in tells.json with why every real install sends it", name, tok, name)
+					"in tells.json with why every real install sends it", q.label, tok, name)
 			}
 		}
 	}

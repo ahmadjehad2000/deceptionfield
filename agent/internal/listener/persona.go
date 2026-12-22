@@ -79,6 +79,11 @@ type Persona struct {
 	MemLimit  int64  // memcached's -m, bytes
 	Aiohttp   string // the aiohttp ComfyUI's Server header names
 	Models    int    // the Ollama models pulled: ollamaModels[Models]
+	// Drawn after those, for the same reason (0.2.4).
+	DBs        [2]string // the MySQL decoy's own databases
+	HL7App     string    // the application an HL7 acknowledgement comes from (MSH-3)
+	HL7Site    string    // its facility (MSH-4)
+	HL7Control int       // its first message control number
 }
 
 type distro struct {
@@ -162,6 +167,11 @@ var (
 )
 
 var (
+	databases = []string{"crm", "billing", "app", "orders", "inventory", "intranet", "reporting", "hr", "wordpress", "payments",
+		"tickets", "warehouse", "production", "customers", "analytics"}
+	hl7Engines = []string{"MIRTH", "RHAPSODY", "CLOVERLEAF", "ENSEMBLE", "LIS", "RIS", "ADT", "HIS", "PACS", "LABGW", "IE", "ORU_RCV"}
+	hl7Sites   = []string{"MAIN", "HOSP", "LAB", "RAD", "CLINIC", "EAST", "WEST", "NORTH", "CENTRAL", "REGIONAL", "GENERAL", "OPD"}
+
 	mongoVersions   = []string{"6.0.12", "6.0.16", "7.0.12", "7.0.14"}
 	elasticVersions = []string{"7.17.18", "7.17.22", "8.11.4", "8.13.4", "8.15.2"}
 	dockerVersions  = []string{"24.0.7", "25.0.5", "26.1.4", "27.2.1"}
@@ -199,6 +209,23 @@ func (d *draw) hex(bytes int) string {
 		out = binary.BigEndian.AppendUint64(out, v)
 	}
 	return hex.EncodeToString(out[:bytes])
+}
+
+// id is n characters of an Elasticsearch id.
+func (d *draw) id(n int) string {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+	b := make([]byte, n)
+	for i := range b {
+		b[i] = alphabet[d.n(len(alphabet))]
+	}
+	return string(b)
+}
+
+// stream is a stream of choices for one use, the same each time it is asked
+// for. New choices come from one of these rather than from NewPersona's own
+// draw, whose order every earlier value depends on.
+func (p *Persona) stream(use string) *draw {
+	return &draw{state: sha256.Sum256([]byte(fmt.Sprintf("%d/%s", p.Seed, use)))}
 }
 
 // NewPersona draws the persona of a seed. domain, when not empty, is the
@@ -268,6 +295,15 @@ func NewPersona(seed uint64, domain string, now time.Time) *Persona {
 	p.MemLimit = int64(64<<20) << d.n(5) // 64 MB (the package default) to 1 GB
 	p.Aiohttp = d.pick([]string{"3.9.5", "3.10.10", "3.10.11", "3.11.11", "3.11.13"})
 	p.Models = d.n(len(ollamaModels))
+	db := d.n(len(databases))
+	p.DBs = [2]string{databases[db], databases[(db+1+d.n(len(databases)-1))%len(databases)]}
+
+	p.HL7App = d.pick(hl7Engines)
+	p.HL7Site = d.pick(hl7Sites)
+	if d.n(3) == 0 {
+		p.HL7Site = fmt.Sprintf("%s%02d", p.HL7Site, 1+d.n(9))
+	}
+	p.HL7Control = 10000 + d.n(9000000)
 	return p
 }
 

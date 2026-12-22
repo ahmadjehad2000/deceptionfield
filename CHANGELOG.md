@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.4
+
+The first final release of 0.2.4. It closes 21 gaps an MSSP reported from running 0.2.4rc2 at a customer, and the defects found while fixing them. Read [Upgrading from 0.2.4rc2](#upgrading-from-024rc2).
+
+### Decoys that answer correctly
+
+- **UDP decoys (SIP, SNMP) answer from the address that was asked.** On a host with several addresses the answer left from another one, so a phone or scanner dropped it and the decoy looked dead. Events name the address reached. A second request within 10 seconds is answered too: before, an OPTIONS followed by a REGISTER lost the sign-in.
+- **The MySQL decoy signs clients in as the version it claims does**: `caching_sha2_password` and TLS for MySQL 8 and later, `mysql_native_password` for MariaDB. The listener's `banner` sets the version (`8.4.3`). A planted password is recognised with either method.
+- With research capture, current MySQL and MariaDB clients can use the decoy: their first query failed with *Malformed packet*, and commands were recorded with two stray characters in front.
+- **The HL7 decoy answers with the current time** and with the application and facility the plan or the persona names, under its own control numbers. It answered `EPIC`, `MAIN-HOSP` and 1 December 2024 everywhere.
+- The Docker decoy's `/version` agrees with the rest of what it says, and the Elasticsearch decoy's indices and documents differ per agent. The fingerprint suite now asks such decoys more than one question.
+- A decoy's TLS certificate stays the same for the whole run however many it has.
+
 ## 0.2.4rc2
 
 The second release candidate. It fixes everything 0.2.4rc1's end-to-end testing found (the gap register's 98 code rows) and four defects that running the real install, backup and restore, Let's Encrypt, Suricata and others in containers found. No feature was added: what is left before 0.2.4 is checking it on real systems ([verification](docs/verification.md)).

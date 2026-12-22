@@ -71,11 +71,11 @@ func serveElasticsearch(cv *conv, h hit) *wire.Detail {
 			reply.body = esRoot(cv.persona())
 		case strings.HasPrefix(r.path, "/_cat/indices"):
 			reply.ctype = "text/plain; charset=UTF-8"
-			reply.body = "green open customers  Xk3pQ9 1 1 48211 0 38.2mb 19.1mb\ngreen open orders     a8Lw2r 1 1 913284 12 402mb 201mb\ngreen open audit-2024 Pq4Zs1 1 1 2210931 0 1.1gb 571mb\n"
+			reply.body = esCat(cv.persona(), r.query)
 		case strings.HasPrefix(r.path, "/_cluster/health"):
-			reply.body = `{"cluster_name":"` + cv.persona().ESCluster + `","status":"green","timed_out":false,"number_of_nodes":3,"number_of_data_nodes":3,"active_primary_shards":3,"active_shards":6}`
+			reply.body = `{"cluster_name":"` + cv.persona().ESCluster + `","status":"green","timed_out":false,"number_of_nodes":3,"number_of_data_nodes":3,"active_primary_shards":` + strconv.Itoa(len(esIndices(cv.persona()))) + `,"active_shards":` + strconv.Itoa(2*len(esIndices(cv.persona()))) + `,"relocating_shards":0,"initializing_shards":0,"unassigned_shards":0}`
 		case strings.Contains(r.path, "_search"):
-			reply.body = `{"took":3,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"hits":{"total":{"value":48211,"relation":"eq"},"max_score":1.0,"hits":[{"_index":"customers","_id":"1","_score":1.0,"_source":{"name":"J. Haddad","email":"j.haddad@example.com","tier":"gold"}}]}}`
+			reply.body = esSearch(r.path, cv.persona())
 		case r.method == "PUT" || r.method == "POST" || r.method == "DELETE":
 			reply.body = `{"acknowledged":true}`
 		default:
@@ -99,17 +99,125 @@ func query(r *webRequest) string {
 // container create (the cryptominer's and the escape's first step) answers
 // with an id; its image, command and host mounts are recorded.
 
-const dockerVersion = `{"Platform":{"Name":"Docker Engine - Community"},"Version":"24.0.7","ApiVersion":"1.43","MinAPIVersion":"1.12","GitCommit":"311b9ff","GoVersion":"go1.20.10","Os":"linux","Arch":"amd64","KernelVersion":"5.15.0-91-generic","BuildTime":"2023-10-26T09:07:41.000000000+00:00"}`
+// dockerRelease is what a Docker Engine package holds: the commits and
+// versions of the releases themselves (docs/fingerprinting.md).
+type dockerRelease struct {
+	api, minAPI, commit, golang, built string
+	containerd, containerdCommit       string
+	runc, runcCommit                   string
+}
+
+var dockerReleases = map[string]dockerRelease{
+	"24.0.7": {"1.43", "1.12", "311b9ff", "go1.20.10", "2023-10-26T09:07:41.000000000+00:00",
+		"1.6.24", "61f9fd88f79f081d64d6fa3bb1a0dc71ec870523", "1.1.9", "v1.1.9-0-gccaecfc"},
+	"25.0.5": {"1.44", "1.24", "e63daec", "go1.21.8", "2024-03-19T15:05:37.000000000+00:00",
+		"1.6.28", "ae07eda36dd25f8a1b98dfbf587313b99c0190bb", "1.1.12", "v1.1.12-0-g51d5e94"},
+	"26.1.4": {"1.45", "1.24", "de5c9cf", "go1.21.11", "2024-06-05T11:28:57.000000000+00:00",
+		"1.7.18", "ae71819c4f5e67bb4d5ae76a6b735f29cc25774e", "1.1.13", "v1.1.13-0-g58aa920"},
+	"27.2.1": {"1.47", "1.24", "8b539b8", "go1.22.7", "2024-09-06T12:08:10.000000000+00:00",
+		"1.7.22", "7f7fdf5fed64eb6a7caf99b3e12efcf9d60e311c", "1.1.14", "v1.1.14-0-g2c9f560"},
+}
+
+// dockerVersionOf is GET /version of the engine p claims to run.
+func dockerVersionOf(p *Persona) string {
+	r := dockerReleases[p.Docker]
+	return fmt.Sprintf(`{"Platform":{"Name":"Docker Engine - Community"},"Components":[{"Name":"Engine","Version":"%[1]s",`+
+		`"Details":{"ApiVersion":"%[2]s","Arch":"amd64","BuildTime":"%[6]s","Experimental":"false","GitCommit":"%[4]s",`+
+		`"GoVersion":"%[5]s","KernelVersion":"%[7]s","MinAPIVersion":"%[3]s","Os":"linux"}},{"Name":"containerd","Version":"%[8]s",`+
+		`"Details":{"GitCommit":"%[9]s"}},{"Name":"runc","Version":"%[10]s","Details":{"GitCommit":"%[11]s"}},{"Name":"docker-init",`+
+		`"Version":"0.19.0","Details":{"GitCommit":"de40ad0"}}],"Version":"%[1]s","ApiVersion":"%[2]s","MinAPIVersion":"%[3]s",`+
+		`"GitCommit":"%[4]s","GoVersion":"%[5]s","Os":"linux","Arch":"amd64","KernelVersion":"%[7]s","BuildTime":"%[6]s"}`+"\n",
+		p.Docker, r.api, r.minAPI, r.commit, r.golang, r.built, p.Kernel, r.containerd, r.containerdCommit, r.runc, r.runcCommit)
+}
+
+// esIndex is one index of the Elasticsearch decoy.
+type esIndex struct {
+	name, uuid    string
+	docs, deleted int
+	bytes         int64
+}
+
+// esIndices are the indices p's cluster holds, the largest last.
+func esIndices(p *Persona) []esIndex {
+	d := p.stream("elasticsearch")
+	names := []string{"customers", "orders", "products", "invoices", "patients", "tickets", "users", "payments", "sessions", "shipments"}
+	first := d.n(len(names))
+	out := []esIndex{}
+	docs := 4000 + d.n(90000)
+	for i := range 3 + d.n(3) {
+		name := names[(first+i*3)%len(names)]
+		if i > 2 {
+			name = fmt.Sprintf("logs-%s", p.LastLogin.AddDate(0, 0, -i).Format("2006.01.02"))
+		}
+		out = append(out, esIndex{name: name, uuid: d.id(22), docs: docs, deleted: d.n(1 + docs/900), bytes: int64(docs) * int64(700+d.n(1500))})
+		docs = docs*(2+d.n(4)) + d.n(1000)
+	}
+	return out
+}
+
+// esSize is a size as _cat prints it.
+func esSize(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/(1<<30)), ".0") + "gb"
+	case n >= 1<<20:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/(1<<20)), ".0") + "mb"
+	}
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/(1<<10)), ".0") + "kb"
+}
+
+// esCat is GET /_cat/indices; with v in the query, under its column names.
+func esCat(p *Persona, query string) string {
+	var b strings.Builder
+	list := esIndices(p)
+	width := len("index")
+	for _, i := range list {
+		width = max(width, len(i.name))
+	}
+	if query == "v" || strings.HasPrefix(query, "v&") || strings.Contains(query, "&v") || strings.HasPrefix(query, "v=") {
+		fmt.Fprintf(&b, "health status %-*s %-22s pri rep docs.count docs.deleted store.size pri.store.size\n", width, "index", "uuid")
+		for _, i := range list {
+			fmt.Fprintf(&b, "green  open   %-*s %s   1   1 %10d %12d %10s %14s\n", width, i.name, i.uuid, i.docs, i.deleted,
+				esSize(2*i.bytes), esSize(i.bytes))
+		}
+		return b.String()
+	}
+	for _, i := range list {
+		fmt.Fprintf(&b, "green open %-*s %s 1 1 %8d %5d %7s %7s\n", width, i.name, i.uuid, i.docs, i.deleted, esSize(2*i.bytes), esSize(i.bytes))
+	}
+	return b.String()
+}
+
+// esSearch is a page of one invented person from the index asked for.
+func esSearch(path string, p *Persona) string {
+	d := p.stream("elasticsearch-person")
+	list := esIndices(p)
+	index := list[0]
+	for _, i := range list {
+		if strings.Contains(path, i.name) {
+			index = i
+		}
+	}
+	first := d.pick([]string{"James", "Maria", "Omar", "Lena", "David", "Sara", "Peter", "Nadia", "Thomas", "Elena", "Karim", "Julia"})
+	last := d.pick([]string{"Miller", "Haddad", "Novak", "Fischer", "Santos", "Khoury", "Larsen", "Rossi", "Walker", "Nasser", "Dubois", "Kim"})
+	total, relation := index.docs, "eq"
+	if total > 10000 {
+		total, relation = 10000, "gte"
+	}
+	return fmt.Sprintf(`{"took":%d,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"hits":{"total":{"value":%d,"relation":"%s"},"max_score":1.0,"hits":[{"_index":"%s","_id":"%s","_score":1.0,"_source":{"name":"%s %s","email":"%s.%s@%s.local","created":"%s"}}]}}`,
+		2+d.n(9), total, relation, index.name, d.id(20), first, last, strings.ToLower(first), strings.ToLower(last), strings.ToLower(p.Domain),
+		p.Pulled.AddDate(0, 0, -d.n(300)).Format("2006-01-02T15:04:05Z"))
+}
 
 func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 	return serveWeb(cv, "docker-api", "Docker/"+cv.persona().Docker+" (linux)", func(r *webRequest, w *webState) webReply {
 		path := dockerPath(r.path)
-		headers := []string{"Api-Version: 1.43", "Docker-Experimental: false", "Ostype: linux"}
+		headers := []string{"Api-Version: " + dockerReleases[cv.persona().Docker].api, "Docker-Experimental: false", "Ostype: linux"}
 		switch path {
 		case "/_ping":
 			return webReply{status: 200, ctype: "text/plain; charset=utf-8", body: "OK", headers: headers}
 		case "/version":
-			return webReply{status: 200, ctype: "application/json", body: dockerVersion, headers: headers}
+			return webReply{status: 200, ctype: "application/json", body: dockerVersionOf(cv.persona()), headers: headers}
 		}
 		if !cv.research {
 			return webReply{status: 403, ctype: "application/json", headers: headers,

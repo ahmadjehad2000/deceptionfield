@@ -61,7 +61,7 @@ CHALLENGE_SCHEMES = ("ntlmv1", "ntlmv2", "mysql-native", "mysql-sha2", "vnc")
 # Methods whose password crosses the wire in clear (or in a reversible form, MSSQL's), so a research sensor may
 # send it.
 CLEARTEXT_METHODS = (*HTTP_METHODS, "ldap-simple", "mssql", "ftp", "telnet", "redis", "snmp-community", "ssh", "postgres",
-                     "mqtt", "smtp", "pop3")
+                     "mqtt", "smtp", "pop3", "mysql")
 HEADERS = ("user-agent", "referer", "accept-language", "x-forwarded-for", "via", "content-type", "host")
 # Methods a decoy refuses with 405 but records; GET and HEAD are answered.
 REFUSED_METHODS = ("POST", "PUT", "PATCH", "DELETE")

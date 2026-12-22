@@ -1,22 +1,47 @@
 package listener
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha1" // #nosec G505 -- MySQL's own RSA padding
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/pem"
 	"fmt"
+	"math/big"
+	"net"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
 
-// The MySQL decoy (port 3306): a v10 handshake offering
-// mysql_native_password, the client's HandshakeResponse read (user, database,
-// its connect attributes, the scramble for the manager to test), and
-// ER_ACCESS_DENIED. With research capture the sign-in is accepted and a few
-// queries are answered, so a scanner shows its next step.
+// The MySQL decoy (port 3306): a v10 handshake as the version it claims sends
+// it, the client's HandshakeResponse read (user, database, its connect
+// attributes, the scramble for the manager to test), and ER_ACCESS_DENIED.
+// With research capture the sign-in is accepted and a few queries are
+// answered, so a scanner shows its next step.
+//
+// MySQL 8 and later offers TLS with the certificate a new server makes itself,
+// and caching_sha2_password: the client sends a SHA-256 scramble, the server
+// asks for the password itself (full authentication, as for every account it
+// has no cached entry for), and the client sends it in clear over TLS or
+// encrypted with the server's RSA key. MariaDB and older MySQL offer
+// mysql_native_password and no TLS. A client that starts with another method
+// is switched to the one offered.
+//
+// The version is the listener's banner when that is one ("8.4.3"), else the
+// persona's.
 
 func readMySQL(cv *conv) (byte, []byte, error) {
 	if err := cv.round(); err != nil {
@@ -35,22 +60,86 @@ func mysqlPacket(seq byte, body []byte) []byte {
 	return append([]byte{byte(n), byte(n >> 8), byte(n >> 16), seq}, body...)
 }
 
-func mysqlHandshake(nonce []byte, p *Persona) []byte {
+const (
+	mysqlNative = "mysql_native_password"
+	mysqlSHA2   = "caching_sha2_password"
+
+	mysqlSSL          = 1 << 11 // CLIENT_SSL
+	mysqlPluginAuth   = 1 << 19 // CLIENT_PLUGIN_AUTH
+	mysqlDeprecateEOF = 1 << 24 // CLIENT_DEPRECATE_EOF
+	mysqlQueryAttrs   = 1 << 27 // CLIENT_QUERY_ATTRIBUTES
+
+	mariaExtended = 1 << 3 // MARIADB_CLIENT_EXTENDED_METADATA: a type string in each column
+	mariaCached   = 1 << 4 // MARIADB_CLIENT_CACHE_METADATA: whether the columns follow
+)
+
+// mysqlVersion is what a listener's banner may set as the server version.
+var mysqlVersion = regexp.MustCompile(`^\d{1,2}\.\d{1,2}\.\d{1,3}[A-Za-z0-9.+~_-]{0,48}$`)
+
+// mysqlServer is the server a connection meets.
+type mysqlServer struct {
+	version string // as SELECT VERSION() answers
+	maria   bool
+	plugin  string
+}
+
+func mysqlServerOf(banner string, p *Persona) mysqlServer {
+	v := p.MySQL
+	if mysqlVersion.MatchString(banner) {
+		v = banner
+	}
+	s := mysqlServer{version: v, maria: strings.Contains(v, "MariaDB"), plugin: mysqlNative}
+	major, _, _ := strings.Cut(v, ".")
+	if n, _ := strconv.Atoi(major); n >= 8 && !s.maria {
+		s.plugin = mysqlSHA2
+	}
+	return s
+}
+
+// greeting is the version in the handshake: MariaDB 10 puts 5.5.5- in front of
+// its own, for old replication clients.
+func (s mysqlServer) greeting() string {
+	if s.maria && strings.HasPrefix(s.version, "10.") {
+		return "5.5.5-" + s.version
+	}
+	return s.version
+}
+
+// mysqlConns numbers the connections of this run, as a server's thread ids do.
+var mysqlConns atomic.Uint32
+
+func (s mysqlServer) handshake(nonce []byte, p *Persona) []byte {
 	b := []byte{10}
-	b = append(b, p.MySQL+"\x00"...)
-	b = binary.LittleEndian.AppendUint32(b, uint32(8+p.Seed%90000)) // the connection id
+	b = append(b, s.greeting()+"\x00"...)
+	b = binary.LittleEndian.AppendUint32(b, uint32(8+p.Seed%90000)+mysqlConns.Add(1)) // the connection id
 	b = append(b, nonce[:8]...)
 	b = append(b, 0)
-	caps := uint32(0xdfffffff) &^ (1 << 11) // everything but SSL
+	caps, charset, extended := uint32(0xdfffffff), byte(255), uint32(0) // utf8mb4
+	if s.maria {
+		caps, charset, extended = 0x81fff7fe, 45, 0x1d // MariaDB's own capabilities follow
+	} else if s.plugin != mysqlSHA2 {
+		caps &^= mysqlSSL
+	}
 	b = binary.LittleEndian.AppendUint16(b, uint16(caps))
-	b = append(b, 255)                         // utf8mb4
+	b = append(b, charset)
 	b = binary.LittleEndian.AppendUint16(b, 2) // autocommit
 	b = binary.LittleEndian.AppendUint16(b, uint16(caps>>16))
 	b = append(b, 21)
-	b = append(b, make([]byte, 10)...)
+	b = append(b, make([]byte, 6)...)
+	b = binary.LittleEndian.AppendUint32(b, extended)
 	b = append(b, nonce[8:]...)
 	b = append(b, 0)
-	return append(b, "mysql_native_password\x00"...)
+	return append(b, s.plugin+"\x00"...)
+}
+
+// mysqlNonce is a scramble: 20 bytes, printable and never NUL, as servers send.
+func mysqlNonce() []byte {
+	nonce := make([]byte, 20)
+	rand.Read(nonce)
+	for i := range nonce {
+		nonce[i] = 0x21 + nonce[i]%0x5e
+	}
+	return nonce
 }
 
 func mysqlErr(seq byte, code uint16, state, message string) []byte {
@@ -93,6 +182,7 @@ type mysqlLogin struct {
 	user, db, plugin string
 	scramble         []byte
 	caps             uint32
+	maria            uint32 // MariaDB's own capabilities, from a client of its
 	attrs            map[string]string
 }
 
@@ -102,6 +192,9 @@ func parseMySQLLogin(b []byte) (mysqlLogin, bool) {
 		return l, false
 	}
 	l.caps = binary.LittleEndian.Uint32(b)
+	if l.caps&1 == 0 { // CLIENT_MYSQL, which MariaDB's clients leave out
+		l.maria = binary.LittleEndian.Uint32(b[28:])
+	}
 	rest := b[32:]
 	l.user, rest = cstring(rest)
 	switch {
@@ -150,28 +243,101 @@ func parseMySQLLogin(b []byte) (mysqlLogin, bool) {
 	return l, true
 }
 
-func serveMySQL(cv *conv, h hit) *wire.Detail {
-	nonce := make([]byte, 20)
-	rand.Read(nonce)
-	for i := range nonce { // printable, no NUL, as servers send
-		nonce[i] = 0x21 + nonce[i]%0x5e
+// mysqlChallenge is the scramble a client answered nonce with, for the manager
+// to test against the passwords it planted; nil when it is of neither method.
+func mysqlChallenge(plugin string, nonce, scramble []byte) *wire.Challenge {
+	scheme := ""
+	switch {
+	case len(scramble) == 20 && (plugin == "" || plugin == mysqlNative):
+		scheme = "mysql-native"
+	case len(scramble) == 32 && plugin == mysqlSHA2:
+		scheme = "mysql-sha2"
+	default:
+		return nil
 	}
+	return &wire.Challenge{Scheme: scheme, Challenge: hex.EncodeToString(nonce), Response: hex.EncodeToString(scramble)}
+}
+
+// mysqlFull asks for the password itself, as MySQL 8 does for an account it has
+// no cached entry for, and returns it (nil when the client gives up, which one
+// without TLS or the server's key does). seq is the client's last.
+func mysqlFull(cv *conv, seq *byte, nonce []byte, secure bool) []byte {
+	if cv.write(mysqlPacket(*seq+1, []byte{1, 4})) != nil { // perform_full_authentication
+		return nil
+	}
+	next, b, err := readMySQL(cv)
+	if err != nil {
+		return nil
+	}
+	*seq = next
+	if secure {
+		return bytes.TrimSuffix(b, []byte{0})
+	}
+	if len(b) != 1 || b[0] != 2 { // request_public_key
+		return nil
+	}
+	key, err := mysqlKey()
+	if err != nil {
+		return nil
+	}
+	der, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return nil
+	}
+	pemKey := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	if cv.write(mysqlPacket(*seq+1, append([]byte{1}, pemKey...))) != nil {
+		return nil
+	}
+	if next, b, err = readMySQL(cv); err != nil {
+		return nil
+	}
+	*seq = next
+	secret, err := rsa.DecryptOAEP(sha1.New(), nil, key, b, nil) // #nosec G401 -- MySQL's own padding
+	if err != nil {
+		return nil
+	}
+	for i := range secret {
+		secret[i] ^= nonce[i%len(nonce)]
+	}
+	return bytes.TrimSuffix(secret, []byte{0})
+}
+
+func serveMySQL(cv *conv, h hit) *wire.Detail {
+	nonce := mysqlNonce()
+	server := mysqlServerOf(h.p.listener.Banner, cv.persona())
 	var cred *wire.Credential
 	var s session
 	f := map[string]string{}
 	tool := ""
 	finish := func() *wire.Detail {
 		d := cv.detail(facts("client", f["client"], "client_version", f["client_version"], "os", f["os"],
-			"program", f["program"], "database", f["database"], "plugin", f["plugin"]), tool)
+			"program", f["program"], "database", f["database"], "plugin", f["plugin"], "tls", f["tls"]), tool)
 		d.Credential, d.Session = cred, s.wire()
 		return d
 	}
-	if cv.write(mysqlPacket(0, mysqlHandshake(nonce, cv.persona()))) != nil {
+	if cv.write(mysqlPacket(0, server.handshake(nonce, cv.persona()))) != nil {
 		return finish()
 	}
-	_, body, err := readMySQL(cv)
+	seq, body, err := readMySQL(cv)
 	if err != nil {
 		return finish()
+	}
+	secure := false
+	if server.plugin == mysqlSHA2 && len(body) == 32 && binary.LittleEndian.Uint32(body)&mysqlSSL != 0 { // SSLRequest
+		config, err := mysqlTLS(server.version, cv.persona())
+		if err != nil {
+			return finish()
+		}
+		tc := tls.Server(&countingConn{Conn: &buffered{Conn: cv.c, r: cv.r}, cv: cv}, config)
+		if tc.Handshake() != nil {
+			f["tls"] = "handshake failed"
+			return finish()
+		}
+		secure, f["tls"] = true, tls.VersionName(tc.ConnectionState().Version)
+		cv.swapRaw(tc)
+		if seq, body, err = readMySQL(cv); err != nil {
+			return finish()
+		}
 	}
 	login, ok := parseMySQLLogin(body)
 	if !ok {
@@ -188,19 +354,50 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 		login.attrs["_client_name"], login.attrs["_client_version"])
 	cred = protoCredential("mysql", login.user, nil)
 	cred.ClientName = printable([]byte(login.attrs["program_name"]), usernameMax)
-	if len(login.scramble) == 20 && (login.plugin == "" || login.plugin == "mysql_native_password") {
-		cred.Challenge = &wire.Challenge{Scheme: "mysql-native", Challenge: hex.EncodeToString(nonce),
-			Response: hex.EncodeToString(login.scramble)}
+	cred.Challenge = mysqlChallenge(login.plugin, nonce, login.scramble)
+	given := len(login.scramble) > 0
+	if login.plugin != server.plugin && login.caps&mysqlPluginAuth != 0 {
+		// AuthSwitchRequest: the account signs in with the method offered.
+		nonce = mysqlNonce()
+		ask := append([]byte{0xfe}, server.plugin+"\x00"...)
+		if cv.write(mysqlPacket(seq+1, append(append(ask, nonce...), 0))) != nil {
+			return finish()
+		}
+		if seq, body, err = readMySQL(cv); err != nil {
+			return finish()
+		}
+		given = len(bytes.Trim(body, "\x00")) > 0
+		if c := mysqlChallenge(server.plugin, nonce, body); c != nil {
+			cred.Challenge = c
+		}
+	}
+	if server.plugin == mysqlSHA2 && given && (secure || !cv.research) {
+		if secret := mysqlFull(cv, &seq, nonce, secure); len(secret) > 0 {
+			withSecret(cred, secret)
+		} else {
+			return finish() // It hung up, as a client that cannot send its password does.
+		}
+	} else if server.plugin == mysqlSHA2 && given {
+		// Asking would lose a client that has neither TLS nor the key.
+		if cv.write(mysqlPacket(seq+1, []byte{1, 3})) != nil { // fast_auth_success
+			return finish()
+		}
+		seq++
 	}
 	peer := h.peer
 	if !cv.research {
-		cv.write(mysqlErr(2, 1045, "28000", fmt.Sprintf("Access denied for user '%s'@'%s' (using password: %s)",
-			printable([]byte(login.user), 64), peer, map[bool]string{true: "YES", false: "NO"}[len(login.scramble) > 0])))
+		cv.write(mysqlErr(seq+1, 1045, "28000", fmt.Sprintf("Access denied for user '%s'@'%s' (using password: %s)",
+			printable([]byte(login.user), 64), peer, map[bool]string{true: "YES", false: "NO"}[given])))
 		return finish()
 	}
 	s.loggedIn = true
-	if cv.write(mysqlOK(2)) != nil {
+	if cv.write(mysqlOK(seq+1)) != nil {
 		return finish()
+	}
+	account := printable([]byte(login.user), 64) + "@" + peer
+	style := mysqlStyle{noEOF: login.caps&mysqlDeprecateEOF != 0}
+	if server.maria {
+		style.extended, style.cached = login.maria&mariaExtended != 0, login.maria&mariaCached != 0
 	}
 	for {
 		_, q, err := readMySQL(cv)
@@ -211,12 +408,12 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 		case 1: // COM_QUIT
 			return finish()
 		case 3: // COM_QUERY
-			query := string(q[1:])
+			query := string(mysqlQuery(q[1:], login.caps))
 			s.command(query)
 			if strings.Contains(strings.ToLower(query), "into outfile") || strings.Contains(strings.ToLower(query), "load_file") {
 				s.exploit = "mysql-file-access"
 			}
-			if cv.write(mysqlAnswer(query, cv.persona())) != nil {
+			if cv.write(mysqlAnswer(query, server.version, account, login.db, style, cv.persona())) != nil {
 				return finish()
 			}
 		case 0x0e: // COM_PING
@@ -231,40 +428,144 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 	}
 }
 
+// mysqlQuery is a COM_QUERY's text. A client that sends query attributes, as
+// MySQL 8's do, puts how many there are and how many sets of them in front of
+// it, 0 and 1 when it has none.
+func mysqlQuery(b []byte, caps uint32) []byte {
+	if caps&mysqlQueryAttrs == 0 || len(b) < 2 || b[0] != 0 || b[1] != 1 {
+		return b
+	}
+	return b[2:]
+}
+
+// buffered reads what a bufio.Reader already took off a connection first.
+type buffered struct {
+	net.Conn
+	r *bufio.Reader
+}
+
+func (b *buffered) Read(p []byte) (int, error) { return b.r.Read(p) }
+
 // mysqlAnswer answers a query the way an unremarkable server would: a few
-// read-only queries get rows, everything else is denied.
-func mysqlAnswer(query string, p *Persona) []byte {
+// read-only queries get rows, everything else is denied to the account that
+// signed in.
+func mysqlAnswer(query, version, account, db string, style mysqlStyle, p *Persona) []byte {
 	q := strings.ToLower(strings.TrimSpace(strings.TrimRight(query, "; ")))
+	column := printable([]byte(strings.TrimSpace(query)), 64)
+	if len(q) >= 6 && strings.HasPrefix(q, "select") {
+		column = strings.TrimSpace(strings.SplitN(column[6:], " limit ", 2)[0])
+	}
 	switch {
+	case strings.Contains(q, "@@version_comment"):
+		comment := "MySQL Community Server - GPL"
+		if strings.Contains(version, "MariaDB") {
+			comment = "mariadb.org binary distribution"
+		} else if i := strings.Index(version, "ubuntu"); i > 0 {
+			comment = "(Ubuntu)"
+		}
+		return mysqlRows(style, column, comment)
 	case strings.Contains(q, "@@version") || strings.Contains(q, "version()"):
-		return mysqlRows("@@version", p.MySQL)
+		return mysqlRows(style, column, version)
 	case q == "show databases":
-		return mysqlRows("Database", "information_schema", "mysql", "performance_schema", "sys", "crm", "billing")
+		names := append([]string{"information_schema", "mysql", "performance_schema", "sys"}, p.DBs[:]...)
+		sort.Strings(names)
+		return mysqlRows(style, "Database", names...)
 	case strings.HasPrefix(q, "select user()") || strings.HasPrefix(q, "select current_user"):
-		return mysqlRows("user()", "app@%")
+		return mysqlRows(style, column, account)
 	case strings.HasPrefix(q, "select database()"):
-		return mysqlRows("database()", "crm")
+		if db == "" {
+			return mysqlRows(style, column, mysqlNull)
+		}
+		return mysqlRows(style, column, printable([]byte(db), 64))
 	case strings.HasPrefix(q, "set ") || strings.HasPrefix(q, "use "):
 		return mysqlOK(1)
 	}
-	return mysqlErr(1, 1142, "42000", "command denied to user 'app'@'%'")
+	user, host, _ := strings.Cut(account, "@")
+	return mysqlErr(1, 1142, "42000", fmt.Sprintf("command denied to user '%s'@'%s'", user, host))
 }
 
-func mysqlRows(column string, values ...string) []byte {
+const mysqlNull = "\x00NULL"
+
+// mysqlStyle is how a client agreed to read a result. noEOF, which every
+// current one asks for, is no EOF packet after the columns, and an OK packet
+// under the EOF's header at the end.
+type mysqlStyle struct{ noEOF, extended, cached bool }
+
+// mysqlRows is a result of one text column.
+func mysqlRows(style mysqlStyle, column string, values ...string) []byte {
 	seq := byte(1)
-	out := mysqlPacket(seq, []byte{1})
-	str := func(s string) []byte { return append([]byte{byte(len(s))}, s...) }
-	def := append(append(append(append(str("def"), str("")...), str("")...), str("")...), str(column)...)
-	def = append(def, str(column)...)
-	def = append(def, 0x0c, 0x21, 0, 0, 1, 0, 0xfd, 0, 0, 0, 0, 0)
-	seq++
-	out = append(out, mysqlPacket(seq, def)...)
-	seq++
-	out = append(out, mysqlPacket(seq, []byte{0xfe, 0, 0, 2, 0})...)
-	for _, v := range values {
-		seq++
-		out = append(out, mysqlPacket(seq, str(v))...)
+	count := []byte{1}
+	if style.cached {
+		count = append(count, 1) // The columns follow.
 	}
-	seq++
-	return append(out, mysqlPacket(seq, []byte{0xfe, 0, 0, 2, 0})...)
+	out := mysqlPacket(seq, count)
+	add := func(body []byte) {
+		seq++
+		out = append(out, mysqlPacket(seq, body)...)
+	}
+	str := func(s string) []byte { return append([]byte{byte(len(s))}, s...) }
+	def := bytes.Join([][]byte{str("def"), str(""), str(""), str(""), str(column), str("")}, nil)
+	if style.extended {
+		def = append(def, 0)
+	}
+	add(append(def, 0x0c, 0xff, 0, 0, 1, 0, 0, 0xfd, 0, 0, 0, 0, 0))
+	if !style.noEOF {
+		add([]byte{0xfe, 0, 0, 2, 0})
+	}
+	for _, v := range values {
+		if v == mysqlNull {
+			add([]byte{0xfb})
+			continue
+		}
+		add(str(v))
+	}
+	if style.noEOF {
+		add([]byte{0xfe, 0, 0, 2, 0, 0, 0})
+	} else {
+		add([]byte{0xfe, 0, 0, 2, 0})
+	}
+	return out
+}
+
+// mysqlTLS is the certificate MySQL 8 makes itself at its first start: an RSA
+// key, named for the version, issued by a CA made with it, good for ten years.
+func mysqlTLS(version string, p *Persona) (*tls.Config, error) {
+	release, _, _ := strings.Cut(version, "-")
+	cert, err := certFor("mysql|"+release+"|"+p.Linux, func() (tls.Certificate, error) {
+		ca, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return tls.Certificate{}, err
+		}
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		if err != nil {
+			return tls.Certificate{}, err
+		}
+		from := time.Now().AddDate(0, 0, -30-p.UptimeDays).Add(-time.Duration(p.Seed%86400) * time.Second).Truncate(time.Second)
+		name := "MySQL_Server_" + release + "_Auto_Generated_"
+		issuer := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name + "CA_Certificate"},
+			IsCA: true, BasicConstraintsValid: true}
+		leaf := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: name + "Server_Certificate"},
+			NotBefore: from, NotAfter: from.AddDate(0, 0, 3650), BasicConstraintsValid: true}
+		der, err := x509.CreateCertificate(rand.Reader, leaf, issuer, &key.PublicKey, ca)
+		if err != nil {
+			return tls.Certificate{}, err
+		}
+		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+}
+
+// mysqlKey is the RSA key caching_sha2_password sends a client that has no TLS.
+var mysqlKey = sync.OnceValues(func() (*rsa.PrivateKey, error) { return rsa.GenerateKey(rand.Reader, 2048) })
+
+// warmMySQL makes the certificate before the first client asks for it: an RSA
+// key takes long enough to make for the first answer to be late.
+func warmMySQL(banner string, p *Persona) {
+	if s := mysqlServerOf(banner, p); s.plugin == mysqlSHA2 {
+		mysqlTLS(s.version, p)
+		mysqlKey()
+	}
 }

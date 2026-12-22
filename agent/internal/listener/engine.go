@@ -324,6 +324,9 @@ func (e *Engine) start(id string, p *plan) (*server, string) {
 	// Linux services do, and it refuses the TTL.
 	lc.SetMultipathTCP(false)
 	if isProto && proto.packet != nil {
+		lc.Control = func(_, _ string, c syscall.RawConn) error {
+			return c.Control(func(fd uintptr) { setTTL(fd, ttl); askWhere(fd) })
+		}
 		pc, err := lc.ListenPacket(context.Background(), "udp", address)
 		if err != nil {
 			return nil, reasonBind
@@ -337,6 +340,9 @@ func (e *Engine) start(id string, p *plan) (*server, string) {
 		return nil, reasonBind
 	}
 	s.ln = ln
+	if l.Protocol == "mysql" {
+		go warmMySQL(l.Banner, e.who())
+	}
 	go e.accept(s)
 	return s, ""
 }
@@ -362,6 +368,20 @@ func (e *Engine) stop(s *server) {
 	e.reachedMu.Lock()
 	delete(e.reached, s.id)
 	e.reachedMu.Unlock()
+}
+
+// stopped reports whether err ends a read loop; any other error is waited
+// out, rather than spun on.
+func (s *server) stopped(err error) bool {
+	if errors.Is(err, net.ErrClosed) {
+		return true
+	}
+	select {
+	case <-s.quit:
+		return true
+	case <-time.After(5 * time.Millisecond):
+		return false
+	}
 }
 
 func (e *Engine) accept(s *server) {
@@ -438,62 +458,6 @@ func (e *Engine) handle(s *server, c net.Conn) {
 		if proto, ok := protocols[p.listener.Protocol]; ok && proto.stream != nil {
 			serveProtocol(c, h, proto)
 		}
-	}
-}
-
-// packetFold is how long repeats from one address to a packet decoy are
-// folded into the first: a sweep sends many requests, and each would
-// otherwise be an event.
-const packetFold = 10 * time.Second
-
-// packets serves a packet (UDP) protocol decoy: each datagram is read within
-// protoReadMax, answered at most once, and recorded unless its address was
-// recorded within packetFold.
-func (e *Engine) packets(s *server, proto protocol) {
-	defer close(s.done)
-	seen := map[string]time.Time{}
-	buf := make([]byte, 65536)
-	for {
-		n, addr, err := s.pc.ReadFrom(buf)
-		if err != nil {
-			if errors.Is(err, net.ErrClosed) {
-				return
-			}
-			select {
-			case <-s.quit:
-				return
-			case <-time.After(5 * time.Millisecond):
-			}
-			continue
-		}
-		e.reachedMu.Lock()
-		e.reached[s.id] = time.Now().UTC()
-		e.reachedMu.Unlock()
-		peer := peerIP(addr)
-		now := time.Now()
-		if last, ok := seen[peer]; ok && now.Sub(last) < packetFold {
-			continue
-		}
-		if len(seen) > 4096 {
-			seen = map[string]time.Time{}
-		}
-		seen[peer] = now
-		data := append([]byte(nil), buf[:n]...)
-		func() {
-			defer func() {
-				if r := recover(); r != nil {
-					log.Printf("listener %s: packet handler panicked (%T); hit not recorded", s.id, r)
-				}
-			}()
-			p := s.plan.Load()
-			reply := func(b []byte) { s.pc.WriteTo(b, addr) }
-			if d := proto.packet(data, addr, reply, e.who()); d != nil {
-				if a, ok := s.pc.LocalAddr().(*net.UDPAddr); ok && d.Stream != nil {
-					d.Stream.Local = ipString(a.IP)
-				}
-				hit{e: e, p: p, peer: peer}.emitAt(now, nil, "connect", "accepted", d)
-			}
-		}()
 	}
 }
 

@@ -12,7 +12,7 @@ The [agent](agent.md) serves them on Windows, Linux and macOS, and the Docker se
 | `rdp` | 3389 | The `mstshash` cookie (a user name) and the protocols requested; with Network Level Authentication, TLS and CredSSP up to the NTLM sign-in | A client without NLA is told the server requires it; an NLA client's sign-in fails |
 | `ldap` | 389 | An anonymous rootDSE search (answered as a domain controller), a simple bind's DN and password, a SASL (GSS-SPNEGO) or Sicily NTLM bind | `invalidCredentials` with the error a domain controller gives (`52e`) |
 | `mssql` | 1433 | PRELOGIN, then LOGIN7: user, workstation, application, client library, database; a SQL login's password (obfuscated on the wire, so read back) or a Windows login's NTLM | Error 18456, `Login failed for user` |
-| `mysql` | 3306 | HandshakeResponse: user, database, the client's connect attributes (library, version, OS, program) and the `mysql_native_password` scramble | `ER_ACCESS_DENIED` (1045) |
+| `mysql` | 3306 | HandshakeResponse: user, database, the client's connect attributes (library, version, OS, program) and the scramble of either method. With full authentication, the password's length and digest too, and the password itself with research capture | `ER_ACCESS_DENIED` (1045) |
 | `redis` | 6379 | `AUTH` and `HELLO`, and the commands sent | `-NOAUTH` and `-WRONGPASS` |
 | `telnet` | 23 | Telnet options, then login and password (three attempts) | `Login incorrect` |
 | `ftp` | 21 | `USER`, `PASS` and the commands sent | `530 Login incorrect.` |
@@ -34,7 +34,7 @@ The [agent](agent.md) serves them on Windows, Linux and macOS, and the Docker se
 | `sip` | 5060/udp | Method, user agent, From and To, a digest sign-in's user name, the number dialed | A PBX's answers: OPTIONS 200, REGISTER and INVITE 401 or 403 | The same, and an INVITE to an outside number is `sip-toll-fraud` |
 | `ipp` | 631 | The IPP operation, requesting user, job name, document format and size | Get-Printer-Attributes answered as an HP LaserJet; jobs refused | Jobs accepted and dropped unprinted |
 | `dicom` | 104 or 11112 | The association: calling and called AE titles, the services asked for (by name), the implementation | Association rejected (calling AE title not recognized) | Accepted; C-ECHO answered; a find, move or get is recorded (`dicom-data-query`) and the association aborted |
-| `hl7` | 2575 | MLLP-framed HL7 v2: sending application and facility, message type, version, segment names. **Never a segment's content**: no patient data is read | `MSA\|AR` | `MSA\|AA` |
+| `hl7` | 2575 | MLLP-framed HL7 v2: sending application and facility, message type, version, segment names. **Never a segment's content**: no patient data is read | `MSA\|AR`, from the application and facility the banner names (`LAB\|MAIN`) or the persona's, at the time it is | `MSA\|AA`, the same way |
 | `adb` | 5555 | The CNXN banner; an offered RSA key's comment (`user@host`) and fingerprint | AUTH: asks for a key | An Android TV box; shell commands recorded, a download in one is `adb-shell-exec` |
 | `tr069` | 7547 | SOAP actions; a shell command in a SOAP value (the 2016 Mirai attack) | 401 Digest | Answered; the injection is `router-command-injection` |
 | `smtp` | 25 or 587 | EHLO, AUTH PLAIN and LOGIN (in clear), sender and recipients | Sign-ins refused, relaying refused | Signed in; the message taken and never delivered; its subject, size and URLs recorded; an outside recipient without a sign-in is `smtp-open-relay` |
@@ -50,7 +50,11 @@ The [agent](agent.md) serves them on Windows, Linux and macOS, and the Docker se
 
 A prompt always records the model and the prompt's length. Its text is kept only with research capture, as the session's commands (redacted as every command is); without it nothing of what was asked is kept. The decoys never run a model.
 
-Add one to a sensor's plan as a listener with that protocol, for example `{"id": "files", "protocol": "smb", "port": 445}`. A listener's `banner` names the host the decoy claims to be (`FS01`) or its domain and host (`CORP\FS01`); without one, the decoy claims its [persona](fingerprinting.md#personas)'s.
+Add one to a sensor's plan as a listener with that protocol, for example `{"id": "files", "protocol": "smb", "port": 445}`. A listener's `banner` names the host the decoy claims to be (`FS01`) or its domain and host (`CORP\FS01`); without one, the decoy claims its [persona](fingerprinting.md#personas)'s. Two decoys read it otherwise: `mysql` as the server's version, and `hl7` as the application and facility it answers from (`LAB|MAIN`).
+
+**MySQL's version decides how it signs a client in**, as it does on a real server. `8.0` and later offers `caching_sha2_password` and TLS with the certificate a new server makes itself; MariaDB (`10.11.6-MariaDB`) and older versions offer `mysql_native_password`. Set `banner: "8.4.3"` to match the servers you run. A planted password is recognised with either method, and a client that starts with the other one is switched, as a server does.
+
+**UDP decoys (`sip`, `snmp`) answer from the address that was asked**, on a host with any number of addresses. A repeat within 10 seconds is answered but not recorded again; a sign-in or an attack that was not seen yet always is. One sender gets at most 64 answers in 10 seconds, so a forged address cannot turn the decoy against someone else.
 
 ## Ports
 

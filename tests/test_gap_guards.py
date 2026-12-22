@@ -391,3 +391,35 @@ def test_no_tracked_file_mixes_line_endings():
         if crlf and data.count(b"\n") != crlf:
             mixed.append(name.decode())
     assert not mixed, mixed
+
+
+# --- The MSSP ledger (0.2.4): each gap an operator reported from the field, by its number there -------------------
+
+def _agent(name):
+    from pathlib import Path
+    return (Path(__file__).resolve().parents[1] / "agent" / "internal" / name).read_text("utf-8")
+
+
+def test_mssp_001_udp_decoys_answer_from_the_address_asked():
+    """On a host with several addresses the SIP decoy answered from another one, so it looked dead."""
+    engine, udp = _agent("listener/engine.go"), _agent("listener/udp.go")
+    assert "askWhere(fd)" in engine and "WriteMsgUDP(b, sourceControl(dst), peer)" in udp
+    for system in ("linux", "darwin", "windows"):
+        assert "func askWhere(" in _agent(f"listener/udp_{system}.go")
+
+
+def test_mssp_003_the_mysql_decoy_offers_mysql_8s_sign_in():
+    from deceptionfield import capture
+    source = _agent("listener/mysql.go")
+    assert "caching_sha2_password" in source and '"mysql-sha2"' in source and "mysql-sha2" in capture.CHALLENGE_SCHEMES
+
+
+def test_mssp_004_the_hl7_decoy_has_no_fixed_name_or_clock():
+    import json
+    from pathlib import Path
+    source = _agent("listener/meddecoys.go")
+    assert "MAIN-HOSP" not in source and "20241201" not in source and 'now.Format("20060102150405")' in source
+    # Skipped by the fingerprint suite before, as "no server identity": it is judged like the rest now.
+    assert '"hl7":   "' not in _agent("listener/fingerprint_test.go")
+    tells = json.loads((Path(__file__).parent / "fingerprint" / "tells.json").read_text("utf-8"))
+    assert any(row["text"] == "|MAIN-HOSP|" for row in tells["former"])
