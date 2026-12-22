@@ -23,6 +23,13 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - **Who opened a file on Linux is a name**, not a number, and it is the person who signed in, even through `sudo` (*j.doe as root*).
 - **[Wazuh rules](docs/wazuh.md)**, tested against Wazuh 4.14: one alert per incident, a headline that says what happened, and an alert when a decoy dies.
 
+### One agent, many believable servers
+
+- **An agent can be several servers**: every address its own, or the ones you name, each with its own system, versions, names, uptime, keys and certificates ([Several servers on one agent](docs/fingerprinting.md#several-servers-on-one-agent)). Twenty addresses on one agent were twenty times the same server. Off until you set it.
+- **A listener can serve some addresses only** (`listen_on`), so one port can be another service on another address.
+- **The decoys' keys and certificates survive a restart**, in the agent's state folder. They were new each time.
+- The SMB decoy keeps its server GUID. It gave another on every connection.
+
 ### Bait where you want it
 
 - **Breadcrumbs go on the agents you choose**, by name or group, and can be moved later ([On which agents](docs/breadcrumbs.md#on-which-agents-in-whose-profiles)). They went on every agent of the client.

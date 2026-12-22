@@ -25,12 +25,36 @@ The versions are real releases, chosen to agree with one another: an Ubuntu 22.0
 
 **Connections already open keep the persona they started with.** A persona changes only when its seed or domain does, so the last sign-in it claims stays put between syncs.
 
+## Several servers on one agent
+
+By default every decoy of an agent says it is the same host. Give the host twenty addresses and a scan sees twenty times the same server: the same names, the same versions, the same certificates and the same open ports. From 0.2.4 an agent can be several servers. On the agent's page, **Settings, Servers it pretends to be**:
+
+- **Every address is a server of its own** gives each address a persona: its own system, versions, names, uptime, keys and certificates. Its host names carry the address's last number (`web17`, `FS17` at `10.0.0.17`), so no two of a subnet are alike. They share the client's domain, as servers of one network do.
+- **Add a server** names one: a label, its addresses, and, if you like, its Windows name, Linux name and domain. What you leave empty is drawn. It can be for some decoys only, which is how one address can hold a mail server and a printer behind it. The most precise choice wins: address and decoy, then address, then decoy.
+
+The same open ports everywhere still give it away. In the manifest, `listen_on` serves a listener on some addresses only, and a port can then be one service here and another there:
+
+```yaml
+per_address: true
+identities:
+  - {id: files, addresses: [10.0.0.5], windows_name: FILES01}
+listeners:
+  - {id: smb, protocol: smb, port: 445, listen_on: [10.0.0.5]}
+  - {id: db, protocol: mysql, port: 3306, listen_on: [10.0.0.6, 10.0.0.7]}
+  - {id: web, protocol: http, port: 443, listen_on: [10.0.0.8]}
+```
+
+- The addresses must be the host's own (or a [decoy host's](decoy-hosts.md)); one that is not is reported as that listener's problem, and its other addresses keep serving.
+- An agent enrolled with `--bind ADDRESS` listens there only; a plan never widens that.
+- Off until you set it: an agent that had one identity keeps it. An agent older than 0.2.4 and the Docker sensor stay one server, and are not sent a listener that has `listen_on`, which they would open on every address.
+- **What still ties them together:** one network card (the same MAC address, seen from the same network segment), one kernel (TCP options, ICMP answers), and the ports of the host's own services, such as its real SSH. Put a decoy agent on a host of its own where that matters.
+
 ## Network behaviour
 
 - **TTL.** The SMB, RDP, LDAP and SQL Server decoys answer with TTL 128, as Windows does; every other decoy with 64. It is set on the listening socket, so the SYN-ACK carries it. A host that serves both families shows both; the TCP stack's other traits are still the agent's OS's.
 - **No Multipath TCP.** Decoy listeners are plain TCP. Go's default would offer Multipath TCP, which no Windows server and few Linux services do, and the kernel then refuses the TTL.
 - **Timing.** A connection's first answer waits 3 to 28 ms at random, so a decoy does not answer every handshake in the same few microseconds.
-- **TLS.** The RDP decoy's self-signed certificate names the persona's host and domain, as a Windows host's does; the Kubernetes decoy's names `kube-apiserver`. Each is made per name and run, and back-dated by 1 to 150 days, valid for 180 days as Windows makes an RDP certificate.
+- **TLS.** The RDP decoy's self-signed certificate names the persona's host and domain, as a Windows host's does; the Kubernetes decoy's names `kube-apiserver`. Each is made once per persona, kept in the agent's state folder (`tls/`, readable by root only) so that a restart does not change it, replaced when it ends, and back-dated by 1 to 150 days, valid for 180 days as Windows makes an RDP certificate.
 
 ## Decoy files
 

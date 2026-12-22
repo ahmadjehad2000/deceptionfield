@@ -3,6 +3,7 @@ package listener
 import (
 	"bufio"
 	"bytes"
+	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha1" // #nosec G505 -- MySQL's own RSA padding
@@ -12,6 +13,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"net"
@@ -19,7 +21,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
@@ -276,7 +277,7 @@ func mysqlFull(cv *conv, seq *byte, nonce []byte, secure bool) []byte {
 	if len(b) != 1 || b[0] != 2 { // request_public_key
 		return nil
 	}
-	key, err := mysqlKey()
+	key, err := mysqlKey(cv.persona())
 	if err != nil {
 		return nil
 	}
@@ -531,14 +532,14 @@ func mysqlRows(style mysqlStyle, column string, values ...string) []byte {
 // key, named for the version, issued by a CA made with it, good for ten years.
 func mysqlTLS(version string, p *Persona) (*tls.Config, error) {
 	release, _, _ := strings.Cut(version, "-")
-	cert, err := certFor("mysql|"+release+"|"+p.Linux, func() (tls.Certificate, error) {
+	k, err := keep(p.owner("mysql|"+release), func() ([][]byte, crypto.Signer, error) {
 		ca, err := rsa.GenerateKey(rand.Reader, 2048)
 		if err != nil {
-			return tls.Certificate{}, err
+			return nil, nil, err
 		}
 		key, err := rsa.GenerateKey(rand.Reader, 2048)
 		if err != nil {
-			return tls.Certificate{}, err
+			return nil, nil, err
 		}
 		from := time.Now().AddDate(0, 0, -30-p.UptimeDays).Add(-time.Duration(p.Seed%86400) * time.Second).Truncate(time.Second)
 		name := "MySQL_Server_" + release + "_Auto_Generated_"
@@ -547,25 +548,35 @@ func mysqlTLS(version string, p *Persona) (*tls.Config, error) {
 		leaf := &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: name + "Server_Certificate"},
 			NotBefore: from, NotAfter: from.AddDate(0, 0, 3650), BasicConstraintsValid: true}
 		der, err := x509.CreateCertificate(rand.Reader, leaf, issuer, &key.PublicKey, ca)
-		if err != nil {
-			return tls.Certificate{}, err
-		}
-		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
+		return [][]byte{der}, key, err
 	})
 	if err != nil {
 		return nil, err
 	}
-	return &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}, nil
+	return &tls.Config{Certificates: []tls.Certificate{certOf(k)}, MinVersion: tls.VersionTLS12}, nil
 }
 
 // mysqlKey is the RSA key caching_sha2_password sends a client that has no TLS.
-var mysqlKey = sync.OnceValues(func() (*rsa.PrivateKey, error) { return rsa.GenerateKey(rand.Reader, 2048) })
+func mysqlKey(p *Persona) (*rsa.PrivateKey, error) {
+	k, err := keep(p.owner("mysql/key"), func() ([][]byte, crypto.Signer, error) {
+		key, err := rsa.GenerateKey(rand.Reader, 2048)
+		return nil, key, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	key, ok := k.key.(*rsa.PrivateKey)
+	if !ok {
+		return nil, errors.New("not an RSA key")
+	}
+	return key, nil
+}
 
 // warmMySQL makes the certificate before the first client asks for it: an RSA
 // key takes long enough to make for the first answer to be late.
 func warmMySQL(banner string, p *Persona) {
 	if s := mysqlServerOf(banner, p); s.plugin == mysqlSHA2 {
 		mysqlTLS(s.version, p)
-		mysqlKey()
+		mysqlKey(p)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/netip"
 	"runtime"
 	"strconv"
 	"sync"
@@ -31,6 +32,7 @@ const (
 	reasonBind        = "Bind or TLS setup failed"
 	reasonUnsupported = "Protocol not supported by agent"
 	reasonStopped     = "Agent stopped"
+	reasonAddress     = "This agent may not listen"
 )
 
 // FileProtocol is the decoy-file listener's protocol. The engine skips it.
@@ -45,8 +47,8 @@ type Engine struct {
 	// would bind a random port the manager does not know about.
 	anyPort bool
 
-	mu      sync.Mutex // serialises Reconcile and Close
-	servers map[string]*server
+	mu      sync.Mutex         // serialises Reconcile and Close
+	servers map[string]*server // by socket.key
 	closed  bool
 	once    sync.Once
 
@@ -71,7 +73,9 @@ type Engine struct {
 	uploads atomic.Pointer[func(event string, files []Upload)]
 	replier atomic.Pointer[replierBox] // writes decoy replies (replies.go); nil for none
 	persona atomic.Pointer[Persona]    // who the decoys say they are (persona.go)
-	tarpits atomic.Int32               // connections held by tarpit listeners (tarpit.go)
+	names   identities                 // who else they say they are (identity.go)
+	planned atomic.Pointer[wire.Manifest]
+	tarpits atomic.Int32 // connections held by tarpit listeners (tarpit.go)
 
 	// hosted are the host listeners (decoy hosts, the poison watch) by id;
 	// decoys the decoy host addresses they hold now.
@@ -150,7 +154,7 @@ type plan struct {
 }
 
 type server struct {
-	id    string
+	id    string // the listener's; it has a server for each address of listen_on
 	port  int
 	proto string
 	ln    net.Listener
@@ -191,6 +195,8 @@ func (e *Engine) Reconcile(m *wire.Manifest, revision int) map[string]wire.State
 	defer e.mu.Unlock()
 	// Like the sensor's dict: manifest order of first appearance, last
 	// definition wins, so port contention resolves the same way every time.
+	e.planned.Store(m)
+	e.names.set(e.who(), m)
 	wanted := map[string]wire.Listener{}
 	var order []string
 	if m != nil {
@@ -214,10 +220,20 @@ func (e *Engine) Reconcile(m *wire.Manifest, revision int) map[string]wire.State
 		return states
 	}
 	// Stop removed listeners first so their ports are free for this pass.
-	for id, s := range e.servers {
-		if l, ok := wanted[id]; !ok || isHosted(l.Protocol) {
+	sockets := map[string][]socket{}
+	keys := map[string]bool{}
+	for id, l := range wanted {
+		if !isHosted(l.Protocol) {
+			sockets[id] = socketsOf(l)
+			for _, k := range sockets[id] {
+				keys[k.key] = true
+			}
+		}
+	}
+	for key, s := range e.servers {
+		if !keys[key] {
+			delete(e.servers, key)
 			e.stop(s)
-			delete(e.servers, id)
 		}
 	}
 	for id, h := range e.hosted {
@@ -227,34 +243,60 @@ func (e *Engine) Reconcile(m *wire.Manifest, revision int) map[string]wire.State
 	}
 	for _, id := range order {
 		l := wanted[id]
-		old := e.servers[id]
 		next := &plan{revision: revision, listener: l, manifest: m}
 		if isHosted(l.Protocol) {
 			states[id] = e.reconcileHosted(id, next)
 			continue
 		}
-		if old != nil && l.Port != nil && old.port == *l.Port && old.proto == l.Protocol {
-			old.plan.Store(next)
-			states[id] = ready(revision, *l.Port)
-			continue
-		}
-		s, reason := e.start(id, next)
-		if s == nil {
-			st := wire.State{Reason: reason}
-			if old != nil {
-				p := old.plan.Load()
-				st.Actual, st.Port = intPtr(p.revision), intPtr(old.port)
+		// The state of a listener with several addresses is that of the first
+		// that is not served, if any.
+		for i, k := range sockets[id] {
+			if st := e.serve(k, next); i == 0 || states[id].Ready && !st.Ready {
+				states[id] = st
 			}
-			states[id] = st
-			continue
 		}
-		if old != nil {
-			e.stop(old)
-		}
-		e.servers[id] = s
-		states[id] = ready(revision, s.port)
 	}
 	return states
+}
+
+// socket is one address a listener is served on; "" is the agent's own.
+type socket struct{ key, address string }
+
+func socketsOf(l wire.Listener) []socket {
+	if len(l.ListenOn) == 0 {
+		return []socket{{key: l.ID}}
+	}
+	var out []socket
+	for _, a := range l.ListenOn {
+		out = append(out, socket{key: l.ID + "@" + a, address: a})
+	}
+	return out
+}
+
+// serve makes one socket serve next: the running one if it still fits.
+func (e *Engine) serve(k socket, next *plan) wire.State {
+	l, old := next.listener, e.servers[k.key]
+	if old != nil && l.Port != nil && old.port == *l.Port && old.proto == l.Protocol {
+		old.plan.Store(next)
+		return ready(next.revision, *l.Port)
+	}
+	s, reason := e.start(k.address, next)
+	if s == nil {
+		if k.address != "" {
+			reason += " on " + k.address
+		}
+		st := wire.State{Reason: reason}
+		if old != nil {
+			p := old.plan.Load()
+			st.Actual, st.Port = intPtr(p.revision), intPtr(old.port)
+		}
+		return st
+	}
+	if old != nil {
+		e.stop(old)
+	}
+	e.servers[k.key] = s
+	return ready(next.revision, s.port)
 }
 
 // Reached returns when each running listener last accepted a connection.
@@ -275,8 +317,8 @@ func (e *Engine) Close() {
 		e.mu.Lock()
 		e.closed = true
 		for id, s := range e.servers {
-			e.stop(s)
 			delete(e.servers, id)
+			e.stop(s)
 		}
 		for id := range e.hosted {
 			e.stopHosted(id)
@@ -291,7 +333,9 @@ func ready(revision, port int) wire.State {
 
 func intPtr(v int) *int { return &v }
 
-func (e *Engine) start(id string, p *plan) (*server, string) {
+// start opens the socket of p's listener on address, or on the one the agent
+// listens on when that is "".
+func (e *Engine) start(address string, p *plan) (*server, string) {
 	l := p.listener
 	proto, isProto := protocols[l.Protocol]
 	if l.Protocol != "http" && l.Protocol != "tcp" && !isProto {
@@ -302,7 +346,7 @@ func (e *Engine) start(id string, p *plan) (*server, string) {
 	}
 	port := *l.Port
 	s := &server{
-		id:    id,
+		id:    l.ID,
 		port:  port,
 		proto: l.Protocol,
 		slots: make(chan struct{}, maxConns),
@@ -311,7 +355,12 @@ func (e *Engine) start(id string, p *plan) (*server, string) {
 		conns: map[net.Conn]struct{}{},
 	}
 	s.plan.Store(p)
-	address := net.JoinHostPort(e.bind, strconv.Itoa(port))
+	if address == "" {
+		address = e.bind
+	} else if at, err := netip.ParseAddr(address); err != nil || !mayListen(e.bind, at) {
+		return nil, reasonAddress
+	}
+	address = net.JoinHostPort(address, strconv.Itoa(port))
 	// The socket answers with the TTL of the host the decoy claims to be: 128
 	// for the Windows protocols, 64 otherwise (persona.go). The SYN-ACK and
 	// every connection accepted take it from the listening socket.
@@ -341,7 +390,7 @@ func (e *Engine) start(id string, p *plan) (*server, string) {
 	}
 	s.ln = ln
 	if l.Protocol == "mysql" {
-		go warmMySQL(l.Banner, e.who())
+		go e.warm(l)
 	}
 	go e.accept(s)
 	return s, ""
@@ -366,8 +415,20 @@ func (e *Engine) stop(s *server) {
 	s.connMu.Unlock()
 	s.handlers.Wait()
 	e.reachedMu.Lock()
-	delete(e.reached, s.id)
+	if !e.serves(s) {
+		delete(e.reached, s.id)
+	}
 	e.reachedMu.Unlock()
+}
+
+// serves says whether another socket serves the listener of s.
+func (e *Engine) serves(s *server) bool {
+	for _, other := range e.servers {
+		if other != s && other.id == s.id {
+			return true
+		}
+	}
+	return false
 }
 
 // stopped reports whether err ends a read loop; any other error is waited
@@ -445,7 +506,8 @@ func (e *Engine) handle(s *server, c net.Conn) {
 		}
 	}()
 	p := s.plan.Load()
-	h := hit{e: e, p: p, peer: peerIP(c.RemoteAddr()), local: e.decoys.local(c.LocalAddr()), quit: s.quit}
+	h := hit{e: e, p: p, peer: peerIP(c.RemoteAddr()), local: e.decoys.local(c.LocalAddr()), quit: s.quit,
+		who: e.whoAt(p.listener.ID, c.LocalAddr())}
 	switch p.listener.Protocol {
 	case "http":
 		serveHTTP(c, h)
@@ -469,6 +531,14 @@ type hit struct {
 	peer  string
 	local string
 	quit  <-chan struct{} // closed when the listener stops; nil when it never does (tests)
+	who   *Persona        // who the decoy says it is; nil means the engine's persona (tests)
+}
+
+func (h hit) persona() *Persona {
+	if h.who != nil {
+		return h.who
+	}
+	return h.e.who()
 }
 
 func (h hit) emit(placement *string, action, outcome string, detail *wire.Detail) {

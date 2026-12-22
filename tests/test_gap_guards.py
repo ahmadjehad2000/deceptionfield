@@ -388,7 +388,7 @@ def test_no_tracked_file_mixes_line_endings():
         if b"\0" in data[:4096]:
             continue
         crlf = data.count(b"\r\n")
-        if crlf and data.count(b"\n") != crlf:
+        if crlf and data.count(b"\n") != crlf or b"\r\r\n" in data:  # A doubled return is a blank line nobody wrote.
             mixed.append(name.decode())
     assert not mixed, mixed
 
@@ -500,3 +500,12 @@ def test_mssp_012_013_016_020_daily_operation():
     script = (Path(__file__).resolve().parents[1] / "install.sh").read_text("utf-8")
     assert '--project-directory "$DF_HOME"' not in script and "compare_files" in script
     assert "sensors" in cli._parser().format_help()
+
+
+def test_mssp_006_one_agent_can_be_several_servers():
+    from deceptionfield import contracts, wire
+    assert {"identities", "per_address"} <= set(contracts.Manifest.model_fields) and "listen_on" in contracts.Listener.model_fields
+    assert "IDENTITIES not in capabilities" in __import__("inspect").getsource(wire.for_capabilities)
+    engine = _agent("listener/engine.go")
+    assert "e.whoAt(p.listener.ID, c.LocalAddr())" in engine and "e.whoAt(s.id, local)" in _agent("listener/udp.go")
+    assert "KeepKeys(" in _agent("agent/agent.go")

@@ -225,7 +225,7 @@ flag=$(mktemp -u)
 msg=$(STUB=setup_once STUB_FLAG=$flag STUB_DIGEST=$DIGEST PATH="$STUBDIR:$PATH" DF_COSIGN=$STUBDIR/cosign DF_VERSION=e2e DF_HOME=$HOME_C ./install.sh 2>&1); rc=$?
 check "good_signature_is_reported" sh -c 'echo "$1" | grep -q "Verified: .*@sha256:.* is signed by the release workflow"' _ "$msg"
 check "resume_first_run_fails" test "$rc" -ne 0
-check "resume_prints_logs_hint" sh -c 'echo "$1" | grep -q "docker compose --project-directory"' _ "$msg"
+check "resume_prints_logs_hint" sh -c 'echo "$1" | grep -q "docker compose logs"' _ "$msg"
 check "resume_no_marker_yet" test ! -e "$HOME_C/.installed"
 k1=$(cat_file "$HOME_C/manager" manager.key | sha256sum)
 msg=$(STUB_DIGEST=$DIGEST PATH="$STUBDIR:$PATH" DF_COSIGN=$STUBDIR/cosign DF_VERSION=e2e DF_HOME=$HOME_C ./install.sh 2>&1); rc=$?

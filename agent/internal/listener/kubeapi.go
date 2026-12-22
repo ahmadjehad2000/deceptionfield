@@ -15,7 +15,7 @@ import (
 // manager match a planted service-account token.
 
 func serveKubeAPI(cv *conv, h hit) *wire.Detail {
-	config, err := serverTLS("kube-apiserver")
+	config, err := serverTLS("kube-apiserver", cv.persona())
 	if err != nil {
 		return cv.detail(nil, "")
 	}

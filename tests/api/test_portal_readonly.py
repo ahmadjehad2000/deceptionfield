@@ -69,6 +69,7 @@ BODIES = {
     ("POST", "/canaries/{token_id}/decoy-file"): {"groups": ["agent"]},
     ("PUT", "/clients/{slug}/plan/items/{item_id}/agents"): {"groups": ["agent"]},
     ("PUT", "/sensors/{name}/group"): {"group": "databases"},
+    ("PUT", "/sensors/{name}/identities"): {"per_address": True},
     ("POST", "/incidents/{incident_id}/resolve"): {"reason": "benign"},
     ("POST", "/incidents/{incident_id}/assign"): {"username": "me"},
     ("POST", "/incidents/{incident_id}/notes"): {"text": "A note"},

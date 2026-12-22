@@ -84,6 +84,10 @@ type Persona struct {
 	HL7App     string    // the application an HL7 acknowledgement comes from (MSH-3)
 	HL7Site    string    // its facility (MSH-4)
 	HL7Control int       // its first message control number
+
+	// own is set for one of several servers of an agent (identity.go): its
+	// mail server greets with its own host name, where a lone one is "mail".
+	own bool
 }
 
 type distro struct {

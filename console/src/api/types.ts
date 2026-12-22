@@ -944,9 +944,30 @@ export type SensorStatus = {
   backlog: number | null; oldest_pending: string | null; loss: { count: number; first: string; last: string } | null;
   problems: AgentProblem[];
   update?: UpdateStatus | null;
+  /** The servers this agent pretends to be (services.identities_of). */
+  identities?: Identities;
   /** How a Linux agent's service is confined; null for any other. */
   service?: { limited: boolean; profiles: boolean } | null;
 };
+
+/** One server an agent pretends to be, for the addresses and listeners it names. */
+export interface Identity {
+  id: string;
+  addresses?: string[];
+  listeners?: string[];
+  windows_name?: string;
+  linux_name?: string;
+  domain?: string;
+}
+export interface Identities {
+  supported: boolean;
+  per_address: boolean;
+  /** The listeners an identity can name. */
+  listeners: string[];
+  identities: Identity[];
+  /** Who each says it is, by the agent's last report: an identity by `id`, else an address. */
+  reported: { id: string; address: string; os: string; domain: string; host: string; linux_host: string }[];
+}
 
 /** Whether a client's decoys answer with the self-hosted model (GET/PUT /clients/{slug}/llm-replies). */
 /** Who a client's decoys say they are (GET/PUT /clients/{slug}/persona). */

@@ -21,6 +21,9 @@ import (
 // for: the persona's.
 func mailNames(p *Persona) (host, domain string) {
 	domain = strings.ToLower(p.Domain) + ".local"
+	if p.own {
+		return p.Linux + "." + domain, domain
+	}
 	return "mail." + domain, domain
 }
 

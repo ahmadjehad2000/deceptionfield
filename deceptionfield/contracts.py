@@ -1,6 +1,6 @@
 """Wire types shared by authoring, the listener process and ingestion."""
 from datetime import timedelta
-from ipaddress import IPv4Address, IPv6Address, IPv6Network
+from ipaddress import IPv4Address, IPv6Address, IPv6Network, ip_address
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -55,6 +55,7 @@ FileLocation = Literal["documents", "shared", "profile"]
 EDITS = ("ssh-config", "history", "putty", "winscp")
 REGISTRY_EDITS = ("putty", "winscp")
 PROFILE_EDIT, PROFILE_REGISTRY = "profile-edit", "profile-registry"
+IDENTITIES = "identities"  # The agent honours a manifest's `identities` and `per_address`, a listener's `listen_on`.
 PROFILE_ACCOUNTS = "profile-accounts"  # The agent honours a placement's `accounts`.
 # A bait name: a NetBIOS name (at most 15 characters), asked for as is over LLMNR and NBT-NS and as <name>.local
 # over mDNS.
@@ -102,6 +103,17 @@ def _plain_file_name(value):
 FileName = Annotated[str, Field(pattern=FILE_NAME_PATTERN), AfterValidator(_plain_file_name)]
 
 
+def _host_address(value: str) -> str:
+    """One address of a host, in its shortest form."""
+    found = ip_address(value)
+    if found.is_unspecified or found.is_multicast or getattr(found, "scope_id", None):
+        raise ValueError("an address of the host itself: not 0.0.0.0, ::, a multicast address or one with a zone")
+    return str(found)
+
+
+HostAddress = Annotated[str, AfterValidator(_host_address)]
+
+
 class Contract(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -120,6 +132,8 @@ class Listener(Contract):
     names: list[BaitName] = Field(default_factory=list, max_length=BAIT_NAMES_MAX)  # poison-watch only
     # Hold a connection instead of answering it (docs/fingerprinting.md): tcp and http listeners, served by an agent.
     tarpit: bool = False
+    # The host's addresses it is served on, by an agent; every one the agent listens on when there are none.
+    listen_on: list[HostAddress] = Field(default_factory=list, max_length=32)
 
     @model_validator(mode="after")
     def port_for_network(self):
@@ -134,6 +148,31 @@ class Listener(Contract):
             raise ValueError("a poison-watch listener, and only it, lists its bait names, each once")
         if self.tarpit and self.protocol not in TARPIT_PROTOCOLS:
             raise ValueError("only a tcp or http listener can be a tarpit")
+        if self.listen_on and self.protocol in PORTLESS or len(set(self.listen_on)) != len(self.listen_on):
+            raise ValueError("only a listener with a port names the addresses it is served on, each once")
+        return self
+
+
+NetbiosName = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9-]{0,14}$")]
+
+
+class Identity(Contract):
+    """One server an agent pretends to be: a persona of its own (system, versions, names, keys) for the addresses and
+    listeners it names. Both, when it names both; any, for the part it leaves out."""
+    id: Name
+    addresses: list[HostAddress] = Field(default_factory=list, max_length=32)
+    listeners: list[Name] = Field(default_factory=list, max_length=32)
+    # The names it gives itself; drawn, like the rest, when not given.
+    windows_name: NetbiosName | None = None
+    linux_name: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")] | None = None
+    domain: NetbiosName | None = None
+
+    @model_validator(mode="after")
+    def names_something(self):
+        if not self.addresses and not self.listeners:
+            raise ValueError("an identity names addresses, listeners or both")
+        if len(set(self.addresses)) != len(self.addresses) or len(set(self.listeners)) != len(self.listeners):
+            raise ValueError("an identity names each address and listener once")
         return self
 
 
@@ -212,14 +251,35 @@ class Manifest(Contract):
     listeners: list[Listener] = Field(min_length=1, max_length=32)
     placements: list[Placement] = Field(max_length=256)
     exceptions: list[ExceptionRule] = Field(default_factory=list, max_length=100)
+    identities: list[Identity] = Field(default_factory=list, max_length=32)
+    per_address: bool = False  # Every address without an identity is a server of its own.
+
+    @model_validator(mode="after")
+    def who_is_who(self):
+        listeners = {item.id for item in self.listeners if item.protocol not in PORTLESS}
+        if len({row.id for row in self.identities}) != len(self.identities):
+            raise ValueError("duplicate identity")
+        claims = [(address, listener) for row in self.identities for address in row.addresses or [None]
+                  for listener in row.listeners or [None]]
+        if any(listener not in listeners for _, listener in claims if listener):
+            raise ValueError("an identity names a listener with a port of this manifest")
+        if len(set(claims)) != len(claims):
+            raise ValueError("two identities claim the same address and listener")
+        return self
+
+    @staticmethod
+    def _clash(a, b):
+        """Whether two listeners want one port of one address."""
+        return a.port is not None and a.port == b.port and (
+            not a.listen_on or not b.listen_on or bool(set(a.listen_on) & set(b.listen_on)))
 
     @model_validator(mode="after")
     def references(self):
         protocols = {item.id: item.protocol for item in self.listeners}
         ids = {p.id for p in self.placements}
-        ports = [x.port for x in self.listeners if x.port is not None]
         routes = {(p.listener, p.file_key if p.file_name else p.path) for p in self.placements}
-        if len(protocols) != len(self.listeners) or len(set(ports)) != len(ports):
+        if len(protocols) != len(self.listeners) or any(
+                self._clash(a, b) for i, a in enumerate(self.listeners) for b in self.listeners[:i]):
             raise ValueError("duplicate listener or port")
         if any(list(protocols.values()).count(kind) > 1 for kind in HOST_PROTOCOLS):
             raise ValueError("at most one decoy-host and one poison-watch listener")

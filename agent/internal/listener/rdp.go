@@ -98,7 +98,7 @@ func serveRDP(cv *conv, h hit) *wire.Detail {
 		return finish()
 	}
 	domain, host := names(h.p.listener.Banner, cv.persona())
-	config, err := serverTLS(host + "." + strings.ToLower(domain) + ".local")
+	config, err := serverTLS(host+"."+strings.ToLower(domain)+".local", cv.persona())
 	if err != nil {
 		return finish()
 	}

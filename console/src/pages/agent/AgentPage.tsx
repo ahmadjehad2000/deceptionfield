@@ -11,6 +11,7 @@ import { Time } from "../../time";
 import { usePageTitle } from "../../title";
 import { useLoad } from "../../useLoad";
 import { bytes, skew, uptime } from "./format";
+import { IdentitiesForm } from "./IdentitiesForm";
 import { CaptureSettings, CaptureSetup } from "./PacketCapture";
 
 const TABS = [["status", "Status"], ["settings", "Settings"], ["setup", "Setup"]] as const;
@@ -162,6 +163,7 @@ const LEVEL: [string, string][] = [["", "Host default"], ["research", "Research"
 function Settings({ sensor, status, reload }: { sensor: SensorOut; status: SensorStatus; reload: () => void }) {
   const { me } = useSession();
   const admin = me?.org_role === "mssp_admin";
+  const mayPlan = admin || me?.clients[sensor.client] === "client_admin";
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   async function choose(value: string) {
@@ -178,6 +180,7 @@ function Settings({ sensor, status, reload }: { sensor: SensorOut; status: Senso
   }
   return (
     <>
+      {status.identities && sensor.agent && <IdentitiesForm sensor={sensor.name} value={status.identities} canAct={mayPlan && !sensor.retired} onSaved={reload} />}
       <section aria-labelledby="research-heading">
         <h2 id="research-heading">What its decoys keep</h2>
         <p className="muted">

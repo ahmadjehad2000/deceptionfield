@@ -181,13 +181,13 @@ func (e *Engine) packets(s *server, proto protocol) {
 			}()
 			p := s.plan.Load()
 			reply := func(b []byte) { writeFrom(s.pc, b, addr, dst) }
-			d := proto.packet(data, addr, reply, e.who())
-			if d == nil {
-				return
-			}
 			local := s.pc.LocalAddr()
 			if dst.to.IsValid() {
 				local = &net.UDPAddr{IP: dst.to.AsSlice()}
+			}
+			d := proto.packet(data, addr, reply, e.whoAt(s.id, local))
+			if d == nil {
+				return
 			}
 			to := ""
 			if a, ok := local.(*net.UDPAddr); ok {

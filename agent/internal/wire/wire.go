@@ -20,6 +20,30 @@ type Listener struct {
 	// Tarpit holds a tcp or http listener's connections instead of answering
 	// them (listener/tarpit.go).
 	Tarpit bool `json:"tarpit,omitempty"`
+	// ListenOn are the host's addresses the listener is served on; every one
+	// the agent listens on when there are none.
+	ListenOn []string `json:"listen_on,omitempty"`
+}
+
+// Identity is one server the agent pretends to be: a persona of its own for
+// the addresses and listeners it names.
+type Identity struct {
+	ID          string   `json:"id"`
+	Addresses   []string `json:"addresses,omitempty"`
+	Listeners   []string `json:"listeners,omitempty"`
+	WindowsName string   `json:"windows_name,omitempty"`
+	LinuxName   string   `json:"linux_name,omitempty"`
+	Domain      string   `json:"domain,omitempty"`
+}
+
+// IdentityState is who an identity, or an address, says it is.
+type IdentityState struct {
+	ID        string `json:"id"`
+	Address   string `json:"address"`
+	OS        string `json:"os"`
+	Domain    string `json:"domain"`
+	Host      string `json:"host"`
+	LinuxHost string `json:"linux_host"`
 }
 
 type Placement struct {
@@ -57,6 +81,10 @@ type Manifest struct {
 	Listeners     []Listener        `json:"listeners"`
 	Placements    []Placement       `json:"placements"`
 	Exceptions    []json.RawMessage `json:"exceptions"`
+	// Identities are the servers the agent pretends to be; PerAddress makes
+	// every address without one a server of its own.
+	Identities []Identity `json:"identities,omitempty"`
+	PerAddress bool       `json:"per_address,omitempty"`
 }
 
 // Event is one observation. Placement marshals as null when absent.
@@ -258,6 +286,9 @@ type Report struct {
 	// Service is how the agent's service is confined. Sent only to a manager
 	// whose last sync answer took it (Desired.Service).
 	Service *Service `json:"service,omitempty"`
+	// Identities is who the plan's identities say they are. Sent only to a
+	// manager that takes it (Desired.Identities), and only while there are any.
+	Identities []IdentityState `json:"identities,omitempty"`
 }
 
 // Service is whether the agent's Linux service is limited to what its decoys
@@ -343,6 +374,8 @@ type Desired struct {
 	Updates bool `json:"updates,omitempty"`
 	// Service is whether the manager takes the report's service block.
 	Service bool `json:"service,omitempty"`
+	// Identities is whether the manager takes the report's identities.
+	Identities bool `json:"identities,omitempty"`
 	// Uploads is whether the manager takes files written to the SMB decoy
 	// (POST /wire/uploads/); false from an older manager.
 	Uploads bool `json:"uploads,omitempty"`

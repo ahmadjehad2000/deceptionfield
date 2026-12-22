@@ -208,6 +208,8 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	if err != nil {
 		return err
 	}
+	listener.KeepKeys(filepath.Join(cfg.Dir, "tls"))
+	defer listener.KeepKeys("")
 	files := filedecoy.New(cfg.SharedDir, cfg.LedgerPath(), Sink(sp), time.Now)
 	slices := newSlicer(pcap.New())
 	defer slices.apply(nil, nil)
@@ -303,6 +305,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			sh.detail = d.Detail >= 1
 			s.health = d.Health
 			s.reportService = d.Service
+			s.reportIdentities = d.Identities
 			s.applyPersona(d.Persona, credential)
 			s.serve(plan(d))
 			slices.apply(d.PacketCapture, d.Manifest)
@@ -369,6 +372,8 @@ type surfaces struct {
 
 	// reportService is whether the manager takes the service block.
 	reportService bool
+	// reportIdentities is whether it takes who the plan's identities are.
+	reportIdentities bool
 
 	// persona is the seed of the persona the engine has; reportPersona is
 	// set once the manager sends one, which is when it takes the summary.
@@ -466,6 +471,9 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	}
 	if s.reportPersona {
 		r.Persona = s.engine.Persona().Summary()
+	}
+	if s.reportIdentities {
+		r.Identities = s.engine.Identities()
 	}
 	return r
 }

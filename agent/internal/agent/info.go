@@ -21,7 +21,7 @@ const maxVersion = 120
 // decoys (listener.Protocols), and the host listeners it can serve here
 // (listener.HostedProtocols: the poison watch, and decoy hosts on Linux as
 // root).
-var Capabilities = append(append([]string{"http", "tcp-banner", "file-decoy", "tarpit"}, listener.Protocols()...),
+var Capabilities = append(append([]string{"http", "tcp-banner", "file-decoy", "tarpit", listener.IdentitiesCapability}, listener.Protocols()...),
 	listener.HostedProtocols()...)
 
 // privilegedPorts is the capability to bind a port below 1024: root on Linux;

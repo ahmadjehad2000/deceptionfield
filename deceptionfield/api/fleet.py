@@ -4,10 +4,10 @@ from django.http import Http404
 from django.utils import timezone
 from ninja import Router, Schema, Status
 from ninja.errors import HttpError
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from .. import access, audit, deploykit, health, packets, research, services
-from ..contracts import NAME_PATTERN
+from ..contracts import NAME_PATTERN, Identity
 from ..models import Sensor
 from .clients import ADMIN
 from .common import forbid
@@ -99,6 +99,41 @@ def set_group(request, name: str, body: GroupIn):
     return {"sensor": _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now()), **moved}
 
 
+class IdentitiesIn(Schema):
+    per_address: bool = False  # Every address without an identity is a server of its own.
+    identities: list[Identity] = Field(default_factory=list, max_length=32)
+
+
+class IdentitiesOut(Schema):
+    supported: bool  # The agent says it takes identities; an older one stays one server.
+    per_address: bool
+    listeners: list[str]  # Those an identity can name.
+    identities: list[Identity]
+    reported: list[dict]  # wire.IdentityState: who each says it is, as of the last report.
+
+
+@router.put("/{name}/identities", response=IdentitiesOut, exclude_none=True)
+def set_identities(request, name: str, body: IdentitiesIn):
+    """Make an agent several servers, each with its own system, versions, names and keys, or one again; client admin
+    of its client, audited. A new revision of its manifest, which a rollback undoes."""
+    sensor = _sensors(request.auth).filter(pk=name, retired=False).first()
+    if sensor is None:
+        raise Http404
+    if access.client_roles(request.auth).get(sensor.site.client_id) not in ADMIN:
+        forbid()
+    rows = [row.model_dump(mode="json", exclude_none=True, exclude_defaults=True) for row in body.identities]
+    try:
+        with transaction.atomic():
+            changed = services.set_identities(request.auth.get_username(), name, body.per_address, rows)
+            audit.record(request.auth.get_username(), "sensor.identities", client=sensor.site.client, target_type="sensor",
+                         target_id=name, detail={"per_address": body.per_address, "identities": [row["id"] for row in rows]})
+    except ValidationError as error:
+        raise HttpError(422, str(error.errors()[0]["msg"]).removeprefix("Value error, ")) from error
+    except ValueError as error:
+        raise HttpError(422, str(error)) from error
+    return services.identities_of(changed)
+
+
 @router.put("/{name}/packet-capture", response=SensorOut)
 def set_packet_capture(request, name: str, body: PacketCaptureIn):
     """Turn a sensor's packet capture on, with any settings over the defaults, or off; MSSP admin only, audited.
@@ -123,7 +158,7 @@ def sensor_status(request, name: str):
     if sensor is None:
         raise Http404
     now = timezone.now()
-    return {"sensor": _out(sensor, now), **health.status(sensor, now)}
+    return {"sensor": _out(sensor, now), **health.status(sensor, now), "identities": services.identities_of(sensor)}
 
 
 @router.get("/{name}", response=SensorOut)

@@ -13,7 +13,7 @@ from ipaddress import IPv4Address, IPv6Address
 from pydantic import AwareDatetime, Field, ValidationError, model_validator
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
-from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
+from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, IDENTITIES, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
                         SERVICE_PROTOCOLS, TARPIT, Batch, Contract, Name, RuntimeProfile, Short)
 from . import agentupdate, capture, config, deploykit, enrollment, persona, uploads
 from . import packets as pcap
@@ -137,6 +137,16 @@ class Enrol(Contract):
     agent: AgentInfo
 
 
+class IdentityState(Contract):
+    """Who one server of an agent says it is: an identity of the manifest (`id`), or an address (`address`)."""
+    id: str = Field(max_length=63)
+    address: str = Field(max_length=45)
+    os: str = Field(max_length=120)
+    domain: str = Field(max_length=15)
+    host: str = Field(max_length=15)
+    linux_host: str = Field(max_length=63)
+
+
 class Report(Contract):
     agent: AgentInfo | None = None
     runtime: RuntimeStatus | None = None
@@ -155,6 +165,8 @@ class Report(Contract):
     watch: WatchState | None = None
     health: Health | None = None
     update: UpdateStatus | None = None
+    # Who the manifest's identities, and with `per_address` the host's addresses, say they are.
+    identities: list[IdentityState] | None = Field(default=None, max_length=64)
     service: ServiceLimits | None = None  # How the agent's Linux service is confined; sent once the answer said so.
     # What the decoys drew from the persona seed (persona.py), for the console.
     persona: dict[Annotated[str, Field(pattern=r"^[a-z_]{1,16}$")], Annotated[str, Field(max_length=120)]] | None = Field(
@@ -237,6 +249,21 @@ def _replies_on(sensor):
     return sensor.capture_level == "research" and replies.active(sensor.site.client)
 
 
+def as_one_server(manifest):
+    """The manifest for an agent or sensor that is one server only. A listener for some addresses is left out: such an
+    agent would serve it on every one."""
+    if not any(manifest.get(key) for key in ("identities", "per_address")) \
+            and not any(row.get("listen_on") for row in manifest["listeners"]):
+        return manifest
+    out = {key: value for key, value in manifest.items() if key not in ("identities", "per_address")}
+    kept = [row for row in manifest["listeners"] if not row.get("listen_on")]
+    ids = {row["id"] for row in kept}
+    placements = [row for row in manifest["placements"] if row["listener"] in ids]
+    names = {row["id"] for row in placements}
+    return {**out, "listeners": kept, "placements": placements,
+            "exceptions": [row for row in manifest.get("exceptions", []) if row["placement"] in names]}
+
+
 def for_capabilities(manifest, capabilities):
     """The manifest without the protocol decoys an agent does not say it serves, and without the listeners below
     port 1024 it does not say it can bind: an older agent is never sent what it would refuse. A decoy-host or
@@ -263,6 +290,8 @@ def for_capabilities(manifest, capabilities):
     def held(row):
         """A tarpit goes only to an agent that holds one; any other serves the listener as usual."""
         return row if TARPIT in capabilities or not row.get("tarpit") else {k: v for k, v in row.items() if k != "tarpit"}
+    if IDENTITIES not in capabilities:
+        manifest = as_one_server(manifest)
     kept = [v4_only(held(row)) for row in manifest["listeners"] if served(row)]
     kept = [row for row in kept if row is not None]
     if kept == manifest["listeners"] and all(placed(row) for row in manifest["placements"]):
@@ -334,6 +363,7 @@ def wire(request, operation):
             if manifest and report.agent:
                 manifest = for_capabilities(manifest, set(report.agent.capabilities))
             elif manifest:
+                manifest = as_one_server(manifest)
                 # The Docker sensor serves tcp and http itself and holds no tarpit.
                 manifest = {**manifest, "listeners": [{k: v for k, v in row.items() if k != "tarpit"}
                                                       for row in manifest["listeners"]]}
@@ -350,6 +380,7 @@ def wire(request, operation):
                                  "health": True,  # The report may carry Health.
                                  "updates": True,  # The report may carry UpdateStatus.
                                  "service": True,  # The report may carry ServiceLimits.
+                                 "identities": True,  # The report may carry IdentityState.
                                  "uploads": True,  # Files written to the SMB decoy go to /wire/uploads/.
                                  "persona": persona.seed_for(sensor),  # Who its decoys say they are.
                                  # Decoys may ask the self-hosted model for replies (replies.py).

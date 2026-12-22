@@ -78,7 +78,7 @@ func serveHTTP(c net.Conn, h hit) {
 	if item == nil && method == "GET" {
 		var rs replyState
 		if page, ok := rs.ask(h.e.replierFor(h.e.research.Load()), "http", "GET "+printable([]byte(target), textMax),
-			map[string]string{"server": h.e.who().HTTPServer, "host": printable([]byte(headerValues(head)["host"]), 120)}); ok {
+			map[string]string{"server": h.persona().HTTPServer, "host": printable([]byte(headerValues(head)["host"]), 120)}); ok {
 			status, body, ctype, generated = "200 OK", page, "text/html; charset=utf-8", true
 		}
 	}

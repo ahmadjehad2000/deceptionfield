@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Sum
 from . import capture, credentials
-from .contracts import CAPABILITIES, HOST_PROTOCOLS, STREAM_PROTOCOLS, Manifest
+from .contracts import CAPABILITIES, HOST_PROTOCOLS, IDENTITIES, STREAM_PROTOCOLS, Manifest
 from .incidents import attach, expected_exception, expected_rows
 from .policy import detail_rule, finding_rule, matched_exception
 from .rules import RULES
@@ -45,14 +45,19 @@ def authored(data):
 def validate_manifest(data):
     """The stored form of an already parsed manifest."""
     manifest = Manifest.model_validate(data).model_dump(mode="json")
+    manifest["identities"] = [{key: value for key, value in row.items() if value} for row in manifest["identities"]]
     # Preserve 1.0 manifest digests when the author has not changed peer policy.
     for listener in manifest["listeners"]:
         if listener["peer_topology"] is None:
             del listener["peer_topology"]
         # Only a decoy-host or poison-watch listener has these, so every other keeps its form and digest.
-        for key in ("addresses", "names", "tarpit"):
+        for key in ("addresses", "names", "tarpit", "listen_on"):
             if not listener[key]:
                 del listener[key]
+    # Nor does a manifest whose agent is one server, as every one was before 0.2.4, change.
+    for key in ("identities", "per_address"):
+        if not manifest[key]:
+            del manifest[key]
     for item in manifest["placements"]:
         # File fields only on file placements, so a network placement keeps its original form and digest.
         for key in ("distribution", "path", "file_name", "file_location", "accounts"):
@@ -137,6 +142,29 @@ def change(name, operation, actor, manifest=None, revision=None, expected=None):
     sensor.save()
     Change.objects.create(sensor=sensor, revision=sensor.desired, operation=operation, actor=actor)
     return sensor
+
+
+def identities_of(sensor):
+    """The servers a sensor's manifest makes of it, and who its last report says they are."""
+    manifest = sensor.desired.manifest if sensor.desired_id else {}
+    report = sensor.report if isinstance(sensor.report, dict) else {}
+    agent = report.get("agent") if isinstance(report.get("agent"), dict) else {}
+    return {"supported": IDENTITIES in (agent.get("capabilities") or []), "per_address": bool(manifest.get("per_address")),
+            "listeners": [row["id"] for row in manifest.get("listeners", []) if row.get("port") is not None],
+            "identities": manifest.get("identities", []), "reported": report.get("identities") or []}
+
+
+@transaction.atomic
+def set_identities(actor, name, per_address, identities):
+    """Make a sensor the servers given, or, with none, one server again: a new revision of its manifest. ValueError for
+    a sensor that serves nothing yet and for identities the manifest cannot have."""
+    sensor = Sensor.objects.select_for_update(of=("self",)).select_related("desired").get(pk=name)
+    if sensor.desired_id is None:
+        raise ValueError("This sensor serves nothing yet: give it a manifest first")
+    manifest = validate_manifest({**sensor.desired.manifest, "per_address": per_address, "identities": identities})
+    if manifest == sensor.desired.manifest:
+        return sensor
+    return change(name, "apply", actor, manifest=manifest, expected=sensor.generation)
 
 
 def revoke_credential(name, retire=False):

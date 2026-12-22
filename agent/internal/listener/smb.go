@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"sort"
 	"strings"
@@ -118,8 +119,8 @@ func smb1Dialects(msg []byte) []string {
 
 func serveSMB(cv *conv, h hit) *wire.Detail {
 	ntlm := newNTLM(h.p.listener.Banner, cv.persona())
-	guid := make([]byte, 16)
-	rand.Read(guid)
+	// The server's GUID is made when it is installed and stays.
+	guid, _ := hex.DecodeString(cv.persona().stream("smb/guid").hex(16))
 	var session uint64
 	var cred *wire.Credential
 	var dialects, offered, ntlmFP string
