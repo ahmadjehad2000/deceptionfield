@@ -89,6 +89,7 @@ function Lists({ data }: { data: DetectionsData }) {
       <section>
         <h2>Built-in rules</h2>
         <p className="muted">The decoys&rsquo; own rules always run. Each is shown as a detection would read, for reference: what it raises, not how it matches.</p>
+        <div className="rule-list">
         {data.builtin.map((rule) => (
           <details key={rule.rule} className="rule-ref">
             <summary>
@@ -97,6 +98,7 @@ function Lists({ data }: { data: DetectionsData }) {
             <pre className="block">{rule.yaml}</pre>
           </details>
         ))}
+        </div>
       </section>
     </>
   );

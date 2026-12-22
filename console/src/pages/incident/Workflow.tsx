@@ -38,7 +38,7 @@ export function Assignee({ incident, reload }: { incident: IncidentDetail; reloa
           <option key={p} value={p}>{p === me?.username ? `${p} (you)` : p}</option>
         ))}
       </select>
-      {incident.assignee !== me?.username && <button type="button" className="link" disabled={busy} onClick={() => void give("me")}>Take it</button>}
+      {incident.assignee !== me?.username && <button type="button" className="link-button small" disabled={busy} onClick={() => void give("me")}>Take it</button>}
       {error && <span role="alert" className="fail small">{error}</span>}
     </span>
   );
@@ -121,7 +121,7 @@ export function MarkExpected({ incident, reload }: { incident: IncidentDetail; r
         <p>
           <strong>Expected source</strong> {active.site ? "on this site" : `on every site of ${incident.client_name}`},{" "}
           {active.until ? <>until <Time at={active.until} /></> : "until withdrawn"}. Marked by {active.created_by}: <bdi>{active.reason}</bdi>{" "}
-          <button type="button" className="link" disabled={busy} onClick={() => void withdraw()}>Withdraw</button>
+          <button type="button" className="link-button small" disabled={busy} onClick={() => void withdraw()}>Withdraw</button>
         </p>
         {error && <p role="alert" className="fail small">{error}</p>}
       </div>

@@ -20,7 +20,7 @@ Decoy replies are **on by default once a self-hosted provider is set**, and off 
 - **Settings, AI, Decoys answer with a self-hosted model** is `auto` (the default), not `off`;
 - a self-hosted provider is set: **Provider for decoy replies**, or else the organization's AI provider. A provider is self-hosted when its profile says `hosted = false` ([AI providers](configuration.md#ai-providers)). **A hosted provider is never used for this, and cannot be chosen for it**: what an intruder typed would leave your network;
 - the decoy's sensor uses [research capture](research.md);
-- the client has not opted out: the onboarding wizard's Profile step has **Decoys answer with the self-hosted model** (on by default), and the client page has the same switch under **Decoy replies**;
+- the client has not opted out: the onboarding wizard's first step has **Decoy replies** (allowed by default), and the client's Settings tab has the same switch under **Decoy replies**;
 - the client's decoys asked fewer than **Decoy replies per client per day** times today (UTC; 500 by default);
 - fewer than four replies are being written at that moment.
 

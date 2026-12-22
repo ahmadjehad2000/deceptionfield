@@ -25,7 +25,7 @@ export function SourceChip({ profile, detail = false }: { profile: SourceProfile
   if (profile.scope !== "public") {
     return (
       <span className="source-chip">
-        <Badge tone="info">{profile.scope === "private" ? CATEGORY.internal : "Reserved address"}</Badge>
+        <Badge kind="tag" tone="info">{profile.scope === "private" ? CATEGORY.internal : "Reserved address"}</Badge>
       </span>
     );
   }
@@ -42,13 +42,13 @@ export function SourceChip({ profile, detail = false }: { profile: SourceProfile
       )}
       {detail && where && <span>{where}</span>}
       {(profile.asn || profile.as_org) && <span className="muted">{asLabel(profile)}</span>}
-      {profile.category !== "other" && <Badge tone={profile.category === "tor-exit" ? "warn" : "muted"}>{CATEGORY[profile.category]}</Badge>}
+      {profile.category !== "other" && <Badge kind="tag" tone={profile.category === "tor-exit" ? "warn" : "muted"}>{CATEGORY[profile.category]}</Badge>}
       {listed > 0 && (
-        <Badge tone="fail">
+        <Badge kind="tag" tone="fail">
           <span title={lists.map((f) => f.title).join(", ")}>{listed === 1 ? `On ${lists[0].title}` : `On ${listed} blocklists`}</span>
         </Badge>
       )}
-      {profile.routed === false && <Badge tone="warn">Not routed</Badge>}
+      {profile.routed === false && <Badge kind="tag" tone="warn">Not routed</Badge>}
       {detail && profile.ptr && (
         <span className="mono" title={profile.ptr_confirmed ? "Forward-confirmed" : "Not forward-confirmed"}>
           {profile.ptr}

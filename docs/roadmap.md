@@ -9,7 +9,7 @@ Deceptionfield is a complete deception platform today, and every part of it is i
 - One organization, many clients, many sites, with tenant isolation enforced on every route and an append-only audit log. See [Architecture](architecture.md).
 - Roles for the MSSP, for each client and for each site, including a read-only client portal.
 - A REST API with an OpenAPI description, and API tokens that act under their user's role. See [REST API](api.md).
-- A setup wizard and a client onboarding wizard in the console, four steps each, and a **Finish setting up** list on each client's page. See [Console](console.md).
+- A setup wizard and a client onboarding wizard in the console, which watches the agent connect and the first test arrive, and a **Finish setting up** list on each client's page. See [Console](console.md).
 - A second factor (an authenticator app or a passkey) for every local account, and single sign-on. See [Signing in](sign-in.md).
 - Every setting the manager reads while it runs is edited in the console, or pinned in `manager.toml`. See [Configuration](configuration.md#settings-in-the-console).
 

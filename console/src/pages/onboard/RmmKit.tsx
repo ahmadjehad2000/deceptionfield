@@ -1,4 +1,4 @@
-import { useEffect, useReducer, useState } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import type { AgentOs, EnrollmentToken, RmmName, RmmScript } from "../../api/types";
 import { CopyBox } from "../../components/CopyBox";
@@ -69,13 +69,14 @@ function Download({ script }: { script: RmmScript }) {
   return url ? <a href={url} download={script.filename}>Download {script.filename}</a> : null;
 }
 
-export function RmmKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: string; tryPath: string | null; onPlaced: (p: Placed) => void; onNext: () => void; onBack: () => void }) {
+export function RmmKit({ slug, tryPath, ready, onPlaced, after }: { slug: string; tryPath: string | null; ready?: () => Promise<void>; onPlaced: (p: Placed) => void; after?: ReactNode }) {
   const [state, dispatch] = useReducer(rmmReducer, { kind: "form" });
   const [draft, setDraft] = useState<RmmDraft>({ site: "hq", rmm: "ninjaone", os: "windows", uses: 100, days: 7 });
-  const { heading, root, problem } = useStepFocus();
+  const { root, problem } = useStepFocus();
+  const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (state.kind === "issued") heading.current?.focus();
-  }, [state.kind, heading]);
+  }, [state.kind]);
   const siteProblem = (() => {
     if (!/^[a-z][a-z0-9-]*$/.test(draft.site)) return "Use lowercase letters, digits and hyphens, starting with a letter.";
     if (`${slug}-${draft.site}`.length > 50) return "Too long: the site name, client-site, can have at most 50 characters.";
@@ -92,11 +93,12 @@ export function RmmKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: stri
     dispatch({ type: "submit" });
     const since = new Date().toISOString();
     try {
+      if (start.with === "plan") await ready?.();
       const token = await api<EnrollmentToken>("POST", `/clients/${encodeURIComponent(slug)}/enrollment-tokens`, { site: draft.site, kind: "fleet", max_uses: draft.uses, days: draft.days, rmm: { rmm: draft.rmm, os: draft.os }, ...startBody(start) });
       dispatch({ type: "resolved", token });
       if (token.rmm) {
         startTrip(slug, since);
-        onPlaced({ kind: "agent", site: token.site, sensor: null, tryPath });
+        onPlaced({ kind: "agent", many: true, site: token.site, sensor: null, tryPath: start.with === "plan" ? tryPath : null });
       } else problem();
     } catch (e) {
       dispatch({ type: "rejected", message: apiMessage(e, "The script could not be generated.") });
@@ -109,7 +111,7 @@ export function RmmKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: stri
     const script = token.rmm;
     return (
       <div ref={root}>
-        <h2 ref={heading} tabIndex={-1}>Deploy with your RMM</h2>
+        <h3 ref={heading} tabIndex={-1}>Run this script from your RMM</h3>
         <p>Site <strong>{token.site}</strong>, {RMM_LABELS[script.rmm]} on {OS_LABELS[script.os]}.</p>
         <CopyBox label="Script" value={script.script} rows={10} />
         <p><Download script={script} /></p>
@@ -124,13 +126,10 @@ export function RmmKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: stri
             <li key={s}>{s}</li>
           ))}
         </ol>
-        <p role="alert" className="fail">
+        <p className="muted">
           The token and script are shown only now. The token works for {token.max_uses} uses and expires {new Date(token.expires).toLocaleString()}.
         </p>
-        {tryPath && start.with === "plan" && <p>Then request <code>{tryPath}</code> on a machine the script ran on. The next step waits for it.</p>}
-        <div className="actions">
-          <button type="button" onClick={onNext}>Continue to trip test</button>
-        </div>
+        {after}
       </div>
     );
   }
@@ -139,11 +138,8 @@ export function RmmKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: stri
   const oses = RMM_OSES[draft.rmm];
   return (
     <div ref={root}>
-      <h2 ref={heading} tabIndex={-1}>Deploy with your RMM</h2>
-      <p>The script enrols every machine it runs on with one shared token, for as many uses as you allow. The token is shown once. The RMM products are not available to test against, so try the script on one machine first.</p>
-      <Field label="Site name" hint={`The site will be named ${slug}-${draft.site || "…"}.`} error={draft.site ? siteProblem ?? undefined : undefined}>
-        {(id) => <input id={id} value={draft.site} disabled={issuing} onChange={(e) => setDraft({ ...draft, site: e.target.value.toLowerCase() })} autoComplete="off" spellCheck={false} />}
-      </Field>
+      <p className="muted">The script enrols every machine it runs on with one shared token, for as many uses as you allow. The token is shown once. The RMM products are not available to test against, so try the script on one machine first.</p>
+      <div className="form-grid">
       <Field label="RMM">
         {(id) => (
           <select id={id} value={draft.rmm} disabled={issuing} onChange={(e) => setDraft(withRmm(draft, e.target.value as RmmName))}>
@@ -168,12 +164,16 @@ export function RmmKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: stri
       <Field label="Expires after (days)" error={daysProblem ?? undefined}>
         {(id) => <input id={id} type="number" min={1} max={30} value={Number.isNaN(draft.days) ? "" : draft.days} disabled={issuing} onChange={(e) => setDraft({ ...draft, days: e.target.valueAsNumber })} />}
       </Field>
-      <StartFields start={start} disabled={issuing} onChange={setStart} />
+      </div>
+      <StartFields start={start} site={`${slug}-${draft.site || "…"}`} siteProblem={siteProblem} disabled={issuing} onChange={setStart}>
+        <Field label="Site name" hint={`The site will be named ${slug}-${draft.site || "…"}.`} error={draft.site ? siteProblem ?? undefined : undefined}>
+          {(id) => <input id={id} value={draft.site} disabled={issuing} onChange={(e) => setDraft({ ...draft, site: e.target.value.toLowerCase() })} autoComplete="off" spellCheck={false} />}
+        </Field>
+      </StartFields>
       {startWrong && start.group && <p className="fail" role="alert">{startWrong}</p>}
       {state.kind === "failed" && <p role="alert" className="fail" tabIndex={-1} data-problem>{state.message}</p>}
       <div className="actions">
-        <button type="button" onClick={onBack} disabled={issuing}>Back</button>
-        <button type="button" className="primary" onClick={issue} disabled={issuing || !!siteProblem || !!usesProblem || !!daysProblem || !!startWrong}>Generate script</button>
+        <button type="button" className="primary" onClick={issue} disabled={issuing || !!siteProblem || !!usesProblem || !!daysProblem || !!startWrong}>Get the script</button>
       </div>
     </div>
   );

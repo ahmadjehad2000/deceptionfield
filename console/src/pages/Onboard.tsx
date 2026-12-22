@@ -3,29 +3,25 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api, ApiError } from "../api/client";
 import type { Client, Plan, PlanItem, Profile } from "../api/types";
 import { useSession } from "../session";
+import { clientPath } from "../components/ClientFrame";
 import { usePageTitle } from "../title";
 import { DoneStep } from "./onboard/DoneStep";
 import { KitStep, type Kit, type Placed } from "./onboard/KitStep";
 import { PlanStep } from "./onboard/PlanStep";
 import { ProfileStep } from "./onboard/ProfileStep";
-import { clearTrip } from "./onboard/trip";
-import { TripStep } from "./onboard/TripStep";
 
-type StepId = "profile" | "plan" | "kit" | "trip" | "done";
-// Four steps: the profile and the plan it suggests share one (the plan opens under the saved profile).
+type StepId = "profile" | "plan" | "kit" | "done";
+// Three steps. The suggested decoys are listed where they are installed; editing them is a detour, not a step.
 const STEPS: { id: StepId; label: string }[] = [
-  { id: "profile", label: "Profile and plan" },
-  { id: "kit", label: "Kit" },
-  { id: "trip", label: "Trip test" },
-  { id: "done", label: "Done" },
+  { id: "profile", label: "Client" },
+  { id: "kit", label: "Install" },
+  { id: "done", label: "Ready" },
 ];
 
 export function Onboard() {
   const { slug } = useParams();
   return <Wizard key={slug ?? "new"} slug={slug ?? null} />;
 }
-
-const coveragePercent = (plan: Plan | null) => (plan && plan.coverage.length ? Math.floor((100 * plan.coverage.filter((c) => c.status === "available").length) / plan.coverage.length) : null);
 
 function Wizard({ slug }: { slug: string | null }) {
   const { me, org, status } = useSession();
@@ -42,6 +38,7 @@ function Wizard({ slug }: { slug: string | null }) {
   const [failure, setFailure] = useState<string | null>(null);
   const [placed, setPlaced] = useState<Placed | null>(null);
   const [verified, setVerified] = useState(false);
+  const [direct, setDirect] = useState(false); // The decoys were opened by a link to them, not from the install step.
 
   function setStep(next: StepId) {
     setStepState(next);
@@ -52,7 +49,7 @@ function Wizard({ slug }: { slug: string | null }) {
     if (!p.saved) setTemplate(p.items);
   };
 
-  // The true step comes from the server; ?step only moves back from the kit step (to the plan) or forward to the trip test.
+  // The true step comes from the server; ?step=plan only opens the decoys of a client that has a profile.
   useEffect(() => {
     if (slug === null) return;
     let live = true;
@@ -69,9 +66,9 @@ function Wizard({ slug }: { slug: string | null }) {
         const p = await api<Plan>("GET", `/clients/${encodeURIComponent(slug)}/plan`);
         if (!live) return;
         remember(p);
-        const hinted = search.get("step");
-        if (!p.saved) setStepState("plan");
-        else setStepState(hinted === "plan" || hinted === "trip" ? hinted : "kit");
+        const direct = search.get("step") === "plan";
+        setDirect(direct);
+        setStepState(direct ? "plan" : "kit");
       } catch (e) {
         if (live) setFailure(e instanceof ApiError && e.status === 404 ? "This client could not be found." : "The client could not be loaded.");
       }
@@ -87,10 +84,16 @@ function Wizard({ slug }: { slug: string | null }) {
     setProfile(saved);
     try {
       remember(await api<Plan>("GET", `/clients/${encodeURIComponent(client.slug)}/plan`));
-      setStep("plan");
+      setStep("kit");
     } catch {
       setFailure("The decoy plan could not be loaded.");
     }
+  }
+
+  /** The suggested plan becomes the client's once something is installed with it, or the install is put off. */
+  async function ready() {
+    if (!plan || plan.saved || !slug) return;
+    remember(await api<Plan>("PUT", `/clients/${encodeURIComponent(slug)}/plan`, { items: plan.items }));
   }
 
   const title = single ? "Set up protection" : client ? `Set up ${client.name}` : "Add a client";
@@ -118,48 +121,38 @@ function Wizard({ slug }: { slug: string | null }) {
         initial={profile}
         planSaved={!!plan?.saved}
         single={single}
-        onCreated={(created) => navigate(`/clients/${encodeURIComponent(created)}/onboard?step=plan`, { replace: true })}
+        onCreated={(created) => navigate(`/clients/${encodeURIComponent(created)}/onboard`, { replace: true })}
         onSaved={afterProfile}
       />
     );
   else if (step === "plan" && plan && slug)
     body = (
-      <>
-        {profile && (
-          <p className="note">
-            {client?.name}: {profile.industry}, {profile.size} people{profile.environment.length > 0 && `, ${profile.environment.join(", ")}`}.{" "}
-            <button type="button" className="link-button" onClick={() => setStep("profile")}>Change the profile</button>
-          </p>
-        )}
-        <PlanStep slug={slug} plan={plan} template={template} onSaved={(saved) => { setPlan(saved); setStep("kit"); }} onBack={() => setStep("profile")} />
-      </>
+      <PlanStep slug={slug} plan={plan} template={template}
+        onSaved={(saved) => { setPlan(saved); if (direct) navigate(clientPath(slug, "decoys")); else setStep("kit"); }}
+        onBack={() => (direct ? navigate(clientPath(slug, "decoys")) : setStep("kit"))} />
     );
-  else if (step === "kit" && slug && client)
-    body = <KitStep slug={slug} kit={kit} tryPath={plan?.items.flatMap((i) => (i.surface === "network" && i.audience === "restricted" ? [i.path] : []))[0] ?? null} onKit={setKit} onPlaced={setPlaced} onNext={() => setStep("trip")} onBack={() => setStep("plan")} onSkip={() => setStep("done")} />;
-  else if (step === "trip" && slug)
-    body = <TripStep
-        slug={slug}
-        placed={placed}
-        tryPath={placed?.tryPath || null}
-        onBack={() => setStep("kit")}
+  else if (step === "kit" && slug && client && plan)
+    body = <KitStep slug={slug} plan={plan} kit={kit} placed={placed} ready={ready} onKit={setKit} onPlaced={setPlaced} onReview={() => { setDirect(false); setStep("plan"); }}
+        onSkip={() => { void ready().catch(() => undefined).then(() => setStep("done")); }}
         onDone={(ok, reported) => {
-          clearTrip(slug);
           setVerified(ok);
-          if (placed?.kind === "agent" && placed.sensor === null && reported) setPlaced({ ...placed, sensor: reported });
+          if (placed) setPlaced({ ...placed, sensor: reported ?? (placed.kind === "docker" && ok ? placed.sensor : null) } as Placed);
           setStep("done");
-        }}
-      />;
+        }} />;
   else if (step === "done" && slug && client)
-    body = <DoneStep slug={slug} name={client.name} placed={placed} coverage={coveragePercent(plan)} sites={placed ? Math.max(1, client.sites) : client.sites} verified={verified} />;
+    body = <DoneStep slug={slug} name={client.name} placed={placed} verified={verified} canAdd={!single && me?.org_role === "mssp_admin"} />;
   else body = <p role="status">Loading</p>;
 
+  const at = STEPS.findIndex((s) => s.id === (step === "plan" ? "kit" : step));
   return (
     <div className="wizard">
-      {client && <p className="crumbs"><Link to={`/clients/${encodeURIComponent(client.slug)}`}>Back to client</Link></p>}
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link to="/">Clients</Link> <span aria-hidden="true">/</span> {client && <><Link to={clientPath(client.slug)}>{client.name}</Link> <span aria-hidden="true">/</span> </>}<span>{client ? "Setup" : title}</span>
+      </nav>
       <h1>{title}</h1>
       <ol className="steps" aria-label="Onboarding steps">
-        {STEPS.map((s) => (
-          <li key={s.id} aria-current={s.id === (step === "plan" ? "profile" : step) ? "step" : undefined}>{s.label}</li>
+        {STEPS.map((s, n) => (
+          <li key={s.id} aria-current={n === at ? "step" : undefined} data-done={n < at || undefined}>{s.label}{n < at && <span className="sr"> (done)</span>}</li>
         ))}
       </ol>
       <div key={step}>{body}</div>

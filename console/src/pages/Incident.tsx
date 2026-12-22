@@ -87,29 +87,37 @@ function IncidentPage({ id }: { id: string }) {
   const i = current!;
   return (
     <div>
-      <p className="crumbs"><Link to="/incidents">Incidents</Link> <span aria-hidden="true">/</span> <Link to={`/clients/${encodeURIComponent(i.client)}/incidents`}>{i.client_name}</Link></p>
+      <nav className="crumbs" aria-label="Breadcrumb"><Link to="/incidents">Incidents</Link> <span aria-hidden="true">/</span> <Link to={`/clients/${encodeURIComponent(i.client)}/incidents`}>{i.client_name}</Link> <span aria-hidden="true">/</span> <span>INC-{i.id}</span></nav>
       <div className="titlebar">
         <h1 ref={heading} tabIndex={-1}>INC-{i.id}</h1>
         <SeverityBadge severity={i.severity} />
         <IncidentStateBadge state={i.state} resolution={i.resolution} />
       </div>
-      <dl className="stats">
-        <div><dt>Client</dt><dd><Link to={`/clients/${encodeURIComponent(i.client)}`}>{i.client_name}</Link></dd></div>
-        <div><dt>Site</dt><dd>{siteName(i.site, i.client)}</dd></div>
-        <div><dt>Source</dt><dd className="source-cell">{i.source_kind === "peer" ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} detail /></dd></div>
-        <div><dt>Opened</dt><dd><Time at={i.opened} /></dd></div>
-        <div><dt>Last seen</dt><dd><Time at={i.last_seen} /></dd></div>
-        <div><dt>Findings</dt><dd>{i.findings}</dd></div>
-        <div><dt>Reopened</dt><dd>{i.reopened === 0 ? "Never" : i.reopened === 1 ? "Once" : `${i.reopened} times`}</dd></div>
-        <div><dt>Assigned to</dt><dd><Assignee incident={i} reload={reload} /></dd></div>
-      </dl>
-
-      {i.can_act && <Actions incident={i} state={action} dispatch={dispatch} reload={reload} seen={result} />}
-      {i.can_act && i.source_kind === "peer" && <div className="expected-action"><MarkExpected incident={i} reload={reload} /></div>}
-
+      <div className="with-rail">
+        <aside className="rail" aria-label="This incident">
+          {i.can_act && <Actions incident={i} state={action} dispatch={dispatch} reload={reload} seen={result} />}
+          <dl className="facts-panel">
+            <div><dt>Assigned to</dt><dd><Assignee incident={i} reload={reload} /></dd></div>
+            <div><dt>Source</dt><dd className="source-cell">{i.source_kind === "peer" ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} detail /></dd></div>
+            <div><dt>Client</dt><dd><Link to={`/clients/${encodeURIComponent(i.client)}`}>{i.client_name}</Link></dd></div>
+            <div><dt>Site</dt><dd>{siteName(i.site, i.client)}</dd></div>
+            <div><dt>Opened</dt><dd><Time at={i.opened} /></dd></div>
+            <div><dt>Last seen</dt><dd><Time at={i.last_seen} /></dd></div>
+            <div><dt>Findings</dt><dd>{i.findings}</dd></div>
+            <div><dt>Reopened</dt><dd>{i.reopened === 0 ? "Never" : i.reopened === 1 ? "Once" : `${i.reopened} times`}</dd></div>
+          </dl>
+          {i.can_act && i.source_kind === "peer" && <div className="expected-action"><MarkExpected incident={i} reload={reload} /></div>}
+          <section>
+            <h2>ATT&amp;CK techniques</h2>
+            {i.attack.length ? (
+              <ul className="chips">{i.attack.map((t) => <li key={t}><a href={attackUrl(t)} rel="noopener noreferrer">{techniqueLabel(t, i.attack_names)}</a></li>)}</ul>
+            ) : (
+              <p className="muted">No techniques are mapped to this incident.</p>
+            )}
+          </section>
+        </aside>
+        <div>
       <ExplanationPanel incident={i.id} stamp={`${i.state}/${i.findings}/${i.last_seen}`} portal={me?.portal ?? false} />
-
-      <PacksPanel incident={i.id} stamp={`${i.state}/${i.findings}/${i.last_seen}/${i.severity}`} />
 
       <section>
         <h2>Timeline</h2>
@@ -132,14 +140,7 @@ function IncidentPage({ id }: { id: string }) {
         </ol>
       </section>
 
-      <section>
-        <h2>ATT&amp;CK techniques</h2>
-        {i.attack.length ? (
-          <ul className="chips">{i.attack.map((t) => <li key={t}><a href={attackUrl(t)} rel="noopener noreferrer">{techniqueLabel(t, i.attack_names)}</a></li>)}</ul>
-        ) : (
-          <p className="muted">No techniques are mapped to this incident.</p>
-        )}
-      </section>
+      <PacksPanel incident={i.id} stamp={`${i.state}/${i.findings}/${i.last_seen}/${i.severity}`} />
 
       <Notes incident={i} reload={reload} />
 
@@ -158,6 +159,8 @@ function IncidentPage({ id }: { id: string }) {
           <p className="muted">No one has acted on this incident yet.</p>
         )}
       </section>
+        </div>
+      </div>
     </div>
   );
 }

@@ -22,7 +22,7 @@ const SURFACES: [Surface, string][] = [
   ["aws", "AWS"],
   ["azure", "Azure"],
   ["gcp", "Google Cloud"],
-  ["rmm", "Remote monitoring and management (RMM)"],
+  ["rmm", "An RMM"],
   ["ai-tools", "AI tools"],
 ];
 
@@ -39,6 +39,7 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
+  const [slugOpen, setSlugOpen] = useState(false);
   const [industry, setIndustry] = useState<Industry | "">(initial?.industry ?? "");
   const [size, setSize] = useState<Size | "">(initial?.size ?? "");
   const [environment, setEnvironment] = useState<Surface[]>(initial?.environment ?? []);
@@ -66,6 +67,7 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
       if (!industry) found.industry = "Choose an industry.";
       if (!size) found.size = "Choose a size.";
       setErrors(found);
+      if (found.slug) setSlugOpen(true);
       setForm(null);
       if (Object.keys(found).length) return problem();
       const profile = { industry, size, environment: SURFACES.map(([s]) => s).filter((s) => environment.includes(s)) };
@@ -78,6 +80,7 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
           onSaved(await api<Profile>("PUT", `/clients/${encodeURIComponent(client.slug)}/profile`, profile));
         }
       } catch (e) {
+        setSlugOpen(true); // The name it was made from may be taken: show what can be changed.
         setForm(apiMessage(e, `The ${what} could not be saved.`));
         problem();
       }
@@ -88,32 +91,38 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
     <div ref={root}>
       <h2 ref={heading} tabIndex={-1}>{single ? "Describe the protected environment" : "Describe the client"}</h2>
       <p className="muted">
-        {planSaved ? "The decoy plan is already saved. Changing the profile does not change the saved plan." : "This chooses the decoy documents in the next step. You can change the plan there."}
+        {planSaved ? "The decoy plan is already saved. Changing the profile does not change the saved plan." : "The industry chooses the decoys to start with. Everything but the identifier can be changed later."}
       </p>
       {creating ? (
         <>
           <Field label="Name" error={errors.name}>
             {(id) => <input id={id} value={name} onChange={(e) => changeName(e.target.value)} autoComplete="off" aria-invalid={errors.name ? true : undefined} />}
           </Field>
-          <Field label="Identifier" hint="A short name made from the name above, used in site and sensor names and in addresses. It cannot be changed later." error={errors.slug}>
-            {(id) => (
-              <input
-                id={id}
-                value={slug}
-                onChange={(e) => {
-                  setSlug(e.target.value);
-                  setSlugEdited(true);
-                }}
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={errors.slug ? true : undefined}
-              />
-            )}
-          </Field>
+          {/* Made from the name, and right as it is for most: a line to read, not a field to fill. */}
+          {slugOpen || (name.trim() !== "" && slug === "") ? (
+            <Field label="Identifier" hint="A short name made from the name above, used in site and sensor names and in addresses. It cannot be changed later." error={errors.slug}>
+              {(id) => (
+                <input
+                  id={id}
+                  value={slug}
+                  onChange={(e) => {
+                    setSlug(e.target.value);
+                    setSlugEdited(true);
+                  }}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={errors.slug ? true : undefined}
+                />
+              )}
+            </Field>
+          ) : slug && (
+            <p className="muted small">Identifier <code>{slug}</code>, used in sensor names and addresses. <button type="button" className="link-button" onClick={() => setSlugOpen(true)}>Change identifier</button></p>
+          )}
         </>
       ) : (
         <p><strong>{client.name}</strong></p>
       )}
+      <div className="form-grid">
       <Field label="Industry" error={errors.industry}>
         {(id) => (
           <select id={id} value={industry} onChange={(e) => setIndustry(e.target.value as Industry)} aria-invalid={errors.industry ? true : undefined}>
@@ -130,8 +139,9 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
           </select>
         )}
       </Field>
-      <fieldset>
-        <legend>Environment</legend>
+      </div>
+      <fieldset className="chip-choice">
+        <legend>What they use <span className="muted">(optional)</span></legend>
         {SURFACES.map(([value, label]) => (
           <label key={value} className="check">
             <input type="checkbox" checked={environment.includes(value)} onChange={() => toggle(value)} /> {label}
@@ -139,14 +149,17 @@ export function ProfileStep({ client, initial, planSaved, single, onCreated, onS
         ))}
       </fieldset>
       {creating && (
+        <details className="more">
+        <summary>Decoy replies: {replies ? "allowed" : "off"}</summary>
         <label className="check">
           <input type="checkbox" checked={replies} onChange={(e) => setReplies(e.target.checked)} /> Decoys may answer with a
           self-hosted model (Settings, AI). Never a hosted one. Only with research capture.
         </label>
+        </details>
       )}
       {form && <p role="alert" className="fail" tabIndex={-1} data-problem>{form}</p>}
       <div className="actions">
-        <button type="button" className="primary" onClick={save} disabled={busy}>{creating ? "Save and continue" : "Save profile"}</button>
+        <button type="button" className="primary" onClick={save} disabled={busy}>{creating ? "Add client" : "Save profile"}</button>
       </div>
     </div>
   );

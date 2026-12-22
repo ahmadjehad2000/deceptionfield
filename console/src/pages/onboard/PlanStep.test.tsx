@@ -24,9 +24,9 @@ test("Recommend order puts the items in the API's order with each reason, and a 
   fireEvent.click(screen.getByRole("button", { name: "Recommend order" }));
   expect(await screen.findByText("Recommended 1 of 3: Finance shares draw attackers first.")).toBeTruthy();
   // Within the restricted group, c now comes before a.
-  expect([...container.querySelectorAll("legend code")].map((l) => l.textContent)).toEqual(["/c", "/a", "/b", "f.txt"]);
+  expect([...container.querySelectorAll("summary code")].map((l) => l.textContent)).toEqual(["/c", "/a", "/b", "f.txt"]);
   expect(container.textContent).not.toMatch(/\bAI\b/);
-  fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save the decoys" }));
   await waitFor(() => expect(saved).toHaveBeenCalled());
   // The saved plan carries the order; b, which the answer did not name, keeps its place after the rest.
   expect(calls.find((c) => c.method === "PUT")!.body.items.map((i: PlanItem) => i.id)).toEqual(["c", "file-1", "a", "b"]);

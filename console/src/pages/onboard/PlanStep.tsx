@@ -1,10 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../../api/client";
 import type { FileItem, FileLocation, NetworkItem, Plan, PlanItem, PlanRecommendation } from "../../api/types";
 import { Field } from "../../components/Field";
 import { useSaving, useStepFocus } from "../setup/stepKit";
 import { apiMessage } from "./words";
-import { surface } from "../../labels";
 
 /** One editor row per plan item; the kind says which fields it has. */
 type Row = { kind: "network"; item: NetworkItem; on: boolean } | { kind: "file"; item: FileItem; on: boolean };
@@ -60,12 +59,26 @@ const nextId = (rows: Row[]) => {
   return `file-${n}`;
 };
 
+/** One decoy as a line: in or out, what it is called and where it stands. Its words open under it. */
+function PlanItemRow({ open, off, include, title, place, where, children }: { open: boolean; off: boolean; include: ReactNode; title: string; place: string; where?: string; children: ReactNode }) {
+  return (
+    <div className={off ? "plan-row off" : "plan-row"}>
+      {include}
+      <details open={open || undefined}>
+        <summary><span>{title}</span> <code>{place}</code>{where && <span className="muted small"> in {where}</span>}</summary>
+        {children}
+      </details>
+    </div>
+  );
+}
+
 /** The plan as returned by the API, editable by title and text, with decoy files that can be added; removing an item leaves it out of the saved plan. */
 export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: string; plan: Plan; template: PlanItem[] | null; onSaved: (plan: Plan) => void; onBack: () => void }) {
   const [rows, setRows] = useState<Row[]>(() => rowsOf(plan.items));
   const [errors, setErrors] = useState<Errors>({});
   const [form, setForm] = useState<string | null>(null);
   const [focus, setFocus] = useState<Focus>(null);
+  const [added, setAdded] = useState<string | null>(null);
   const [advice, setAdvice] = useState<Advice | null>(null);
   const [adviser, setAdviser] = useState<PlanRecommendation["source"]>("template");
   const { busy, run } = useSaving();
@@ -79,6 +92,7 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
   const addFile = () => {
     const id = nextId(rows);
     setRows([...rows, { kind: "file", on: true, item: { id, surface: "endpoint", title: "", text: "", audience: "public", filename: "", location: "documents" } }]);
+    setAdded(id);
     setFocus({ to: "title", id });
   };
   const dropFile = (id: string) => {
@@ -166,31 +180,23 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
   );
   const include = ({ item, on }: Row) => (
     <>
-      {advice?.[item.id] && <p className="muted" data-advice={item.id}>Recommended {advice[item.id].rank} of {Object.keys(advice).length}: {advice[item.id].reason}</p>}
       <label className="check">
-        <input type="checkbox" checked={on} onChange={(e) => setOn(item.id, e.target.checked)} /> Include {item.id}
+        <input type="checkbox" checked={on} onChange={(e) => setOn(item.id, e.target.checked)} /><span className="sr"> Include {item.id}</span>
       </label>
     </>
   );
+
+  const reason = ({ item }: Row) => advice?.[item.id] && <p className="muted" data-advice={item.id}>Recommended {advice[item.id].rank} of {Object.keys(advice).length}: {advice[item.id].reason}</p>;
 
   const included = rows.filter((r) => r.on).length;
   const files = rows.filter(isFile).filter((r) => r.item.location !== "profile"); // Profile edits are managed under Breadcrumbs.
   const full = rows.length >= MAX_ITEMS;
   return (
     <div ref={root}>
-      <h2 ref={heading} tabIndex={-1}>Review the decoy plan</h2>
+      <h2 ref={heading} tabIndex={-1}>Review the decoys</h2>
       <p className="muted">
-        {plan.saved ? "This is the saved plan." : "This is a suggested plan for the industry."} Edit the title and text, or remove items you do not want. Saving does not deploy anything. {included} of {rows.length} items included.
+        {plan.saved ? "These are the saved decoys." : "These are suggested for the industry."} {included} of {rows.length} included. Untick one to leave it out, or open it to change its words. Machines already installed take a change from their Agents page.
       </p>
-      <section>
-        <h3>Coverage</h3>
-        <ul>
-          {plan.coverage.map((c) => (
-            <li key={c.surface}>{surface(c.surface)}: {c.status}</li>
-          ))}
-        </ul>
-        <p className="muted">Network decoys are served by a sensor. Decoy files are placed on endpoints by the agent. Surfaces marked planned are covered by tripwires from the client page's Canary tokens, not by this plan.</p>
-      </section>
       <p>
         <button type="button" onClick={recommend} disabled={busy}>Recommend order</button>{" "}
         {advice && <span role="status" className="muted">The items are in the recommended order, each with its reason.{ADVISER[adviser]}</span>}
@@ -205,11 +211,10 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
               <h4>{g.title}</h4>
               <p className="muted">{g.hint}</p>
               {group.map((r) => (
-                <fieldset key={r.item.id}>
-                  <legend><code>{r.item.path}</code></legend>
-                  {include(r)}
+                <PlanItemRow key={r.item.id} open={!!errors[r.item.id]} off={!r.on} include={include(r)} title={r.item.title} place={r.item.path}>
+                  {reason(r)}
                   {words(r)}
-                </fieldset>
+                </PlanItemRow>
               ))}
             </div>
           );
@@ -217,15 +222,14 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
       </section>
       <section>
         <h3>Decoy files</h3>
-        <p className="muted">Files the agent places on each endpoint. They look like documents; opening one raises a finding.</p>
+        <p className="muted">Files the agent places on each machine it runs on. They look like documents; opening one raises a finding.</p>
         {files.map((r) => {
           const { item, on } = r;
           const err = on ? errors[item.id]?.filename : undefined;
           return (
-            <fieldset key={item.id}>
-              <legend>{item.filename ? <code>{item.filename}</code> : "New decoy file"} <span className="muted">in {locationLabel(item.location)}</span></legend>
-              {include(r)}
-              {words(r)}
+            <PlanItemRow key={item.id} open={!!errors[item.id] || item.id === added} off={!on} include={include(r)} title={item.title || "New decoy file"} place={item.filename || "no name yet"} where={locationLabel(item.location)}>
+              {reason(r)}
+                  {words(r)}
               <Field label={`File name of ${item.id}`} error={err}>
                 {(id) => <input id={id} value={item.filename} disabled={!on} onChange={(e) => setFile(item.id, { filename: e.target.value })} aria-invalid={err ? true : undefined} />}
               </Field>
@@ -245,7 +249,7 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
                 )}
               </Field>
               <button type="button" className="danger" onClick={() => dropFile(item.id)} disabled={busy}>Remove {item.id}</button>
-            </fieldset>
+            </PlanItemRow>
           );
         })}
         <button type="button" data-add onClick={addFile} disabled={busy || full}>Add a decoy file</button>
@@ -253,9 +257,9 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
       </section>
       {form && <p role="alert" className="fail" tabIndex={-1} data-problem>{form}</p>}
       <div className="actions">
-        <button type="button" onClick={onBack} disabled={busy}>Back to profile</button>
+        <button type="button" onClick={onBack} disabled={busy}>Back</button>
         <button type="button" onClick={reset} disabled={busy}>{template ? "Reset to suggested" : "Discard changes"}</button>
-        <button type="button" className="primary" onClick={save} disabled={busy}>Save plan</button>
+        <button type="button" className="primary" onClick={save} disabled={busy}>Save the decoys</button>
       </div>
     </div>
   );

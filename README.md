@@ -87,8 +87,8 @@ Not ready to deploy? `DF_DEMO=1` at install fills the console with two demo clie
   <tr>
     <td width="50%" valign="top">
       <strong>A client, and what is left to set up</strong><br>
-      Open incidents, sensors, agents that update themselves, and a checklist for whatever the onboarding skipped.<br><br>
-      <a href="docs/screenshots/04-client.png"><img src="docs/screenshots/04-client.png" alt="A client page: the Finish setting up checklist, incidents, sensors and agents"></a>
+      Everything of one client under one set of tabs: incidents, monitoring, agents, decoys, destinations and settings, with a checklist for whatever the onboarding skipped.<br><br>
+      <a href="docs/screenshots/04-client.png"><img src="docs/screenshots/04-client.png" alt="A client's Overview: its tabs, incidents, the Finish setting up checklist and its agents"></a>
     </td>
     <td width="50%" valign="top">
       <strong>Monitoring per client</strong><br>
@@ -223,7 +223,7 @@ The installer pulls the signed image, starts PostgreSQL, the manager, the worker
 Open http://127.0.0.1:19720/app/setup and enter this setup code: <code>
 ```
 
-The setup wizard has four steps: the first administrator and their second factor, your brand, a Slack or Teams channel for alerts (a real destination), and done. Then add a client: its profile and decoy plan on one page, the agent or sensor kit, a trip test. Anything you skip waits on the client's **Finish setting up** checklist. To see a detection end to end, open `http://127.0.0.1:19721/build-inventory` and watch the request appear in the console.
+The setup wizard has four steps: the first administrator and their second factor, your brand, a Slack or Teams channel for alerts (a real destination), and done. Then add a client in three steps: who it is, one install command, and the same screen shows the agent connect and your test request arrive. Anything you skip waits on the client's **Finish setting up** checklist. To see a detection end to end, open `http://127.0.0.1:19721/build-inventory` and watch the request appear in the console.
 
 | Option | What it does |
 |---|---|

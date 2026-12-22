@@ -1,29 +1,30 @@
 import { Link } from "react-router-dom";
-import { CoverageBar } from "../../components/CoverageBar";
+import { clientPath } from "../../components/ClientFrame";
+import { Checklist } from "../client/Checklist";
 import { useStepFocus } from "../setup/stepKit";
 import type { Placed } from "./KitStep";
 
-export function DoneStep({ slug, name, placed, coverage, sites, verified }: { slug: string; name: string; placed: Placed | null; coverage: number | null; sites: number; verified: boolean }) {
+/** What was set up, how far it is proven, and what is worth doing next. */
+export function DoneStep({ slug, name, placed, verified, canAdd }: { slug: string; name: string; placed: Placed | null; verified: boolean; canAdd: boolean }) {
   const { heading, root } = useStepFocus();
+  const sensor = placed?.sensor;
   return (
-    <div ref={root}>
-      <h2 ref={heading} tabIndex={-1}>Setup complete</h2>
-      <dl>
-        <dt>Client</dt>
-        <dd>{name}</dd>
-        <dt>Site</dt>
-        <dd>{placed?.site ?? "None deployed in this visit"}</dd>
-        <dt>Sensor</dt>
-        <dd>{placed ? placed.sensor ?? "the agent" : "None deployed in this visit"}</dd>
-        <dt>Coverage</dt>
-        <dd><CoverageBar value={coverage} sites={sites} /></dd>
-      </dl>
+    <div ref={root} className="done-step">
+      <h2 ref={heading} tabIndex={-1}>{verified ? `${name} is watching` : sensor ? "Connected, not tested yet" : `${name} is added`}</h2>
       <p role="status">
-        {verified ? "Verified: the sensor reported the test request." : "Not yet verified: the trip test was skipped, so nothing shows that the sensor can reach the manager."}
+        {verified
+          ? `Verified: ${sensor ?? "the decoy"} reported the test request, so an intruder's would arrive the same way.`
+          : sensor
+            ? `${sensor} reports to this manager. Nobody has touched a decoy yet, so the way from a decoy to an incident is not proven.`
+            : placed
+              ? "Not yet verified: nothing has connected so far. The command keeps working until it expires, and the machine appears under Agents once it does."
+              : "Nothing is deployed yet, so nothing is watched. Continue setup from the client page when you are ready."}
       </p>
+      <Checklist slug={slug} canAct />
       <div className="actions">
-        <Link className="button" to="/">Go to the dashboard</Link>
-        <Link className="button" to={`/clients/${encodeURIComponent(slug)}`}>Open the client page</Link>
+        <Link className="button primary" to={clientPath(slug)}>Open {name}</Link>
+        {canAdd && <Link className="button" to="/clients/new">Add another client</Link>}
+        <Link to={`${clientPath(slug, "settings")}#members`}>Invite someone from {name}</Link>
       </div>
     </div>
   );

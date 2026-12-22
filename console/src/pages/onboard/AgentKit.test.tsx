@@ -17,16 +17,14 @@ afterEach(() => {
 
 function mount(answer: (body: any) => Response) {
   const onPlaced = vi.fn();
-  const onNext = vi.fn();
-  const onBack = vi.fn();
   const calls = stub((c) => (c.method === "POST" && c.path === "/clients/acme/enrollment-tokens" ? answer(c.body) : undefined));
-  render(<AgentKit slug="acme" tryPath="/finance/payroll" onPlaced={onPlaced} onNext={onNext} onBack={onBack} />);
-  return { calls, onPlaced, onNext, onBack };
+  render(<AgentKit slug="acme" tryPath="/finance/payroll" onPlaced={onPlaced} after={<p>what follows</p>} />);
+  return { calls, onPlaced };
 }
 
 test("generating shows Linux, Windows and macOS commands; the token is never stored", async () => {
-  const { calls, onPlaced, onNext } = mount(() => json(201, TOKEN));
-  fireEvent.click(screen.getByRole("button", { name: "Generate install command" }));
+  const { calls, onPlaced } = mount(() => json(201, TOKEN));
+  fireEvent.click(screen.getByRole("button", { name: "Get the install command" }));
   expect(await screen.findByDisplayValue(INSTALL.linux)).toBeTruthy();
   expect(calls.find((c) => c.method === "POST")!.body).toEqual({ site: "hq" });
   expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Linux", "Windows", "macOS"]);
@@ -38,7 +36,7 @@ test("generating shows Linux, Windows and macOS commands; the token is never sto
   expect((script as HTMLTextAreaElement).value).toBe(INSTALL.windows.script);
   expect((oneLiner as HTMLTextAreaElement).value).toBe(INSTALL.windows.command);
   expect(script.compareDocumentPosition(oneLiner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  expect(screen.getByText(/works once and expires in 24 hours\. It is shown only now\./)).toBeTruthy();
+  expect(screen.getByText(/works once, expires in 24 hours and is shown only now/)).toBeTruthy();
   for (const store of [localStorage, sessionStorage]) {
     const dump = JSON.stringify(Object.entries(store));
     expect(dump).not.toContain("SECRETTOKEN");
@@ -46,13 +44,12 @@ test("generating shows Linux, Windows and macOS commands; the token is never sto
   }
   expect(sessionStorage.getItem("df.trip.since.acme")).toMatch(/Z$/);
   expect(onPlaced).toHaveBeenCalledWith({ kind: "agent", site: "acme-hq", sensor: null, tryPath: "/finance/payroll" });
-  fireEvent.click(screen.getByRole("button", { name: "Continue to trip test" }));
-  expect(onNext).toHaveBeenCalled();
+  expect(screen.getByText("what follows")).toBeTruthy();
 });
 
 test("tabs follow the ARIA pattern: only the selected tab is tabbable and arrow keys, Home and End move", async () => {
   mount(() => json(201, TOKEN));
-  fireEvent.click(screen.getByRole("button", { name: "Generate install command" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the install command" }));
   await screen.findByDisplayValue(INSTALL.linux);
   const tab = (n: string) => screen.getByRole("tab", { name: n });
   expect(tab("Linux").tabIndex).toBe(0);
@@ -72,26 +69,25 @@ test("tabs follow the ARIA pattern: only the selected tab is tabbable and arrow 
 
 test("focus lands on the heading once the commands appear, and the site is locked while issuing", async () => {
   mount(() => json(201, TOKEN));
-  fireEvent.click(screen.getByRole("button", { name: "Generate install command" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the install command" }));
   expect((screen.getByLabelText("Site name") as HTMLInputElement).disabled).toBe(true);
   await screen.findByDisplayValue(INSTALL.linux);
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Install the agent" }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Run this on the machine" }));
 });
 
-test("an unavailable install shows the reason and goes back to the choice", async () => {
-  const { onBack, onPlaced } = mount(() => json(201, { ...TOKEN, install: null, install_unavailable: "No agent binaries are built into this image." }));
-  fireEvent.click(screen.getByRole("button", { name: "Generate install command" }));
+test("an unavailable install shows the reason and nothing to wait for", async () => {
+  const { onPlaced } = mount(() => json(201, { ...TOKEN, install: null, install_unavailable: "No agent binaries are built into this image." }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the install command" }));
   expect((await screen.findByRole("alert")).textContent).toContain("No agent binaries");
   expect(onPlaced).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "Back to the choice" }));
-  expect(onBack).toHaveBeenCalled();
+  expect(screen.queryByText("what follows")).toBeNull();
 });
 
 test("a Windows one-liner over the cmd.exe limit: the tab keeps the script and says why there is no one-liner", async () => {
   const reason = "The one-line Windows command would exceed the cmd.exe line limit; paste the script into an elevated PowerShell, or shorten the URLs";
   const install = { ...INSTALL, windows: { state: "script_only" as const, script: "Write-Host WINSCRIPT", reason } };
   const { onPlaced } = mount(() => json(201, { ...TOKEN, install }));
-  fireEvent.click(screen.getByRole("button", { name: "Generate install command" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the install command" }));
   expect(await screen.findByDisplayValue(INSTALL.linux)).toBeTruthy();
   expect(onPlaced).toHaveBeenCalled();
   fireEvent.click(screen.getByRole("tab", { name: "macOS" }));
@@ -104,12 +100,12 @@ test("a Windows one-liner over the cmd.exe limit: the tab keeps the script and s
 test("a failed request shows the API's words and allows another try; double click sends one request", async () => {
   let n = 0;
   const { calls } = mount(() => (++n === 1 ? json(400, { detail: "Client is archived" }) : json(201, TOKEN)));
-  const button = screen.getByRole("button", { name: "Generate install command" });
+  const button = screen.getByRole("button", { name: "Get the install command" });
   fireEvent.click(button);
   fireEvent.click(button);
   expect((await screen.findByRole("alert")).textContent).toContain("Client is archived");
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(1);
-  fireEvent.click(screen.getByRole("button", { name: "Generate install command" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the install command" }));
   expect(await screen.findByDisplayValue(INSTALL.linux)).toBeTruthy();
 });
 
@@ -118,7 +114,7 @@ test("the site is checked with the client slug within 50 characters, with no -ne
   const input = screen.getByLabelText("Site name");
   fireEvent.change(input, { target: { value: "a".repeat(46) } }); // acme- + 46 = 51
   expect(screen.getByText(/Too long/)).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Generate install command" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Get the install command" }) as HTMLButtonElement).disabled).toBe(true);
   fireEvent.change(input, { target: { value: "a".repeat(45) } }); // 50
   expect(screen.queryByText(/Too long/)).toBeNull();
 });
@@ -137,9 +133,9 @@ test("reducer: only legal transitions move the state", () => {
 });
 
 test("an agent can start with nothing or with a manifest, and join a group", async () => {
-  const { calls } = mount(() => json(201, TOKEN));
+  const { calls, onPlaced } = mount(() => json(201, TOKEN));
   fireEvent.change(screen.getByLabelText("Starts with"), { target: { value: "manifest" } });
-  const generate = screen.getByRole("button", { name: "Generate install command" }) as HTMLButtonElement;
+  const generate = screen.getByRole("button", { name: "Get the install command" }) as HTMLButtonElement;
   expect(generate.disabled).toBe(true); // No manifest yet.
   fireEvent.change(screen.getByLabelText("Manifest (YAML)"), { target: { value: "listeners: []" } });
   fireEvent.change(screen.getByLabelText("Group"), { target: { value: "databases" } });
@@ -149,5 +145,5 @@ test("an agent can start with nothing or with a manifest, and join a group", asy
   await screen.findByDisplayValue(INSTALL.linux);
   expect(calls.find((c) => c.method === "POST")!.body).toEqual({ site: "hq", start: "nothing", group: "databases" });
   // There is no decoy to request, so it does not ask for one.
-  expect(screen.queryByText("/finance/payroll")).toBeNull();
+  expect(onPlaced.mock.calls[0][0].tryPath).toBeNull();
 });

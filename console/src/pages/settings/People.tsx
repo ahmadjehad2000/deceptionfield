@@ -49,9 +49,9 @@ export function People() {
                   <td>{p.factors ? `${p.factors} (${p.passkeys} passkey${p.passkeys === 1 ? "" : "s"})` : "None yet: set at next sign-in"}</td>
                   <td>{p.last_login ? <Time at={p.last_login} /> : "Never"}</td>
                   <td className="links">
-                    {p.factors > 0 && p.username !== me?.username && <button type="button" className="link" aria-label={`Reset ${p.username}'s second factor`} onClick={() => reset(p)}>Reset second factor</button>}
+                    {p.factors > 0 && p.username !== me?.username && <button type="button" className="link-button small" aria-label={`Reset ${p.username}'s second factor`} onClick={() => reset(p)}>Reset second factor</button>}
                     {p.username !== me?.username && (
-                      <button type="button" className="link" aria-label={`${p.active ? "Deactivate" : "Activate"} ${p.username}`} onClick={() => setActive(p, !p.active)}>{p.active ? "Deactivate" : "Activate"}</button>
+                      <button type="button" className="link-button small" aria-label={`${p.active ? "Deactivate" : "Activate"} ${p.username}`} onClick={() => setActive(p, !p.active)}>{p.active ? "Deactivate" : "Activate"}</button>
                     )}
                   </td>
                 </tr>

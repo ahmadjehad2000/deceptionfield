@@ -1,3 +1,4 @@
+import { ClientFrame } from "../components/ClientFrame";
 import { useCallback, useEffect, useReducer, useRef, useState, type Dispatch } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -99,12 +100,10 @@ function Page({ client }: { client?: string }) {
   usePageTitle(client ? `Destinations for ${clientName}` : "Destinations");
   const editing = editor.step !== "idle";
   const profileList = profiles.result.state === "ready" ? profiles.result.data.filter((p) => isNoticeType(p.type)) : [];
-  const back = client ? `/clients/${encodeURIComponent(client)}` : "/";
 
-  return (
-    <div>
-      {client && <p className="crumbs"><Link to={back}>Back to client</Link></p>}
-      <h1 ref={heading} tabIndex={-1}>{client ? `Destinations for ${clientName}` : "Destinations"}</h1>
+  const page = (
+    <>
+      {!client && <h1 ref={heading} tabIndex={-1}>Destinations</h1>}
       <p className="lede">
         {client
           ? "Where this client's incident notices go, besides the organization's destinations."
@@ -174,8 +173,9 @@ function Page({ client }: { client?: string }) {
       </section>
 
       {client && <Routing slug={client} canEdit={isOrgAdmin} />}
-    </div>
+    </>
   );
+  return client ? <ClientFrame slug={client} name={clientName ?? client} tab="destinations" heading={heading}>{page}</ClientFrame> : page;
 }
 
 function Editor({ state, dispatch, scope, client, profiles, profilesState, refresh }: {

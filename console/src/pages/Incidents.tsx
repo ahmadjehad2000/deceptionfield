@@ -1,3 +1,4 @@
+import { ClientFrame } from "../components/ClientFrame";
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
@@ -118,7 +119,7 @@ export function IncidentList({ client }: { client?: string }) {
                     <td className="fit"><SeverityBadge severity={i.severity} /></td>
                     <td className="fit"><IncidentStateBadge state={i.state} resolution={i.resolution} /></td>
                     {showClient && <td><Link to={`/clients/${encodeURIComponent(i.client)}`}>{i.client_name}</Link></td>}
-                    <td>{siteName(i.site, i.client)}</td>
+                    <td className="site">{siteName(i.site, i.client)}</td>
                     <td><span className="source-cell">{i.source_kind === "peer" ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} /></span></td>
                     <td className="num">{i.findings}</td>
                     <td>{i.assignee ?? <span className="muted">Nobody</span>}</td>
@@ -140,7 +141,6 @@ export function IncidentList({ client }: { client?: string }) {
 /** /incidents (all clients) and /clients/:slug/incidents. */
 export function Incidents() {
   const { slug } = useParams();
-  const { me } = useSession();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
   // Only for the name in the heading; the slug stands in until it arrives or if it cannot be read.
@@ -150,12 +150,17 @@ export function Incidents() {
   // A client you cannot see is one page, never a heading made from the address with empty filters (UI-098).
   if (slug && client.result.state === "error" && client.result.status === 404)
     return <NotFound title="Client not found" back={{ to: "/incidents", label: "Back to incidents" }}>No client has this name, or you do not have access to it.</NotFound>;
+  if (slug)
+    return (
+      <ClientFrame slug={slug} name={name ?? slug} tab="incidents" heading={heading}>
+        <IncidentList key={slug} client={slug} />
+      </ClientFrame>
+    );
   return (
     <div>
-      {slug && <p className="crumbs"><Link to={`/clients/${encodeURIComponent(slug)}${me?.portal ? "/monitoring" : ""}`}>Back to client</Link></p>}
-      <h1 ref={heading} tabIndex={-1}>{slug ? `Incidents for ${name}` : "Incidents"}</h1>
+      <h1 ref={heading} tabIndex={-1}>Incidents</h1>
       <p className="lede">Ordered by severity, then by the latest activity.</p>
-      <IncidentList key={slug ?? "all"} client={slug} />
+      <IncidentList key="all" />
     </div>
   );
 }

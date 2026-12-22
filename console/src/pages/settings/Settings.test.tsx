@@ -77,7 +77,7 @@ test("a provider is added from its type's fields, with its key as a secret", asy
   fireEvent.change(screen.getByLabelText("URL"), { target: { value: "http://10.0.0.5:11434" } });
   fireEvent.change(screen.getByLabelText("Model"), { target: { value: "llama3" } });
   fireEvent.change(screen.getByLabelText("Key (optional)"), { target: { value: "k" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save ai providers" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save AI providers" }));
   await screen.findByText("Saved");
   expect(calls.find((c) => c.path === "/settings/sections/ai")?.body).toEqual({
     value: { local: { type: "ollama", url: "http://10.0.0.5:11434", model: "llama3", key_file: { secret: "k" } } },

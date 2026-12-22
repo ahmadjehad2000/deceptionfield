@@ -1,3 +1,4 @@
+import { ClientFrame } from "../components/ClientFrame";
 import { useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Client, ClientMonitoring as Monitoring, DecoyHealth, DeliveryHealth, SensorHealth, SurfaceHealth } from "../api/types";
@@ -194,23 +195,14 @@ function Page({ slug }: { slug: string }) {
   useEffect(() => heading.current?.focus(), []);
   usePageTitle(`Monitoring for ${name}`);
   const portal = me?.portal ?? false;
-  const several = portal && Object.keys(me?.clients ?? {}).length > 1;
 
   if (client.result.state === "error" && client.result.status === 404)
     return <NotFound title="Client not found" back={{ to: "/", label: "Back to the start page" }}>No client has this name, or you do not have access to it.</NotFound>;
   return (
-    <div>
-      <p className="crumbs">
-        {!portal && <Link to={base}>Back to client</Link>}
-        {several && <Link to="/">All clients</Link>}
-      </p>
-      <div className="titlebar">
-        <h1 ref={heading} tabIndex={-1}>Monitoring for {name}</h1>
-        <Link className="button" to={`${base}/incidents`}>Incidents</Link>
-      </div>
+    <ClientFrame slug={slug} name={name} tab="monitoring" heading={heading}>
       <MonitoringView slug={slug} />
       {/* A portal user has no client page, so their reports (list and download only) are here. */}
       {portal && <ReportsSection slug={slug} canEdit={false} />}
-    </div>
+    </ClientFrame>
   );
 }

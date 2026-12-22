@@ -43,6 +43,9 @@ const label = (name: string) => {
   return WORDS[bare] ?? bare.replace(/[_.]/g, " ").replace(/^./, (c) => c.toUpperCase());
 };
 
+/** A label inside a sentence: its first letter small, but not that of an acronym ("TAXII", "AI"). */
+const lower = (text: string) => (/^[A-Z][a-z ]/.test(text) ? text[0].toLowerCase() + text.slice(1) : text);
+
 /** Install settings, for MSSP admins: every value the manager reads at run time, by tab. */
 export function Settings() {
   const { me } = useSession();
@@ -67,13 +70,20 @@ function SettingsPage() {
         Everything the manager reads while it runs. A value set in <code>manager.toml</code> wins and is shown here, locked; remove it there to manage it here.
         Secrets are stored encrypted and never shown again. Every change is in the audit log.
       </p>
-      <div role="tablist" aria-label="Settings" className="tabs settings-tabs">
-        {tabs.map((t) => (
-          <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={t.id === tab ? "active" : undefined}
-            onClick={() => setParams(t.id === tabs[0].id ? {} : { tab: t.id }, { replace: true })}>{t.label}</button>
+      <div className="side-layout">
+      <div role="tablist" aria-label="Settings" aria-orientation="vertical" className="side-tabs">
+        {grouped(tabs).map(([group, members]) => (
+          <div key={group} role="presentation" className="side-group">
+            <p className="side-head" aria-hidden="true">{group}</p>
+            {members.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={t.id === tab} className={t.id === tab ? "active" : undefined}
+                onClick={() => setParams(t.id === tabs[0].id ? {} : { tab: t.id }, { replace: true })}>{t.label}</button>
+            ))}
+          </div>
         ))}
       </div>
       <div role="tabpanel" aria-label={tabs.find((t) => t.id === tab)?.label}>
+        <h2 className="side-title">{tabs.find((t) => t.id === tab)?.label}</h2>
         {tab === "ai" && (
           <section aria-labelledby="ai-choice"><h2 id="ai-choice">Provider in use</h2><AiProviderChoice /></section>
         )}
@@ -88,8 +98,23 @@ function SettingsPage() {
         {tab === "reachability" && <Reachability />}
         {tab === "intel" && <Feeds />}
       </div>
+      </div>
     </div>
   );
+}
+
+// The tabs by what they are about. One this list does not know (a newer manager) stands under the last.
+const GROUPS: [string, string[]][] = [
+  ["This install", ["organization", "signin", "reachability", "maintenance"]],
+  ["Decoys", ["capture", "fetch", "ai", "agents"]],
+  ["What you know of a source", ["enrich", "intel", "cloud"]],
+  ["What goes out", ["destinations", "reports"]],
+];
+function grouped<T extends { id: string }>(tabs: T[]): [string, T[]][] {
+  const known = new Set(GROUPS.flatMap(([, ids]) => ids));
+  return GROUPS.map(([name, ids], n): [string, T[]] => [name, [
+    ...ids.flatMap((id) => tabs.filter((t) => t.id === id)), ...(n === GROUPS.length - 1 ? tabs.filter((t) => !known.has(t.id)) : []),
+  ]]).filter(([, members]) => members.length > 0);
 }
 
 function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
@@ -149,6 +174,8 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
     const isList = view.kind === "list";
     const isSecret = view.kind === "secret";
     const text = isList ? ((draft as string[] | null) ?? []).join(", ") : String(draft ?? "");
+    const stored = isSecret ? "" : isList ? ((view.value as string[] | null) ?? []).join(", ") : String(view.value ?? "");
+    const changed = text !== stored;
     control = (
       <form className="inline-field" noValidate onSubmit={(e) => {
         e.preventDefault();
@@ -165,7 +192,8 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
           min={view.low ?? undefined} max={view.high ?? undefined} autoComplete="off"
           placeholder={isSecret ? ((view.value as { set?: boolean })?.set ? "Stored; type to replace" : "Not set") : undefined}
           onChange={(e) => setDraft(isList ? e.target.value.split(",").map((x) => x.trim()) : e.target.value)} />
-        {!locked && <button type="submit" disabled={busy}>Save</button>}
+        {/* Orange only once there is something to save: a page of ten settings is not ten calls to act. */}
+        {!locked && <button type="submit" className={changed ? undefined : "quiet"} disabled={busy}>Save</button>}
       </form>
     );
   }
@@ -174,14 +202,14 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
       <dt><label htmlFor={id}>{view.label}</label></dt>
       <dd>
         {control}
-        <span className={`badge small source-${view.source}`}>{SOURCE[view.source]}</span>
-        {view.source === "console" && !locked && <button type="button" className="link" disabled={busy} onClick={() => send("DELETE")}>Reset</button>}
+        <span className={`badge is-tag small source-${view.source}`}>{SOURCE[view.source]}</span>
+        {view.source === "console" && !locked && <button type="button" className="link-button small" disabled={busy} onClick={() => send("DELETE")}>Reset</button>}
         {view.help && <p className="muted small">{view.help}{view.restart ? ` Applies after the ${view.restart} restarts.` : ""}</p>}
         {Array.isArray(view.effective) && <p className="muted small">In effect: {view.effective.length ? view.effective.join(", ") : "none"}</p>}
         {view.shadowed && (
           <p className="muted small">
             A value set here earlier ({view.shadowed.set ? "a stored secret" : shownValue(view.shadowed.value)}) applies again if manager.toml stops setting this.{" "}
-            <button type="button" className="link" disabled={busy} onClick={() => send("DELETE")}>Drop it</button>
+            <button type="button" className="link-button small" disabled={busy} onClick={() => send("DELETE")}>Drop it</button>
           </p>
         )}
         {saved && <span role="status" className="ok small">Saved</span>}
@@ -247,12 +275,12 @@ export function SectionEditor({ view, reload }: { view: SectionView; reload: () 
   }
   return (
     <section className="settings-section" aria-labelledby={`section-${view.name}`}>
-      <h2 id={`section-${view.name}`}>{view.label} <span className={`badge small source-${view.source}`}>{SOURCE[view.source]}</span></h2>
+      <h2 id={`section-${view.name}`}>{view.label} <span className={`badge is-tag small source-${view.source}`}>{SOURCE[view.source]}</span></h2>
       {locked && view.source === "host" && <p className="muted small">Set in manager.toml: remove the table there to manage it here.</p>}
       {body}
       {!locked && (
         <div className="actions">
-          <button type="button" className="primary" disabled={busy} onClick={() => save(draft)}>Save {view.label.toLowerCase()}</button>
+          <button type="button" className="primary" disabled={busy} onClick={() => save(draft)}>Save {lower(view.label)}</button>
           {view.source === "console" && (
             <button type="button" disabled={busy} onClick={async () => {
               setBusy(true);
@@ -282,7 +310,7 @@ function Entries({ value, locked, onChange, prefix, entryLabel, render, blank }:
           <fieldset key={n} className="entry">
             <legend>{n}</legend>
             {render(value[n] as Item, (item) => onChange({ ...value, [n]: item }), id)}
-            {!locked && <button type="button" className="link danger" onClick={() => { const next = { ...value }; delete next[n]; onChange(next); }}>Remove {n}</button>}
+            {!locked && <button type="button" className="link-button small danger-text" onClick={() => { const next = { ...value }; delete next[n]; onChange(next); }}>Remove {n}</button>}
           </fieldset>
         );
       })}
@@ -296,7 +324,7 @@ function Entries({ value, locked, onChange, prefix, entryLabel, render, blank }:
         }}>
           <label htmlFor={`${prefix}-new`}>{entryLabel}</label>
           <input id={`${prefix}-new`} value={name} onChange={(e) => setName(e.target.value)} pattern="[A-Za-z0-9_.\-]{1,64}" />
-          <button type="submit">Add</button>
+          <button type="submit" className="quiet">Add</button>
         </form>
       )}
     </div>

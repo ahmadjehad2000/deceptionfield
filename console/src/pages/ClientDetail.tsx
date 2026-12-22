@@ -1,8 +1,9 @@
 import { ExpectedSection } from "./client/ExpectedSection";
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
 import type { Client, ClientRole, Connector, Org, IncidentPage, Invitation, InvitationCreated, SensorOut } from "../api/types";
+import { ClientFrame, clientPath, type ClientTab } from "../components/ClientFrame";
 import { CopyBox } from "../components/CopyBox";
 import { CoverageBar } from "../components/CoverageBar";
 import { useSession } from "../session";
@@ -38,6 +39,17 @@ function HealthBadge({ sensor }: { sensor: SensorOut }) {
   return sensor.healthy ? <Badge tone="ok">Healthy</Badge> : <Badge tone="warn">Not healthy</Badge>;
 }
 
+/** The tab an address asks for: its own (?tab=agents), or the one that holds the section it names (#reports). */
+const HOLDS: Record<string, ClientTab> = {
+  sensors: "agents", agents: "agents", capture: "agents", plan: "decoys", breadcrumbs: "decoys", "canary-tokens": "decoys", "cloud-connectors": "decoys",
+  reports: "settings", ai: "settings", members: "settings", archive: "settings",
+};
+const TABS: ClientTab[] = ["overview", "agents", "decoys", "settings"];
+function tabOf(search: URLSearchParams, hash: string): ClientTab {
+  const asked = search.get("tab") as ClientTab | null;
+  return asked && TABS.includes(asked) ? asked : HOLDS[decodeURIComponent(hash.slice(1))] ?? "overview";
+}
+
 /** A list section: loading, an error in words, or the rows. */
 function Section<T>({ id, title, load, children }: { id: string; title: string; load: Loaded<T>; children: (data: T) => React.ReactNode }) {
   return (
@@ -58,6 +70,9 @@ export function ClientDetail() {
 function ClientPage({ slug }: { slug: string }) {
   const { me } = useSession();
   const navigate = useNavigate();
+  const [search] = useSearchParams();
+  const { hash } = useLocation();
+  const tab = tabOf(search, hash);
   const isOrgAdmin = me?.org_role === "mssp_admin";
   const base = `/clients/${encodeURIComponent(slug)}`;
   const client = useLoad<Client>(base);
@@ -77,7 +92,7 @@ function ClientPage({ slug }: { slug: string }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const headed = client.result.state === "ready";
   usePageTitle(client.result.state === "ready" ? client.result.data.name : "Client");
-  useEffect(() => heading.current?.focus(), [headed]);
+  useEffect(() => heading.current?.focus(), [headed, tab]);
   useHashScroll(headed); // After the heading has focus, a link to one section (#reports, say) brings it into view.
 
   const canManage = members.result.state === "ready" && invites.result.state === "ready";
@@ -98,84 +113,68 @@ function ClientPage({ slug }: { slug: string }) {
   const noLiveSensor = sensors.result.state === "ready" && sensors.result.data.every((s) => s.retired);
   const canContinue = canAct && noLiveSensor && !c.archived;
   const aiOffered = c.ai_available ?? (org.result.state === "ready" && org.result.data.ai_provider !== "none");
-  const seesConnectors = connectors.result.state === "ready" || (connectors.result.state === "error" && connectors.result.status !== 403 && connectors.result.status !== 404);
-  // The sections on this page, in order, for the links under the heading. A section the reader does not get is left out.
-  const parts: [string, string, boolean][] = [
-    ["incidents", "Incidents", true],
-    ["sensors", "Sensors", true],
-    ["agents", canAct ? "Agents and tokens" : "Agents", true],
-    ["capture", "What decoys capture", true],
-    ["expected-sources", "Expected sources", true],
-    ["breadcrumbs", "Breadcrumbs", canAct],
-    ["canary-tokens", "Canary tokens", canAct],
-    ["cloud-connectors", "Cloud connectors", seesConnectors],
-    ["reports", "Reports", true],
-    ["ai", "AI summaries", aiOffered],
-    ["members", "Members", true],
-  ];
 
   return (
-    <div>
-      <p className="crumbs"><Link to="/">Clients</Link></p>
-      <div className="titlebar">
-        <h1 ref={heading} tabIndex={-1}>{c.name}</h1>
-        {c.archived && <Badge tone="muted">Archived</Badge>}
-        {canContinue && <Link className="button primary" to={`/clients/${c.slug}/onboard`}>Continue setup</Link>}
-      </div>
-      <dl className="stats">
-        <div><dt>Coverage</dt><dd><CoverageBar value={c.coverage} sites={c.sites} /></dd></div>
-        <div>
-          <dt>Incidents</dt>
-          <dd>{c.open_incidents === 0 ? "No open incidents" : <Link to={`${base}/incidents`}>{c.open_incidents} open {c.open_incidents === 1 ? "incident" : "incidents"}</Link>}</dd>
-        </div>
-        <div>
-          <dt>Sites</dt>
-          <dd>
-            {sites.result.state === "loading" && <span role="status">Loading</span>}
-            {sites.result.state === "error" && <span role="alert" className="fail">Sites could not be loaded.</span>}
-            {sites.result.state === "ready" && (sites.result.data.length ? sites.result.data.map((s) => siteName(s.name, c.slug)).join(", ") : <span className="muted">No sites yet</span>)}
-          </dd>
-        </div>
-      </dl>
-      <p className="links" style={{ marginTop: "1rem" }}>
-        <Link to={`${base}/monitoring`}>Monitoring</Link>
-        <Link to={`${base}/incidents`}>All incidents</Link>
-        {(me?.org_role || canAct) && <Link to={`${base}/destinations`}>Destinations and routing</Link>}
-      </p>
-
-      {!c.archived && <Checklist slug={c.slug} canAct={canAct} />}
-
-      <nav className="subnav" aria-label="On this page">
-        {parts.filter(([, , shown]) => shown).map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
-      </nav>
-
+    <ClientFrame slug={c.slug} name={c.name} tab={tab} heading={heading} aside={<>
+      {c.archived && <Badge kind="tag" tone="muted">Archived</Badge>}
+      {canContinue && <Link className="button primary" to={`/clients/${c.slug}/onboard`}>Continue setup</Link>}
+    </>}>
+      {tab === "overview" && (
+        <div className="with-rail">
+          <aside className="rail" aria-label="About this client">
+            {!c.archived && <Checklist slug={c.slug} canAct={canAct} />}
+            <dl className="facts-panel">
+              <div><dt>Coverage</dt><dd><CoverageBar value={c.coverage} sites={c.sites} /></dd></div>
+              <div>
+                <dt>Incidents</dt>
+                <dd>{c.open_incidents === 0 ? "No open incidents" : <Link to={`${base}/incidents`}>{c.open_incidents} open {c.open_incidents === 1 ? "incident" : "incidents"}</Link>}</dd>
+              </div>
+              <div><dt>Agents and sensors</dt><dd><Fleet load={sensors.result} to={clientPath(c.slug, "agents")} /></dd></div>
+              <div>
+                <dt>Sites</dt>
+                <dd>
+                  {sites.result.state === "loading" && <span role="status">Loading</span>}
+                  {sites.result.state === "error" && <span role="alert" className="fail">Sites could not be loaded.</span>}
+                  {sites.result.state === "ready" && (sites.result.data.length ? sites.result.data.map((s) => siteName(s.name, c.slug)).join(", ") : <span className="muted">No sites yet</span>)}
+                </dd>
+              </div>
+            </dl>
+          </aside>
+          <div>
       <Section id="incidents" title="Incidents" load={incidentsLoad}>
-        {(page) =>
-          page.items.length ? (
-            <Table label="Unresolved incidents">
-              <thead>
-                <tr><th>Incident</th><th>Severity</th><th>State</th><th>Site</th><th>Source</th><th className="num">Findings</th><th>Last seen</th></tr>
-              </thead>
-              <tbody>
-                {page.items.map((i) => (
-                  <tr key={i.id}>
-                    <td className="fit"><Link to={`/incidents/${i.id}`}>INC-{i.id}</Link></td>
-                    <td className="fit"><SeverityBadge severity={i.severity} /></td>
-                    <td className="fit"><IncidentStateBadge state={i.state} /></td>
-                    <td>{siteName(i.site, c.slug)}</td>
-                    <td>{sourceOf(i)}</td>
-                    <td className="num">{i.findings}</td>
-                    <td className="fit"><Time at={i.last_seen} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          ) : (
-            <p className="muted">No unresolved incidents.</p>
-          )
-        }
-      </Section>
+              {(page) =>
+                page.items.length ? (
+                  <Table label="Unresolved incidents">
+                    <thead>
+                      <tr><th>Incident</th><th>Severity</th><th>State</th><th>Site</th><th>Source</th><th className="num">Findings</th><th>Last seen</th></tr>
+                    </thead>
+                    <tbody>
+                      {page.items.map((i) => (
+                        <tr key={i.id}>
+                          <td className="fit"><Link to={`/incidents/${i.id}`}>INC-{i.id}</Link></td>
+                          <td className="fit"><SeverityBadge severity={i.severity} /></td>
+                          <td className="fit"><IncidentStateBadge state={i.state} /></td>
+                          <td className="site">{siteName(i.site, c.slug)}</td>
+                          <td>{sourceOf(i)}</td>
+                          <td className="num">{i.findings}</td>
+                          <td className="fit"><Time at={i.last_seen} /></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </Table>
+                ) : (
+                  <p className="muted">No unresolved incidents.</p>
+                )
+              }
+            </Section>
+            <ExpectedSection slug={c.slug} canWithdraw={!me?.portal} />
+          </div>
+        </div>
+      )}
 
+      {tab === "agents" && (
+        <>
+          <AgentsSection slug={c.slug} canAct={canAct} sensors={sensors.result} reloadSensors={sensors.reload} />
       <Section id="sensors" title="Sensors" load={sensors.result}>
         {(all) => {
           const rows = all.filter((s) => !s.retired && !isAgent(s)); // Agents have their own table below.
@@ -188,7 +187,7 @@ function ClientPage({ slug }: { slug: string }) {
                 {rows.map((s) => (
                   <tr key={s.name}>
                     <td>{s.name}</td>
-                    <td>{siteName(s.site, c.slug)}</td>
+                    <td className="site">{siteName(s.site, c.slug)}</td>
                     <td><HealthBadge sensor={s} /></td>
                     <td>{s.seen ? <Time at={s.seen} /> : <span className="muted">Not seen yet</span>}</td>
                   </tr>
@@ -200,25 +199,27 @@ function ClientPage({ slug }: { slug: string }) {
           );
         }}
       </Section>
+          <CaptureSection slug={c.slug} canSwitch={isOrgAdmin && !c.archived} sensors={sensors.result} reloadSensors={sensors.reload} />
+        </>
+      )}
 
-      <AgentsSection slug={c.slug} canAct={canAct} sensors={sensors.result} reloadSensors={sensors.reload} />
+      {tab === "decoys" && (
+        <>
+          {canAct && !c.archived && (
+            <section id="plan" className="strip">
+              <div><h2>Decoy plan</h2><p className="muted">The documents and files every agent of this client serves.</p></div>
+              <Link className="button" to={`/clients/${c.slug}/onboard?step=plan`}>Edit the plan</Link>
+            </section>
+          )}
+          {canAct && <BreadcrumbsSection slug={c.slug} canAct={canAct && !c.archived} />}
+          <CanariesSection slug={c.slug} canAct={canAct} sites={sites.result.state === "ready" ? sites.result.data.map((s) => s.name) : []} connectors={connectors.result.state === "ready" ? connectors.result.data : null} />
+          <ConnectorsSection result={connectors.result} />
+        </>
+      )}
 
-      {canAct && <BreadcrumbsSection slug={c.slug} canAct={canAct && !c.archived} />}
-
-      <CaptureSection slug={c.slug} canSwitch={isOrgAdmin && !c.archived} sensors={sensors.result} reloadSensors={sensors.reload} />
-
-      <ExpectedSection slug={c.slug} canWithdraw={!me?.portal} />
-
-      <CanariesSection slug={c.slug} canAct={canAct} sites={sites.result.state === "ready" ? sites.result.data.map((s) => s.name) : []} connectors={connectors.result.state === "ready" ? connectors.result.data : null} />
-
-      <ConnectorsSection result={connectors.result} />
-
-      <ReportsSection slug={c.slug} canEdit={canAct} />
-
-      <AiSection slug={c.slug} state={c.ai ?? "off"} offered={aiOffered} canEdit={canAct && !c.archived} />
-      <LlmReplies slug={c.slug} canAct={canAct && !c.archived} />
-      <PersonaSection slug={c.slug} canAct={canAct && !c.archived} />
-
+      {tab === "settings" && (
+        <div className="panel-grid sections">
+          <ReportsSection slug={c.slug} canEdit={canAct} />
       <section id="members">
         <h2>Members and invitations</h2>
         {denied && <p className="muted">Only client admins can see members and invitations.</p>}
@@ -230,7 +231,9 @@ function ClientPage({ slug }: { slug: string }) {
           <Invites key={c.slug} slug={c.slug} members={members.result.data} initial={invites.result.data} />
         )}
       </section>
-
+          <PersonaSection slug={c.slug} canAct={canAct && !c.archived} />
+          <AiSection slug={c.slug} state={c.ai ?? "off"} offered={aiOffered} canEdit={canAct && !c.archived} />
+          <LlmReplies slug={c.slug} canAct={canAct && !c.archived} />
       {isOrgAdmin && !c.archived && (
         <section id="archive">
           <h2>Archive</h2>
@@ -238,8 +241,19 @@ function ClientPage({ slug }: { slug: string }) {
           <ArchiveControl client={c} onChanged={() => navigate("/")} />
         </section>
       )}
-    </div>
+        </div>
+      )}
+    </ClientFrame>
   );
+}
+
+/** How many of a client's agents and sensors report, in one line. */
+function Fleet({ load, to }: { load: Loaded<SensorOut[]>; to: string }) {
+  if (load.state !== "ready") return <span className="muted">{load.state === "loading" ? "Loading" : "Not known"}</span>;
+  const live = load.data.filter((s) => !s.retired);
+  if (!live.length) return <span className="muted">None yet</span>;
+  const well = live.filter((s) => s.healthy).length;
+  return <Link to={to} className={well < live.length ? "tone-warn" : undefined}>{well} of {live.length} healthy</Link>;
 }
 
 function Invites({ slug, members, initial }: { slug: string; members: Member[]; initial: Invitation[] }) {
@@ -284,7 +298,7 @@ function Invites({ slug, members, initial }: { slug: string; members: Member[]; 
       <h3>Members</h3>
       {members.length ? (
         <ul className="rows" aria-label="Members">
-          {members.map((m) => <li key={m.username}><span>{m.username}</span> <Badge tone="muted">{CLIENT_ROLE[m.role as ClientRole] ?? m.role}</Badge></li>)}
+          {members.map((m) => <li key={m.username}><span>{m.username}</span> <Badge kind="tag" tone="muted">{CLIENT_ROLE[m.role as ClientRole] ?? m.role}</Badge></li>)}
         </ul>
       ) : (
         <p className="muted">No one at this client has an account yet. Your organization's own staff reach this client through their organization role and are not listed here. Invite a person below to give them access.</p>
@@ -295,7 +309,7 @@ function Invites({ slug, members, initial }: { slug: string; members: Member[]; 
         <ul className="rows" aria-label="Open invitations">
           {rows.map((i) => (
             <li key={i.id}>
-              <Badge tone="muted">{CLIENT_ROLE[i.role] ?? i.role}</Badge>
+              <Badge kind="tag" tone="muted">{CLIENT_ROLE[i.role] ?? i.role}</Badge>
               <span>Invited by {i.invited_by}</span>
               {Date.parse(i.expires) < Date.now() ? <strong>expired <Time at={i.expires} /></strong> : <span className="muted">expires <Time at={i.expires} /></span>}
               <button className="danger push" disabled={busy} onClick={() => revoke(i.id)} aria-label={`Revoke ${CLIENT_ROLE[i.role] ?? i.role} invitation ${i.id}`}>Revoke</button>

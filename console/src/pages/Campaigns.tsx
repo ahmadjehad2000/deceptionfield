@@ -73,8 +73,8 @@ export function CampaignsPage() {
     <>
       <h1 ref={heading} tabIndex={-1}>Campaigns</h1>
       <p className="lede">Sources across every client that used the same tool or tried the same password. A password is compared by its keyed digest; the text is never compared or shown.</p>
-      <label>
-        Window{" "}
+      <label className="field">
+        <span className="field-name">Window</span>
         <select value={days} onChange={(e) => setParams({ days: e.target.value })}>
           {DAYS.map((d) => <option key={d} value={d}>Last {d} days</option>)}
         </select>

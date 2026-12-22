@@ -26,7 +26,7 @@ const SECTIONS: [string, string][] = [
 
 export function OpsNav() {
   return (
-    <nav className="subnav" aria-label="Operations">
+    <nav className="page-tabs" aria-label="Operations">
       {SECTIONS.map(([to, label]) => (
         <NavLink key={to} to={to} end={to === "/ops"}>
           {label}

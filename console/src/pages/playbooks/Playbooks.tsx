@@ -45,23 +45,23 @@ function PlaybooksPage() {
 }
 
 function Catalogue({ data, clients, reload }: { data: Packs; clients: Client[]; reload: () => void }) {
-  const groups = useMemo(() => {
-    const out = new Map<string, Pack[]>();
-    for (const pack of data.packs) out.set(pack.use_case, [...(out.get(pack.use_case) ?? []), pack]);
-    return [...out.entries()];
-  }, [data.packs]);
-  const on = data.packs.filter((p) => p.org?.enabled || p.clients.some((c) => c.enabled)).length;
+  const [show, setShow] = useState<"all" | "on" | "off">("all");
+  const isOn = (p: Pack) => !!p.org?.enabled || p.clients.some((c) => c.enabled);
+  const on = data.packs.filter(isOn).length;
+  // By use case, as the server lists them, and those in use first within a card's place: a pack does not move when it is switched.
+  const packs = useMemo(() => [...data.packs].sort((a, b) => a.use_case.localeCompare(b.use_case)), [data.packs]);
+  const shown = packs.filter((p) => show === "all" || isOn(p) === (show === "on"));
   return (
     <>
-      <p className="muted">{on} of {data.packs.length} packs on for the organization or a client.</p>
-      {groups.map(([useCase, packs]) => (
-        <section key={useCase}>
-          <h2>{useCase}</h2>
-          <div className="pack-list">
-            {packs.map((pack) => <PackCard key={pack.id} pack={pack} data={data} clients={clients} reload={reload} />)}
-          </div>
-        </section>
-      ))}
+      <div className="segmented" role="group" aria-label="Show">
+        {([["all", `All ${data.packs.length}`], ["on", `In use ${on}`], ["off", `Off ${data.packs.length - on}`]] as const).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={show === id} className={show === id ? "active" : undefined} onClick={() => setShow(id)}>{label}</button>
+        ))}
+      </div>
+      <p className="sr">{on} of {data.packs.length} packs on for the organization or a client.</p>
+      <div className="pack-list">
+        {shown.map((pack) => <PackCard key={pack.id} pack={pack} data={data} clients={clients} reload={reload} />)}
+      </div>
     </>
   );
 }
@@ -137,13 +137,14 @@ function PackCard({ pack, data, clients, reload }: { pack: Pack; data: Packs; cl
   return (
     <article className="pack" aria-labelledby={`pack-${pack.id}`}>
       <header>
-        <h3 id={`pack-${pack.id}`}>{pack.title}</h3>
-        <span className="muted mono small">{pack.id} · v{pack.version}</span>
+        <p className="pack-case">{pack.use_case}</p>
+        <h2 id={`pack-${pack.id}`}>{pack.title}</h2>
       </header>
       <p>{pack.summary}</p>
       <details>
-        <summary>{pack.steps.length} steps · {pack.actions.length ? pack.actions.map(actionText).join(" · ") : "Guidance only"}</summary>
+        <summary>{pack.steps.length} steps. {pack.actions.length ? pack.actions.map(actionText).join(", ") : "Guidance only"}</summary>
         <ol className="pack-steps">{pack.steps.map((s) => <li key={s.text}>{s.text}</li>)}</ol>
+        <p className="muted small mono">{pack.id} v{pack.version}</p>
         <p className="muted small">
           Applies to {[
             pack.applies_to.rules.length ? `${pack.applies_to.rules.length} rules` : "",
@@ -163,11 +164,11 @@ function PackCard({ pack, data, clients, reload }: { pack: Pack; data: Packs; cl
             <option value="">Choose a client</option>
             {without.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
           </select>
-          <button type="button" disabled={!adding || busy}
+          {adding && <button type="button" disabled={busy}
             aria-label={`${modeOf(pack.org) === "off" ? "Turn on" : "Turn off"} ${pack.title} for ${adding ? without.find((c) => c.slug === adding)?.name ?? adding : "the chosen client"}`}
             onClick={() => { void save(adding, modeOf(pack.org) === "off" ? "on" : "off", pack.org?.settings); setAdding(""); }}>
             {modeOf(pack.org) === "off" ? "Turn on for it" : "Turn off for it"}
-          </button>
+          </button>}
         </div>
       )}
       {error && <p role="alert" className="fail">{error}</p>}

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
-import type { CaptureLevel, SensorOut, SensorStatus } from "../../api/types";
+import type { CaptureLevel, Client, SensorOut, SensorStatus } from "../../api/types";
 import { Badge } from "../../components/Badge";
+import { clientPath } from "../../components/ClientFrame";
 import { HealthHistory } from "../../components/HealthHistory";
 import { Table } from "../../components/Table";
 import { capability, siteName } from "../../labels";
@@ -28,6 +29,8 @@ export function AgentPage() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = (TABS.find(([id]) => id === params.get("tab"))?.[0] ?? "status") as Tab;
   const { result, reload } = useLoad<SensorStatus>(`/sensors/${encodeURIComponent(name)}/status`);
+  const client = useLoad<Client>(`/clients/${encodeURIComponent(slug)}`);
+  const clientName = client.result.state === "ready" && client.result.data?.name ? client.result.data.name : slug;
   usePageTitle(name);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -39,12 +42,14 @@ export function AgentPage() {
 
   return (
     <div>
-      <p className="crumbs"><Link to={`/clients/${encodeURIComponent(slug)}`}>{slug}</Link> <span aria-hidden="true">/</span> <Link to={`/clients/${encodeURIComponent(slug)}#agents`}>Agents</Link></p>
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Link to="/">Clients</Link> <span aria-hidden="true">/</span> <Link to={clientPath(slug)}>{clientName}</Link> <span aria-hidden="true">/</span> <Link to={clientPath(slug, "agents")}>Agents</Link> <span aria-hidden="true">/</span> <span>{name}</span>
+      </nav>
       <div className="titlebar">
         <h1 ref={heading} tabIndex={-1}>{name}</h1>
         {result.state === "ready" && <Badge tone={STATE[result.data.state][1]}>{STATE[result.data.state][0]}</Badge>}
       </div>
-      <div role="tablist" aria-label="Agent" className="tabs">
+      <div role="tablist" aria-label="Agent" className="tabs page-tabs">
         {TABS.map(([id, label]) => (
           <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`}
             className={tab === id ? "active" : undefined} onClick={() => setParams(id === "status" ? {} : { tab: id }, { replace: true })}>
@@ -117,7 +122,7 @@ function Status({ status }: { status: SensorStatus }) {
           <p className="muted">None in its last report.</p>
         ) : (
           <Table label="Decoys">
-            <thead><tr><th>Decoy</th><th>Kind</th><th>Port</th><th>State</th><th>Last reached</th></tr></thead>
+            <thead><tr><th>Decoy</th><th>Kind</th><th className="num">Port</th><th>State</th><th>Last reached</th></tr></thead>
             <tbody>
               {status.listeners.map((l) => (
                 <tr key={`l-${l.id}`}>

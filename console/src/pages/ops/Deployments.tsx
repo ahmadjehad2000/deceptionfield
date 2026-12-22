@@ -1,3 +1,4 @@
+import { sensorName } from "../../labels";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../../api/client";
@@ -34,7 +35,7 @@ export function OpsDeployments() {
             <tbody>
               {rows.map((d) => (
                 <tr key={d.name}>
-                  <td><Link to={deploymentPath(d.name)}>{d.name}</Link>{d.retired && <span className="muted"> (retired)</span>}</td>
+                  <td><Link to={deploymentPath(d.name)}>{sensorName(d.name)}</Link>{d.retired && <span className="muted"> (retired)</span>}</td>
                   <td>{d.site}</td><td>{d.group}</td><td>{d.desired ?? "None yet"}</td>
                   <td>{d.seen ? <><Time at={d.seen} />{!d.fresh && <span className="muted"> · stale</span>}</> : "Never"}</td>
                 </tr>

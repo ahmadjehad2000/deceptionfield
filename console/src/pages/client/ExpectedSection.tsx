@@ -41,7 +41,7 @@ export function ExpectedSection({ slug, canWithdraw }: { slug: string; canWithdr
                 <td>{r.reason}{r.incident && <> (<Link to={`/incidents/${r.incident}`}>INC-{r.incident}</Link>)</>}</td>
                 <td>{!r.active ? "Ended" : r.until ? <Time at={r.until} /> : "Until withdrawn"}</td>
                 <td>{r.created_by}</td>
-                <td>{r.active && canWithdraw && <button type="button" className="link" onClick={() => void withdraw(r)}>Withdraw</button>}</td>
+                <td>{r.active && canWithdraw && <button type="button" className="link-button small" onClick={() => void withdraw(r)}>Withdraw</button>}</td>
               </tr>
             ))}
           </tbody>

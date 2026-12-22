@@ -2,9 +2,10 @@ import type { ReactNode } from "react";
 import type { Counts, IncidentState, ResolveReason, Severity } from "../api/types";
 import { INCIDENT_STATE, INCIDENT_STATE_TONE, RESOLVE_REASON, SEVERITY, SEVERITY_TONE, type Tone } from "../labels";
 
-/** Words in a small frame. The tone only adds emphasis: the words always say the state. */
-export function Badge({ tone, solid = false, children }: { tone: Tone; solid?: boolean; children: ReactNode }) {
-  return <span className={`badge tone-${tone}${solid ? " solid" : ""}`}>{children}</span>;
+/** Words with a tone, which only adds emphasis: the words always say it. A `state` is a dot and a word, a `tag` says
+ * what something is, and only a `severity` is framed, so that it is what the eye finds first in a row (pages.css). */
+export function Badge({ tone, solid = false, kind = "state", children }: { tone: Tone; solid?: boolean; kind?: "state" | "tag" | "severity"; children: ReactNode }) {
+  return <span className={`badge is-${kind} tone-${tone}${solid ? " solid" : ""}`}>{children}</span>;
 }
 
 /** A state of a closed set as a badge, from that set's label and tone tables (labels.ts). */
@@ -15,7 +16,7 @@ export function StateBadge<S extends string>({ state, labels, tones }: { state: 
 /** A severity, the same on every page. Critical is the only filled badge. `severity` null: nothing is open. */
 export function SeverityBadge({ severity }: { severity: Severity | null }) {
   if (!severity) return <span className="muted">None open</span>;
-  return <Badge tone={SEVERITY_TONE[severity]} solid={severity === "critical"}>{SEVERITY[severity]}</Badge>;
+  return <Badge kind="severity" tone={SEVERITY_TONE[severity]} solid={severity === "critical"}>{SEVERITY[severity]}</Badge>;
 }
 
 /** An incident's or a finding's state; a resolved one says why when the reason is known. */

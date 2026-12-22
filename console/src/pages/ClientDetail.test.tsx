@@ -29,10 +29,10 @@ function base(over: (c: Call) => Response | undefined = () => undefined, client:
   };
 }
 
-function renderPage() {
+function renderPage(tab = "") {
   return render(
     <SessionProvider>
-      <MemoryRouter initialEntries={["/clients/acme"]}>
+      <MemoryRouter initialEntries={[`/clients/acme${tab && `?tab=${tab}`}`]}>
         <Routes>
           <Route path="/clients/:slug" element={<ClientDetail />} />
           <Route path="/" element={<p>dashboard</p>} />
@@ -47,31 +47,56 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("lists sites, unresolved incidents, sensors with last seen, members and pending invitations", async () => {
+test("the overview has sites, unresolved incidents and the tabs of the client", async () => {
   const calls = stub(base());
   renderPage();
   await screen.findByRole("heading", { name: "Acme Corp" });
-  await screen.findByText("pat");
+  await screen.findByRole("link", { name: "INC-12" });
   expect(screen.getAllByText("hq").length).toBeGreaterThan(0);
   expect(screen.getByText(/3 open incidents/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Incidents" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "INC-12" }).getAttribute("href")).toBe("/incidents/12");
   const incidentRow = screen.getByRole("link", { name: "INC-12" }).closest("tr")!;
   expect(Array.from(incidentRow.querySelectorAll("td")).map((td) => td.textContent).slice(1, 6)).toEqual(["High", "Open", "hq", "203.0.113.9", "2"]);
-  expect(screen.getByRole("link", { name: "All incidents" }).getAttribute("href")).toBe("/clients/acme/incidents");
   expect(calls.some((c) => c.path === "/clients/acme/incidents?state=open&state=acknowledged&limit=5")).toBe(true);
   expect(screen.queryByText(/Open findings/)).toBeNull();
-  expect(screen.getByText(/Not seen yet/)).toBeTruthy();
-  // only the pending invitation is listed
+  expect(screen.getByRole("link", { name: "1 of 2 healthy" }).getAttribute("href")).toBe("/clients/acme?tab=agents");
+  const tabs = within(screen.getByRole("navigation", { name: "Client" })).getAllByRole("link");
+  expect(tabs.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+    ["Overview", "/clients/acme"], ["Incidents", "/clients/acme/incidents"], ["Monitoring", "/clients/acme/monitoring"], ["Agents", "/clients/acme?tab=agents"],
+    ["Decoys", "/clients/acme?tab=decoys"], ["Destinations", "/clients/acme/destinations"], ["Settings", "/clients/acme?tab=settings"]]);
+  expect(tabs.filter((a) => a.getAttribute("aria-current")).map((a) => a.textContent)).toEqual(["Overview"]);
+});
+
+test("the agents tab has the sensors with last seen, the settings tab the members and only the pending invitation", async () => {
+  stub(base());
+  renderPage("agents");
+  expect(await screen.findByText(/Not seen yet/)).toBeTruthy();
+  cleanup();
+  renderPage("settings");
+  await screen.findByText("pat");
   expect(screen.getAllByRole("button", { name: /Revoke/ })).toHaveLength(1);
 });
 
 const NO_SENSORS = (c: Call) => (c.path.startsWith("/sensors") ? json(200, []) : undefined);
 
+// Links made before there were tabs (the setup checklist's, bookmarks, the docs') still lead to their section.
+test.each([["reports", "Reports"], ["agents", "Agents and tokens"], ["canary-tokens", "Canary tokens"], ["members", "Members and invitations"]])("a link to #%s opens the tab that holds it", async (id, title) => {
+  stub(base());
+  render(
+    <SessionProvider>
+      <MemoryRouter initialEntries={[`/clients/acme#${id}`]}>
+        <Routes><Route path="/clients/:slug" element={<ClientDetail />} /></Routes>
+      </MemoryRouter>
+    </SessionProvider>,
+  );
+  expect(await screen.findByRole("heading", { name: title })).toBeTruthy();
+});
+
 test("an agent is listed under Agents and not again under Sensors", async () => {
   const agent = { name: "ws-9", client: "acme", site: "hq", group: "agent", seen: null, retired: false, healthy: true, agent: { version: "1", os: "linux", arch: "amd64", mode: "full", capabilities: [] } };
   stub(base((c) => (c.path.startsWith("/sensors") ? json(200, [agent]) : undefined)));
-  renderPage();
+  renderPage("agents");
   await screen.findByRole("table", { name: "Agents" });
   expect(screen.queryByText(/ws-9 at hq/)).toBeNull();
   expect(screen.getByText("No sensors yet.")).toBeTruthy();
@@ -80,7 +105,7 @@ test("an agent is listed under Agents and not again under Sensors", async () => 
 test("a live agent counts as a live sensor, so there is no Continue setup link", async () => {
   const agent = { name: "ws-9", client: "acme", site: "hq", group: "agent", seen: null, retired: false, healthy: true, agent: { version: "1", os: "linux", arch: "amd64", mode: "full", capabilities: [] } };
   stub(base((c) => (c.path.startsWith("/sensors") ? json(200, [agent]) : undefined)));
-  renderPage();
+  renderPage("agents");
   await screen.findByRole("table", { name: "Agents" });
   expect(screen.queryByRole("link", { name: "Continue setup" })).toBeNull();
 });
@@ -109,7 +134,7 @@ test("a retired sensor does not count as a live one", async () => {
 test("a client with a live sensor has no Continue setup link", async () => {
   stub(base());
   renderPage();
-  await screen.findByText("pat");
+  await screen.findByRole("link", { name: "1 of 2 healthy" });
   expect(screen.queryByRole("link", { name: "Continue setup" })).toBeNull();
 });
 
@@ -122,7 +147,7 @@ test("a client admin of this client sees Continue setup, a viewer does not", asy
   stub(base(NO_SENSORS), VIEWER, null);
   renderPage();
   await screen.findByRole("heading", { name: "Acme Corp" });
-  await screen.findByText(/No sensors yet/);
+  await screen.findByText("None yet", { selector: "dd span" });
   expect(screen.queryByRole("link", { name: "Continue setup" })).toBeNull();
 });
 
@@ -142,7 +167,7 @@ test("a client with sites shows the share of surfaces supported", async () => {
 
 test("an invitation token is shown once with a warning and cleared on close", async () => {
   const calls = stub(base((c) => (c.method === "POST" && c.path === "/clients/acme/invitations" ? json(201, { token: "dfi_example_token", expires: "2030-01-08T00:00:00Z" }) : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.change(screen.getByLabelText("Role"), { target: { value: "client_admin" } });
   fireEvent.click(screen.getByRole("button", { name: "Invite" }));
@@ -157,7 +182,7 @@ test("an invitation token is shown once with a warning and cleared on close", as
 
 test("the invitation box says where to send the person, with the link and the token in separate boxes", async () => {
   stub(base((c) => (c.method === "POST" && c.path === "/clients/acme/invitations" ? json(201, { token: "dfi_example_token", expires: "2030-01-08T00:00:00Z" }) : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: "Invite" }));
   const link = (await screen.findByLabelText("Invitation page")) as HTMLTextAreaElement;
@@ -168,7 +193,7 @@ test("the invitation box says where to send the person, with the link and the to
 
 test("revoking removes the row", async () => {
   const calls = stub(base((c) => (c.method === "DELETE" ? noContent() : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: /Revoke/ }));
   await waitFor(() => expect(screen.queryByRole("button", { name: /Revoke/ })).toBeNull());
@@ -177,7 +202,7 @@ test("revoking removes the row", async () => {
 
 test("a failed revoke keeps the row and says why", async () => {
   stub(base((c) => (c.method === "DELETE" ? json(400, { detail: "Invitation already accepted" }) : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: /Revoke/ }));
   expect((await screen.findByRole("alert")).textContent).toContain("Invitation already accepted");
@@ -190,7 +215,7 @@ test("a viewer who cannot see members is told in words and cannot invite", async
     VIEWER,
     null,
   );
-  renderPage();
+  renderPage("settings");
   await screen.findByText(/Only client admins can see members and invitations/);
   expect(screen.queryByRole("button", { name: "Invite" })).toBeNull();
   expect(screen.queryByRole("button", { name: /Archive/ })).toBeNull();
@@ -198,7 +223,7 @@ test("a viewer who cannot see members is told in words and cannot invite", async
 
 test("a 403 on Invite is rendered as words", async () => {
   stub(base((c) => (c.method === "POST" ? json(403, { detail: "Forbidden" }) : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: "Invite" }));
   expect((await screen.findByRole("alert")).textContent).toContain("You do not have permission to invite people to this client");
@@ -206,7 +231,7 @@ test("a 403 on Invite is rendered as words", async () => {
 
 test("archive asks to confirm, cancel does nothing, confirm returns to the list", async () => {
   const calls = stub(base((c) => (c.path === "/clients/acme/archive" ? json(200, { ...CLIENT, archived: true }) : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: "Archive client" }));
   expect(calls.some((c) => c.path.endsWith("/archive"))).toBe(false);
@@ -222,7 +247,7 @@ test("archive asks to confirm, cancel does nothing, confirm returns to the list"
 
 test("an archive failure shows the server's reason", async () => {
   stub(base((c) => (c.path.endsWith("/archive") ? json(400, { detail: "Cannot archive" }) : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: "Archive client" }));
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Archive" }));
@@ -241,7 +266,7 @@ test("Copy says Copied, and the token box takes focus after Invite", async () =>
   const writeText = vi.fn().mockResolvedValue(undefined);
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   stub(base(created));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: "Invite" }));
   const box = await screen.findByLabelText("Invitation token");
@@ -254,7 +279,7 @@ test("Copy says Copied, and the token box takes focus after Invite", async () =>
 test("a failed or unavailable clipboard says to copy it by hand", async () => {
   vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) } });
   stub(base(created));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: "Invite" }));
   await screen.findByLabelText("Invitation token");
@@ -262,7 +287,7 @@ test("a failed or unavailable clipboard says to copy it by hand", async () => {
   await screen.findByText(/Copy failed, select the text and copy it yourself/);
   cleanup();
   vi.stubGlobal("navigator", {});
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   fireEvent.click(screen.getByRole("button", { name: "Invite" }));
   await screen.findByLabelText("Invitation token");
@@ -272,7 +297,7 @@ test("a failed or unavailable clipboard says to copy it by hand", async () => {
 
 test("a double click on Invite sends one request", async () => {
   const calls = stub(base(created));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   const button = screen.getByRole("button", { name: "Invite" });
   fireEvent.click(button);
@@ -283,7 +308,7 @@ test("a double click on Invite sends one request", async () => {
 
 test("an expired invitation is marked expired", async () => {
   stub(base((c) => (c.path === "/clients/acme/invitations" && c.method === "GET" ? json(200, [{ ...INVITES[0], expires: "2020-01-01T00:00:00Z" }]) : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   expect(screen.getByText(/expired/)).toBeTruthy();
   expect(screen.queryByText(/pending/i)).toBeNull();
@@ -292,15 +317,19 @@ test("an expired invitation is marked expired", async () => {
 test("a failing section leaves the rest intact", async () => {
   stub(base((c) => (c.path.startsWith("/sensors") ? json(403, { detail: "Forbidden" }) : undefined)));
   renderPage();
-  await screen.findByText("pat");
-  expect(screen.getByText("Sensors could not be loaded.")).toBeTruthy();
-  expect(screen.getByRole("link", { name: "INC-12" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy();
+  expect(await screen.findByRole("link", { name: "INC-12" })).toBeTruthy();
+  expect(await screen.findByText("Not known")).toBeTruthy();
+  cleanup();
+  renderPage("agents");
+  expect(await screen.findByText("Sensors could not be loaded.")).toBeTruthy();
+  cleanup();
+  renderPage("settings");
+  expect(await screen.findByRole("button", { name: "Invite" })).toBeTruthy();
 });
 
 test("archive: Cancel returns focus to the trigger, a failure focuses the alert", async () => {
   stub(base((c) => (c.path.endsWith("/archive") ? json(400, { detail: "Cannot archive" }) : undefined)));
-  renderPage();
+  renderPage("settings");
   await screen.findByText("pat");
   const trigger = screen.getByRole("button", { name: "Archive client" });
   fireEvent.click(trigger);
@@ -339,8 +368,8 @@ test("another client's data never shows under a new URL", async () => {
   );
   render(
     <SessionProvider>
-      <MemoryRouter initialEntries={["/clients/acme"]}>
-        <Link to="/clients/other">go other</Link>
+      <MemoryRouter initialEntries={["/clients/acme?tab=settings"]}>
+        <Link to="/clients/other?tab=settings">go other</Link>
         <Routes>
           <Route path="/clients/:slug" element={<ClientDetail />} />
         </Routes>
@@ -352,21 +381,20 @@ test("another client's data never shows under a new URL", async () => {
   expect(screen.queryByText("Acme Corp")).toBeNull();
   expect(screen.queryByText("pat")).toBeNull();
   release();
-  await screen.findByRole("heading", { name: "Other Ltd" });
+  await screen.findByRole("heading", { name: "Settings of Other Ltd" });
   expect(screen.queryByText("pat")).toBeNull();
 });
 
-test("client admins see canary tokens after the agents; viewers do not and never ask", async () => {
+test("client admins see canary tokens; viewers do not and never ask", async () => {
   const admin = stub(base());
-  renderPage();
+  renderPage("decoys");
   await screen.findByRole("heading", { name: "Canary tokens" });
   expect(admin.some((c) => c.path === "/clients/acme/canaries")).toBe(true);
   cleanup();
   vi.unstubAllGlobals();
   const viewer = stub(base(), VIEWER);
-  renderPage();
-  await screen.findByRole("heading", { name: "Acme Corp" });
-  await screen.findByText("Only client admins can see members and invitations.");  // Asked of no one else (UI-101).
+  renderPage("decoys");
+  await screen.findByRole("heading", { name: "Decoys of Acme Corp" });
   expect(screen.queryByRole("heading", { name: "Canary tokens" })).toBeNull();
   expect(viewer.some((c) => c.path.includes("canaries"))).toBe(false);
 });
@@ -376,7 +404,7 @@ test("the AI switch is hidden when the organization has no provider, read-only f
   const local = { ...ORG, ai_provider: "local", ai_providers: [{ name: "local", type: "ollama", hosted: false }] };
   // No provider: nothing about AI on the page, even for an admin.
   stub(base(undefined, withAi));
-  renderPage();
+  renderPage("settings");
   await screen.findByRole("heading", { name: "Reports" });
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   expect(screen.queryByRole("heading", { name: "AI summaries" })).toBeNull();
@@ -384,13 +412,13 @@ test("the AI switch is hidden when the organization has no provider, read-only f
 
   // An analyst cannot read the organization or change the client: the state in words, no switch.
   stub(base(undefined, { ...withAi, ai: "on", ai_available: true }), { ...ADMIN, org_role: "mssp_analyst" }, null);
-  renderPage();
+  renderPage("settings");
   expect(await screen.findByText("AI summaries are on for this client.")).toBeTruthy();
   expect(screen.queryByRole("checkbox")).toBeNull();
   cleanup();
 
   const calls = stub(base((c) => (c.path === "/clients/acme/ai" && c.method === "PUT" ? json(200, { state: c.body.state }) : undefined), withAi), ADMIN, local);
-  renderPage();
+  renderPage("settings");
   const box = (await screen.findByRole("checkbox", { name: /Allow AI summaries/ })) as HTMLInputElement;
   expect(box.checked).toBe(false);
   fireEvent.click(box);
@@ -406,7 +434,7 @@ test("cloud connectors show each state in words with the reason of a failing one
     { name: "acme-old", type: "aws", state: "disabled", reason: "", checked: null },
   ];
   stub(base((c) => (c.path === "/clients/acme/connectors" ? json(200, CONNECTORS) : undefined)));
-  const first = renderPage();
+  const first = renderPage("decoys");
   const table = await screen.findByRole("table", { name: "Cloud connectors" });
   const cells = (name: string) => Array.from(within(table).getByText(name).closest("tr")!.querySelectorAll("td")).map((td) => td.textContent);
   expect(cells("acme-aws").slice(1, 4)).toEqual(["AWS", "Failing", "Access refused"]);
@@ -417,16 +445,15 @@ test("cloud connectors show each state in words with the reason of a failing one
 
   // An empty list says where connectors come from, and links nowhere.
   stub(base((c) => (c.path === "/clients/acme/connectors" ? json(200, []) : undefined)));
-  const second = renderPage();
+  const second = renderPage("decoys");
   const empty = await screen.findByText(/configured on the manager host/);
   expect(empty.textContent).toContain("[cloud.<name>]");
   expect(empty.querySelector("a")).toBeNull();
   second.unmount();
 
   stub(base((c) => (c.path === "/clients/acme/connectors" ? json(403, { detail: "Forbidden" }) : undefined)), { ...ADMIN, org_role: "mssp_analyst" });
-  renderPage();
-  await screen.findByRole("heading", { name: "Acme Corp" });
-  await screen.findByText("Only client admins can see members and invitations.");  // Asked of no one else (UI-101).
+  renderPage("decoys");
+  await screen.findByRole("heading", { name: "Decoys of Acme Corp" });
   expect(screen.queryByRole("heading", { name: "Cloud connectors" })).toBeNull();
   expect(screen.queryByText(/Cloud connectors could not be loaded/)).toBeNull();
 });

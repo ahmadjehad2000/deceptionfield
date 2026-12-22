@@ -26,14 +26,17 @@ export function Account() {
     <div className="account-page">
       <h1 ref={heading} tabIndex={-1}>Your account</h1>
       <p className="lede">Signed in as <strong>{me?.username}</strong>.</p>
-      <h2>Sign-in security</h2>
       {result.state === "loading" && <p role="status">Loading</p>}
       {result.state === "error" && <p role="alert" className="fail">Your second factors could not be loaded.</p>}
       {result.state === "ready" && result.data.session === "sso" && (
         <p className="muted">You signed in through your organization. Its identity provider asks for your second factor; nothing to set here.</p>
       )}
-      {result.state === "ready" && result.data.session !== "sso" && <FactorList data={result.data} reload={reload} />}
-      {result.state === "ready" && result.data.session !== "sso" && result.data.password && <Password username={me?.username ?? ""} />}
+      {result.state === "ready" && result.data.session !== "sso" && (
+        <div className="panel-grid">
+          <FactorList data={result.data} reload={reload} />
+          {result.data.password && <Password username={me?.username ?? ""} />}
+        </div>
+      )}
     </div>
   );
 }
@@ -120,6 +123,8 @@ function FactorList({ data, reload }: { data: Factors; reload: () => void }) {
   }
   return (
     <>
+      <section className="span">
+      <h2>Second factors</h2>
       <div className="table-wrap">
         <table className="table">
           <caption className="visually-hidden">Your second factors</caption>
@@ -128,7 +133,7 @@ function FactorList({ data, reload }: { data: Factors; reload: () => void }) {
             {data.factors.map((f) => (
               <tr key={f.id}>
                 <td>{f.name}</td><td>{KIND[f.kind]}</td><td>{when(f.created)}</td><td>{when(f.last_used)}</td>
-                <td>{data.factors.length > 1 && <button type="button" className="link" disabled={busy} onClick={() => remove(f)}>Remove</button>}</td>
+                <td>{data.factors.length > 1 && <button type="button" className="link-button small" disabled={busy} onClick={() => remove(f)}>Remove</button>}</td>
               </tr>
             ))}
           </tbody>
@@ -138,10 +143,13 @@ function FactorList({ data, reload }: { data: Factors; reload: () => void }) {
       {error && <p role="alert" className="fail">{error}</p>}
       <AddApp onAdded={reload} />
       <AddPasskey onAdded={reload} />
-      <h3>Recovery codes</h3>
+      </section>
+      <section>
+      <h2>Recovery codes</h2>
       <p>{data.recovery_left} of 10 left. Each signs you in once if you lose your phone or key.</p>
       <button type="button" disabled={busy} onClick={newCodes}>Make new recovery codes</button>
       {codes && <Codes codes={codes} />}
+      </section>
     </>
   );
 }
@@ -200,7 +208,7 @@ function AddApp({ onAdded }: { onAdded: () => void }) {
       <label htmlFor="app-name">Name it (optional)</label>
       <input id="app-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} placeholder="My phone" />
       {error && <p role="alert" className="fail">{error}</p>}
-      <p><button type="submit" className="primary" disabled={busy}>Add the app</button> <button type="button" className="link" onClick={() => setApp(null)}>Cancel</button></p>
+      <p><button type="submit" className="primary" disabled={busy}>Add the app</button> <button type="button" className="link-button small" onClick={() => setApp(null)}>Cancel</button></p>
     </form>
   );
 }

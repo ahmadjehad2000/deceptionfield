@@ -49,6 +49,19 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - **`deceptionfield sensors list`** prints every sensor and agent with its client, group, state, last report and version (`--client`, `--json`).
 - **An agent that serves no port counts as an endpoint** in coverage, the health page and the API, those already deployed included.
 
+### A clearer console
+
+- **Adding a client takes three steps**, and one of them is running a command. The install screen lists the decoys the machine will get, gives the command, then says when the agent has connected, shows the exact address to open and says when that test has arrived. It took five screens, and nothing said whether the agent had connected.
+- **The suggested decoys no longer have to be reviewed** to go on; they can be, as one line each. They are saved when you install with them.
+- **Setup can add another agent to a client that has one.** It offered only a new key for a Docker sensor, under the agent's site.
+- **A client is one place with tabs**: Overview, Incidents, Monitoring, Agents, Decoys, Destinations and Settings. It was one page 5,000 pixels long with separate pages beside it. Links to its sections still work.
+- **The menu is in three groups and marks where you are**, inside a client and in Operations too. Settings has a menu beside it, by what each page is about, in place of 13 tabs over two rows.
+- **Colour means one thing**: green works (it was a grey blue that looked like *off*), only a severity is framed, and orange is the next thing to do. A setting's **Save** turns orange once you have changed it.
+- **An incident's actions and facts stay beside its timeline** as you scroll. Playbooks stand side by side, with a filter for those in use, and the built-in detections line up.
+- Operations shows the stand-in sensor of a site's canary tokens as *Canary tokens*, not an id of 31 characters, and times in your own time zone.
+- On a phone, tables scroll in their own box. Eight pages scrolled sideways as a whole.
+- The dashboard is as it was.
+
 ### Safety and accounts
 
 - **Change your password** on **Your account**, or anyone's on the host with `deceptionfield passwd USERNAME`. Either ends the account's other sessions. There was no way to before.

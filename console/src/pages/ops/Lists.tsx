@@ -1,10 +1,11 @@
 import { Fragment, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
-import { SeverityBadge } from "../../components/Badge";
+import { IncidentStateBadge, SeverityBadge } from "../../components/Badge";
+import { sensorName } from "../../labels";
 import { Empty } from "../../components/Empty";
 import { Field } from "../../components/Field";
 import { Table } from "../../components/Table";
-import type { Severity } from "../../api/types";
+import type { IncidentState, Severity } from "../../api/types";
 import { Time } from "../../time";
 import { usePageTitle } from "../../title";
 import { useLoad } from "../../useLoad";
@@ -143,13 +144,13 @@ export function OpsFindings() {
               <tbody>
                 {p.items.map((f) => (
                   <tr key={f.id}>
-                    <td>{f.incident ? <Link to={`/incidents/${f.incident}`}>DF-{f.id} {f.title}</Link> : <>DF-{f.id} {f.title}</>}<div className="muted small">{f.rule}</div></td>
+                    <td>{f.incident ? <Link to={`/incidents/${f.incident}`}>{f.title}</Link> : f.title}<div className="muted small">DF-{f.id}, {f.rule}</div></td>
                     <td><SeverityBadge severity={f.severity} /></td>
-                    <td>{f.disposition}</td>
-                    <td>{f.site} · {f.sensor}</td>
-                    <td>{f.placement || "—"}{f.audience && <span className="muted small"> ({f.audience})</span>}</td>
+                    <td><IncidentStateBadge state={f.disposition as IncidentState} /></td>
+                    <td>{sensorName(f.sensor)}<span className="sub">{f.site}</span></td>
+                    <td className="ident">{f.placement || "—"}{f.audience && <span className="muted small"> ({f.audience})</span>}</td>
                     <td><Time at={f.observed} /></td>
-                    <td><Link to={`/ops/findings/${f.id}/intelligence`}>STIX handoff</Link></td>
+                    <td className="fit"><Link to={`/ops/findings/${f.id}/intelligence`}>STIX handoff</Link></td>
                   </tr>
                 ))}
               </tbody>
@@ -189,8 +190,8 @@ export function OpsObservations() {
                 {p.items.map((o) => (
                   <tr key={o.id}>
                     <td><Link to={observationPath(o.id)}><Time at={o.observed} /></Link></td>
-                    <td>{o.sensor}</td><td><Link to={`/sources/${encodeURIComponent(o.peer)}`}>{o.peer}</Link></td>
-                    <td>{o.action}</td><td>{o.placement}</td><td>{o.outcome}</td>
+                    <td>{sensorName(o.sensor)}</td><td><Link className="mono" to={`/sources/${encodeURIComponent(o.peer)}`}>{o.peer}</Link></td>
+                    <td>{o.action}</td><td className="ident">{o.placement || "—"}</td><td>{o.outcome}</td>
                   </tr>
                 ))}
               </tbody>
@@ -277,7 +278,7 @@ export function OpsPlacements() {
                   <td>{p.title ?? p.id} <span className="muted small">{p.id}</span>{!p.current && <div className="muted small">No longer in the desired revision</div>}</td>
                   <td><Link to={deploymentPath(p.sensor)}>{p.sensor}</Link> <span className="muted small">{p.site}</span></td>
                   <td>{p.audience}</td><td>{p.owner ?? "—"}</td>
-                  <td>{p.valid_from || p.expires ? `${p.valid_from ?? "…"} – ${p.expires ?? "…"}` : "Always"}</td>
+                  <td>{p.valid_from || p.expires ? <>{p.valid_from && <>From <Time at={p.valid_from} /> </>}{p.expires && <>until <Time at={p.expires} /></>}</> : "Always"}</td>
                   <td>{p.findings.length === 0 ? "None" : p.findings.map((f) => f.incident ? <Link key={f.id} to={`/incidents/${f.incident}`}>DF-{f.id} </Link> : <span key={f.id}>DF-{f.id} </span>)}</td>
                 </tr>
               ))}

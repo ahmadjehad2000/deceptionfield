@@ -5,7 +5,7 @@ import { api, ApiError } from "./api/client";
 import { ClientDetail } from "./pages/ClientDetail";
 import { Dashboard } from "./pages/Dashboard";
 import { Onboard } from "./pages/Onboard";
-import { TripStep } from "./pages/onboard/TripStep";
+import { Progress } from "./pages/onboard/Progress";
 import { SessionProvider } from "./session";
 import { json, stub, type Call } from "./test/stub";
 
@@ -77,8 +77,8 @@ test("api: nothing redirects from the login page itself", async () => {
 
 test("Save plan with an ended session goes to sign in", async () => {
   stub(onboardServer(PLAN, (c) => c.method === "PUT"));
-  renderAt(<Onboard />, "/clients/acme/onboard", "/clients/:slug/onboard");
-  fireEvent.click(await screen.findByRole("button", { name: "Save plan" }));
+  renderAt(<Onboard />, "/clients/acme/onboard?step=plan", "/clients/:slug/onboard");
+  fireEvent.click(await screen.findByRole("button", { name: "Save the decoys" }));
   await waitFor(() => expect(assign).toHaveBeenCalledWith(NEXT));
 });
 
@@ -86,8 +86,7 @@ test("Generate kit with an ended session goes to sign in", async () => {
   stub(onboardServer({ ...PLAN, saved: true }, (c) => c.method === "POST"));
   renderAt(<Onboard />, "/clients/acme/onboard", "/clients/:slug/onboard");
   fireEvent.click(await screen.findByLabelText("Docker sensor"));
-  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Generate deployment kit" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Get the deployment kit" }));
   await waitFor(() => expect(assign).toHaveBeenCalledWith(NEXT));
 });
 
@@ -105,8 +104,8 @@ test("the client page with an ended session goes to sign in", async () => {
 
 test("the trip test stops polling on a 401", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval", "Date"] });
-  const calls = stub(unauth((c) => c.path.startsWith("/clients/acme/trip-test")));
-  render(<TripStep slug="acme" placed={null} tryPath="/p" onDone={() => undefined} onBack={() => undefined} />);
+  const calls = stub(unauth((c) => c.path.startsWith("/clients/acme/trip-test"), (c) => (c.path.startsWith("/sensors") ? json(200, []) : undefined)));
+  render(<Progress slug="acme" placed={{ kind: "agent", site: "acme-hq", sensor: null, tryPath: "/p" }} path="/p" onDone={() => undefined} />);
   await act(async () => {
     await vi.advanceTimersByTimeAsync(0);
   });

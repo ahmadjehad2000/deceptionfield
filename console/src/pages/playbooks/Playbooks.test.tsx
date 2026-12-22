@@ -39,20 +39,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("packs are grouped by use case, and turning one on sends the organization's row", async () => {
+test("each pack says its use case, and turning one on sends the organization's row", async () => {
   const calls = renderPage((c) => {
     if (c.path === "/packs") return json(200, DATA());
     if (c.path === "/clients") return json(200, [{ slug: "acme", name: "Acme Dental" }]);
     if (c.path === "/packs/name-poisoning/enablement") return json(200, PACK);
     return undefined;
   });
-  expect(await screen.findByRole("heading", { name: "Lateral movement" })).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Noise" })).toBeTruthy();
-  const card = screen.getByRole("article", { name: "Name poisoning on the LAN" });
-  expect(within(card).getByText(/1 steps · Notify · Tag: lateral-movement/)).toBeTruthy();
+  const card = await screen.findByRole("article", { name: "Name poisoning on the LAN" });
+  expect(within(card).getByText("Lateral movement")).toBeTruthy();
+  expect(within(card).getByText(/1 steps. Notify, Tag: lateral-movement/)).toBeTruthy();
+  expect(screen.getByText("Noise")).toBeTruthy();
+  // Those in use, or those that are off, alone.
+  fireEvent.click(screen.getByRole("button", { name: /^In use/ }));
+  expect(screen.queryByRole("article", { name: "Name poisoning on the LAN" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^All/ }));
   const dry = screen.getByLabelText("Exposed service scanning (noise): All clients") as HTMLSelectElement;
   expect(dry.value).toBe("dry");
-  fireEvent.change(within(card).getByLabelText("Name poisoning on the LAN: All clients"), { target: { value: "on" } });
+  fireEvent.change(within(screen.getByRole("article", { name: "Name poisoning on the LAN" })).getByLabelText("Name poisoning on the LAN: All clients"), { target: { value: "on" } });
   await waitFor(() => expect(calls.find((c) => c.method === "PUT")?.body).toEqual({ client: null, enabled: true, dry_run: false, settings: { notify: null, webhook: null } }));
 });
 

@@ -21,7 +21,7 @@ The file is named `deceptionfield-<rmm>-<os>.ps1` (Windows) or `.sh` (macOS, Lin
 
 ## Get a script
 
-In the onboarding wizard's Kit step, choose **Deploy with your RMM**, then the site, the RMM, the OS, the number of uses and the expiry, and **Generate script**. The console shows the script (copy it, or download it under its file name), the token in its own box for RMMs that read it from a variable, and the steps for that RMM. The token and the script are shown only then; the script embeds the token, so treat the file as a secret.
+In the onboarding wizard's Install step, choose **Your RMM**, then the site, the RMM, the OS, the number of uses and the expiry, and **Get the script**. The console shows the script (copy it, or download it under its file name), the token in its own box for RMMs that read it from a variable, and the steps for that RMM. The token and the script are shown only then; the script embeds the token, so treat the file as a secret.
 
 Over the API: `POST /api/v1/clients/{slug}/enrollment-tokens` with `{"site": "...", "kind": "fleet", "max_uses": 100, "days": 7, "rmm": {"rmm": "datto", "os": "windows"}}`; see [API](api.md).
 

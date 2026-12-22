@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react";
 import { Field } from "../../components/Field";
 
 /** What the agents of an enrolment token start with, and the group they join. */
@@ -23,10 +24,12 @@ export function startProblem(s: Start): string | null {
 }
 
 /** The choices most installs never need, closed until asked for. */
-export function StartFields({ start, disabled, onChange }: { start: Start; disabled: boolean; onChange: (s: Start) => void }) {
+export function StartFields({ start, site, siteProblem, disabled, onChange, children }: { start: Start; site: string; siteProblem: string | null; disabled: boolean; onChange: (s: Start) => void; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   return (
-    <details className="more" open={start.with !== "plan" || !!start.group || undefined}>
-      <summary>What it starts with</summary>
+    <details className="more" open={open || !!siteProblem} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>Site {site}, starts with {start.with === "plan" ? "the client's plan" : start.with === "nothing" ? "nothing" : "its own manifest"}{start.group && `, group ${start.group}`} <span className="link-button">Change</span></summary>
+      {children}
       <Field label="Starts with" hint={start.with === "nothing" ? "No port opens and no file is written until you give it something: bait aimed at it, or a manifest." : start.with === "manifest" ? "The agent serves this and not the client's plan." : "The client's decoy plan: its ports open and its files are written at once."}>
         {(id) => (
           <select id={id} value={start.with} disabled={disabled} onChange={(e) => onChange({ ...start, with: e.target.value as Start["with"] })}>

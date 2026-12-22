@@ -1,3 +1,4 @@
+import { sensorName } from "../../labels";
 import { useState } from "react";
 import { api, ApiError } from "../../api/client";
 import type { Persona as PersonaData } from "../../api/types";
@@ -39,8 +40,8 @@ export function PersonaSection({ slug, canAct }: { slug: string; canAct: boolean
         change at their next sync.
       </p>
       {canAct ? (
-        <form onSubmit={(e) => { e.preventDefault(); void save({ domain: editing }); }} className="inline">
-          <label>
+        <form onSubmit={(e) => { e.preventDefault(); void save({ domain: editing }); }} className="invite">
+          <label className="field">
             Windows domain
             <input value={editing} maxLength={15} disabled={busy} onChange={(e) => setDomain(e.target.value)}
               placeholder="Made from the client's name" />
@@ -60,7 +61,7 @@ export function PersonaSection({ slug, canAct }: { slug: string; canAct: boolean
             <tbody>
               {p.sensors.map((s) => (
                 <tr key={s.sensor}>
-                  <td>{s.sensor}</td>
+                  <td>{sensorName(s.sensor)}</td>
                   {s.persona
                     ? SHOWN.map(([key]) => <td key={key}>{s.persona?.[key] ?? ""}</td>)
                     : <td colSpan={SHOWN.length} className="muted">Not reported yet</td>}

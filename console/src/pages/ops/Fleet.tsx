@@ -1,3 +1,4 @@
+import { sensorName } from "../../labels";
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../api/client";
@@ -46,7 +47,7 @@ export function OpsFleet() {
                   const down = listeners.filter(([, l]) => !l.ready);
                   return (
                     <tr key={s.name}>
-                      <td><Link to={deploymentPath(s.name)}>{s.name}</Link><div className="muted small">{s.site} · {s.group}{s.retired && " · retired"}</div></td>
+                      <td><Link to={deploymentPath(s.name)}>{sensorName(s.name)}</Link><div className="muted small">{s.site}, group {s.group}{s.retired && ", retired"}</div></td>
                       <td>{s.seen ? <><Time at={s.seen} />{!s.fresh && <div className="tone-warn small">Stale</div>}</> : "Never"}{s.receipt_fault && <div className="tone-fail small">Receipt fault</div>}{(s.loss?.count ?? 0) > 0 && <div className="tone-fail small">{s.loss?.count} events lost</div>}</td>
                       <td>{listeners.length === 0 ? "None reported" : down.length === 0 ? `${listeners.length} ready` : down.map(([id, l]) => <div key={id} className="tone-fail small">{id}: {l.reason ?? "not ready"}</div>)}</td>
                       <td>

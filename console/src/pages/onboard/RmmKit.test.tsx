@@ -21,11 +21,9 @@ afterEach(() => {
 
 function mount(answer: (body: any) => Response) {
   const onPlaced = vi.fn();
-  const onNext = vi.fn();
-  const onBack = vi.fn();
   const calls = stub((c) => (c.method === "POST" && c.path === "/clients/acme/enrollment-tokens" ? answer(c.body) : undefined));
-  render(<RmmKit slug="acme" tryPath="/finance/payroll" onPlaced={onPlaced} onNext={onNext} onBack={onBack} />);
-  return { calls, onPlaced, onNext, onBack };
+  render(<RmmKit slug="acme" tryPath="/finance/payroll" onPlaced={onPlaced} after={<p>what follows</p>} />);
+  return { calls, onPlaced };
 }
 
 test("the reducer ignores events that are illegal in the current state", () => {
@@ -64,28 +62,27 @@ test("the RMM matrix and labels match the server's (rmm-matrix.json, generated f
 });
 
 test("generating posts a fleet token with the RMM and OS, then shows script, variable token and steps", async () => {
-  const { calls, onPlaced, onNext } = mount(() => json(201, TOKEN));
+  const { calls, onPlaced } = mount(() => json(201, TOKEN));
   fireEvent.change(screen.getByLabelText("Uses"), { target: { value: "50" } });
   fireEvent.change(screen.getByLabelText("Expires after (days)"), { target: { value: "3" } });
-  fireEvent.click(screen.getByRole("button", { name: "Generate script" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the script" }));
   expect(await screen.findByDisplayValue(SCRIPT.script)).toBeTruthy();
   expect(calls.find((c) => c.method === "POST")!.body).toEqual({ site: "hq", kind: "fleet", max_uses: 50, days: 3, rmm: { rmm: "ninjaone", os: "windows" } });
   expect((screen.getByLabelText("NinjaOne script variable dfEnrollToken") as HTMLTextAreaElement).value).toBe("SECRETTOKEN");
   expect(screen.getByText(SCRIPT.steps[0])).toBeTruthy();
   expect(screen.getByText(/shown only now/)).toBeTruthy();
   expect(screen.getByText(/100 uses/)).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Deploy with your RMM" }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Run this script from your RMM" }));
   for (const store of [localStorage, sessionStorage]) expect(JSON.stringify(Object.entries(store))).not.toContain("SECRETTOKEN");
   expect(sessionStorage.getItem("df.trip.since.acme")).toMatch(/Z$/);
-  expect(onPlaced).toHaveBeenCalledWith({ kind: "agent", site: "acme-hq", sensor: null, tryPath: "/finance/payroll" });
-  fireEvent.click(screen.getByRole("button", { name: "Continue to trip test" }));
-  expect(onNext).toHaveBeenCalled();
+  expect(onPlaced).toHaveBeenCalledWith({ kind: "agent", many: true, site: "acme-hq", sensor: null, tryPath: "/finance/payroll" });
+  expect(screen.getByText("what follows")).toBeTruthy();
 });
 
 test("an embedded-token RMM shows no token box", async () => {
   mount(() => json(201, { ...TOKEN, rmm: { ...SCRIPT, rmm: "automate", token_source: "embedded", variable: null } }));
   fireEvent.change(screen.getByLabelText("RMM"), { target: { value: "automate" } });
-  fireEvent.click(screen.getByRole("button", { name: "Generate script" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the script" }));
   await screen.findByDisplayValue(SCRIPT.script);
   expect(screen.queryByDisplayValue("SECRETTOKEN")).toBeNull();
   expect(screen.getAllByRole("textbox")).toHaveLength(1);
@@ -101,7 +98,7 @@ test("Download offers the script as a Blob named by filename", async () => {
   const made: Blob[] = [];
   URL.createObjectURL = vi.fn((b: Blob | MediaSource) => (made.push(b as Blob), "blob:script"));
   mount(() => json(201, TOKEN));
-  fireEvent.click(screen.getByRole("button", { name: "Generate script" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the script" }));
   const link = (await screen.findByRole("link", { name: /Download/ })) as HTMLAnchorElement;
   expect(link.getAttribute("download")).toBe("deceptionfield-ninjaone-windows.ps1");
   await waitFor(() => expect(made.length).toBeGreaterThan(0));
@@ -111,11 +108,11 @@ test("Download offers the script as a Blob named by filename", async () => {
 test("a 422 shows the reason, focuses it and lets the user retry", async () => {
   let n = 0;
   mount(() => (++n === 1 ? json(422, { detail: "The agent binaries are not available." }) : json(201, TOKEN)));
-  fireEvent.click(screen.getByRole("button", { name: "Generate script" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the script" }));
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toBe("The agent binaries are not available.");
   await waitFor(() => expect(document.activeElement).toBe(alert));
-  fireEvent.click(screen.getByRole("button", { name: "Generate script" }));
+  fireEvent.click(screen.getByRole("button", { name: "Get the script" }));
   expect(await screen.findByDisplayValue(SCRIPT.script)).toBeTruthy();
 });
 
@@ -123,5 +120,5 @@ test("bad uses or days are explained and block generating", () => {
   mount(() => json(201, TOKEN));
   fireEvent.change(screen.getByLabelText("Uses"), { target: { value: "5000" } });
   expect(screen.getByText("Use a whole number from 1 to 1000.")).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Generate script" }) as HTMLButtonElement).disabled).toBe(true);
+  expect((screen.getByRole("button", { name: "Get the script" }) as HTMLButtonElement).disabled).toBe(true);
 });

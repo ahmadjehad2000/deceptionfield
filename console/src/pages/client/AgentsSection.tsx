@@ -116,7 +116,7 @@ export function AgentsSection({
               {agents.map((s) => (
                 <tr key={s.name}>
                   <td><Link to={agentPath(s.client, s.name)}>{s.name}</Link></td>
-                  <td>{siteName(s.site, slug)}</td>
+                  <td className="site">{siteName(s.site, slug)}</td>
                   <td>{canAct ? <AgentGroup agent={s} onSaved={reloadSensors} /> : s.group}</td>
                   <td className="nowrap">{s.agent ? `${s.agent.os}/${s.agent.arch}` : ""}</td>
                   <td className="nowrap">{s.agent?.version ?? ""}</td>
@@ -150,7 +150,7 @@ export function AgentsSection({
                 <tbody>
                   {tokens.result.data.map((t) => (
                     <tr key={t.id}>
-                      <td>{siteName(t.site, slug)}</td>
+                      <td className="site">{siteName(t.site, slug)}</td>
                       <td>{KIND[t.kind] ?? t.kind}</td>
                       <td className="num">{t.uses} / {t.max_uses}</td>
                       <td>{t.start === "nothing" ? "Nothing" : t.start === "manifest" ? "Its own manifest" : "The plan"}{t.group && t.group !== "agent" && <span className="sub">group {t.group}</span>}</td>

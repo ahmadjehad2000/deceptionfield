@@ -55,7 +55,7 @@ export function CaptureSection({ slug, canSwitch, sensors, reloadSensors }: { sl
             {live.map((s) => (
               <tr key={s.name}>
                 <td>{s.name}</td>
-                <td>{siteName(s.site, slug)}</td>
+                <td className="site">{siteName(s.site, slug)}</td>
                 <td>
                   <Badge tone={s.capture === "research" ? "warn" : "muted"}>{LEVEL[s.capture] ?? s.capture}</Badge>
                   {s.capture_own === null && <span className="muted"> (host default)</span>}

@@ -244,7 +244,7 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
                         {KIND[t.kind]}
                         {t.match && <span className="sub"><code>{t.match}</code></span>}
                       </td>
-                      <td>{siteName(t.site, slug)}</td>
+                      <td className="site">{siteName(t.site, slug)}</td>
                       <td><StateBadge state={t.state} labels={CANARY_STATE} tones={CANARY_STATE_TONE} /></td>
                       <td className="num">{t.hits}</td>
                       <td className="fit">{t.last_hit ? <Time at={t.last_hit} /> : <span className="muted">Never</span>}</td>

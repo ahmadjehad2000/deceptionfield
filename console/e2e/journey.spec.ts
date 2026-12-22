@@ -97,28 +97,28 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     await expect(page).toHaveURL(/\/app\/clients\/new$/);
     await expect(page.getByRole("heading", { name: "Describe the client" })).toBeVisible();
     await page.getByLabel("Name", { exact: true }).fill("Acme Dental");
-    await expect(page.getByLabel("Identifier")).toHaveValue("acme-dental");
+    await expect(page.getByText("acme-dental", { exact: true })).toBeVisible();
     await page.getByLabel("Industry").selectOption("healthcare");
     await page.getByLabel("Size").selectOption("11-50");
     await page.getByRole("checkbox", { name: "Microsoft 365" }).check();
-    await page.getByRole("button", { name: "Save and continue" }).click();
+    await page.getByRole("button", { name: "Add client" }).click();
 
-    // Plan: change one title and keep the rest.
-    await expect(page.getByRole("heading", { name: "Review the decoy plan" })).toBeVisible();
-    const firstTitle = page.getByRole("textbox", { name: /^Title of / }).first();
-    await firstTitle.fill("Quarterly patient export");
-    await page.getByRole("button", { name: "Save plan" }).click();
+    // The install step lists the suggested decoys. Change one title and keep the rest.
+    await expect(page.getByRole("heading", { name: "Install on a machine" })).toBeVisible();
+    await page.getByRole("button", { name: "Review the decoys" }).click();
+    await page.locator(".plan-row summary").first().click();
+    await page.getByRole("textbox", { name: /^Title of / }).first().fill("Quarterly patient export");
+    await page.getByRole("button", { name: "Save the decoys" }).click();
 
-    // Kit: the Docker sensor here; the agent path is the next test.
-    await expect(page.getByRole("heading", { name: "Deploy a sensor" })).toBeVisible();
+    // The Docker sensor here; the agent path is the next test.
+    await expect(page.getByText(/Quarterly patient export/)).toBeVisible();
     await page.getByRole("radio", { name: "Docker sensor" }).check();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await page.getByRole("button", { name: "Generate deployment kit" }).click();
+    await page.getByRole("button", { name: "Get the deployment kit" }).click();
     await expect(page.getByRole("heading", { name: "Your deployment kit" })).toBeVisible();
     const sensor = (await page.locator("p", { hasText: /^Site .*, sensor / }).locator("strong").nth(1).textContent()) ?? "";
     expect(sensor).toBe("acme-dental-hq-net");
-    const tryPath = (await page.locator("p", { hasText: /^Then request / }).locator("code").textContent()) ?? "";
-    expect(tryPath).toMatch(/^\//);
+    const plan1 = await (await page.request.get("/api/v1/clients/acme-dental/plan")).json();
+    const tryPath: string = plan1.items.find((i: { surface: string; audience: string }) => i.surface === "network" && i.audience === "restricted").path;
     const [download] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("link", { name: "Download sensor.key" }).click(),
@@ -126,20 +126,19 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     const keyFile = join(scratch, "sensor.key");
     await download.saveAs(keyFile);
     expect(readFileSync(keyFile, "utf8").trim().length).toBeGreaterThan(20);
-    await page.getByRole("button", { name: "Continue to trip test" }).click();
 
-    // Trip test: the support script sends one real observation through the sensor wire.
-    await expect(page.getByRole("heading", { name: "Trip test" })).toBeVisible();
+    // The same screen watches for it: the support script sends one real observation through the sensor wire.
+    await expect(page.getByText("Waiting for the sensor to connect")).toBeVisible();
     execFileSync(PYTHON[0], [...PYTHON.slice(1), join(SUPPORT, "manager.py"), "trip", "--url", baseURL ?? "", "--key-file", keyFile, "--path", tryPath], {
       stdio: "inherit",
       cwd: REPO,
     });
-    await expect(page.getByText(/Trip received from acme-dental-hq-net/)).toBeVisible();
-    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(page.getByText(/request received from acme-dental-hq-net/)).toBeVisible();
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
 
-    await expect(page.getByRole("heading", { name: "Setup complete" })).toBeVisible();
-    await expect(page.getByText(/Verified: the sensor reported the test request/)).toBeVisible();
-    await page.getByRole("link", { name: "Go to the dashboard" }).click();
+    await expect(page.getByRole("heading", { name: "Acme Dental is watching" })).toBeVisible();
+    await expect(page.getByText(/Verified: acme-dental-hq-net reported the test request/)).toBeVisible();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Clients" }).click();
 
     // Dashboard.
     await expect(page.getByRole("heading", { name: "Clients", exact: true })).toBeVisible();
@@ -164,7 +163,7 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
 
     // On a phone the page never scrolls sideways: the menu wraps and scrolls within its own row (UI-109).
     await page.setViewportSize({ width: 390, height: 844 });
-    for (const path of ["/app/", "/app/incidents", "/app/clients/acme-dental", "/app/settings"]) {
+    for (const path of ["/app/", "/app/incidents", "/app/clients/acme-dental", "/app/clients/acme-dental?tab=agents", "/app/clients/acme-dental?tab=decoys", "/app/clients/acme-dental?tab=settings", "/app/clients/new", "/app/account", "/app/settings", "/app/settings?tab=reachability"]) {
       await page.goto(path);
       await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
       const [scroll, client] = (await page.evaluate("[document.documentElement.scrollWidth, document.documentElement.clientWidth]")) as number[];
@@ -219,30 +218,28 @@ test("an MSSP adds a client and enrols an agent with the generated command", asy
     await page.goto("/app/clients/new");
     await expect(page.getByRole("heading", { name: "Describe the client" })).toBeVisible();
     await page.getByLabel("Name", { exact: true }).fill("Bayside Clinic");
-    await expect(page.getByLabel("Identifier")).toHaveValue("bayside-clinic");
+    await expect(page.getByText("bayside-clinic", { exact: true })).toBeVisible();
     await page.getByLabel("Industry").selectOption("healthcare");
     await page.getByLabel("Size").selectOption("11-50");
     await page.getByRole("checkbox", { name: "Microsoft 365" }).check();
-    await page.getByRole("button", { name: "Save and continue" }).click();
-    await expect(page.getByRole("heading", { name: "Review the decoy plan" })).toBeVisible();
+    await page.getByRole("button", { name: "Add client" }).click();
+    await page.getByRole("button", { name: "Review the decoys" }).click();
     // The agent runs here with no shared folder set, so the template's decoy files would land in this machine's
     // real documents folder: drop them, keeping the network items the trip test needs.
-    for (const id of ["server-inventory", "service-accounts"])
+    for (const [id, title] of [["server-inventory", "Server inventory"], ["service-accounts", "Service account register"]]) {
+      await page.locator(".plan-row summary").filter({ hasText: title }).click();
       await page.getByRole("button", { name: `Remove ${id}` }).click();
+    }
     await expect(page.getByRole("button", { name: /^Remove / })).toHaveCount(0);
-    await page.getByRole("button", { name: "Save plan" }).click();
+    await page.getByRole("button", { name: "Save the decoys" }).click();
 
-    // Agent, the recommended choice.
-    await expect(page.getByRole("heading", { name: "Deploy a sensor" })).toBeVisible();
-    await expect(page.getByRole("radio", { name: "Agent (recommended)" })).toBeChecked();
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Install the agent" })).toBeVisible();
-    await page.getByRole("button", { name: "Generate install command" }).click();
+    // The agent, chosen already: one button to the command.
+    await expect(page.getByRole("radio", { name: "Agent", exact: true })).toBeChecked();
+    await page.getByRole("button", { name: "Get the install command" }).click();
     await expect(page.getByRole("tab", { name: "Linux" })).toHaveAttribute("aria-selected", "true");
     const command = await page.getByLabel("Linux install command").inputValue();
     expect(command).toMatch(/^bash <<'DF_AGENT_INSTALL'/);
-    const tryPath = (await page.locator("p", { hasText: /^Then request / }).locator("code").textContent()) ?? "";
-    expect(tryPath).toMatch(/^\//);
+    await expect(page.getByText("Waiting for the agent to connect")).toBeVisible();
 
     const bin = join(scratch, "bin");
     const state = join(scratch, "state");
@@ -256,18 +253,25 @@ test("an MSSP adds a client and enrols an agent with the generated command", asy
     const sensor = /enrolled as sensor (\S+)/.exec(output)?.[1] ?? "";
     expect(sensor).not.toBe(""); // Named after the host.
     agent = spawn(join(bin, "deceptionfield-agent"), ["run", "--dir", state], { stdio: "inherit" });
-    await page.getByRole("button", { name: "Continue to trip test" }).click();
-    await expect(page.getByRole("heading", { name: "Trip test" })).toBeVisible();
 
-    // Request the try path from the agent until it serves it; that request is the trip.
+    // The page sees it connect by itself and shows the address to open, with the agent's own IP address in it.
+    await expect(page.getByText(`Connected: ${sensor}`)).toBeVisible({ timeout: 30_000 });
+    const shown = await page.getByLabel("Open this address from another machine on that network").inputValue();
+    expect(shown).toMatch(/^http:\/\/\d+\.\d+\.\d+\.\d+:18721\/./);
+    const tryPath = new URL(shown).pathname;
+    if (process.env.DF_E2E_SHOTS) await page.screenshot({ path: join(process.env.DF_E2E_SHOTS, "connected.png"), fullPage: true });
+
+    // Request it from the agent (here on a port of its own) until it serves it; that request is the test.
     const url = `http://127.0.0.1:${process.env.DF_E2E_PLAN_PORT}${tryPath}`;
     await expect
       .poll(async () => (await fetch(url).catch(() => null))?.status ?? 0, { timeout: 30_000, intervals: [500] })
       .toBe(200);
-    await expect(page.getByText(`Trip received from ${sensor}`)).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("button", { name: "Continue" }).click();
-    await expect(page.getByRole("heading", { name: "Setup complete" })).toBeVisible();
-    await expect(page.getByText(/Verified: the sensor reported the test request/)).toBeVisible();
+    await expect(page.getByText(`request received from ${sensor}`)).toBeVisible({ timeout: 30_000 });
+    if (process.env.DF_E2E_SHOTS) await page.screenshot({ path: join(process.env.DF_E2E_SHOTS, "passed.png"), fullPage: true });
+    await page.getByRole("button", { name: "Finish", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Bayside Clinic is watching" })).toBeVisible();
+    await expect(page.getByText(`Verified: ${sensor} reported the test request`)).toBeVisible();
+    if (process.env.DF_E2E_SHOTS) await page.screenshot({ path: join(process.env.DF_E2E_SHOTS, "ready.png"), fullPage: true });
   } finally {
     await stopAgent(agent);
     rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

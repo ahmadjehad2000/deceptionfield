@@ -1,0 +1,209 @@
+/* Every page but the dashboard (Layout.tsx puts .page on them). The dashboard keeps styles.css alone.
+
+   What each colour is for:
+   - ember: the next thing to do, once on a screen, and where you are in a menu
+   - a frame: severity, and nothing else in a row
+   - green: it works. Amber: look at it. Rose: it failed
+   - blue: it opens something */
+main.page { --df-verified: #86d3a7; --page-gap: 1.75rem; }
+
+/* The menu in three groups: a line stands before the second and the third. */
+header nav a.group { position: relative; margin-inline-start: 0.6rem; }
+header nav a.group::before { content: ""; position: absolute; inset-inline-start: -1.05rem; top: 50%; height: 1.1rem; border-inline-start: 1px solid var(--df-line); transform: translateY(-50%); }
+.account.active { color: var(--df-text); }
+@media (max-width: 80rem) and (min-width: 60.01rem) { .top { gap: 1.25rem; } header nav { gap: 1.05rem; font-size: 0.875rem; } header nav a.group { margin-inline-start: 0.4rem; } header nav a.group::before { inset-inline-start: -0.75rem; } }
+
+/* Headings: tables and panels have frames of their own, so a heading needs no rule under it. */
+.page h2 { border: 0; padding: 0; margin-bottom: 0.6rem; font-size: 1.125rem; }
+.page section { margin-top: var(--page-gap); }
+.page .lede { max-width: 46rem; margin-bottom: 1.25rem; }
+.page .crumbs { margin-bottom: 0.5rem; }
+.page .crumbs a { color: var(--df-muted); text-decoration: none; }
+.page .crumbs a:hover { color: var(--df-text); text-decoration: underline; }
+.page .titlebar { margin-bottom: 0.5rem; }
+
+/* Tabs of one page or one client: real addresses, the current one marked. */
+.page-tabs { display: flex; flex-wrap: wrap; gap: 0 1.6rem; margin: 0.75rem 0 1.5rem; border-bottom: 1px solid var(--df-line); }
+.page-tabs a, .page-tabs button { margin-bottom: -1px; padding: 0.55rem 0; min-height: 0; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--df-muted); font-weight: 500; text-decoration: none; }
+.page-tabs a:hover, .page-tabs button:hover { color: var(--df-text); background: none; }
+.page-tabs a[aria-current="page"], .page-tabs button.active { color: var(--df-text); border-bottom-color: var(--df-accent); }
+.page-tabs + section, .page-tabs + div > section:first-child, .page [role="tabpanel"] > section:first-child { margin-top: 0; }
+
+/* Two columns: what you read, and beside it what you do and the facts about it. */
+.with-rail { display: grid; grid-template-columns: minmax(0, 1fr) 21rem; gap: 2rem 2.5rem; align-items: start; margin-top: 1.25rem; }
+.with-rail > .rail { grid-column: 2; grid-row: 1; display: grid; gap: 1rem; position: sticky; top: 5rem; }
+.with-rail > :not(.rail) { grid-column: 1; grid-row: 1; min-width: 0; }
+.with-rail > :not(.rail) > section:first-child, .rail section { margin-top: 0; }
+@media (max-width: 68rem) { .with-rail { grid-template-columns: minmax(0, 1fr); } .with-rail > .rail, .with-rail > :not(.rail) { grid-column: 1; grid-row: auto; position: static; } }
+.rail > section, .facts-panel, .page .strip { padding: 1rem 1.15rem; background: var(--df-surface); border: 1px solid var(--df-line); border-radius: 6px; margin: 0; }
+.rail .assignee { flex-wrap: wrap; gap: 0.25rem 0.75rem; }
+.rail .links { gap: 0.5rem; margin: 0; }
+.rail .links button { flex: 1; }
+.rail .invite { padding: 0; border: 0; background: none; margin: 0; }
+.rail h2 { font-size: 0.9375rem; }
+.rail .expected-action button { width: 100%; }
+.rail .chips a { background: var(--df-canvas); }
+.facts-panel { display: grid; gap: 0.75rem; }
+.facts-panel > div { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: 0.75rem; align-items: baseline; }
+.facts-panel dt { color: var(--df-muted); font-size: 0.8125rem; }
+.facts-panel dd { margin: 0; overflow-wrap: anywhere; }
+.facts-panel .bar { width: 5rem; }
+.page .strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75rem 2rem; }
+.page .strip h2, .page .strip p { margin: 0; }
+
+/* A state is a dot and a word, a tag is a quiet word, a severity is framed. */
+.page .badge.is-state { padding: 0; border: 0; font-weight: 500; color: var(--df-text); }
+.page .badge.is-state::before { content: ""; display: inline-block; width: 0.5rem; height: 0.5rem; margin-inline-end: 0.45rem; border-radius: 50%; background: var(--dot, var(--df-control)); }
+.page .badge.is-state.tone-ok { --dot: var(--df-verified); }
+.page .badge.is-state.tone-info { --dot: var(--df-text); }
+.page .badge.is-state.tone-warn { --dot: var(--df-warning); color: var(--df-warning); }
+.page .badge.is-state.tone-fail { --dot: var(--df-critical); color: var(--df-critical); }
+.page .badge.is-state.tone-muted { color: var(--df-muted); }
+.page .badge.is-tag { padding: 0.05rem 0.45rem; border: 0; background: var(--df-raised); color: var(--df-muted); font-weight: 500; font-size: 0.75rem; }
+.page .badge.is-tag.tone-warn { color: var(--df-warning); }
+.page .badge.is-tag.tone-fail { color: var(--df-critical); }
+.page .badge.is-tag.source-default { background: none; padding-inline: 0; }
+.page .badge.is-tag.source-console { color: var(--df-text); }
+
+/* Lists: a link in a table is plain until pointed at; its colour says that it opens. */
+.page td a, .page .rows a, .page .chips a { text-decoration: none; }
+.page td a:hover, .page .rows a:hover { text-decoration: underline; }
+.page td { vertical-align: middle; }
+.page .source-cell { gap: 0.1rem; }
+.page .source-cell .source-chip { font-size: 0.8125rem; }
+
+/* A remark: the bar is amber, the words are for reading. */
+.page .note { color: var(--df-text); padding: 0.1rem 0 0.1rem 0.85rem; border-inline-start: 3px solid var(--df-warning); }
+.page button.quiet[type="submit"] { background: var(--df-surface); border-color: var(--df-control); color: var(--df-text); }
+.page button.quiet[type="submit"]:hover { background: var(--df-raised); filter: none; }
+
+/* Settings: the menu beside them, by what it is about. */
+.side-layout { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 2.5rem; align-items: start; margin-top: 1.5rem; }
+.side-tabs { position: sticky; top: 5rem; display: grid; gap: 1.1rem; }
+.side-group { display: grid; gap: 0.1rem; }
+.side-head { margin: 0 0 0.2rem; padding-inline-start: 0.75rem; color: var(--df-muted); font-size: 0.8125rem; }
+.side-tabs button { justify-content: flex-start; min-height: 2rem; padding: 0.25rem 0.75rem; border: 0; border-radius: 4px; background: none; color: var(--df-text); font-weight: 500; }
+.side-tabs button:hover { background: var(--df-surface); }
+.side-tabs button.active { background: var(--df-raised); box-shadow: inset 3px 0 0 var(--df-accent); }
+.page h2.side-title { font-size: 1.25rem; margin-bottom: 0.75rem; }
+.side-title + section, .side-title + .settings-section { margin-top: 0; }
+.page .setting-list { border: 1px solid var(--df-line); border-radius: 6px; background: var(--df-surface); padding: 0 1.15rem; }
+.page .setting { grid-template-columns: minmax(10rem, 15rem) minmax(0, 1fr); padding-block: 0.85rem; }
+.page .setting:last-child { border-bottom: 0; }
+.page .setting .inline-field input[type] { min-width: 0; width: 20rem; }
+.page .setting .inline-field input[type="number"] { width: 8rem; }
+@media (max-width: 60rem) { .side-layout { grid-template-columns: minmax(0, 1fr); gap: 1.25rem; } .side-tabs { position: static; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; } .side-group { display: flex; flex-wrap: wrap; } .side-head { display: none; } .page .setting { grid-template-columns: minmax(0, 1fr); } }
+
+/* Playbooks: cards of one height a row, the switch at the foot of each. */
+.page .pack-list { grid-template-columns: repeat(auto-fill, minmax(24rem, 1fr)); margin-top: 1rem; }
+.page .pack { display: flex; flex-direction: column; padding: 1.1rem 1.25rem; border-radius: 6px; }
+.page .pack header { display: block; position: static; background: none; border: 0; box-shadow: none; }
+.page .pack h2 { font-size: 1.0625rem; margin: 0; }
+.pack-case { margin: 0 0 0.15rem; color: var(--df-muted); font-size: 0.8125rem; }
+.page .pack > details { margin-bottom: 0.75rem; }
+.page .pack-rows { margin-top: auto; padding-top: 0.75rem; border-top: 1px solid var(--df-line); }
+@media (max-width: 30rem) { .page .pack-list { grid-template-columns: minmax(0, 1fr); } }
+
+/* Built-in rules: one frame, the severities in a column. */
+.rule-list { border: 1px solid var(--df-line); border-radius: 6px; background: var(--df-surface); }
+.rule-list .rule-ref { padding: 0.5rem 0.9rem; }
+.rule-list .rule-ref:last-child { border-bottom: 0; }
+.rule-list .rule-ref summary { display: grid; grid-template-columns: 5rem minmax(0, 1fr) auto; color: var(--df-text); list-style: none; }
+.rule-list .rule-ref summary .badge { justify-self: start; }
+.rule-list .rule-ref summary:hover > span:nth-child(2) { text-decoration: underline; text-underline-offset: 0.2em; }
+
+/* Your account, and other pages of short forms: two columns of panels. */
+.panel-grid { margin-top: 1.25rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); gap: 1.25rem; align-items: start; }
+.page .panel-grid > * { margin: 0; max-width: none; padding: 1.15rem 1.35rem; background: var(--df-surface); border: 1px solid var(--df-line); border-radius: 6px; }
+.panel-grid > .span { grid-column: 1 / -1; }
+.panel-grid label { margin-top: 0.75rem; }
+.page .checklist li:last-child { border-bottom: 0; }
+.page .facts-panel .source-chip { display: flex; }
+.page .ident { font-family: var(--df-data); font-size: 0.8125rem; color: var(--df-muted); }
+.page .filters { gap: 0.75rem 1.25rem; }
+.page .filters button[type="submit"] { background: var(--df-surface); border-color: var(--df-control); color: var(--df-text); margin-inline-start: -0.75rem; }
+.panel-grid .add-factor { max-width: none; }
+.panel-grid .add-factor.inline-field { display: flex; flex-wrap: wrap; }
+.page button.link-button { min-height: 0; margin: 0; padding: 0; font-weight: 500; }
+.panel-grid .invite { padding: 0; border: 0; background: none; margin: 0.75rem 0 0; max-width: none; }
+.panel-grid.sections { grid-template-columns: repeat(auto-fit, minmax(min(30rem, 100%), 1fr)); }
+.panel-grid > section:has(table) { grid-column: 1 / -1; }
+.page .note-form textarea { display: block; margin-bottom: 0.6rem; max-width: none; }
+.page .invite > label.field input { display: block; margin-top: 0.3rem; }
+.page td.site, .page .invite button { white-space: nowrap; }
+
+/* Adding a client: three steps, and on the install screen the machine's arrival as it happens. */
+.page .wizard { max-width: 52rem; margin-inline: auto; }
+.page .wizard h3 { font-size: 1rem; margin: 1.5rem 0 0.5rem; }
+.page .steps { gap: 0; margin: 0.75rem 0 2rem; }
+.page .steps li { flex: 1; min-width: 6rem; padding: 0.6rem 0; border-bottom: 3px solid var(--df-line); }
+.page .steps li[data-done] { border-color: var(--df-verified); color: var(--df-text); }
+.page .steps li[data-done]::before { content: "\2713"; border-color: var(--df-verified); color: var(--df-verified); }
+.page .steps li[aria-current="step"] { border-color: var(--df-accent); }
+.page .wizard .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 0 1.25rem; }
+.page .wizard .field input:not([type="number"]), .page .wizard .field select, .page .wizard .field textarea { width: 100%; max-width: none; }
+.page .wizard .actions { margin-top: 1.5rem; align-items: center; }
+.page .wizard fieldset { border: 0; padding: 0; margin: 1.5rem 0; background: none; }
+.page .wizard fieldset > legend { padding: 0; margin-bottom: 0.5rem; font-weight: 600; font-size: 0.875rem; }
+.chip-choice .check { display: inline-flex; margin: 0 0.5rem 0.5rem 0; padding: 0.4rem 0.8rem; border: 1px solid var(--df-control); border-radius: 4px; cursor: pointer; }
+.chip-choice .check:has(:checked) { background: var(--df-raised); border-color: var(--df-text); }
+.choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: 0.75rem; }
+.choices > legend { grid-column: 1 / -1; }
+.choices label { display: flex; gap: 0.65rem; align-items: flex-start; margin: 0; padding: 0.85rem 1rem; border: 1px solid var(--df-line); border-radius: 6px; background: var(--df-surface); font-weight: 400; cursor: pointer; }
+.choices label:has(:checked) { border-color: var(--df-text); background: var(--df-raised); }
+.choices small { display: block; margin-top: 0.2rem; }
+.page .wizard .strip { flex-wrap: nowrap; }
+.page .wizard .strip h3 { margin: 0 0 0.25rem; }
+.page .wizard .strip button { flex: none; }
+@media (max-width: 40rem) { .page .wizard .strip { flex-wrap: wrap; } }
+.page details.more { margin: 1rem 0; }
+.page details.more > summary { color: var(--df-muted); cursor: pointer; }
+.progress { padding: 1.1rem 1.25rem; background: var(--df-surface); border: 1px solid var(--df-line); border-radius: 6px; }
+.page .wizard .progress h3 { margin-top: 0; }
+.progress ol { list-style: none; margin: 0; padding: 0; }
+.progress li { position: relative; margin: 0; padding: 0 0 1.25rem 2rem; }
+.progress li::before { content: ""; position: absolute; inset-inline-start: 0; top: 0.15rem; width: 1rem; height: 1rem; border: 2px solid var(--df-control); border-radius: 50%; }
+.progress li:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 0.56rem; top: 1.45rem; bottom: 0; border-inline-start: 2px solid var(--df-line); }
+.progress li[data-state="now"]::before { border-color: var(--df-accent); animation: df-wait 1.6s ease-in-out infinite; }
+.progress li[data-state="done"]::before { content: "\2713"; display: grid; place-items: center; border-color: var(--df-verified); background: var(--df-verified); color: var(--df-canvas); font-size: 0.75rem; font-weight: 700; }
+.progress li[data-state="next"] { color: var(--df-muted); }
+.progress li p { margin: 0 0 0.4rem; }
+.progress .actions { margin-top: 0; }
+@keyframes df-wait { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--df-accent) 30%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .progress li[data-state="now"]::before { animation: none; } }
+.plan-row { display: flex; gap: 0.75rem; align-items: flex-start; padding: 0.55rem 0; border-bottom: 1px solid var(--df-line); }
+.plan-row > .check { margin: 0.2rem 0 0; }
+.plan-row > details { flex: 1; min-width: 0; }
+.plan-row summary { cursor: pointer; overflow-wrap: anywhere; }
+.plan-row summary > span:first-child { font-weight: 600; margin-inline-end: 0.5rem; }
+.plan-row.off summary { color: var(--df-muted); text-decoration: line-through; }
+.page .wizard .actions + p { margin-top: 1rem; }
+.done-step > section { margin-top: 1.5rem; }
+
+/* Forms on one line: each label over its field, the button level with the fields. */
+.page form.inline { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.75rem 1rem; margin: 0.75rem 0 1.25rem; }
+.page form.inline > label { display: grid; gap: 0.3rem; margin: 0; }
+.page form.inline > p { flex-basis: 100%; margin: 0; }
+.page form.form-grid > button { justify-self: start; align-self: end; margin-bottom: 0.35rem; }
+.page .actions + p, .page .actions + .muted, .page div:has(> button) + p.muted { margin-top: 0.6rem; }
+.page section + .setting-list, .page section + div > .setting-list { margin-top: 1.25rem; }
+.page .add-factor { gap: 0.6rem; }
+
+/* The systems a command is for: the chosen one marked. */
+.page [role="tablist"][aria-label="Operating system"] { display: flex; margin-bottom: 0.75rem; }
+.page [role="tablist"][aria-label="Operating system"] button[aria-selected="true"] { background: var(--df-raised); box-shadow: inset 0 -2px 0 var(--df-accent); }
+.page [role="tablist"][aria-label="Operating system"] button[aria-selected="false"] { color: var(--df-muted); }
+
+/* On a phone: a table scrolls in its own box (which then holds what is hidden in it), and a field and its button wrap. */
+.page .table-wrap, .page .rows { position: relative; }
+@media (max-width: 40rem) {
+  .page .inline-field { flex-wrap: wrap; }
+  .page .setting .inline-field input[type] { width: 100%; }
+  .page a.button { white-space: normal; overflow-wrap: anywhere; }
+  .page .facts-panel > div { grid-template-columns: 6rem minmax(0, 1fr); }
+  .page .page-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; }
+  .page .page-tabs a, .page .page-tabs button { white-space: nowrap; }
+}
+.page label.field > .field-name { display: block; margin-bottom: 0.3rem; }
+.page .danger-text { color: var(--df-critical); }
+.panel-grid form > p:last-child { margin: 1rem 0 0; }

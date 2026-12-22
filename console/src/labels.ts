@@ -83,6 +83,9 @@ export const SENSOR_ATTENTION: SensorState[] = ["silent", "stale"];
 export const DECOY_ATTENTION: DecoyState[] = ["failed", "absent", "drifted"];
 export const DELIVERY_ATTENTION: DeliveryHealthState[] = ["failing", "backlog"];
 
+/** A sensor's name for people: the stand-in a site's canary tokens belong to has an id for a name. */
+export const sensorName = (name: string): string => (/^canary-[0-9a-f]{24}$/.test(name) ? "Canary tokens" : name);
+
 /** The place an incident came from: a network peer, or a sensor's host and its user. */
 export const sourceOf = (i: { source: string; source_user: string }) => (i.source_user ? `${i.source} (${i.source_user})` : i.source);
 
