@@ -288,7 +288,23 @@ def finding_for(obs):
     if not slug:
         return None
     rule = RULES[slug]  # Built-in: policy and detail_rule return only RULES slugs.
-    return Finding(evidence=obs, rule=rule.slug, title=rule.title, reason=rule.why, severity=rule.severity)
+    return Finding(evidence=obs, rule=rule.slug, title=titled(rule, obs), reason=rule.why, severity=rule.severity)
+
+
+def titled(rule, obs) -> str:
+    """The finding's title: the rule's, and what an analyst asks next. Of a planted password, the host it was read on;
+    of a canary token or honey account, its label. Both are names this install gave, never text the source sent."""
+    from . import breadcrumbs, canaries
+    credential = obs.detail.get("credential") if isinstance(obs.detail, dict) else None
+    found = breadcrumbs.located(credential.get("match")) if isinstance(credential, dict) else None
+    if found:
+        note = f"stolen from {found[1]}"
+    else:
+        note = "".join(c for c in (canaries.token_of(obs) or {}).get("label", "") if c.isprintable()).strip()
+    if not note:
+        return rule.title
+    room = Finding._meta.get_field("title").max_length - len(rule.title) - 3
+    return f"{rule.title} ({note if len(note) <= room else note[:room - 1] + '…'})"
 
 
 def record_findings(site, findings):

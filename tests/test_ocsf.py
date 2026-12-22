@@ -187,7 +187,7 @@ def test_record_carries_ocsf_or_null(hq, tmp_path):
 @pytest.mark.django_db
 def test_record_keeps_its_keys(world_record):
     record = export.record(world_record)
-    assert set(record) == RECORD_KEYS | {"ocsf"}
+    assert set(record) == RECORD_KEYS | {"ocsf", "finding"}
     assert record["id"] == f"{world_record.evidence.sensor_id}-{world_record.evidence.event_id}"
 
 

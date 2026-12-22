@@ -14,3 +14,14 @@ def source_user(actor: dict | None) -> str:
     no `user`, or a null one). Shared by incidents.source_of (the incident key) and ocsf (`actor.user.name`)."""
     user = (actor or {}).get("user")
     return "" if user is None else str(user)[:120]
+
+
+def source_process(actor: dict | None) -> dict:
+    """The program an observation's `actor` names, as OCSF's `actor.process`: {name, pid}, each only when known."""
+    actor = actor or {}
+    out = {}
+    if actor.get("process") is not None:
+        out["name"] = str(actor["process"])[:120]
+    if isinstance(actor.get("pid"), int):
+        out["pid"] = actor["pid"]
+    return out

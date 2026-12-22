@@ -8,6 +8,12 @@ state after a notice sends a second one. Notices go only to chat, email and webh
 organization's (`health.notify` "org", the default), to the client's own as well ("all"), or nowhere ("off"). They
 are sent once, best effort, outside the delivery queue: a destination that is down misses one, which its own
 delivery health shows. Rows older than `health.history_days` are deleted.
+
+At the same two moments the change also goes, as a health record (`record_body`), to every place that keeps records:
+the destinations the site's findings are recorded at, and the organization's (or client's, as above) syslog, Splunk
+and Sentinel. Those are Delivery rows of kind `health`, queued and retried as findings are, so a SIEM that is down
+gets them later (`health.records` turns them off). With `health.heartbeat_minutes`, a heartbeat record says the
+manager runs: a SIEM that misses it can say what the manager itself no longer can.
 """
 from __future__ import annotations
 
@@ -18,8 +24,9 @@ from datetime import timedelta
 from django.db import connection, transaction
 from django.db.models import Q
 
-from . import config, health
-from .models import Client, HealthEvent, Sensor
+from . import config, health, targets
+from .channels import HEALTH
+from .models import Client, Delivery, HealthEvent, Sensor, Site
 
 log = logging.getLogger(__name__)
 
@@ -28,6 +35,8 @@ BAD = {"sensor": ("stale", "silent"), "listener": ("failed",), "capture": ("fail
                                                                                                   "backlog")}
 SEVERE = {"silent", "failed", "failing"}  # A notice about these is high severity; the rest medium.
 NOTICE_TYPES = ("webhook", "slack", "teams", "email")
+RECORD_TYPES = ("syslog", "splunk_hec", "sentinel")  # Destinations of notices that also take a health record.
+HEARTBEAT_KEPT = timedelta(days=1)
 LOCK = 0x6466_6865_616C  # pg_try_advisory_xact_lock key: one tick at a time across workers.
 NAMESPACE = uuid.UUID("5d0b8c62-3c0e-4d55-9f3a-7f3b1d0c4e21")
 
@@ -108,9 +117,16 @@ def tick(now) -> int:
             if row.state in BAD[row.kind] and row.notified is None and row.at <= now - hold:
                 due.append(row)
         for row in due:
+            queued = enqueue(row)
             row.notified, row.notice = now, notify(row)
+            if queued:
+                row.notice = f"{row.notice}; recorded at {queued}"[:120]
             HealthEvent.objects.filter(pk=row.pk).update(notified=row.notified, notice=row.notice)
-        HealthEvent.objects.filter(at__lt=now - timedelta(days=config.value("health.history_days"))).delete()
+        heartbeat(now)
+        kept = timedelta(days=config.value("health.history_days"))
+        HealthEvent.objects.filter(at__lt=now - kept).delete()
+        Delivery.objects.filter(kind="health", due__lt=now - kept).delete()
+        Delivery.objects.filter(kind="health", event="heartbeat", due__lt=now - HEARTBEAT_KEPT).delete()
     return len(written)
 
 
@@ -124,32 +140,92 @@ def body(row: HealthEvent) -> dict:
     item = probe_body(uid, "opened" if bad else "resolved")
     item.update(test=False, id=f"health-{row.pk}")
     item["incident"].update(ref="HEALTH", client=row.client_id, site=row.site, source=row.subject, source_kind="peer")
-    item["snapshot"]["severity"] = "high" if row.state in SEVERE else ("medium" if bad else "low")
+    item["snapshot"]["severity"] = severity(row)
     item["ocsf"]["finding_info"]["title"] = row.text
     item["health"] = {"kind": row.kind, "subject": row.subject, "state": row.state, "previous": row.previous,
                       "at": row.at.isoformat()}
     return item
 
 
+def severity(row: HealthEvent) -> str:
+    return "low" if row.state not in BAD[row.kind] else "high" if row.state in SEVERE else "medium"
+
+
+def record_body(row: HealthEvent) -> dict:
+    """The change as a health record: the outer fields a record has (`id`, `site`, `sensor`, `observed`), so a parser
+    of the archive reads it, and a `schema` that tells it from an observation."""
+    return {"schema": HEALTH, "id": f"health-{row.pk}", "client": row.client_id, "site": row.site,
+            "sensor": row.subject.partition("/")[0] if row.kind != "delivery" else "", "observed": row.at.isoformat(),
+            "action": "health", "outcome": row.state, "severity": severity(row), "title": row.text,
+            "health": {"kind": row.kind, "subject": row.subject, "state": row.state, "previous": row.previous,
+                       "bad": row.state in BAD[row.kind]}}
+
+
+def _queue(routes, event: str, sequence: int, body: dict) -> int:
+    Delivery.objects.bulk_create([Delivery(kind="health", event=event, sequence=sequence, snapshot=body, destination=name,
+                                           target=revision) for name, revision in routes], ignore_conflicts=True)
+    return len(routes)
+
+
+def enqueue(row: HealthEvent) -> int:
+    """Queue the change for every record destination it goes to; how many."""
+    if not config.value("health.records"):
+        return 0
+    sites = [row.site] if row.site else list(Site.objects.filter(client_id=row.client_id).values_list("pk", flat=True))
+    routes = {(name, revision.pk if revision else None): (name, revision)
+              for site in sites for name, (_, revision) in targets.targets(site).items()}
+    routes |= {(revision.name, revision.pk): (revision.name, revision)
+               for revision in _revisions(row.client_id, RECORD_TYPES)}
+    return _queue(list(routes.values()), "change", row.pk, record_body(row))
+
+
+def heartbeat(now) -> int:
+    """Queue the heartbeat record when one is due, for the install's and the organization's record destinations. One
+    still waiting is dropped for it: a destination that comes back needs to hear of now, not of each minute."""
+    every = config.value("health.heartbeat_minutes")
+    minute = int(now.timestamp() // 60)
+    beats = Delivery.objects.filter(kind="health", event="heartbeat")
+    if not every or beats.filter(sequence__gt=minute - every).exists():
+        return 0
+    beats.filter(state__in=("queued", "delayed")).delete()
+    live = Sensor.objects.filter(site__client__archived=False, retired=False).exclude(credential__startswith="!")
+    states = [health.sensor_state(sensor, now) for sensor in live]
+    counts = {state: states.count(state) for state in ("healthy", "stale", "silent")}
+    routes = [(name, None) for name in config.section("destinations")]
+    routes += [(revision.name, revision) for revision in _revisions(None, RECORD_TYPES)]
+    text = f"The manager is running; {counts['healthy']} of {sum(counts.values())} sensors are reporting"
+    return _queue(routes, "heartbeat", minute, {
+        "schema": HEALTH, "id": f"heartbeat-{minute}", "client": "", "site": "", "sensor": "",
+        "observed": now.isoformat(), "action": "health", "outcome": "ok", "severity": "low", "title": text,
+        "health": {"kind": "heartbeat", "subject": "manager", "state": "ok", "previous": "", "bad": False,
+                   "every_minutes": every, "sensors": counts}})
+
+
 def destinations(client: str) -> list[dict]:
     """The configs of the enabled chat, email and webhook destinations a health notice about `client` goes to."""
+    return [revision.config for revision in _revisions(client, NOTICE_TYPES)]
+
+
+def _revisions(client: str | None, types) -> list:
+    """The enabled destinations of `types` that `health.notify` lets a change of `client` reach: the organization's,
+    unless their filter names other clients, and with "all" the client's own. With no client, the organization's."""
     from .models import DestinationRevision
 
     reach = config.value("health.notify")
     if reach == "off":
         return []
-    scopes = Q(scope="org") | (Q(scope="client", client_id=client) if reach == "all" else Q(pk__in=[]))
+    scopes = Q(scope="org") | (Q(scope="client", client_id=client) if reach == "all" and client else Q(pk__in=[]))
     latest_rows = (DestinationRevision.objects.filter(scopes).order_by("scope", "client_id", "name", "-pk")
                    .distinct("scope", "client_id", "name"))
     found = []
     for revision in latest_rows:
         options = revision.options if isinstance(revision.options, dict) else {}
         clients = (options.get("filter") or {}).get("clients") if isinstance(options.get("filter"), dict) else None
-        if not revision.enabled or revision.config.get("type") not in NOTICE_TYPES:
+        if not revision.enabled or revision.config.get("type") not in types:
             continue
-        if revision.scope == "org" and isinstance(clients, list) and clients and client not in clients:
+        if client and revision.scope == "org" and isinstance(clients, list) and clients and client not in clients:
             continue
-        found.append(revision.config)
+        found.append(revision)
     return found
 
 

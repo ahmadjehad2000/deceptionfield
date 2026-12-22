@@ -282,7 +282,7 @@ Follow progress in [the roadmap](docs/roadmap.md). **Design partners wanted:** i
 
 **Operate it**
 
-- [Console](docs/console.md) · [Monitoring](docs/monitoring.md) · [Notifications and integrations](docs/notifications.md)
+- [Console](docs/console.md) · [Monitoring](docs/monitoring.md) · [Notifications and integrations](docs/notifications.md) · [Wazuh](docs/wazuh.md)
 - [Source enrichment](docs/enrichment.md) · [Sources](docs/sources.md) · [Insights](docs/insights.md) · [Campaigns](docs/campaigns.md)
 - [Feeds: blocklists, MISP, Suricata, Prometheus](docs/feeds.md) · [Custom detections](docs/detections.md) · [Playbook packs](docs/playbook-packs.md)
 - [Monthly client reports](docs/reports.md) · [Usage metering](docs/usage-metering.md)

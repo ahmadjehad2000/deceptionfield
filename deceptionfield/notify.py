@@ -188,7 +188,8 @@ def notice_body(delivery: Delivery) -> dict:
     incident, seen, event = delivery.incident, delivery.snapshot, delivery.event
     view = copy.copy(incident)  # Never saved: the incident as the snapshot saw it.
     view.state, view.severity = seen["state"], seen["severity"]
-    rules = sorted(set(incident.findings.values_list("rule", flat=True)), key=_rule_order)
+    found = sorted(set(incident.findings.values_list("rule", "title")), key=lambda row: (_rule_order(row[0]), row[1]))
+    rules = [rule for rule, _ in found]
     base = (config.value("public_url") or "").rstrip("/")
     return {
         "schema": "deceptionfield.notice/1",
@@ -200,7 +201,7 @@ def notice_body(delivery: Delivery) -> dict:
                      "source_user": incident.source_user, "url": f"{base}/app/incidents/{incident.pk}"},
         "snapshot": seen,
         "ocsf": ocsf.finding(view, activity=ACTIVITY_OF[event], at=datetime.fromisoformat(seen[TIME_OF[event]]),
-                             rules=rules, **_tried(incident)),
+                             rules=rules, titles=[title for _, title in found], **_tried(incident)),
     }
 
 

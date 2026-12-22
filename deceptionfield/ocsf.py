@@ -19,7 +19,7 @@ from importlib import metadata
 from typing import TYPE_CHECKING
 
 from .rules import lookup, techniques
-from .states import source_user
+from .states import source_process, source_user
 
 if TYPE_CHECKING:
     from .models import Incident, Observation
@@ -32,6 +32,7 @@ STATUS_ID = {"open": 1, "acknowledged": 2, "resolved": 4}  # New, In Progress, R
 ACTIVITY_ID = {"create": 1, "update": 2, "close": 3}
 PRODUCT = "Deceptionfield"
 UNTITLED = "Deceptionfield incident"
+TITLES = 5  # Finding titles one incident's title joins.
 
 try:
     PRODUCT_VERSION = metadata.version("deceptionfield")
@@ -69,17 +70,21 @@ def tried_username(detail) -> str:
 
 def finding(incident: Incident, *, activity: str, at: datetime, rules: Iterable[str],
             observation: Observation | None = None, untitled: str = "", username: str = "",
-            llm_model: str = "", source_profile: dict | None = None) -> dict:
+            llm_model: str = "", source_profile: dict | None = None, titles: Iterable[str] = ()) -> dict:
     """The incident as a Detection Finding at `at`: its state and severity as given, its rules' titles and
     techniques (in `rules` order, each once; a slug that rules.lookup does not know adds none), and its source, taken from
     `observation` when there is one. With no known rule the title is `untitled`, else UNTITLED. ValueError for an
     activity not in ACTIVITY_ID. `username` (default: the one in `observation`'s detail) and `llm_model` are what
     a network source tried or asked for, if it did. `source_profile` (sources.out, when the enrich worker has
-    profiled the address) adds its location and autonomous system to the source endpoint."""
+    profiled the address) adds its location and autonomous system to the source endpoint. `titles` are the
+    findings' own titles (services.titled), which name the host a password was stolen from or the token used; they
+    are used instead of the rules' when given, at most TITLES of them."""
     if activity not in ACTIVITY_ID:
         raise ValueError(f"Unknown OCSF activity {activity!r}")
     rules = list(dict.fromkeys(rules))
-    titles = [rule.title for slug in rules if (rule := lookup(slug))]
+    titles = list(dict.fromkeys(filter(None, titles))) or [rule.title for slug in rules if (rule := lookup(slug))]
+    if len(titles) > TITLES:
+        titles = [*titles[:TITLES], f"and {len(titles) - TITLES} more"]
     activity_id = ACTIVITY_ID[activity]
     attacks = _attacks(rules)
     document = {
@@ -111,4 +116,7 @@ def finding(incident: Incident, *, activity: str, at: datetime, rules: Iterable[
         document["device"] = {"uid": device}
         if user:
             document["actor"] = {"user": {"name": user}}
+        process = source_process(observation.actor) if observation else {}
+        if process:
+            document.setdefault("actor", {})["process"] = process
     return document

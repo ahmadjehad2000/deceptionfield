@@ -1,4 +1,5 @@
 """Health history, health notices and scheduled report email (healthlog.py, reports.mail)."""
+import json
 from datetime import date, timedelta
 
 import pytest
@@ -6,7 +7,7 @@ from django.test import Client as HttpClient
 from django.utils import timezone
 
 from deceptionfield import config, healthlog, reports
-from deceptionfield.models import AuditEvent, Client, ClientReport, DestinationRevision, HealthEvent, Sensor
+from deceptionfield.models import AuditEvent, Client, ClientReport, Delivery, DestinationRevision, HealthEvent, Sensor
 
 pytestmark = pytest.mark.django_db
 API = "/api/v1"
@@ -70,13 +71,115 @@ def test_a_bad_state_held_sends_one_notice_and_its_end_another(tenants, sent):
     assert body["event"] == "opened" and body["test"] is False and body["snapshot"]["severity"] == "high"
     assert body["ocsf"]["finding_info"]["title"] == "Sensor sa1 has not reported for over 15 minutes"
     assert body["incident"]["client"] == "a" and body["health"]["state"] == "silent"
-    assert HealthEvent.objects.get(state="silent").notice == "Sent to 1 of 1 destinations"
+    assert HealthEvent.objects.get(state="silent").notice == "Sent to 1 of 1 destinations; recorded at 1"
     healthlog.tick(now + timedelta(minutes=8))
     assert len(sent) == 1  # Once.
     Sensor.objects.filter(pk="sa1").update(seen=now + timedelta(minutes=9))
     healthlog.tick(now + timedelta(minutes=9))
     assert [item["event"] for _, item in sent] == ["opened", "resolved"]
     assert sent[1][1]["ocsf"]["finding_info"]["title"] == "Sensor sa1 is reporting"
+
+
+@pytest.fixture
+def archive(monkeypatch):
+    """An install-wide archive file, as every new install has."""
+    real = config.section
+    archive = {"archive": {"type": "ndjson", "path": "/out/archive.ndjson"}}
+    monkeypatch.setattr(config, "section", lambda name: archive if name == "destinations" else real(name))
+
+
+def health_rows(**fields):
+    return list(Delivery.objects.filter(kind="health", **fields).order_by("pk"))
+
+
+def silence(now):
+    """sa1 goes silent and stays so past the hold; sb1 is not this test's subject."""
+    Sensor.objects.filter(pk="sb1").update(retired=True)
+    healthlog.tick(now)
+    Sensor.objects.filter(pk="sa1").update(seen=now - timedelta(hours=1))
+    healthlog.tick(now + timedelta(minutes=1))
+    healthlog.tick(now + timedelta(minutes=7))
+
+
+def test_a_dead_decoy_reaches_every_place_that_keeps_records(tenants, sent, archive):
+    """Ledger #5: with an archive file or syslog alone, nobody learned that a decoy had died."""
+    destination("org-syslog", type="syslog")
+    destination("client-syslog", type="syslog", scope="client", client="a")
+    destination("others-syslog", type="syslog", clients=["b"])
+    DestinationRevision.objects.create(name="site-elastic", scope="site", site_id="a1", profile="p", enabled=True,
+                                       config={"type": "elastic", "url": "https://es", "index": "i"}, actor="t")
+    now = timezone.now()
+    silence(now)
+    rows = health_rows()
+    assert sorted(row.destination for row in rows) == ["archive", "org-syslog", "site-elastic"]
+    body = rows[0].snapshot
+    assert body["schema"] == "deceptionfield.health/1" and body["severity"] == "high" and body["sensor"] == "sa1"
+    assert body["health"] == {"kind": "sensor", "subject": "sa1", "state": "silent", "previous": "healthy", "bad": True}
+    assert (body["client"], body["site"], body["outcome"]) == ("a", "a1", "silent")
+    healthlog.tick(now + timedelta(minutes=8))
+    assert len(health_rows()) == 3  # Once.
+    Sensor.objects.filter(pk="sa1").update(seen=now + timedelta(minutes=9))
+    healthlog.tick(now + timedelta(minutes=9))
+    back = health_rows(snapshot__outcome="healthy")
+    assert len(back) == 3 and back[0].snapshot["severity"] == "low" and back[0].snapshot["health"]["bad"] is False
+    config.save("test", "health.notify", "all")
+    assert {r.name for r in healthlog._revisions("a", healthlog.RECORD_TYPES)} == {"org-syslog", "client-syslog"}
+
+
+def test_health_records_can_be_turned_off(tenants, sent, archive):
+    config.save("test", "health.records", False)
+    silence(timezone.now())
+    assert health_rows() == [] and HealthEvent.objects.filter(state="silent", notified__isnull=False).exists()
+
+
+def test_a_health_record_waits_for_a_destination_that_is_down(tenants, sent, archive, monkeypatch, tmp_path):
+    """Queued as a finding is: a SIEM that was down gets it when it is back. A notice was sent once and lost."""
+    from deceptionfield import destconfig, export
+    path = tmp_path / "archive.ndjson"
+    silence(timezone.now())
+
+    def down(_config):
+        raise OSError("disk gone")
+    monkeypatch.setattr(destconfig, "archive_path", down)
+    export.work()
+    [row] = health_rows()
+    assert row.state == "delayed" and row.attempts == 1
+    monkeypatch.setattr(destconfig, "archive_path", lambda _config: path)
+    Delivery.objects.update(due=timezone.now())
+    export.work()
+    row.refresh_from_db()
+    [line] = [json.loads(line) for line in path.read_text().splitlines()]
+    assert row.state == "written" and line["health"]["state"] == "silent" and line["id"].startswith("health-")
+
+
+def test_every_record_sender_takes_a_health_record(tenants, sent, archive):
+    from deceptionfield.channels import sentinel, siem
+    silence(timezone.now())
+    body = health_rows()[0].snapshot
+    line = siem.cef(body)
+    assert line.startswith("CEF:0|Deceptionfield|Deceptionfield|") and "|health-sensor|Sensor sa1 has not reported" in line
+    assert "|8|" in line and "dvchost=sa1" in line and "outcome=silent" in line and "cs1=a" in line
+    row = sentinel.row(body)
+    assert (row["Kind"], row["Event"], row["Severity"], row["Source"]) == ("health", "sensor silent", "high", "sa1")
+    assert json.loads(siem.hec_payload([body]))["fields"]["df_id"] == body["id"]
+
+
+def test_a_heartbeat_says_the_manager_runs_and_never_piles_up(tenants, sent, archive):
+    now = timezone.now()
+    healthlog.tick(now)
+    assert health_rows(event="heartbeat") == []  # Off by default.
+    config.save("test", "health.heartbeat_minutes", 5)
+    healthlog.tick(now)
+    healthlog.tick(now + timedelta(minutes=1))
+    [first] = health_rows(event="heartbeat")
+    assert first.snapshot["health"]["kind"] == "heartbeat" and first.snapshot["health"]["every_minutes"] == 5
+    assert first.snapshot["title"] == "The manager is running; 1 of 2 sensors are reporting"
+    healthlog.tick(now + timedelta(minutes=5))
+    [second] = health_rows(event="heartbeat")  # The first was still waiting: only the latest matters.
+    assert second.pk != first.pk
+    Delivery.objects.filter(pk=second.pk).update(state="written", attempts=1, due=now - timedelta(days=2))
+    healthlog.tick(now + timedelta(minutes=10))
+    assert second.pk not in {row.pk for row in health_rows(event="heartbeat")}
 
 
 def test_a_short_bad_spell_sends_nothing(tenants, sent):

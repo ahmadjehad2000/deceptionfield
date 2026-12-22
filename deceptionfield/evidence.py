@@ -153,6 +153,12 @@ def _credential(obs):
             "cleartext_held": bool(kept.get("secret_enc")), "breadcrumb": _breadcrumb(obs, kept.get("match"))}
 
 
+def planted(obs) -> dict | None:
+    """The breadcrumb whose password an observation's sign-in used, as `_breadcrumb` says it."""
+    credential = (obs.detail or {}).get("credential") if isinstance(obs.detail, dict) else None
+    return _breadcrumb(obs, credential.get("match")) if isinstance(credential, dict) else None
+
+
 def _breadcrumb(obs, label):
     """The breadcrumb a sign-in's password came from (breadcrumbs.located): its item, the host it was planted on,
     which was read, and the file; None for any other sign-in."""

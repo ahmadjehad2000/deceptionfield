@@ -450,6 +450,20 @@ def evidence(obs):
             "folded": hit.folded, "preview": hit.preview or None}
 
 
+def token_of(obs) -> dict | None:
+    """{label, kind} of the token behind an observation: the canary token it triggered, or the honey account whose
+    planted password it used (`honey:<kind>:<id>`, services.honey_passwords); None for any other. The label is the
+    one its owner gave it, never text the source sent."""
+    match = str(((obs.detail or {}).get("credential") or {}).get("match", "")) if isinstance(obs.detail, dict) else ""
+    if obs.provenance == PROVENANCE:
+        rows = CanaryToken.objects.filter(ident=obs.placement)
+    elif match.startswith("honey:") and match.rpartition(":")[2].isdigit():
+        rows = CanaryToken.objects.filter(pk=int(match.rpartition(":")[2]))
+    else:
+        return None
+    return rows.values("label", "kind").first()
+
+
 def _text(value):
     if isinstance(value, list):
         return ", ".join(str(item) for item in value)

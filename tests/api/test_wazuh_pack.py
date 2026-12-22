@@ -1,0 +1,124 @@
+"""The Wazuh rules (integrations/wazuh/) against records this manager really makes: one alert worth an email per
+incident, one more when it gets worse, and a clear line for each. Matched here as Wazuh does; with
+DF_WAZUH_CONTAINER=<a running wazuh-manager container> also by Wazuh's own wazuh-logtest."""
+import json
+import os
+import re
+import subprocess
+from pathlib import Path
+from xml.etree import ElementTree
+
+import pytest
+from django.utils import timezone
+
+from deceptionfield import breadcrumbs, canaries, capture, config, export, healthlog, onboarding
+from deceptionfield.models import Delivery, HealthEvent, Observation
+from tests.api.factories import SYSTEM
+from tests.api.test_breadcrumbs import agent, sign_in
+from tests.api.test_record_context import opened, recorded
+
+pytestmark = pytest.mark.django_db
+PACK = Path(__file__).resolve().parents[2] / "integrations" / "wazuh"
+EMAIL = 12  # Wazuh's default email_alert_level.
+
+
+def flat(value, prefix=""):
+    """A record as Wazuh's JSON decoder names its fields."""
+    out = {}
+    for key, inner in value.items():
+        if isinstance(inner, dict):
+            out |= flat(inner, f"{prefix}{key}.")
+        elif inner is not None:
+            out[prefix + key] = str(inner).lower() if isinstance(inner, bool) else str(inner)
+    return out
+
+
+def rules():
+    found = {}
+    for node in ElementTree.parse(PACK / "deceptionfield_rules.xml").getroot().iter("rule"):
+        found[node.get("id")] = {
+            "level": int(node.get("level")), "text": node.findtext("description"),
+            "parents": (node.findtext("if_sid") or "").split(",") if node.findtext("if_sid") else [],
+            "fields": [(f.get("name"), f.text.replace("\\.", ".")) for f in node.findall("field")]}
+    return found
+
+
+def match(record):
+    """(rule id, level, description) as Wazuh picks it: down the tree, the highest level first."""
+    fields, table, current, best = flat(record), rules(), None, None
+    while True:
+        children = [(number, rule) for number, rule in table.items()
+                    if (current in rule["parents"] if current else not rule["parents"])
+                    and all(name in fields and re.search(form, fields[name]) for name, form in rule["fields"])]
+        if not children:
+            return best
+        current, rule = max(children, key=lambda item: item[1]["level"])
+        best = (current, rule["level"], re.sub(r"\$\(([^)]+)\)", lambda m: fields.get(m[1], ""), rule["text"]))
+
+
+@pytest.fixture
+def story(tenants, monkeypatch):
+    """(what happened, its record) for one of each kind of line the archive holds."""
+    monkeypatch.setitem(config.settings.CONFIG, "destinations", {"archive": {"type": "ndjson", "path": "/x"}})
+    config.save("test", "health.heartbeat_minutes", 5)
+    file_opened = opened(tenants, {"user": "j.doe", "process": "/usr/bin/less", "pid": 4711})
+    item = breadcrumbs.item("filezilla", "10.20.0.5")
+    onboarding.add_item(SYSTEM, "a", item)
+    secret = breadcrumbs.password("a", item["id"], "ws-17")
+    stolen = capture.credential("ftp", "svc-ftp-backup", secret, research=True)
+    guess = capture.credential("ftp", "root", "Summer2026!", research=True)
+    canaries.create(SYSTEM, "a", "a1", "gcp_key", "Export account", match="svc-x@acme-prod.iam.gserviceaccount.com")
+    token = canaries.CanaryToken.objects.get(kind="gcp_key")
+    first, second, third, fourth = (sign_in(c, name=f"decoy-{n}") for n, c in enumerate((guess, guess, stolen, stolen)))
+    used = canaries.record(token.ident, "gcp_key", "198.51.100.7", {"method": "storage.buckets.list"}, event_id="e1")
+    row = HealthEvent.objects.create(client_id="a", site="a1", kind="listener", subject="ws-17/smb", state="failed",
+                                     previous="ok", text="Decoy smb on ws-17 is not serving")
+    back = HealthEvent.objects.create(client_id="a", site="a1", kind="listener", subject="ws-17/smb", state="ok",
+                                      previous="failed", text="Decoy smb on ws-17 is serving")
+    healthlog.heartbeat(timezone.now())
+    beat = Delivery.objects.get(kind="health", event="heartbeat").snapshot
+    return {"file": recorded(file_opened), "sign-in": recorded(first), "again": recorded(second),
+            "stolen": recorded(third), "stolen again": recorded(fourth), "bait key": recorded(used.observation),
+            "decoy died": healthlog.record_body(row), "decoy back": healthlog.record_body(back), "heartbeat": beat}
+
+
+EXPECTED = {"file": ("110812", "j.doe touched a decoy file on ws-17 with /usr/bin/less"),
+            "sign-in": ("110804", "Sign-in tried on a decoy on decoy-0, from "),
+            "again": ("110801", "again, Sign-in tried on a decoy"),
+            "stolen": ("110810", "a password stolen from ws-17 was used on decoy-2, from "),
+            "stolen again": ("110801", "again, Planted credential used on a decoy (stolen from ws-17)"),
+            "bait key": ("110811", 'the bait account "Export account" was used, from 198.51.100.7'),
+            "decoy died": ("110852", "Decoy smb on ws-17 is not serving"),
+            "decoy back": ("110850", "Decoy smb on ws-17 is serving"), "heartbeat": ("110860", "The manager is running")}
+
+
+def test_each_record_gets_the_rule_and_the_line_it_should(story):
+    for name, (number, says) in EXPECTED.items():
+        found = match(story[name])
+        assert found and found[0] == number and says in found[2], (name, found)
+    emailed = [name for name in story if match(story[name])[1] >= EMAIL]
+    assert emailed == ["file", "sign-in", "stolen", "bait key", "decoy died"]
+
+
+def test_an_observation_that_raised_nothing_matches_no_rule(tenants):
+    agent("ws-17")
+    obs = sign_in(capture.credential("ftp", "root", "x", research=True))
+    obs.finding.delete()
+    assert match(export.record(Delivery(kind="record", evidence=Observation.objects.get(pk=obs.pk)))) is None
+
+
+def test_wazuh_itself_agrees(story):
+    container = os.environ.get("DF_WAZUH_CONTAINER")
+    if not container:
+        pytest.skip("DF_WAZUH_CONTAINER names no running Wazuh manager")
+    subprocess.run(["docker", "cp", str(PACK / "deceptionfield_rules.xml"),
+                    f"{container}:/var/ossec/etc/rules/deceptionfield_rules.xml"], check=True, capture_output=True)
+    lines = "".join(json.dumps(story[name]) + "\n" for name in EXPECTED)
+    out = subprocess.run(["docker", "exec", "-i", container, "sh", "-c",
+                          "chown root:wazuh /var/ossec/etc/rules/deceptionfield_rules.xml; "
+                          "/var/ossec/bin/wazuh-logtest 2>&1"], input=lines, text=True, capture_output=True,
+                         timeout=60).stdout
+    got = re.findall(r"\n\tid: '(\d+)'\s+level: '(\d+)'\s+description: '(.*)'", out)
+    assert [number for number, _, _ in got] == [number for number, _ in EXPECTED.values()], out[-3000:]
+    for (_, level, text), (name, (_, says)) in zip(got, EXPECTED.items(), strict=True):
+        assert says in text and int(level) == match(story[name])[1], (name, text)

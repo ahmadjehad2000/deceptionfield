@@ -128,7 +128,7 @@ def test_url_token_from_api_raises_finding(manager):
     assert [(item["id"], item["client"], item["site"]) for item in listed if item["id"] == finding_id] == [
         (finding_id, SLUG, SITE)]
     detail = api.call("GET", f"/api/v1/findings/{finding_id}")
-    assert detail["rule"] == RULE and detail["title"] == "Canary token triggered"
+    assert detail["rule"] == RULE and detail["title"] == "Canary token triggered (Finance wiki: payroll page)"
     console = session(manager)
     # The observation's console page reads /api/v1/operations/observations/{id}.
     source = detail["observation"]["source"]

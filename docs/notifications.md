@@ -180,7 +180,25 @@ The user name and the model are the only things a source sent that a notice carr
 
 In a notice, state and severity are the snapshot's and the rules are those of the incident when the notice is sent. Every notice and record of one incident has the same `finding_info.uid`, so a SIEM can fold them into one finding.
 
-**Records.** Every observation record (NDJSON, Elasticsearch, syslog, Splunk) has a new key `ocsf`: the Detection Finding of the observation's finding and its incident, or `null` when the observation raised no finding. Its activity is create for the finding that opened the incident and update for later ones; its severity and status are the incident's when the record is sent; its source is the observation's own peer or sensor. A record of a network observation whose sensor sent one also has `detail`: what the decoy kept of the request or connection, with the fields and limits given under [Finding evidence](api.md#finding-evidence), and never a password. The other keys of a record are unchanged.
+### What a record says
+
+A record (NDJSON, Elasticsearch, syslog, Splunk, Sentinel) carries these beside the observation's own fields, each only when there is something to say:
+
+| Key | What it says |
+|---|---|
+| `finding` | `rule`, `severity`, `title`, `incident` (`INC-7`) and `alert`: `opened` for the first finding of an incident, `raised` for one that makes it worse, `repeat` for the rest. Alert on the first two. `null` when the observation raised no finding |
+| `actor` | Who touched a decoy file: `user`, `process` (the program) and `pid`, as the host reported them |
+| `planted` | A planted password was used: `sensor` is the host it was stolen from, `item`, `title` and `file` the breadcrumb |
+| `token` | The `label` and `kind` of the canary token or honey account |
+| `ocsf` | The OCSF Detection Finding, below. `actor` is in it too, as `actor.user` and `actor.process` |
+
+The finding's title says the same in one line: *Planted credential used on a decoy (stolen from web-02)*, *Cloud key used (Backup export account)*. The names are ones this install gave (a sensor, a token's label), never text a source sent. In CEF they are `suser`, `sproc` and `spid`, `cs2` (`stolenFrom`), `cs3` (`token`) and `cs4` (`placement`).
+
+A record whose `schema` is `deceptionfield.health/1` is about the deception itself: a sensor, decoy, capture or destination that failed or recovered ([Health records](monitoring.md#health-records)).
+
+[Wazuh](wazuh.md) has ready rules for all of these.
+
+**OCSF.** Every observation record has a key `ocsf`: the Detection Finding of the observation's finding and its incident, or `null` when the observation raised no finding. Its activity is create for the finding that opened the incident and update for later ones; its severity and status are the incident's when the record is sent; its source is the observation's own peer or sensor. A record of a network observation whose sensor sent one also has `detail`: what the decoy kept of the request or connection, with the fields and limits given under [Finding evidence](api.md#finding-evidence), and never a password. The other keys of a record are unchanged.
 
 ## Webhook
 

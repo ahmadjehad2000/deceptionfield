@@ -62,7 +62,7 @@ def test_url_hit_raises_finding(site, django_user_model):
     row = url_token()
     assert follow(row).status_code == 200
     finding = Finding.objects.get()
-    assert (finding.rule, finding.title) == (RULE, "Canary token triggered")
+    assert (finding.rule, finding.title) == (RULE, f"Canary token triggered ({LABEL})")
     assert finding.reason == ("Someone followed or resolved a canary token planted outside the decoy fleet. "
                               "The token's label says where it was planted.")
     assert finding.evidence == CanaryHit.objects.get(token=row).observation

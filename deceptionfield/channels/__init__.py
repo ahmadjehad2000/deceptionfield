@@ -34,6 +34,7 @@ BUDGET = 30  # Seconds a batch may spend sending, well inside the worker's 45 s 
 clock = time.monotonic  # Replaced in tests.
 REFUSED: Outcome = ("rejected", "Destination address refused")
 UNSUPPORTED: Outcome = ("rejected", "Unsupported destination type")
+HEALTH = "deceptionfield.health/1"  # The schema of a health record.
 PSA_TYPES = ("connectwise", "autotask", "halopsa")  # Sent by psa.send: one ticket per incident.
 SEVERITY_TEXT = {"low": "LOW", "medium": "MEDIUM", "high": "HIGH", "critical": "CRITICAL"}
 EVENT_TEXT = {"opened": "opened", "raised": "severity raised", "reopened": "reopened",
@@ -51,7 +52,10 @@ logging.getLogger("httpx").addFilter(_NoRequestLines())
 
 
 def body(job) -> dict:
-    """What a job sends: the observation record (export.record) or the incident notice (notify.notice_body)."""
+    """What a job sends: the observation record (export.record), the incident notice (notify.notice_body) or the
+    health record it was queued with (healthlog.enqueue)."""
+    if job.kind == "health":
+        return job.snapshot
     if job.kind == "notice":
         from ..notify import notice_body
         return notice_body(job)
@@ -149,6 +153,8 @@ def each(bodies: list[dict], send_one: Callable[[dict], Outcome]) -> list[Outcom
 # What a notice says to people (chat, email, paging, CEF).
 
 def title(item: dict) -> str:
+    if item.get("schema") == HEALTH:
+        return item["title"]
     return ((item.get("ocsf") or {}).get("finding_info") or {}).get("title") or "Deceptionfield incident"
 
 

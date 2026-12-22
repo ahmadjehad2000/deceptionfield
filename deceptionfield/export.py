@@ -14,7 +14,7 @@ from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from . import channels, destconfig, ocsf, sources
 from .deliveries import LEASE, PENDING, RESULT_EVENT, move_delivery
-from .models import Delivery, DestinationRevision
+from .models import Delivery, DestinationRevision, Finding
 from .targets import probe_once, search_once
 from .intelligence import assessment
 from . import config as install
@@ -36,14 +36,54 @@ def detection(obs):
     if incident.source_kind == "peer":
         profile = obs._source_profile if hasattr(obs, "_source_profile") else sources.profile(obs.peer)
     return ocsf.finding(incident, activity=activity, at=obs.observed, rules=[found.rule], observation=obs,
-                        untitled=found.title, source_profile=profile)
+                        untitled=found.title, source_profile=profile, titles=[found.title])
+
+
+def alert(found) -> str:
+    """What a finding is to someone reading alerts: `opened` its incident, `raised` its severity, or a `repeat`. OCSF
+    says create or update only, so a stolen password used by an address already seen scanning looked like a repeat."""
+    from .rules import rank
+    obs = found.evidence
+    firsts = obs._firsts if hasattr(obs, "_firsts") else first_findings([found.incident_id]).get(found.incident_id, {})
+    earlier = [severity for severity, when in firsts.items() if when < (obs.observed, found.pk)]
+    if not earlier:
+        return "opened"
+    return "repeat" if any(rank(severity) >= rank(found.severity) for severity in earlier) else "raised"
+
+
+def first_findings(incidents) -> dict:
+    """{incident: {severity: (when, pk) of its first finding of that severity}}, in one query."""
+    rows = (Finding.objects.filter(incident_id__in=incidents).order_by("incident_id", "severity", "evidence__observed", "pk")
+            .distinct("incident_id", "severity").values_list("incident_id", "severity", "evidence__observed", "pk"))
+    out = defaultdict(dict)
+    for incident, severity, observed, pk in rows:
+        out[incident][severity] = (observed, pk)
+    return out
+
+
+def _finding(obs) -> dict | None:
+    """The finding in a word each: its rule, its own severity, its incident and `alert`."""
+    try:
+        found = obs.finding
+    except ObjectDoesNotExist:
+        return None
+    return {"rule": found.rule, "severity": found.severity, "title": found.title, "incident": f"INC-{found.incident_id}",
+            "alert": alert(found)}
 
 
 def record(job):
     """An observation as every record destination gets it. `detail` (what a network decoy kept of the request or
-    connection: contracts.Detail, bounded and never a password) is there only when the observation has one."""
+    connection: contracts.Detail, bounded and never a password) is there only when the observation has one. So are
+    `actor` (the user, program and process id that touched a decoy file, as the host reported them), `planted` (the
+    breadcrumb whose password was used, and the sensor it was stolen from) and `token` (the label and kind of the
+    canary token or honey account). `finding` is null when the observation raised none."""
+    from . import canaries, evidence
     obs = job.evidence
-    return {**({"detail": obs.detail} if obs.detail else {}),
+    planted, token = evidence.planted(obs), canaries.token_of(obs)
+    if planted:
+        planted = {"sensor": planted["host"], **{key: planted[key] for key in ("item", "title", "file") if planted[key]}}
+    return {**({"detail": obs.detail} if obs.detail else {}), **({"actor": obs.actor} if obs.actor else {}),
+            **({"planted": planted} if planted else {}), **({"token": token} if token else {}),
             "id":f"{obs.sensor_id}-{obs.event_id}", "event_id":str(obs.event_id),
             "site":obs.sensor.site_id,"sensor":obs.sensor_id,"revision":obs.revision_id,
             "observed":obs.observed.isoformat(),"ingested":obs.ingested.isoformat(),
@@ -51,7 +91,7 @@ def record(job):
             "peer":obs.peer,"placement":obs.placement,"assessment":assessment(obs),
             "session_lineage":str(obs.lineage) if obs.lineage else None,
             "session_until":obs.lineage_until.isoformat() if obs.lineage_until else None,
-            "ocsf":detection(obs)}
+            "finding":_finding(obs),"ocsf":detection(obs)}
 
 
 def elastic_headers(config):
@@ -85,7 +125,7 @@ def send_batch(config, jobs):
     # Elastic and NDJSON here; the rest through channels.send (a PSA through psa.send; an unknown type is rejected).
     if config["type"] not in ("ndjson", "elastic"):
         return channels.send(config, jobs)
-    records = [record(j) for j in jobs]
+    records = [channels.body(j) for j in jobs]
     if config["type"] == "ndjson":
         path = destconfig.archive_path(config)
         with path.open("ab",buffering=0) as stream:
@@ -175,11 +215,16 @@ def _in_incident_order(name, target_id, now, jobs):
 
 
 def attach_profiles(jobs):
-    """The source profiles of a batch's observations, read in one query for detection()."""
-    evidence = [job.evidence for job in jobs if job.kind != "notice" and job.evidence_id]
+    """The source profiles of a batch's observations and the first findings of their incidents, each read in one
+    query, for detection() and alert()."""
+    evidence = [job.evidence for job in jobs if job.kind == "record" and job.evidence_id]
     found = sources.profiles([obs.peer for obs in evidence])
+    incidents = {obs.finding.incident_id for obs in evidence if hasattr(obs, "finding")}
+    firsts = first_findings(incidents) if incidents else {}
     for obs in evidence:
         obs._source_profile = found.get(sources.normal(obs.peer))
+        if hasattr(obs, "finding"):
+            obs._firsts = firsts.get(obs.finding.incident_id, {})
 
 
 def work():

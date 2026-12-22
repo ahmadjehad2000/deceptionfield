@@ -164,6 +164,11 @@ KEYS: dict[str, Key] = {k.key: k for k in (
              "organization's chat, email and webhook destinations, the client's own as well, or nowhere"),
     Key("health.hold_minutes", "maintenance", "Hold before a health notice (minutes)", "int", 5, low=1, high=240,
         help="A bad state must last this long before a notice goes out, so a restart sends nothing"),
+    Key("health.records", "maintenance", "Health events go to record destinations", "bool", True,
+        help="The same changes, to the places findings are recorded: archive files, Elasticsearch, syslog, Splunk and "
+             "Sentinel. They are queued and retried as findings are"),
+    Key("health.heartbeat_minutes", "maintenance", "Heartbeat record every (minutes)", "int", 0, low=0, high=1440,
+        help="A record that says this manager is running, so your SIEM can alert when it stops coming; 0 sends none"),
     Key("health.history_days", "maintenance", "Health history kept (days)", "int", 90, low=7, high=730),
     # Capture and research
     Key("capture.default", "capture", "What decoys keep", "choice", "research", ("capture", "default"),

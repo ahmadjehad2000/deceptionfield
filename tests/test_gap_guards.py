@@ -423,3 +423,21 @@ def test_mssp_004_the_hl7_decoy_has_no_fixed_name_or_clock():
     assert '"hl7":   "' not in _agent("listener/fingerprint_test.go")
     tells = json.loads((Path(__file__).parent / "fingerprint" / "tells.json").read_text("utf-8"))
     assert any(row["text"] == "|MAIN-HOSP|" for row in tells["former"])
+
+
+def test_mssp_002_018_019_a_record_says_who_where_and_what():
+    import inspect
+
+    from deceptionfield import export, services
+    source = inspect.getsource(export.record)
+    assert all(f'"{key}"' in source for key in ("actor", "planted", "token", "finding"))
+    assert "stolen from" in inspect.getsource(services.titled) and "token_of" in inspect.getsource(services.titled)
+
+
+def test_mssp_005_a_dead_decoy_reaches_the_record_destinations():
+    import inspect
+
+    from deceptionfield import config, healthlog
+    from deceptionfield.models import Delivery
+    assert "enqueue(row)" in inspect.getsource(healthlog.tick) and config.KEYS["health.records"].default is True
+    assert any(c.name == "delivery_health_unique" for c in Delivery._meta.constraints)

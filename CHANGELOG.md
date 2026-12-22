@@ -13,6 +13,15 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - The Docker decoy's `/version` agrees with the rest of what it says, and the Elasticsearch decoy's indices and documents differ per agent. The fingerprint suite now asks such decoys more than one question.
 - A decoy's TLS certificate stays the same for the whole run however many it has.
 
+### Findings that say who, where and what
+
+- **Records name who touched a decoy file**: `actor` has the user, the program and its process id, also in OCSF (`actor.process`) and CEF. Before, only the user was there, and only inside OCSF.
+- **A stolen password names the host it was read on**, in the finding's title (*stolen from web-02*), in `planted`, and in every chat, email and ticket.
+- **Canary tokens and bait cloud keys are named by their label**, not an internal id, in the title and in `token`.
+- **`finding.alert` tells a new or worsened incident from a repeat** (`opened`, `raised`, `repeat`), so a SIEM can send one email per incident without missing the moment a scan becomes a break-in.
+- **A dead decoy reaches every place that keeps records**: archive files, Elasticsearch, syslog, Splunk and Sentinel, not only chat, email and webhooks. Such records are queued and retried ([Health records](docs/monitoring.md#health-records)). An optional heartbeat record lets a SIEM notice that the manager itself is gone.
+- **[Wazuh rules](docs/wazuh.md)**, tested against Wazuh 4.14: one alert per incident, a headline that says what happened, and an alert when a decoy dies.
+
 ## 0.2.4rc2
 
 The second release candidate. It fixes everything 0.2.4rc1's end-to-end testing found (the gap register's 98 code rows) and four defects that running the real install, backup and restore, Let's Encrypt, Suricata and others in containers found. No feature was added: what is left before 0.2.4 is checking it on real systems ([verification](docs/verification.md)).

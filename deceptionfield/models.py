@@ -696,8 +696,9 @@ class Review(models.Model):
 
 
 class Delivery(models.Model):
-    """One job for the worker: an observation `record` for a site destination, or an incident `notice` for an org or
-    client destination (notify.enqueue). `delivery_subject` ties each kind to its own fields."""
+    """One job for the worker: an observation `record` for a site destination, an incident `notice` for an org or
+    client destination (notify.enqueue), or a `health` record (healthlog.enqueue), whose `snapshot` is the whole body
+    sent, so it outlives the history it came from. `delivery_subject` ties each kind to its own fields."""
     target = models.ForeignKey("DestinationRevision", null=True, on_delete=models.PROTECT)
     kind = models.CharField(max_length=6, default="record")
     evidence = models.ForeignKey(Observation, null=True, on_delete=models.CASCADE)
@@ -730,12 +731,18 @@ class Delivery(models.Model):
             models.CheckConstraint(condition=models.Q(kind="record", evidence__isnull=False, incident__isnull=True,
                                                       event="", sequence=0, snapshot__isnull=True)
                                    | models.Q(kind="notice", evidence__isnull=True, incident__isnull=False,
-                                              event__in=NOTICE_EVENTS, snapshot__isnull=False),
+                                              event__in=NOTICE_EVENTS, snapshot__isnull=False)
+                                   | models.Q(kind="health", evidence__isnull=True, incident__isnull=True,
+                                              event__in=("change", "heartbeat"), snapshot__isnull=False),
                                    name="delivery_subject"),
             models.UniqueConstraint(fields=["destination", "evidence"], condition=models.Q(kind="record"),
                                     name="delivery_record_unique"),
             models.UniqueConstraint(fields=["destination", "incident", "event", "sequence"],
                                     condition=models.Q(kind="notice"), name="delivery_notice_unique"),
+            # `sequence` is the health event's id, or the minute of a heartbeat: neither goes out twice.
+            models.UniqueConstraint(fields=["destination", "target", "event", "sequence"],
+                                    condition=models.Q(kind="health"), nulls_distinct=False,
+                                    name="delivery_health_unique"),
         ]
 
 

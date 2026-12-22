@@ -130,11 +130,24 @@ Once a minute the worker compares every subject's state with the last one it rec
 
 An agent's **Status** tab shows a strip per subject over the last 7 days, oldest on the left, and the list of changes, newest first: `GET /api/v1/clients/{slug}/health-history?days=7&subject=SENSOR` (any role on the client; `days` 1 to 90, at most 500 rows; `subject` narrows it to one sensor with its decoys, or one destination as `scope:name`).
 
+### Health records
+
+The same changes, at the same moments, also go to every place that keeps records: the archive file, Elasticsearch, syslog, Splunk and Sentinel. A site's go where its findings are recorded; the organization's syslog, Splunk and Sentinel destinations follow **Health notices go to**. They are queued and retried as findings are, so a SIEM that was down gets them when it is back. Turn them off with **Health events go to record destinations** (`health.records`).
+
+```json
+{"schema": "deceptionfield.health/1", "id": "health-812", "client": "acme", "site": "acme-hq", "sensor": "web-02",
+ "observed": "2026-12-22T09:14:00+00:00", "action": "health", "outcome": "failed", "severity": "high",
+ "title": "Decoy smb on web-02 is not serving",
+ "health": {"kind": "listener", "subject": "web-02/smb", "state": "failed", "previous": "ok", "bad": true}}
+```
+
+**Heartbeat.** Nothing here can report that the manager itself is gone. Set **Heartbeat record every** (`health.heartbeat_minutes`, 0 by default) and a record with `health.kind` `heartbeat` goes out at that interval, with how many sensors are reporting; have your SIEM alert when it stops. A destination that was down gets only the latest one.
+
 ### Health notices
 
 A change to a bad state (`stale`, `silent`, `failed`, `failing`, `backlog`) that is still the latest after **Hold before a health notice** (5 minutes by default) sends one notice; the return to a good state after such a notice sends a second. A restart or a short network blip sends nothing. Notices go to chat, email and webhook destinations: by default the organization's only (**Health notices go to**: `org`), or the client's own as well (`all`), or nowhere (`off`). An organization destination limited to some clients gets notices about those clients only.
 
-A health notice has the shape of an incident notice (`deceptionfield.notice/1`) with `incident.ref` `HEALTH`, the subject as its source, the change as its title, severity `high` for `silent`, `failed` and `failing` and `medium` otherwise (`low` for the recovery), and a `health` block: `{kind, subject, state, previous, at}`. It is sent once, outside the delivery queue: a destination that is down misses it (its own delivery state shows that). PagerDuty, Opsgenie, syslog, Splunk and the PSAs get no health notices.
+A health notice has the shape of an incident notice (`deceptionfield.notice/1`) with `incident.ref` `HEALTH`, the subject as its source, the change as its title, severity `high` for `silent`, `failed` and `failing` and `medium` otherwise (`low` for the recovery), and a `health` block: `{kind, subject, state, previous, at}`. It is sent once, outside the delivery queue: a destination that is down misses it (its own delivery state shows that). PagerDuty, Opsgenie and the PSAs get no health notices; syslog, Splunk and Sentinel get the [health record](#health-records) instead.
 
 ## Known limits
 

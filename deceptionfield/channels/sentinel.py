@@ -11,7 +11,7 @@ import time
 import httpx
 
 from .. import destconfig
-from . import check_url, headline, http_client, http_outcome, link, siem, title, unreachable
+from . import HEALTH, check_url, headline, http_client, http_outcome, link, siem, title, unreachable
 
 SCOPE = "https://monitor.azure.com//.default"  # The Logs Ingestion API's audience, as Azure writes it.
 API_VERSION = "2023-01-01"
@@ -22,7 +22,7 @@ DENIED = ("rejected", "Sign-in refused: check the tenant, client id and secret")
 
 
 def row(body: dict) -> dict:
-    """One table row of a notice or a record."""
+    """One table row of a notice, a record or a health record."""
     found = body.get("ocsf") or {}
     if "incident" in body:
         incident, snapshot = body["incident"], body["snapshot"]
@@ -30,6 +30,12 @@ def row(body: dict) -> dict:
                 "EventId": body["id"], "Event": body["event"], "Severity": snapshot["severity"],
                 "Source": incident["source"], "Incident": incident["uid"], "Reference": incident["ref"],
                 "Title": title(body), "Summary": headline(body), "Url": link(body), "Ocsf": found}
+    if body.get("schema") == HEALTH:
+        what = body["health"]
+        return {"TimeGenerated": body["observed"], "Kind": "health", "EventId": body["id"],
+                "Event": f"{what['kind']} {what['state']}", "Severity": body["severity"],
+                "Source": body["sensor"] or what["subject"], "Incident": None, "Reference": None,
+                "Title": body["title"], "Summary": body["title"], "Url": None, "Ocsf": None}
     return {"TimeGenerated": body["observed"], "Kind": "record", "EventId": body["id"],
             "Event": f"{body['action']} {body['outcome']}", "Severity": siem._severity(body),
             "Source": body["peer"], "Incident": (found.get("finding_info") or {}).get("uid"), "Reference": None,

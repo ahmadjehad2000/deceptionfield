@@ -250,6 +250,8 @@ def _replayable(user, delivery_id):
     delivery = Delivery.objects.select_related("target", "incident", "evidence__sensor").filter(pk=delivery_id).first()
     if delivery is None:
         raise Http404
+    if delivery.kind == "health":  # Its time has passed: the next change says how things are now.
+        raise Http404
     if delivery.kind == "notice":
         _authorize(user, delivery.target.scope, delivery.target.client_id, edit=True, hidden=True)
         return delivery, delivery.incident.client_id

@@ -16,7 +16,7 @@ import httpx
 from .. import destconfig, ocsf
 FINISH = 10  # Seconds to wait for a syslog receiver to close after everything is sent.
 
-from . import check_host, check_url, headline, http_client, http_outcome, link, title, unreachable
+from . import HEALTH, check_host, check_url, headline, http_client, http_outcome, link, title, unreachable
 
 CEF_SEVERITY = {"low": 3, "medium": 5, "high": 8, "critical": 10}
 SYSLOG_LEVEL = {"low": 5, "medium": 4, "high": 3, "critical": 2}  # notice, warning, error, critical.
@@ -37,11 +37,14 @@ def _value(value) -> str:
 def _severity(body: dict) -> str:
     if "snapshot" in body:
         return body["snapshot"]["severity"]
+    if body.get("schema") == HEALTH:
+        return body["severity"]
     return SEVERITY_OF.get((body.get("ocsf") or {}).get("severity_id"), "low")
 
 
 def cef(body: dict) -> str:
-    """The body as one CEF line: a notice as `incident-<event>`, a record as `observation`."""
+    """The body as one CEF line: a notice as `incident-<event>`, a record as `observation`, a health record as
+    `health-<what it is about>`."""
     found = body.get("ocsf") or {}
     if "incident" in body:  # A notice.
         incident = body["incident"]
@@ -57,6 +60,13 @@ def cef(body: dict) -> str:
         url = link(body)
         if url:
             fields["request"] = url
+    elif body.get("schema") == HEALTH:
+        what = body["health"]
+        signature, name = f"health-{what['kind']}", body["title"]
+        fields = {"rt": int(datetime.fromisoformat(body["observed"]).timestamp() * 1000), "externalId": body["id"],
+                  "dvchost": body["sensor"], "act": "health", "outcome": what["state"],
+                  "cs1Label": "client", "cs1": body["client"], "cs2Label": "subject", "cs2": what["subject"],
+                  "cs3Label": "previous", "cs3": what["previous"]}
     else:  # A record.
         signature = "observation"
         name = title(body) if found else f"Observation {body['action']} {body['outcome']}"
@@ -64,6 +74,14 @@ def cef(body: dict) -> str:
                   "src": body["peer"], "dvchost": body["sensor"], "act": body["action"], "outcome": body["outcome"]}
         if found:
             fields |= {"cs1Label": "incident", "cs1": found["finding_info"]["uid"]}
+        actor, planted, token = body.get("actor") or {}, body.get("planted") or {}, body.get("token") or {}
+        fields |= {"suser": actor.get("user"), "sproc": actor.get("process"), "spid": actor.get("pid")}
+        if body.get("placement"):
+            fields |= {"cs4Label": "placement", "cs4": body["placement"]}
+        if planted:
+            fields |= {"cs2Label": "stolenFrom", "cs2": planted["sensor"]}
+        if token:
+            fields |= {"cs3Label": "token", "cs3": token["label"]}
     extension = " ".join(f"{key}={_value(value)}" for key, value in fields.items() if value not in (None, ""))
     head = ["CEF:0", "Deceptionfield", "Deceptionfield", ocsf.PRODUCT_VERSION, signature, name,
             CEF_SEVERITY[_severity(body)]]
