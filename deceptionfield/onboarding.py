@@ -10,7 +10,7 @@ from django.db import transaction
 from pydantic import AfterValidator, Field, model_validator
 
 from . import audit, decoys, tenancy
-from .contracts import EDITS, Contract, FileLocation, FileName, Name, RoutePath
+from .contracts import EDITS, Accounts, Contract, FileLocation, FileName, Name, RoutePath
 
 Industry = Literal["healthcare", "finance", "legal", "manufacturing", "education", "technology", "other"]
 Size = Literal["1-10", "11-50", "51-250", "251+"]
@@ -59,6 +59,10 @@ class PlanItem(Contract):
     audience: Literal["restricted", "public"]
     breadcrumb: Breadcrumb | None = None
     edit: Literal[EDITS] | None = None  # A profile edit (location `profile`): breadcrumbs.EDITS.
+    # Which agents an endpoint item goes on: those named, those of a group, or, with neither, every agent.
+    sensors: list[Name] | None = Field(default=None, max_length=50)
+    groups: list[Name] | None = Field(default=None, max_length=20)
+    accounts: Accounts | None = None  # Whose profiles an edit goes in; everyone's without it.
 
     @model_validator(mode="after")
     def fields_for_surface(self):
@@ -68,6 +72,10 @@ class PlanItem(Contract):
             raise ValueError("a breadcrumb is an endpoint file")
         if self.surface == "network" and (self.path is None or self.filename or self.location):
             raise ValueError("a network item needs a path and no file")
+        if self.surface == "network" and (self.sensors or self.groups):
+            raise ValueError("only an endpoint item is aimed at agents: a network item is served by every sensor")
+        if self.accounts is not None and self.edit is None:
+            raise ValueError("only a profile edit names accounts")
         if self.surface == "endpoint" and (self.path is not None or not (self.filename and self.location)):
             raise ValueError("an endpoint item needs a filename and a location and no path")
         return self
@@ -100,6 +108,16 @@ def dump(items):
 def endpoint_items(items):
     """Split a stored plan, where an item without `surface` is a network item from before surfaces existed."""
     return [item for item in items if item.get("surface", "network") == "endpoint"]
+
+
+def aimed(item) -> bool:
+    """Whether an item names the agents it goes on."""
+    return bool(item.get("sensors") or item.get("groups"))
+
+
+def goes_on(item, sensor: str, group: str) -> bool:
+    """Whether an endpoint item goes on an agent: every item that names none does."""
+    return not aimed(item) or sensor in (item.get("sensors") or ()) or group in (item.get("groups") or ())
 
 
 def network_items(items):
@@ -172,6 +190,20 @@ def remove_item(actor, slug, item_id):
         return False
     _store(actor, slug, "plan", kept or None, {"items": [item["id"] for item in kept if isinstance(item, dict)]})
     return True
+
+
+def aim_item(actor, slug, item_id, sensors=None, groups=None, accounts=None):
+    """Change which agents an endpoint item of the client's plan goes on, and whose profiles an edit goes in; the item
+    as it now is. LookupError when the plan has no such item, ValueError for a target that is not one."""
+    client = tenancy._authorized_client(actor, slug)
+    items = plan_for(client)
+    found = next((item for item in items if isinstance(item, dict) and item.get("id") == item_id), None)
+    if found is None:
+        raise LookupError(item_id)
+    new = {key: value for key, value in found.items() if key not in ("sensors", "groups", "accounts")}
+    new.update({key: value for key, value in (("sensors", sensors), ("groups", groups), ("accounts", accounts)) if value})
+    save_plan(actor, slug, [new if item is found else item for item in items])
+    return new
 
 
 def for_reader(items):

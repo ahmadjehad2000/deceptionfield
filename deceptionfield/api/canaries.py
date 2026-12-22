@@ -3,11 +3,14 @@
 from contextlib import contextmanager
 
 from django.http import Http404, HttpResponse
-from ninja import Router, Status
+from ninja import Router, Schema, Status
 from ninja.errors import HttpError
+from pydantic import Field
 
 from .. import access, adkit, canaries, cloud, onboarding, tokenfiles
+from ..contracts import Name
 from ..models import CanaryToken
+from .breadcrumbs import check_agents
 from .clients import _admin_client
 from .common import forbid
 from .onboarding import _manager_url
@@ -116,15 +119,21 @@ def canary_file(request, token_id: int):
     return response
 
 
+class PlaceIn(Schema):
+    sensors: list[Name] | None = Field(default=None, max_length=50)
+    groups: list[Name] | None = Field(default=None, max_length=20)
+
+
 @router.post("/canaries/{token_id}/decoy-file", response={201: onboarding.PlanItem}, exclude_none=True)
-def place_canary_file(request, token_id: int):
-    """Add an AI-agent tripwire's lure to the client's decoy plan as an endpoint decoy file (canaries.place): the
-    environment file of a honey LLM key, the `mcp.json` of a decoy MCP server, a runbook or a skill file. 422 for
-    any other token, a disabled one, a plan that already has the item or a file of that name, and while neither
+def place_canary_file(request, token_id: int, body: PlaceIn | None = None):
+    """Add a tripwire's lure to the client's decoy plan as an endpoint decoy file (canaries.place): the key file of an
+    AWS, Azure or Google Cloud honey credential, the environment file of a honey LLM key, the `mcp.json` of a decoy MCP
+    server, a runbook or a skill file. It goes on the agents named, or on every one. 422 for any other token, a disabled one, a plan that already has the item or a file of that name, and while neither
     DF_CANARY_BASE_URL nor `public_url` is set: the file's text is never built from this request's address."""
     client = CanaryToken.objects.filter(pk=token_id).values_list("site__client_id", flat=True).first()
     if client is None:
         raise Http404
     _admin_client(request.auth, client)
     with _refusals():
-        return Status(201, canaries.place(request.auth, token_id))
+        check_agents(client, body.sensors if body else None)
+        return Status(201, canaries.place(request.auth, token_id, *((body.sensors, body.groups) if body else ())))

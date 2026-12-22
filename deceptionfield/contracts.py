@@ -55,6 +55,7 @@ FileLocation = Literal["documents", "shared", "profile"]
 EDITS = ("ssh-config", "history", "putty", "winscp")
 REGISTRY_EDITS = ("putty", "winscp")
 PROFILE_EDIT, PROFILE_REGISTRY = "profile-edit", "profile-registry"
+PROFILE_ACCOUNTS = "profile-accounts"  # The agent honours a placement's `accounts`.
 # A bait name: a NetBIOS name (at most 15 characters), asked for as is over LLMNR and NBT-NS and as <name>.local
 # over mDNS.
 BaitName = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9-]{0,14}$")]
@@ -136,6 +137,22 @@ class Listener(Contract):
         return self
 
 
+AccountName = Annotated[str, Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._@-]{0,63}$")]
+
+
+class Accounts(Contract):
+    """Whose profiles a profile edit goes in: `only` these accounts, or everyone's but those to `skip`. An agent that
+    cannot tell them apart is not sent the edit (`profile-accounts`, wire.for_capabilities)."""
+    only: list[AccountName] = Field(default_factory=list, max_length=50)
+    skip: list[AccountName] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def one_list(self):
+        if bool(self.only) == bool(self.skip):
+            raise ValueError("name the accounts to include or those to skip, not both")
+        return self
+
+
 class Placement(Contract):
     id: Name
     listener: Name
@@ -153,9 +170,12 @@ class Placement(Contract):
     file_name: FileName | None = None
     file_location: FileLocation | None = None
     edit: Literal[EDITS] | None = None
+    accounts: Accounts | None = None
 
     @model_validator(mode="after")
     def interval(self):
+        if self.accounts is not None and self.edit is None:
+            raise ValueError("only a profile edit names accounts")
         if (self.edit is not None) != (self.file_location == "profile"):
             raise ValueError("a profile placement names its edit, and only it does")
         if self.valid_from and self.expires and self.expires <= self.valid_from:

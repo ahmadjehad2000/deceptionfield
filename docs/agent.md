@@ -47,6 +47,8 @@ The onboarding wizard's Kit step offers the agent as the recommended choice (the
 
 **Test-only overrides.** The commands also read `DF_AGENT_BIN_DIR`, `DF_AGENT_STATE_DIR` and `DF_AGENT_SKIP_SERVICE=1` from the environment of the shell that runs them. They exist so the end-to-end tests can install into a scratch directory without root and without a supervisor; do not use them in production. The test launcher also has `DF_E2E_PLAN_PORT` and `DF_E2E_AGENT_DIR` (`console/e2e/support/manager.py`), which exist nowhere in the product. A sample of the generated Windows script for linting: `uv run python -m deceptionfield.agentkit --sample windows`; `--samples DIR` writes every RMM script and the install commands' scripts.
 
+**What it starts with.** By default an agent serves the client's plan as soon as it enrols: its port opens and its files are written. On a production host you may want to decide that first. **What it starts with** on the Kit step (`start` in the [API](api.md)) offers *Nothing*: no port opens and no file is written until you aim something at that agent, or give it a manifest; items for every agent pass it by. *A manifest of its own* gives it the manifest you paste, checked when you create the token. **Group** puts the agents of a token in a group that bait can be aimed at.
+
 ## The Linux service
 
 The agent is the program on the host that is meant to be attacked, so its systemd service may do what its decoys need and nothing else. `systemd-analyze security` rates it 2.9 (OK); a plain root service is 9.6 (UNSAFE).

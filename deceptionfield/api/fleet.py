@@ -4,8 +4,10 @@ from django.http import Http404
 from django.utils import timezone
 from ninja import Router, Schema, Status
 from ninja.errors import HttpError
+from pydantic import Field
 
-from .. import access, audit, health, packets, research, services
+from .. import access, audit, deploykit, health, packets, research, services
+from ..contracts import NAME_PATTERN
 from ..models import Sensor
 from .clients import ADMIN
 from .common import forbid
@@ -73,6 +75,28 @@ def set_capture(request, name: str, body: CaptureIn):
     except ValueError as error:
         raise HttpError(422, str(error)) from error
     return _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now())
+
+
+class GroupIn(Schema):
+    group: str = Field(pattern=NAME_PATTERN, max_length=50)  # Sensor.group holds 50.
+
+
+class GroupOut(Schema):
+    sensor: SensorOut
+    placed: list[str]  # Ids of the plan's items that go on the new group.
+    withdrawn: list[str]
+
+
+@router.put("/{name}/group", response=GroupOut)
+def set_group(request, name: str, body: GroupIn):
+    """Move an agent to a group; client admin of its client, audited. Plan items that go on a group follow it."""
+    sensor = _sensors(request.auth).filter(pk=name, retired=False).first()
+    if sensor is None:
+        raise Http404
+    if access.client_roles(request.auth).get(sensor.site.client_id) not in ADMIN:
+        forbid()
+    moved = deploykit.set_group(request.auth, sensor, body.group)
+    return {"sensor": _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now()), **moved}
 
 
 @router.put("/{name}/packet-capture", response=SensorOut)

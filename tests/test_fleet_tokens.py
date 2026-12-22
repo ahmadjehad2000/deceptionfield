@@ -44,7 +44,8 @@ def test_issue_fleet_defaults(admin):
     single = enrollment.issue(admin, "a", "hq")
     assert (single["kind"], single["max_uses"]) == ("single", 1)
     event = AuditEvent.objects.filter(action="enrollment.issue").order_by("pk").first()
-    assert event.detail == {"site": "a-hq", "kind": "fleet", "max_uses": 100}
+    assert event.detail == {"site": "a-hq", "kind": "fleet", "max_uses": 100,
+                            "start": "plan", "group": "agent"}
 
 
 @pytest.mark.parametrize("kwargs", [

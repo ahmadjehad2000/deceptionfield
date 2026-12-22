@@ -23,6 +23,13 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - **Who opened a file on Linux is a name**, not a number, and it is the person who signed in, even through `sudo` (*j.doe as root*).
 - **[Wazuh rules](docs/wazuh.md)**, tested against Wazuh 4.14: one alert per incident, a headline that says what happened, and an alert when a decoy dies.
 
+### Bait where you want it
+
+- **Breadcrumbs go on the agents you choose**, by name or group, and can be moved later ([On which agents](docs/breadcrumbs.md#on-which-agents-in-whose-profiles)). They went on every agent of the client.
+- **History, SSH and saved-session bait takes a list of accounts** to include or to skip. It went in every user's profile.
+- **An agent can start with nothing**, or with a manifest you give with its token, and join a group. It always opened the plan's port and wrote its files at once.
+- **AWS, Azure and Google Cloud bait keys can be placed on agents** from the token's row, so opening the file raises a finding as well as using the key.
+
 ### Safety and accounts
 
 - **Change your password** on **Your account**, or anyone's on the host with `deceptionfield passwd USERNAME`. Either ends the account's other sessions. There was no way to before.

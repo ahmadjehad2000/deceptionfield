@@ -138,6 +138,11 @@ def token_file(entry, ident, text):
     return _file(token_item_id(ident), title, location, filename, text.rstrip("\n"))
 
 
+def key_item(title, filename, ident, text):
+    """The plan item that places a cloud credential's own file (tripwires.key_file)."""
+    return _file(token_item_id(ident), title, "documents", filename, text.rstrip("\n"))
+
+
 def token_item_id(ident):
     """The id of the plan item, the placement and the asset that carry the lure of the token `ident`."""
     return f"{TOKEN_ITEM}{ident[:16]}"

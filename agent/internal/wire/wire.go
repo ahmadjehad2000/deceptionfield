@@ -35,10 +35,18 @@ type Placement struct {
 	FileLocation string `json:"file_location,omitempty"`
 	// Edit is set on a profile placement (FileLocation "profile"): the edit
 	// the crumbs package makes in each user's profile.
-	Edit        string     `json:"edit,omitempty"`
+	Edit string `json:"edit,omitempty"`
+	// Accounts is whose profiles an edit goes in; nil means everyone's.
+	Accounts    *Accounts  `json:"accounts,omitempty"`
 	ValidFrom   *time.Time `json:"valid_from,omitempty"`
 	Expires     *time.Time `json:"expires,omitempty"`
 	TokenDigest string     `json:"token_digest,omitempty"`
+}
+
+// Accounts names the accounts a profile edit goes to, or those it skips.
+type Accounts struct {
+	Only []string `json:"only,omitempty"`
+	Skip []string `json:"skip,omitempty"`
 }
 
 type Manifest struct {

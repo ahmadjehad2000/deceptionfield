@@ -38,6 +38,12 @@ curl -X POST https://df.example.com/api/v1/clients/acme/breadcrumbs \
 
 It becomes an endpoint item of the client's decoy plan and is placed at once on every agent that already places the plan's files; the others get it with the plan. Removing it takes it off every agent.
 
+### On which agents, in whose profiles
+
+**Goes on** picks every agent (the default), agents by name, or the agents of a group (set in the client's **Agents** table, or with the enrolment token). `"sensors": ["web-02"]` or `"groups": ["databases"]` in the API. **Change** on the breadcrumb's row moves it later: agents it leaves take it off, agents it gains get it, and the others are not touched. An agent that enrols later gets only what goes on it.
+
+For the kinds that change users' profiles, **In the profiles of** names the accounts it goes to, or those it skips: `"accounts": {"only": ["svc-backup"]}` or `{"skip": ["root", "j.doe"]}`. Names compare without case. Taking an account off the list restores its files byte for byte. An agent older than 0.2.4 cannot tell accounts apart, so it is not sent such a breadcrumb at all, rather than putting it in everyone's profile.
+
 For `history`, `via` picks what the lines sign in to (`"via": "mysql"`); the target is then a decoy of that protocol.
 
 ## Profile edits
@@ -47,6 +53,8 @@ The `ssh-config`, `history`, `putty` and `winscp` kinds go to an agent that says
 - **Linux:** `root` and every account with a UID from 1000 to 65533, a login shell and a home folder that exists. **macOS:** the folders under `/Users` other than `Shared`, `Guest` and hidden ones. **Windows:** every domain or local account profile (`S-1-5-21-...`).
 - `~/.ssh/config` is written only where `~/.ssh` exists, and history only to history files that exist: a profile without them is left alone. zsh lines carry zsh's timestamps when the file uses them; PSReadLine lines end in CRLF.
 - PuTTY and WinSCP sessions go in the hives of users who are signed in (Windows loads a user's hive only then). The agent creates only the keys that are missing, so an existing PuTTY or WinSCP setup keeps its own sessions.
+
+On Linux an agent's service may not write in home folders unless it was installed with `DF_AGENT_PROFILES=1`; without it the agent does not offer these edits ([The Linux service](agent.md#the-linux-service)).
 
 **Exactly reversible.** Before each change the agent records in its state folder what it is about to add: the bytes appended, whether it created the file, the registry keys it created. Withdrawing the breadcrumb, or uninstalling the agent, cuts exactly those bytes out again and deletes exactly those keys, so every file returns to what the user had, byte for byte, even if they wrote to it since. A file the agent created is deleted once it is empty again. A removal from a hive that is not loaded waits until that user signs in.
 

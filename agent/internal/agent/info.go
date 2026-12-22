@@ -57,7 +57,7 @@ func Info() wire.AgentInfo {
 func capabilities() []string {
 	out := append([]string(nil), Capabilities...)
 	if crumbs.CanEdit() {
-		out = append(out, crumbs.Capability)
+		out = append(out, crumbs.Capability, crumbs.AccountsCapability)
 		if crumbs.SystemRegistry() != nil {
 			out = append(out, crumbs.RegistryCapability)
 		}

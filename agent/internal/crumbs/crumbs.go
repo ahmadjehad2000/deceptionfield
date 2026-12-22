@@ -21,6 +21,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -36,6 +37,8 @@ const (
 	// it makes registry ones (Windows).
 	Capability         = "profile-edit"
 	RegistryCapability = "profile-registry"
+	// AccountsCapability says it honours a placement's list of accounts.
+	AccountsCapability = "profile-accounts"
 
 	maxContent = 8192
 )
@@ -45,6 +48,7 @@ var Kinds = map[string]bool{"ssh-config": true, "history": true, "putty": true, 
 
 // Profile is one user's home folder and, on Windows, registry hive.
 type Profile struct {
+	Name     string // the account's name
 	Home     string
 	UID, GID int    // -1 when ownership is not set (Windows)
 	SID      string // the user's SID on Windows; "" elsewhere
@@ -80,6 +84,22 @@ type entry struct {
 // Edit is one placement of the plan, with its asset.
 type Edit struct {
 	ID, Kind, Content string
+	Accounts          *wire.Accounts // whose profiles; nil means everyone's
+}
+
+// goesTo reports whether the edit goes in p. Account names compare without
+// case, as Windows' do.
+func (e Edit) goesTo(p Profile) bool {
+	if e.Accounts == nil {
+		return true
+	}
+	in := func(names []string) bool {
+		return slices.ContainsFunc(names, func(n string) bool { return strings.EqualFold(n, p.Name) })
+	}
+	if len(e.Accounts.Only) > 0 {
+		return in(e.Accounts.Only)
+	}
+	return !in(e.Accounts.Skip)
 }
 
 // Manager keeps the plan's profile edits in place. Safe for concurrent use.
@@ -124,7 +144,12 @@ func (m *Manager) save() error {
 }
 
 func digest(e Edit) string {
-	s := sha256.Sum256([]byte(e.Kind + "\x00" + e.Content))
+	text := e.Kind + "\x00" + e.Content
+	if e.Accounts != nil { // Only then, so edits made before 0.2.4 keep their digest.
+		raw, _ := json.Marshal(e.Accounts)
+		text += "\x00" + string(raw)
+	}
+	s := sha256.Sum256([]byte(text))
 	return hex.EncodeToString(s[:])
 }
 
@@ -206,6 +231,9 @@ func (m *Manager) apply(e Edit) wire.FileState {
 		return nil
 	}
 	for _, p := range m.profiles() {
+		if !e.goesTo(p) {
+			continue
+		}
 		var err error
 		switch e.Kind {
 		case "ssh-config":

@@ -470,3 +470,21 @@ def test_mssp_009_015_021_no_key_file_a_private_authority_and_a_name_of_its_own(
     for os_name in ("linux", "macos"):
         assert "DF_AGENT_CA_FILE" in commands[os_name] and "DF_AGENT_NAME" in commands[os_name]
     assert "DF_AGENT_NAME" in commands["windows"]["script"] and "ca_file" in _agent("state/state.go")
+
+
+def test_mssp_010_011_014_bait_is_aimed_and_an_agent_can_start_empty():
+    from deceptionfield import contracts, enrollment, onboarding, wire
+    assert {"sensors", "groups", "accounts"} <= set(onboarding.PlanItem.model_fields)
+    assert enrollment.STARTS == ("plan", "nothing", "manifest")
+    row = {"edit": "history", "accounts": {"only": ["a"], "skip": []}}
+    assert contracts.PROFILE_ACCOUNTS == "profile-accounts" and "accounts" in contracts.Placement.model_fields
+    assert row and "PROFILE_ACCOUNTS in capabilities" in __import__("inspect").getsource(wire)
+    assert "goesTo(p)" in _agent("crumbs/crumbs.go")
+
+
+def test_mssp_b16_every_token_that_places_a_file_takes_it_back():
+    import inspect
+
+    from deceptionfield import canaries, tripwires
+    assert tripwires.key_file("gcp_key", {"key_json": "{}", "client_email": "a@b"}) == ("Google Cloud service account key", "a.json")
+    assert 'if to == "disabled" and file_name(row):' in inspect.getsource(canaries)

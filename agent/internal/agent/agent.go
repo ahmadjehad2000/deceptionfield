@@ -409,7 +409,7 @@ func (s *surfaces) serve(m *wire.Manifest, revision int) {
 		for _, p := range m.Placements {
 			switch {
 			case fileListeners[p.Listener] && p.FileLocation == crumbs.Location:
-				edits = append(edits, crumbs.Edit{ID: p.ID, Kind: p.Edit, Content: m.Assets[p.Asset]})
+				edits = append(edits, crumbs.Edit{ID: p.ID, Kind: p.Edit, Content: m.Assets[p.Asset], Accounts: p.Accounts})
 			case fileListeners[p.Listener]:
 				placements = append(placements, p)
 			}

@@ -209,7 +209,7 @@ def move(actor, token_id, event):
         row.save(update_fields=["state", "disabled_at"])
         audit.record(tenancy._label(actor), f"canary.{event}", client=client, target_type="canary",
                      target_id=row.pk, detail=_detail(row))
-        if to == "disabled" and row.kind in tripwires.AI_KINDS:
+        if to == "disabled" and file_name(row):
             item = decoys.token_item_id(row.ident)
             onboarding.remove_item(actor, client.slug, item)
             deploykit.withdraw_item(client, item, tenancy._label(actor))
@@ -275,22 +275,27 @@ def lure(token, base_url):
     return shown
 
 
-def place(actor, token_id):
-    """Add the token's lure to its client's decoy plan as an endpoint decoy file (decoys.TOKEN_FILES) and return
-    the item; client admin or MSSP admin. ValueError (NO_BASE) while no base URL is configured, for a token whose
-    lure is not a file, a disabled one, or a plan that cannot take it (onboarding.add_item). The item carries
-    its text, so agents place it unchanged.
+def place(actor, token_id, sensors=None, groups=None):
+    """Add the token's lure to its client's decoy plan as an endpoint decoy file (decoys.TOKEN_FILES, or a cloud
+    credential's own file: tripwires.key_file) and return the item; client admin or MSSP admin. Opening the file then
+    raises a finding, as using the key does. `sensors` and `groups` are the agents it goes on, every one without them.
+    ValueError (NO_BASE) while no base URL is configured for a lure that needs one, for a token whose lure is not a
+    file, a disabled one, or a plan that cannot take it (onboarding.add_item). The item carries its text, so agents
+    place it unchanged.
 
     Agents that placed the plan's files before now get this one too (deploykit.place_item); the rest get it with
     the plan. Under the token's row lock, as `move` is, so a disable cannot fall between the check and the plan."""
     base = base_url()
-    if not base:
-        raise ValueError(NO_BASE)
     with transaction.atomic():
         row = CanaryToken.objects.select_for_update(of=("self",)).select_related("site").get(pk=token_id)
-        item = aitraps.decoy_file(row.kind, row.lure, row.ident, base) if row.kind in tripwires.AI_KINDS else None
-        if item is None:
+        if file_name(row) is None:
             raise ValueError("This tripwire's lure is not a file")
+        own = tripwires.key_file(row.kind, row.lure or {})
+        if own is None and not base:
+            raise ValueError(NO_BASE)
+        item = decoys.key_item(*own, row.ident, tripwires.plant(row.kind, row.lure)) if own else \
+            aitraps.decoy_file(row.kind, row.lure, row.ident, base)
+        item |= {key: value for key, value in (("sensors", sensors), ("groups", groups)) if value}
         if row.state != "active":
             raise ValueError("Enable the tripwire before placing its file")
         client = onboarding.add_item(actor, row.site.client_id, item)
@@ -307,14 +312,32 @@ def _raised(observation):
     return {"finding": finding.pk, "incident": finding.incident_id}
 
 
-def out(token, base_url):
+def file_name(token):
+    """The file name `place` would give the token's lure on an agent; None when it is not a file."""
+    own = tripwires.key_file(token.kind, token.lure or {})
+    if own:
+        return own[1]
+    entry = aitraps._entry(token.kind, token.lure) if token.kind in tripwires.AI_KINDS else None
+    return decoys.TOKEN_FILES[entry][2] if entry in decoys.TOKEN_FILES else None
+
+
+def _planned(client_slug):
+    """The ids of the items in the client's saved plan."""
+    plan = Client.objects.filter(pk=client_slug).values_list("plan", flat=True).first() or []
+    return {item.get("id") for item in plan if isinstance(item, dict)}
+
+
+def out(token, base_url, planned=None):
     """One token as the API shows it, with its newest hits (prefetched as `recent_hits` by `listing`)."""
+    if planned is None:
+        planned = _planned(token.site.client_id)
     recent = getattr(token, "recent_hits", None)
     if recent is None:
         recent = _recent(CanaryHit.objects.filter(token=token))
     return {"id": token.pk, "site": token.site_id, "kind": token.kind, "label": token.label,
             "response": token.response, "state": token.state, "trigger": trigger(token, base_url),
-            "match": token.match, "lure": lure(token, base_url),
+            "match": token.match, "lure": lure(token, base_url), "file": file_name(token),
+            "placed": decoys.token_item_id(token.ident) in planned,
             "created": token.created, "disabled_at": token.disabled_at, "hits": token.hits,
             "last_hit": token.last_hit,
             "recent": [{"at": hit.at, "source": hit.source, "folded": hit.folded, "preview": hit.preview,
@@ -329,7 +352,8 @@ def listing(client_slug, base_url):
     """The client's tokens, newest first, and the DNS zone in use (None when DNS tokens cannot be made)."""
     tokens = CanaryToken.objects.filter(site__client_id=client_slug).order_by("-created", "-pk").prefetch_related(
         Prefetch("canaryhit_set", queryset=_recent(CanaryHit.objects.all()), to_attr="recent_hits"))
-    return {"dns_zone": settings.CANARY_DNS_ZONE, "items": [out(token, base_url) for token in tokens]}
+    planned = _planned(client_slug)
+    return {"dns_zone": settings.CANARY_DNS_ZONE, "items": [out(token, base_url, planned) for token in tokens]}
 
 
 def token_sensor(site):

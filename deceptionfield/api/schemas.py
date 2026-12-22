@@ -605,6 +605,8 @@ class CanaryOut(Schema):
     # What to plant for a log kind or an AI-agent kind (bait secrets included, `plant` the text ready to copy);
     # {} for URL and DNS tokens.
     lure: dict[str, str]
+    file: str | None  # The file name its lure gets on an agent (`decoy-file`); null when the lure is not a file.
+    placed: bool  # Whether the client's plan has that file.
     created: datetime
     disabled_at: datetime | None
     hits: int

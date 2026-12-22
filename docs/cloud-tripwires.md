@@ -139,6 +139,10 @@ Give that service account `roles/logging.privateLogViewer` on the project, and t
 
 With a key file, the connector signs a ten-minute JWT with the key (RS256), trades it for a token with the `logging.read` scope, and lists entries whose `protoPayload.authenticationInfo.principalEmail` is a honey account.
 
+## Place the key on agents
+
+Once you gave the token its secret (the AWS secret key, the Azure client secret, the Google key file), **What to plant** on its row offers **Place on agents**: every agent, some by name, or a group. The file gets the name its owner would have given it (`aws-credentials`, `azure.env`, `svc-export.json`) in the documents folder, and *opening* it raises a finding on the agent, before anyone uses the key. Disabling the token takes the file away. A client viewer sees that the item exists, never its text.
+
 ## Connector settings and states
 
 Every block has `type`, `client` (the client slug) and the provider's fields above. `enabled = false` switches a connector off without removing it. `allow_private` and `allow_http` are off by default and mean what they mean for a [destination profile](configuration.md): leave them off. The cloud worker reads a credential file at each poll, so a rotated credential is picked up within a minute; a connector changed in Settings is picked up at the next poll, and a block changed in `manager.toml` needs a `cloud-worker` restart.

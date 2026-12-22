@@ -119,7 +119,7 @@ def test_list_states_without_secrets(tenants):
     assert response.status_code == 200
     rows = response.json()
     assert [row["state"] for row in rows] == ["unused", "expired", "revoked", "used"]
-    assert set(rows[0]) == {"id", "site", "created", "expires", "used", "sensor", "kind", "uses", "max_uses", "state"}
+    assert set(rows[0]) == {"id", "site", "created", "expires", "used", "sensor", "kind", "uses", "max_uses", "start", "group", "state"}
     assert [(row["kind"], row["uses"], row["max_uses"]) for row in rows] == [("single", 0, 1)] * 3 + [("single", 1, 1)]
     assert rows[3]["sensor"] and rows[3]["used"]
     text = response.content.decode()

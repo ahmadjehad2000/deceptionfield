@@ -60,6 +60,11 @@ class EnrollmentTokenIn(Schema):
     # Fleet only; a single token has one use and lasts one day. Null means the fleet default (100 uses, 7 days).
     max_uses: int | None = Field(None, ge=1, le=1000)
     days: int | None = Field(None, ge=1, le=30)
+    # What the agent starts with: the client's plan, nothing (no port, no file), or this manifest (YAML; its site and
+    # sensor are filled in). The group its agents join.
+    start: Literal["plan", "nothing", "manifest"] = "plan"
+    manifest: str | None = Field(None, max_length=128000)
+    group: str = Field("agent", pattern=NAME_PATTERN, max_length=50)
     rmm: RmmIn | None = None  # Fleet only: also return the RMM script for this pair (agentkit.RMMS).
 
 
@@ -178,7 +183,8 @@ def post_enrollment_token(request, slug: str, body: EnrollmentTokenIn):
     _admin_client(request.auth, slug)
     rmm = _rmm_script(request, body) if body.rmm else None  # Refused before a token exists.
     with service_errors():
-        issued = enrollment.issue(request.auth, slug, body.site, body.kind, body.max_uses, body.days)
+        issued = enrollment.issue(request.auth, slug, body.site, body.kind, body.max_uses, body.days, body.start,
+                                  body.manifest, body.group)
     return {**issued, **_install(request, issued["token"]), "rmm": rmm(issued["token"]) if rmm else None}
 
 
@@ -193,6 +199,8 @@ class EnrollmentTokenRow(Schema):
     uses: int
     max_uses: int
     state: Literal["unused", "used", "active", "exhausted", "expired", "revoked"]
+    start: Literal["plan", "nothing", "manifest"]
+    group: str
 
 
 @router.get("/clients/{slug}/enrollment-tokens", response=list[EnrollmentTokenRow])

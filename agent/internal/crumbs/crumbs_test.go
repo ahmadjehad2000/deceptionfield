@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
 
 func write(t *testing.T, path, text string) {
@@ -278,5 +280,58 @@ func TestASignedOutUsersSessionIsRemovedWhenTheyReturn(t *testing.T) {
 	}
 	if len(m.ledger) != 0 {
 		t.Fatalf("ledger still holds %v", m.ledger)
+	}
+}
+
+// Bait goes to the accounts named, or to all but those named, and when that
+// changes every file returns to what its owner had, byte for byte.
+func TestEditsGoToTheAccountsNamed(t *testing.T) {
+	names := []string{"alice", "bob", "svc-ci"}
+	homes := map[string]string{}
+	var profiles []Profile
+	before := map[string]string{}
+	for _, n := range names {
+		homes[n] = t.TempDir()
+		before[n] = "ls -la\n" + n
+		os.WriteFile(filepath.Join(homes[n], ".bash_history"), []byte(before[n]), 0o600)
+		profiles = append(profiles, Profile{Name: n, Home: homes[n], UID: -1, GID: -1})
+	}
+	m := New(t.TempDir(), func() []Profile { return profiles }, nil)
+	content := `{"unix":["ssh deploy@10.0.0.9"],"powershell":["x"]}`
+	has := func() string {
+		out := ""
+		for _, n := range names {
+			raw, _ := os.ReadFile(filepath.Join(homes[n], ".bash_history"))
+			if strings.Contains(string(raw), "10.0.0.9") {
+				out += n + " "
+			} else if string(raw) != before[n] {
+				t.Fatalf("%s's file was changed: %q", n, raw)
+			}
+		}
+		return out
+	}
+	for _, step := range []struct {
+		accounts *wire.Accounts
+		want     string
+	}{
+		{&wire.Accounts{Only: []string{"Bob"}}, "bob "},
+		{&wire.Accounts{Skip: []string{"bob"}}, "alice svc-ci "},
+		{nil, "alice bob svc-ci "},
+		{&wire.Accounts{Only: []string{"nobody-here"}}, ""},
+		{&wire.Accounts{Skip: []string{"svc-ci", "alice"}}, "bob "},
+	} {
+		m.Reconcile([]Edit{{ID: "h", Kind: "history", Content: content, Accounts: step.accounts}})
+		if got := has(); got != step.want {
+			t.Fatalf("%+v went to %q, want %q", step.accounts, got, step.want)
+		}
+	}
+	m.Remove()
+	if got := has(); got != "" {
+		t.Fatalf("left in %q", got)
+	}
+	// An edit that names nobody keeps the digest it had before accounts
+	// existed, so an update does not write everyone's files again.
+	if got := digest(Edit{Kind: "history", Content: "x"}); got != "6fa5fafc723bfa74d8447b615b8a511bd2b6357a8fdb47f0d1a78b3d9330293f" {
+		t.Fatalf("digest %s", got)
 	}
 }

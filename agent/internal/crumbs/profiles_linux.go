@@ -39,7 +39,7 @@ func passwd(path string) []Profile {
 			continue
 		}
 		seen[home] = true
-		out = append(out, Profile{Home: home, UID: uid, GID: gid})
+		out = append(out, Profile{Name: fields[0], Home: home, UID: uid, GID: gid})
 	}
 	return out
 }

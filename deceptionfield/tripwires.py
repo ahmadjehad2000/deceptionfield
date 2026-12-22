@@ -142,6 +142,19 @@ def plan(kind: str, match: str | None, secret: str | None, tenant: str | None) -
     return key, lure
 
 
+def key_file(kind: str, lure: dict) -> tuple[str, str] | None:
+    """(title, file name) of a cloud credential's own file, as its owner would have saved it; None for a lure that is no
+    file of its own: an account, or a key whose secret this manager was not given."""
+    if kind == "aws_key" and lure.get("secret_access_key"):
+        return "AWS credentials", "aws-credentials"
+    if kind == "azure_app" and lure.get("client_secret"):
+        return "Azure application secret", "azure.env"
+    if kind == "gcp_key" and lure.get("key_json"):
+        name = re.sub(r"[^a-z0-9-]", "", lure.get("client_email", "").partition("@")[0].lower()) or "service-account"
+        return "Google Cloud service account key", f"{name}.json"
+    return None
+
+
 def plant(kind: str, lure: dict) -> str:
     """The text to plant for a log tripwire: a credentials file, environment lines, or the account."""
     if kind == "aws_key":

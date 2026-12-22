@@ -162,11 +162,19 @@ class EnrollmentToken(models.Model):
     exhausted = models.DateTimeField(null=True)  # Audit data only.
     revoked = models.DateTimeField(null=True)  # Audit data only.
     sensor = models.ForeignKey("Sensor", null=True, on_delete=models.SET_NULL)  # Single tokens only.
+    # What its agents start with: the client's `plan`, `nothing`, or the `manifest` given with the token.
+    start = models.CharField(max_length=8, choices=[(s, s.title()) for s in ("plan", "nothing", "manifest")],
+                             default="plan")
+    manifest = models.JSONField(null=True)  # For `manifest`; its site and sensor are filled in at enrolment.
+    group = models.SlugField(default="agent")  # The group its agents join (Sensor.group).
 
     class Meta:
         constraints = [
             models.CheckConstraint(condition=models.Q(max_uses__gte=1, max_uses__lte=1000),
                                    name="enrollmenttoken_max_uses_range"),
+            models.CheckConstraint(condition=models.Q(start__in=("plan", "nothing"), manifest__isnull=True)
+                                   | models.Q(start="manifest", manifest__isnull=False),
+                                   name="enrollmenttoken_start_matches_manifest"),
             models.CheckConstraint(condition=models.Q(uses__gte=0, uses__lte=models.F("max_uses")),
                                    name="enrollmenttoken_uses_range"),
             models.CheckConstraint(condition=models.Q(kind="single", max_uses=1)

@@ -135,3 +135,19 @@ test("reducer: only legal transitions move the state", () => {
   expect(failed).toEqual({ kind: "failed", message: "x" });
   expect(agentReducer(failed, { type: "submit" })).toEqual({ kind: "issuing" });
 });
+
+test("an agent can start with nothing or with a manifest, and join a group", async () => {
+  const { calls } = mount(() => json(201, TOKEN));
+  fireEvent.change(screen.getByLabelText("Starts with"), { target: { value: "manifest" } });
+  const generate = screen.getByRole("button", { name: "Generate install command" }) as HTMLButtonElement;
+  expect(generate.disabled).toBe(true); // No manifest yet.
+  fireEvent.change(screen.getByLabelText("Manifest (YAML)"), { target: { value: "listeners: []" } });
+  fireEvent.change(screen.getByLabelText("Group"), { target: { value: "databases" } });
+  expect(generate.disabled).toBe(false);
+  fireEvent.change(screen.getByLabelText("Starts with"), { target: { value: "nothing" } });
+  fireEvent.click(generate);
+  await screen.findByDisplayValue(INSTALL.linux);
+  expect(calls.find((c) => c.method === "POST")!.body).toEqual({ site: "hq", start: "nothing", group: "databases" });
+  // There is no decoy to request, so it does not ask for one.
+  expect(screen.queryByText("/finance/payroll")).toBeNull();
+});

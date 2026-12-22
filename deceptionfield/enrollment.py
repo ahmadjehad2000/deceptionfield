@@ -7,8 +7,10 @@ import secrets
 import unicodedata
 from datetime import timedelta
 
+import yaml
 from django.db import transaction
 from django.utils import timezone
+from pydantic import ValidationError
 
 from . import audit, deploykit, services, tenancy
 from .models import EnrollmentToken, Organization, Sensor, Site
@@ -115,10 +117,39 @@ def site_name(client_slug: str, site: str, reserve: int = 0) -> str:
     return f"{client_slug[:keep].rstrip('-')}-{tag}-{site}"
 
 
-def issue(actor, client_slug, site, kind="single", max_uses=None, days=None):
-    """Return the raw token for `site` (created when absent) of a client; client admin or MSSP admin."""
+STARTS = ("plan", "nothing", "manifest")
+
+
+def _template(start, source, site):
+    """The manifest a token starts its agents with, checked now, so a bad one is refused to the person who wrote it and
+    not to the agent; None for the other starts."""
+    if (start == "manifest") != bool(source):
+        raise ValueError("Give a manifest with start \"manifest\", and only then")
+    if start not in STARTS:
+        raise ValueError("An agent starts with the plan, nothing or a manifest")
+    if not source:
+        return None
+    if len(source) > 128000:
+        raise ValueError("Manifest exceeds 128 KB")
+    try:
+        data = yaml.safe_load(source)
+    except yaml.YAMLError:
+        raise ValueError("The manifest is not valid YAML") from None
+    if not isinstance(data, dict):
+        raise ValueError("The manifest is not a YAML mapping")
+    try:
+        return services.authored({"schema_version": 1, **data, "site": site, "sensor": "agent"})
+    except ValidationError as error:
+        first = error.errors()[0]
+        raise ValueError(f"The manifest is refused at {'.'.join(map(str, first['loc'])) or 'its top'}: {first['msg']}") from None
+
+
+def issue(actor, client_slug, site, kind="single", max_uses=None, days=None, start="plan", manifest=None, group="agent"):
+    """Return the raw token for `site` (created when absent) of a client; client admin or MSSP admin. Its agents join
+    `group` and start with the client's plan, with nothing, or with `manifest` (YAML)."""
     max_uses, days = _limits(kind, max_uses, days)
     site_name_ = site_name(client_slug, site)
+    template = _template(start, manifest, site_name_)
     with transaction.atomic():
         # Serializes with deployments, so a repeated request sees the site the first one created.
         Organization.objects.select_for_update().get(pk=tenancy._organization().pk)
@@ -132,10 +163,11 @@ def issue(actor, client_slug, site, kind="single", max_uses=None, days=None):
             row_site = existing
         raw = PREFIX + secrets.token_urlsafe(32)
         row = EnrollmentToken.objects.create(site=row_site, digest=services.digest(raw), created_by=actor,
-                                             kind=kind, max_uses=max_uses,
+                                             kind=kind, max_uses=max_uses, start=start, manifest=template, group=group,
                                              expires=timezone.now() + timedelta(days=days))
         audit.record(tenancy._label(actor), "enrollment.issue", client=client, target_type="enrollment",
-                     target_id=row.pk, detail={"site": site_name_, "kind": kind, "max_uses": max_uses})
+                     target_id=row.pk, detail={"site": site_name_, "kind": kind, "max_uses": max_uses, "start": start,
+                                               "group": group})
     return {"token": raw, "site": site_name_, "expires": row.expires, "kind": kind, "max_uses": max_uses}
 
 
@@ -168,7 +200,7 @@ def list_tokens(actor, client_slug):
     now = timezone.now()
     rows = EnrollmentToken.objects.filter(site__client=client).select_related("site").order_by("-pk")
     return [{"id": row.pk, "site": row.site_id, "created": row.created, "expires": row.expires, "used": row.used,
-             "sensor": row.sensor_id, "kind": row.kind, "uses": row.uses, "max_uses": row.max_uses,
+             "sensor": row.sensor_id, "start": row.start, "group": row.group, "kind": row.kind, "uses": row.uses, "max_uses": row.max_uses,
              "state": "expired" if row.state in LIVE and row.expires <= now else row.state} for row in rows]
 
 
@@ -204,7 +236,9 @@ def _sensor_name(hostname):
 
 
 def redeem(raw_token, hostname, agent):
-    """Return (sensor, raw credential): claim the token and create the agent's sensor with the client's plan."""
+    """Return (sensor, raw credential): claim the token and create the agent's sensor with what the token starts it
+    with. One that starts with nothing or with its own manifest never gets the plan's files behind anyone's back
+    (Sensor.endpoint_placement is already `placed`); an item aimed at it still reaches it."""
     with transaction.atomic():
         # Claim first, so bogus tokens never wait on the global lock; a failure below releases the claim.
         row = claim(raw_token)
@@ -212,10 +246,17 @@ def redeem(raw_token, hostname, agent):
         Organization.objects.select_for_update().get(pk=tenancy._organization().pk)
         site = row.site
         name = _sensor_name(hostname)
-        credential = services.enroll(site.pk, name, "agent")
-        endpoint = deploykit.FILE_DECOY in agent.get("capabilities", [])
-        sensor = services.change(name, "apply", "agent",
-                                 manifest=deploykit._manifest(site.client, site.pk, name, endpoint=endpoint))
+        credential = services.enroll(site.pk, name, row.group)
+        if row.start == "plan":
+            endpoint = deploykit.FILE_DECOY in agent.get("capabilities", [])
+            sensor = services.change(name, "apply", "agent", manifest=deploykit._manifest(
+                site.client, site.pk, name, endpoint=endpoint, group=row.group))
+        else:
+            Sensor.objects.filter(pk=name).update(endpoint_placement="placed")
+            if row.start == "manifest":
+                services.change(name, "apply", "agent",
+                                manifest=services.validate_manifest({**row.manifest, "site": site.pk, "sensor": name}))
+            sensor = Sensor.objects.get(pk=name)
         if row.kind == "single":  # A fleet token enrols many sensors; each names its token in the audit.
             row.sensor = sensor
             row.save(update_fields=["sensor"])

@@ -9,6 +9,7 @@ import { CANARY_STATE, CANARY_STATE_TONE, CONNECTOR_TYPE, siteName } from "../..
 import { exactTime, Time } from "../../time";
 import { useLoad } from "../../useLoad";
 import { bodyOf, EMPTY, FORM, HAS_FORM, KIND, KIND_FIELDS, KIND_GROUPS, KIND_HELP, problemOf, READER, withKind, type Draft, type FieldSpec } from "./canaryKinds";
+import { PlaceToken } from "./PlaceToken";
 import { AdKitDownloads, FileToken, Plant } from "./Tripwires";
 
 export { withKind, type Draft };
@@ -277,6 +278,7 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
                         <td colSpan={8}>
                           <Plant token={t} />
                           <FileToken token={t} />
+                          <PlaceToken slug={slug} token={t} onPlaced={list.reload} />
                           {t.kind === "ad_user" && <AdKitDownloads token={t} />}
                         </td>
                       </tr>

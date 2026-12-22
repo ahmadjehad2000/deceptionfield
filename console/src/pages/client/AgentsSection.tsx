@@ -8,6 +8,7 @@ import { exactTime, Time } from "../../time";
 import { useLoad, type Loaded } from "../../useLoad";
 import { Link } from "react-router-dom";
 import { agentPath } from "../agent/AgentPage";
+import { AgentGroup } from "./AgentGroup";
 import { AgentUpdates } from "./AgentUpdates";
 
 const KIND = { single: "Single", fleet: "Fleet" } as const;
@@ -107,7 +108,7 @@ export function AgentsSection({
           <Table label="Agents">
             <thead>
               <tr>
-                <th>Name</th><th>Site</th><th>OS</th><th>Version</th><th>Capabilities</th><th>State</th><th>Last seen</th>
+                <th>Name</th><th>Site</th><th>Group</th><th>OS</th><th>Version</th><th>Capabilities</th><th>State</th><th>Last seen</th>
                 {canAct && <th><span className="sr">Actions</span></th>}
               </tr>
             </thead>
@@ -116,6 +117,7 @@ export function AgentsSection({
                 <tr key={s.name}>
                   <td><Link to={agentPath(s.client, s.name)}>{s.name}</Link></td>
                   <td>{siteName(s.site, slug)}</td>
+                  <td>{canAct ? <AgentGroup agent={s} onSaved={reloadSensors} /> : s.group}</td>
                   <td className="nowrap">{s.agent ? `${s.agent.os}/${s.agent.arch}` : ""}</td>
                   <td className="nowrap">{s.agent?.version ?? ""}</td>
                   <td>{s.agent?.capabilities.map(capability).filter((c, n, all) => all.indexOf(c) === n).join(", ") ?? ""}</td>
@@ -143,7 +145,7 @@ export function AgentsSection({
             (tokens.result.data.length ? (
               <Table label="Enrolment tokens">
                 <thead>
-                  <tr><th>Site</th><th>Kind</th><th className="num">Uses</th><th>State</th><th>Created</th><th>Expires</th><th>Sensor</th><th><span className="sr">Actions</span></th></tr>
+                  <tr><th>Site</th><th>Kind</th><th className="num">Uses</th><th>Starts with</th><th>State</th><th>Created</th><th>Expires</th><th>Sensor</th><th><span className="sr">Actions</span></th></tr>
                 </thead>
                 <tbody>
                   {tokens.result.data.map((t) => (
@@ -151,6 +153,7 @@ export function AgentsSection({
                       <td>{siteName(t.site, slug)}</td>
                       <td>{KIND[t.kind] ?? t.kind}</td>
                       <td className="num">{t.uses} / {t.max_uses}</td>
+                      <td>{t.start === "nothing" ? "Nothing" : t.start === "manifest" ? "Its own manifest" : "The plan"}{t.group && t.group !== "agent" && <span className="sub">group {t.group}</span>}</td>
                       <td><StateBadge state={t.state} labels={TOKEN_STATE} tones={TOKEN_STATE_TONE} /></td>
                       <td className="fit"><Time at={t.created} /></td>
                       <td className="fit"><Time at={t.expires} /></td>

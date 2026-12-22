@@ -5,6 +5,7 @@ import { CopyBox } from "../../components/CopyBox";
 import { Field } from "../../components/Field";
 import { useStepFocus } from "../setup/stepKit";
 import type { Placed } from "./KitStep";
+import { PLAN_START, StartFields, startBody, startProblem } from "./StartFields";
 import { startTrip } from "./trip";
 import { apiMessage } from "./words";
 
@@ -89,6 +90,8 @@ function Commands({ install }: { install: Install }) {
 export function AgentKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: string; tryPath: string | null; onPlaced: (p: Placed) => void; onNext: () => void; onBack: () => void }) {
   const [state, dispatch] = useReducer(agentReducer, { kind: "site" });
   const [site, setSite] = useState("hq");
+  const [start, setStart] = useState(PLAN_START);
+  const startWrong = startProblem(start);
   const { heading, root, problem } = useStepFocus();
   // The heading changes when the state does, and the button that had focus is gone: move focus to the new heading.
   useEffect(() => {
@@ -105,7 +108,7 @@ export function AgentKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: st
     dispatch({ type: "submit" });
     const since = new Date().toISOString();
     try {
-      const token = await api<EnrollmentToken>("POST", `/clients/${encodeURIComponent(slug)}/enrollment-tokens`, { site });
+      const token = await api<EnrollmentToken>("POST", `/clients/${encodeURIComponent(slug)}/enrollment-tokens`, { site, ...startBody(start) });
       dispatch({ type: "resolved", token });
       if (token.install) {
         startTrip(slug, since);
@@ -124,7 +127,8 @@ export function AgentKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: st
         <p>Site <strong>{state.token.site}</strong>.</p>
         <Commands install={state.token.install} />
         <p role="alert" className="fail">The command works once and expires in 24 hours. It is shown only now.</p>
-        {tryPath && <p>Then request <code>{tryPath}</code> on the agent host. The next step waits for it.</p>}
+        {start.with !== "plan" && <p>It starts with {start.with === "nothing" ? "no decoys, so there is nothing to trip yet" : "the manifest you gave"}. You can finish setup without the trip test.</p>}
+        {tryPath && start.with === "plan" && <p>Then request <code>{tryPath}</code> on the agent host. The next step waits for it.</p>}
         <div className="actions">
           <button type="button" onClick={onNext}>Continue to trip test</button>
         </div>
@@ -150,10 +154,12 @@ export function AgentKit({ slug, tryPath, onPlaced, onNext, onBack }: { slug: st
       <Field label="Site name" hint={`The site will be named ${slug}-${site || "…"}.`} error={site ? problemWith(site) ?? undefined : undefined}>
         {(id) => <input id={id} value={site} disabled={issuing} onChange={(e) => setSite(e.target.value.toLowerCase())} autoComplete="off" spellCheck={false} />}
       </Field>
+      <StartFields start={start} disabled={issuing} onChange={setStart} />
+      {startWrong && start.group && <p className="fail" role="alert">{startWrong}</p>}
       {state.kind === "failed" && <p role="alert" className="fail" tabIndex={-1} data-problem>{state.message}</p>}
       <div className="actions">
         <button type="button" onClick={onBack} disabled={issuing}>Back</button>
-        <button type="button" className="primary" onClick={issue} disabled={issuing || !!problemWith(site)}>Generate install command</button>
+        <button type="button" className="primary" onClick={issue} disabled={issuing || !!problemWith(site) || !!startWrong}>Generate install command</button>
       </div>
     </div>
   );

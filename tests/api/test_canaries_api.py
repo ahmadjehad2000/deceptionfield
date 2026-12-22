@@ -128,7 +128,7 @@ def test_ai_kinds_keep_the_roles_and_the_client_boundary(tenants, kind, form):
     assert [item["id"] for item in listed] == [own.pk] and other.ident not in str(listed)
     assert admin.get("/api/v1/clients/b/canaries").status_code == 404
     for action in ("disable", "decoy-file"):
-        assert admin.post(f"/api/v1/canaries/{other.pk}/{action}").status_code == 404
+        assert admin.post(f"/api/v1/canaries/{other.pk}/{action}", content_type="application/json").status_code == 404
     assert CanaryToken.objects.get(pk=other.pk).state == "active"
 
 
@@ -155,15 +155,15 @@ def test_a_lure_is_placed_as_an_endpoint_decoy_file_once(tenants):
     file_sensor("retired-agent", retire=True)
     key = create(admin, kind="llm_key").json()
     card = create(admin, kind="agent_card").json()
-    assert http(tenants.users["viewer_a"]).post(f"/api/v1/canaries/{key['id']}/decoy-file").status_code == 403
-    placed = http(admin).post(f"/api/v1/canaries/{key['id']}/decoy-file")
+    assert http(tenants.users["viewer_a"]).post(f"/api/v1/canaries/{key['id']}/decoy-file", content_type="application/json").status_code == 403
+    placed = http(admin).post(f"/api/v1/canaries/{key['id']}/decoy-file", content_type="application/json")
     assert placed.status_code == 201, placed.content
     plan = http(admin).get("/api/v1/clients/a/plan").json()
     item = next(item for item in plan["items"] if item["id"] == placed.json()["id"])
     assert (item["surface"], item["filename"], item["audience"]) == ("endpoint", "prod.env", "restricted")
     assert key["lure"]["api_key"] in item["text"] and key["trigger"] in item["text"] and plan["saved"]
-    assert http(admin).post(f"/api/v1/canaries/{key['id']}/decoy-file").status_code == 422  # Already in the plan.
-    assert http(admin).post(f"/api/v1/canaries/{card['id']}/decoy-file").status_code == 422  # Not a file.
+    assert http(admin).post(f"/api/v1/canaries/{key['id']}/decoy-file", content_type="application/json").status_code == 422  # Already in the plan.
+    assert http(admin).post(f"/api/v1/canaries/{card['id']}/decoy-file", content_type="application/json").status_code == 422  # Not a file.
     assert len(http(admin).get("/api/v1/clients/a/plan").json()["items"]) == len(plan["items"])
     # An agent that had placed its files gets this one; a retired one does not.
     manifest = desired("placed-agent")
@@ -180,6 +180,6 @@ def test_a_lure_is_placed_as_an_endpoint_decoy_file_once(tenants):
     assert item["id"] not in [row["id"] for row in http(admin).get("/api/v1/clients/a/plan").json()["items"]]
     assert desired("placed-agent")["assets"] == {} and desired("placed-agent")["placements"] == []
     with override_settings(CANARY_BASE_URL=None):  # No public_url either: the request address is not a base.
-        refused = http(admin).post(f"/api/v1/canaries/{key['id']}/decoy-file")
+        refused = http(admin).post(f"/api/v1/canaries/{key['id']}/decoy-file", content_type="application/json")
     assert refused.status_code == 422 and "DF_CANARY_BASE_URL" in refused.json()["detail"]
     assert item["id"] not in [row["id"] for row in http(admin).get("/api/v1/clients/a/plan").json()["items"]]

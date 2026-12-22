@@ -112,6 +112,15 @@ export interface FileItem extends PlanItemBase {
   location: FileLocation;
   /** A breadcrumb: the decoy this file leads to. Each agent's copy has its own password. */
   breadcrumb?: Breadcrumb;
+  /** The agents it goes on: those named, or those of a group. Every agent when neither is set. */
+  sensors?: string[];
+  groups?: string[];
+  /** Whose profiles an edit goes in; everyone's when not set. */
+  accounts?: Accounts;
+}
+export interface Accounts {
+  only?: string[];
+  skip?: string[];
 }
 
 export type BreadcrumbKind = "filezilla" | "mysql" | "smb" | "git" | "redis" | "rdp" | "ssh-config" | "history" | "putty" | "winscp";
@@ -260,6 +269,8 @@ export interface EnrollmentTokenRow {
   uses: number;
   max_uses: number;
   state: TokenState;
+  start?: "plan" | "nothing" | "manifest";
+  group?: string;
 }
 
 export type CanaryKind = "url" | "dns" | "aws_key" | "azure_app" | "gcp_key" | "entra_user" | "ad_user" | "mcp_server" | "llm_key" | "ai_doc" | "agent_card"
@@ -292,6 +303,10 @@ export interface Canary {
   /** What to plant for a log kind or an AI-agent kind: the stored fields plus `plant`, `note` (when it holds a bait secret) and, for
    *  an AD account, `ingest_url`. {} for URL and DNS tokens. */
   lure: Record<string, string>;
+  /** The file name its lure gets on an agent; null when it is not a file. */
+  file?: string | null;
+  /** Whether the client's plan has that file. */
+  placed?: boolean;
   created: string;
   disabled_at: string | null;
   hits: number;

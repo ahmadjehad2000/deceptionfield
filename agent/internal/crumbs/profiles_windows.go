@@ -47,9 +47,20 @@ func Profiles() []Profile {
 		if st, err := os.Stat(home); err != nil || !st.IsDir() {
 			continue
 		}
-		out = append(out, Profile{Home: home, UID: -1, GID: -1, SID: sid})
+		out = append(out, Profile{Name: accountName(sid, home), Home: home, UID: -1, GID: -1, SID: sid})
 	}
 	return out
+}
+
+// accountName is the user's own name; the profile folder's when Windows does
+// not know the SID any more (a removed domain account).
+func accountName(sid, home string) string {
+	if parsed, err := syscall.StringToSid(sid); err == nil {
+		if account, _, _, err := parsed.LookupAccount(""); err == nil && account != "" {
+			return account
+		}
+	}
+	return filepath.Base(home)
 }
 
 func profilePath(list syscall.Handle, sid string) string {

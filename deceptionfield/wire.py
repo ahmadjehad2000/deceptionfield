@@ -13,7 +13,7 @@ from ipaddress import IPv4Address, IPv6Address
 from pydantic import AwareDatetime, Field, ValidationError, model_validator
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
-from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
+from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
                         SERVICE_PROTOCOLS, TARPIT, Batch, Contract, Name, RuntimeProfile, Short)
 from . import agentupdate, capture, config, deploykit, enrollment, persona, uploads
 from . import packets as pcap
@@ -257,8 +257,9 @@ def for_capabilities(manifest, capabilities):
         """A profile edit goes only to an agent that makes it."""
         if row.get("file_location") != "profile":
             return True
-        return PROFILE_EDIT in capabilities and (row.get("edit") not in REGISTRY_EDITS
-                                                  or PROFILE_REGISTRY in capabilities)
+        # An agent that cannot tell accounts apart would edit everyone's profile: it is not sent such an edit at all.
+        return PROFILE_EDIT in capabilities and (not row.get("accounts") or PROFILE_ACCOUNTS in capabilities) and (
+            row.get("edit") not in REGISTRY_EDITS or PROFILE_REGISTRY in capabilities)
     def held(row):
         """A tarpit goes only to an agent that holds one; any other serves the listener as usual."""
         return row if TARPIT in capabilities or not row.get("tarpit") else {k: v for k, v in row.items() if k != "tarpit"}

@@ -31,7 +31,7 @@ func Profiles() []Profile {
 		if !ok || sys.Uid < 500 {
 			continue
 		}
-		out = append(out, Profile{Home: home, UID: int(sys.Uid), GID: int(sys.Gid)})
+		out = append(out, Profile{Name: name, Home: home, UID: int(sys.Uid), GID: int(sys.Gid)})
 	}
 	return out
 }

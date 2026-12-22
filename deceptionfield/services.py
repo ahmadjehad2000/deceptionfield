@@ -29,7 +29,12 @@ BANNERS = {
 def parse_manifest(source):
     if len(source) > 128000:
         raise ValueError("Manifest exceeds 128 KB")
-    manifest = validate_manifest(yaml.safe_load(source))
+    return authored(yaml.safe_load(source))
+
+
+def authored(data):
+    """A manifest a person wrote, as validate_manifest stores it, with what the agent would ignore refused."""
+    manifest = validate_manifest(data)
     for row in manifest["listeners"]:
         form, says = BANNERS.get(row["protocol"], (None, ""))
         if form and row["banner"] and not form.fullmatch(row["banner"]):
@@ -50,7 +55,7 @@ def validate_manifest(data):
                 del listener[key]
     for item in manifest["placements"]:
         # File fields only on file placements, so a network placement keeps its original form and digest.
-        for key in ("distribution", "path", "file_name", "file_location"):
+        for key in ("distribution", "path", "file_name", "file_location", "accounts"):
             if item[key] is None:
                 del item[key]
     return manifest
