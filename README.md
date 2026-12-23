@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h1 align="center">Catch the intruder who is already inside</h1>
+<h1 align="center">Catch the intruder</h1>
 
 <p align="center">
   Plant fake servers, files and passwords that nobody has a reason to touch.<br>
