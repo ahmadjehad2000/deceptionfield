@@ -41,6 +41,19 @@ A sensor whose key the manager refuses (HTTP 403) stops its decoys and logs it o
 - Turn it off with **Look for new versions** (`updates.check`), or in `manager.toml` with `[updates]` and `check = false`.
 - The console does not upgrade by itself: it would need control of Docker on the host, and so would whoever got into the console.
 
+### Upgrade
+
+Read what is new in the [changelog](../CHANGELOG.md), back up, set `DF_VERSION` in `~/deceptionfield/.env`, then:
+
+```sh
+cd ~/deceptionfield
+docker compose pull
+docker compose run --rm manager --config /config/manager.toml migrate
+docker compose up -d
+```
+
+Agents follow by themselves. From 0.2.3, read [Upgrading from 0.2.3](../CHANGELOG.md#upgrading-from-023) first: accounts need a second factor, and those agents are replaced once by hand.
+
 ## Install health
 
 **Settings, Health and backups** shows, for MSSP admins:
