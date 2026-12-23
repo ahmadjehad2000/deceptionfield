@@ -972,9 +972,14 @@ export interface Identity {
   windows_name?: string;
   linux_name?: string;
   domain?: string;
+  os?: string;
 }
 export interface Identities {
   supported: boolean;
+  /** Whether the agent takes an identity's `os`. */
+  systems?: boolean;
+  /** How many listeners one agent may have. */
+  listeners_max?: number;
   per_address: boolean;
   /** The listeners an identity can name. */
   listeners: string[];
@@ -988,6 +993,8 @@ export interface Identities {
 export interface Persona {
   domain: string;
   domain_set: boolean;
+  /** A placeholder such as DEFAULT, which no real network is called. */
+  domain_generic?: boolean;
   sensors: { sensor: string; persona: Record<string, string> | null }[];
 }
 

@@ -34,7 +34,8 @@ COPY --from=agent /build/agent-dist ./deceptionfield/static/agent
 COPY examples ./examples
 COPY LICENSE /opt/app/LICENSE
 RUN uv sync --locked --no-dev --no-editable && useradd --uid 10001 --create-home rf
-ENV PATH="/opt/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1
+ARG DF_BUILD=""
+ENV PATH="/opt/app/.venv/bin:$PATH" PYTHONDONTWRITEBYTECODE=1 DF_BUILD=$DF_BUILD
 USER rf
 WORKDIR /home/rf
 ENTRYPOINT ["deceptionfield"]

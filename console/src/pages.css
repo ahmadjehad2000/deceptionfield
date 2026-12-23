@@ -222,3 +222,5 @@ header nav a.group::before { content: ""; position: absolute; inset-inline-start
 .page .strip.update .token { max-width: none; }
 .page .account-page .titlebar .lede { margin: 0; }
 @media (max-width: 40rem) { .page .strip.update { grid-template-columns: minmax(0, 1fr); } }
+/* Many short check boxes: an agent can have 128 decoys. */
+.page .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0 1rem; }

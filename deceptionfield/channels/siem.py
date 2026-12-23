@@ -78,6 +78,8 @@ def cef(body: dict) -> str:
         fields |= {"suser": actor.get("user"), "sproc": actor.get("process"), "spid": actor.get("pid")}
         if body.get("placement"):
             fields |= {"cs4Label": "placement", "cs4": body["placement"]}
+        if body.get("decoy", {}).get("file"):
+            fields |= {"fname": body["decoy"]["file"]}
         if planted:
             fields |= {"cs2Label": "stolenFrom", "cs2": planted["sensor"]}
         if token:

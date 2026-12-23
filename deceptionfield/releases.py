@@ -2,7 +2,8 @@
 
 The worker asks GitHub for this project's releases once a day, because the manager has no route to the internet; the
 manager reads the row it leaves. The request is the same from every install: it names no version and carries nothing
-about this one, though GitHub sees the address it comes from. `updates.check` turns it off.
+about this one, though GitHub sees the address it comes from. `updates.check` turns it off, and
+`updates.url` asks a copy of GitHub's answer on your own network instead.
 
 Nothing of the answer is shown as it came. A tag counts only when it reads as a version (agentupdate.parse), and the
 link to its notes is made here. Releases are ranked here too: GitHub's "latest" is whichever release was not marked a
@@ -55,10 +56,14 @@ def newest(rows, running: str) -> dict | None:
     return {"tag": tag, "published": published if published and timezone.is_aware(published) else None}
 
 
+def _who() -> str:
+    return "The mirror" if config.value("updates.url") else "GitHub"
+
+
 def _ask(client) -> list:
-    with client.stream("GET", URL, headers=HEADERS) as response:
+    with client.stream("GET", config.value("updates.url") or URL, headers=HEADERS) as response:
         if response.status_code != 200:
-            raise ValueError(f"GitHub answered {response.status_code}")
+            raise ValueError(f"{_who()} answered {response.status_code}")
         body = bytearray()
         for chunk in response.iter_bytes():
             body += chunk
@@ -91,7 +96,7 @@ def tick(now, client=None) -> bool:
             due=now + EVERY + timedelta(minutes=random.randint(-30, 30)))
     except httpx.HTTPError as error:
         log.info("the check for a newer release got no answer: %s", type(error).__name__)
-        ReleaseCheck.objects.filter(pk=row.pk).update(error="GitHub could not be reached")
+        ReleaseCheck.objects.filter(pk=row.pk).update(error=f"{_who()} could not be reached")
     except ValueError as error:
         ReleaseCheck.objects.filter(pk=row.pk).update(error=str(error)[:80])
     finally:
@@ -122,7 +127,7 @@ def status() -> dict:
     enabled = bool(config.value("updates.check"))
     row = ReleaseCheck.objects.filter(pk=1).first()
     latest = parse(row.tag) and row.tag if row else None
-    return {"current": upkeep.version(), "known": parse(upkeep.version()) is not None, "enabled": enabled,
+    return {"current": upkeep.version(), "build": upkeep.build(), "known": parse(upkeep.version()) is not None, "enabled": enabled,
             "available": available(), "latest": latest.removeprefix("v") if latest else None,
             "published": row.published if latest else None,
             "notes": f"https://github.com/{PROJECT}/releases/tag/{latest}" if latest else None,

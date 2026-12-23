@@ -20,7 +20,7 @@ What you get:
    systemctl restart wazuh-manager
    ```
 
-3. **Test it**: touch a decoy, then look for rule 110802 to 110812 in the dashboard. To try one line without waiting, paste it into `/var/ossec/bin/wazuh-logtest`.
+3. **Test it**: touch a decoy, then look for rule 110802 to 110813 in the dashboard. To try one line without waiting, paste it into `/var/ossec/bin/wazuh-logtest`.
 
 Without an agent on that host, send syslog instead ([Notifications](notifications.md#channels-and-profile-fields), `framing: newline`). These rules read the JSON file, not CEF.
 
@@ -31,7 +31,7 @@ Without an agent on that host, send syslog instead ([Notifications](notification
 | 110802 to 110805 | 5, 8, 12, 14 | An incident opened or got worse: low, medium, high, critical |
 | 110810 | 15 | A planted password was used. Names the host it was stolen from |
 | 110811 | 14 | A bait cloud key, application or account was used. Names it by its label |
-| 110812 | 12 | Someone opened or changed a decoy file. Names the user and the program |
+| 110812, 110813 | 12 | Someone opened or changed a decoy file. Names the user and the program, and with 110813 the file |
 | 110801 | 4 | The same incident again |
 | 110851, 110852 | 8, 12 | A sensor, decoy, capture or destination is late, or has failed |
 | 110850 | 3 | It works again |

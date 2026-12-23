@@ -16,6 +16,9 @@ import (
 // per_address and a listener's listen_on.
 const IdentitiesCapability = "identities"
 
+// SystemsCapability says it takes the system of an identity too.
+const SystemsCapability = "identity-os"
+
 // identities are the servers one agent pretends to be. Without any, every
 // decoy of the agent says it is the engine's persona. An identity is a
 // persona of its own for the addresses and listeners it names; perAddress
@@ -52,7 +55,7 @@ func (s *identities) set(base *Persona, m *wire.Manifest) {
 		linux[row.LinuxName] = row.LinuxName != ""
 	}
 	for _, row := range m.Identities {
-		p := s.make("identity/"+row.ID, row.Domain)
+		p := s.make("identity/"+row.ID, row.Domain, row.OS)
 		host, name := p.Host, p.Linux
 		for n := 1; windows[host]; n++ {
 			host = numbered(p.Host, n)
@@ -66,6 +69,9 @@ func (s *identities) set(base *Persona, m *wire.Manifest) {
 		if row.LinuxName != "" {
 			name = row.LinuxName
 		}
+		if p.windows() && row.LinuxName == "" {
+			name = strings.ToLower(host)
+		}
 		windows[host], linux[name] = true, true
 		s.list = append(s.list, identity{row, p.named(host, name)})
 	}
@@ -73,15 +79,15 @@ func (s *identities) set(base *Persona, m *wire.Manifest) {
 
 // make draws the persona of one use; the same for as long as the engine's own
 // stays, so nothing it claims (its last sign-in, its uptime) moves.
-func (s *identities) make(use, domain string) *Persona {
+func (s *identities) make(use, domain, os string) *Persona {
 	if domain == "" {
 		domain = s.base.Domain
 	}
-	key := use + "|" + domain
+	key := use + "|" + domain + "|" + os
 	if p := s.made[key]; p != nil {
 		return p
 	}
-	p := NewPersona(SeedFrom(fmt.Sprintf("%d/%s", s.base.Seed, use)), domain, time.Now())
+	p := newPersonaOf(SeedFrom(fmt.Sprintf("%d/%s", s.base.Seed, use)), domain, os, time.Now())
 	p.own = true
 	if s.made == nil || len(s.made) >= keepMax {
 		s.made = map[string]*Persona{}
@@ -146,7 +152,7 @@ func (s *identities) of(listener string, at netip.Addr) *Persona {
 // address's last number, as many networks name their servers, so no two of a
 // subnet are alike.
 func (s *identities) address(at netip.Addr) *Persona {
-	p := s.make("address/"+at.String(), "")
+	p := s.make("address/"+at.String(), "", "")
 	raw := at.AsSlice()
 	last := int(raw[len(raw)-1])
 	return p.named(numbered(p.Host, last), numbered(p.Linux, last))

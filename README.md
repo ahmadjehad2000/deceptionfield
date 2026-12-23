@@ -10,7 +10,7 @@
   Fake file servers, databases, model servers and credentials across every client you look after. The first touch is an incident that names the account, the machine and the tool behind it.
 </p>
 
-<p align="center">
+<p align="center">
   <a href="https://github.com/ahmadjehad2000/deceptionfield/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/ahmadjehad2000/deceptionfield?include_prereleases&sort=semver"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <img alt="Multi-tenant" src="https://img.shields.io/badge/multi--tenant-MSSP%20ready-success">

@@ -84,13 +84,27 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - **Bait an agent cannot take off at the moment stays on its record** and is taken off when it can. The record was dropped, and the bait would have stayed in the user's files.
 - The agent's Status tab shows its last automatic update again; the API left it out.
 
+### The second build of 0.2.4
+
+0.2.4 was published a second time, with what its first user found. The version is the same; **Settings, Health and backups, Updates** shows which build you run.
+
+- **A file alert names the person.** Someone who signs in through Google OS Login, LDAP or Active Directory was a number (`900123456`), because the agent reads only `/etc/passwd` by itself. It now asks the host's `getent`.
+- **A file alert names the file**: in its title (*Restricted decoy file opened (payroll.txt)*), in every record (`decoy`: `title`, `file`, `location`), in CEF (`fname`), and in Wazuh (rule 110813). It gave an internal id.
+- **No decoy calls its domain `DEFAULT`.** The first client is named *Default client*, and that became the Windows domain. New installs get a common one until you set yours; one that already claims `DEFAULT` keeps it, and **Decoy identity** says so.
+- **A server on an agent can be given its system** (`os`): Windows Server 2016, 2019 or 2022, Ubuntu, Debian or Rocky. A domain controller could be a Rocky Linux host underneath. Decoys that would show Linux on a Windows server are refused.
+- **A bait key goes in the folder you choose**: *Place on agents* always used the public documents folder.
+- **One agent serves up to 128 decoys**, and 64 servers; it was 32 of each. The agent's page counts them.
+- **An install with no internet can look for new versions** in a copy on its own network (`updates.url`).
+
+**If you run the first build:** back up, `docker compose pull`, `migrate`, `docker compose up -d`. Migration 0060 only keeps the domain your decoys claim. **Replace the agents by hand** ([Upgrade](docs/agent.md#upgrade)): they take an update only when its version is higher. Until then an agent names people by number and draws its servers' systems; the rest works at once. A SIEM rule that matches the exact title of a file finding needs a change.
+
 ### Upgrading from 0.2.4rc2
 
 Nothing your decoys do changes until you set it, except where they answered wrongly. Agents update themselves.
 
 1. **Back up**: `docker compose run --rm backup now`.
 2. **Take the deploy files**: run the new `install.sh` again. It changes nothing of yours, names each file that differs and writes the release's beside it as `FILE.new`. Move your own changes into `compose.override.yaml`, then run it with `DF_UPDATE_FILES=1`.
-3. Set `DF_VERSION=0.2.4` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d`. The migrations are 0057 (health records), 0058 (what an enrolment token starts its agents with) and 0059 (updates, preferences and devices); all can be undone.
+3. Set `DF_VERSION=0.2.4` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d`. The migrations are 0057 (health records), 0058 (what an enrolment token starts its agents with), 0059 (updates, preferences and devices) and 0060 (keeps the domain your decoys claim); all can be undone.
 4. **Agents** follow within a minute, unless updates are off. On each Linux host, once: `sudo deceptionfield-agent service install`. It limits the service and moves the program to a folder of its own. A host that already has bait in users' home folders keeps the right to write there, so that the bait can be taken off again; for new bait of that kind add `--profiles`.
 5. **Parsers and rules in a SIEM.** Records gain `actor`, `planted`, `token`, `repeats` and `finding`, and lines of a new kind, `"schema": "deceptionfield.health/1"`, arrive at every record destination. A rule that matches exact titles may need a change: a planted credential's title now ends with *(stolen from HOST)*, a token's with its label. **Settings, Health and backups** (`health.records`) turns the new lines off.
 6. **MySQL and HL7 decoys answer differently**: MySQL 8 personas ask for `caching_sha2_password`, HL7 acknowledgements carry the present time and the persona's or the banner's names. A test that expects the old answer needs a change.

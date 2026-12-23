@@ -153,6 +153,19 @@ def _credential(obs):
             "cleartext_held": bool(kept.get("secret_enc")), "breadcrumb": _breadcrumb(obs, kept.get("match"))}
 
 
+def decoy_file(obs) -> dict | None:
+    """The decoy file an observation is about: its title, its name and its location (contracts.FileLocation), each
+    when known; None for any other observation. An edit of a profile has no file of its own, so no name."""
+    if not getattr(obs, "placement", None):
+        return None
+    item = placement(obs.revision, obs.placement)
+    if not item.get("file_name"):
+        return None
+    found = {"title": _text(item.get("title")), "file": "" if item.get("edit") else _text(item["file_name"]),
+             "location": _text(item.get("file_location"))}
+    return {key: value for key, value in found.items() if value} or None
+
+
 def planted(obs) -> dict | None:
     """The breadcrumb whose password an observation's sign-in used, as `_breadcrumb` says it."""
     credential = (obs.detail or {}).get("credential") if isinstance(obs.detail, dict) else None

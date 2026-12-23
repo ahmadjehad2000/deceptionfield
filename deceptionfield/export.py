@@ -81,15 +81,16 @@ def record(job):
     """An observation as every record destination gets it. `detail` (what a network decoy kept of the request or
     connection: contracts.Detail, bounded and never a password) is there only when the observation has one. So are
     `actor` (the user, program and process id that touched a decoy file, as the host reported them), `planted` (the
-    breadcrumb whose password was used, and the sensor it was stolen from) and `token` (the label and kind of the
-    canary token or honey account). `finding` is null when the observation raised none."""
+    breadcrumb whose password was used, and the sensor it was stolen from), `token` (the label and kind of the
+    canary token or honey account) and `decoy` (the title, name and location of the decoy file that was touched). `finding` is null when the observation raised none."""
     from . import canaries, evidence
     obs = job.evidence
-    planted, token = evidence.planted(obs), canaries.token_of(obs)
+    planted, token, decoy = evidence.planted(obs), canaries.token_of(obs), evidence.decoy_file(obs)
     if planted:
         planted = {"sensor": planted["host"], **{key: planted[key] for key in ("item", "title", "file") if planted[key]}}
     return {**({"detail": obs.detail} if obs.detail else {}), **_actor(obs.actor),
             **({"planted": planted} if planted else {}), **({"token": token} if token else {}),
+            **({"decoy": decoy} if decoy else {}),
             "id":f"{obs.sensor_id}-{obs.event_id}", "event_id":str(obs.event_id),
             "site":obs.sensor.site_id,"sensor":obs.sensor_id,"revision":obs.revision_id,
             "observed":obs.observed.isoformat(),"ingested":obs.ingested.isoformat(),

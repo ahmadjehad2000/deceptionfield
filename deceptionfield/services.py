@@ -9,7 +9,7 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Sum
 from . import capture, credentials
-from .contracts import CAPABILITIES, HOST_PROTOCOLS, IDENTITIES, STREAM_PROTOCOLS, Manifest
+from .contracts import CAPABILITIES, HOST_PROTOCOLS, IDENTITIES, IDENTITY_OS, LISTENERS_MAX, STREAM_PROTOCOLS, Manifest
 from .incidents import attach, expected_exception, expected_rows
 from .policy import detail_rule, finding_rule, matched_exception
 from .rules import RULES
@@ -151,7 +151,8 @@ def identities_of(sensor):
     agent = report.get("agent") if isinstance(report.get("agent"), dict) else {}
     return {"supported": IDENTITIES in (agent.get("capabilities") or []), "per_address": bool(manifest.get("per_address")),
             "listeners": [row["id"] for row in manifest.get("listeners", []) if row.get("port") is not None],
-            "identities": manifest.get("identities", []), "reported": report.get("identities") or []}
+            "identities": manifest.get("identities", []), "systems": IDENTITY_OS in (agent.get("capabilities") or []),
+            "listeners_max": LISTENERS_MAX, "reported": report.get("identities") or []}
 
 
 @transaction.atomic
@@ -326,14 +327,19 @@ def finding_for(obs):
 
 def titled(rule, obs) -> str:
     """The finding's title: the rule's, and what an analyst asks next. Of a planted password, the host it was read on;
-    of a canary token or honey account, its label. Both are names this install gave, never text the source sent."""
-    from . import breadcrumbs, canaries
+    of a canary token or honey account, its label; of a decoy file, its name. All are names this install gave, never
+    text the source sent."""
+    from . import breadcrumbs, canaries, evidence
     credential = obs.detail.get("credential") if isinstance(obs.detail, dict) else None
     found = breadcrumbs.located(credential.get("match")) if isinstance(credential, dict) else None
     if found:
         note = f"stolen from {found[1]}"
     else:
-        note = "".join(c for c in (canaries.token_of(obs) or {}).get("label", "") if c.isprintable()).strip()
+        note = (canaries.token_of(obs) or {}).get("label", "")
+        if not note:
+            decoy = evidence.decoy_file(obs) or {}
+            note = decoy.get("file") or decoy.get("title") or ""
+        note = "".join(c for c in note if c.isprintable()).strip()
     if not note:
         return rule.title
     room = Finding._meta.get_field("title").max_length - len(rule.title) - 3

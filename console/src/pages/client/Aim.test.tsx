@@ -72,10 +72,11 @@ test("a cloud key's file is placed from its row, and a token that is no file off
   const { rerender } = render(<PlaceToken slug="acme" token={token} onPlaced={placed} />);
   fireEvent.change(screen.getByLabelText("Goes on"), { target: { value: "groups" } });
   fireEvent.click(await screen.findByLabelText("databases"));
+  fireEvent.change(screen.getByLabelText("Folder"), { target: { value: "shared" } });
   fireEvent.click(screen.getByRole("button", { name: "Place on agents" }));
   await vi.waitFor(() => expect(placed).toHaveBeenCalled());
   const post = calls.find((c) => c.method === "POST")!;
-  expect([post.path, post.body]).toEqual(["/canaries/7/decoy-file", { groups: ["databases"] }]);
+  expect([post.path, post.body]).toEqual(["/canaries/7/decoy-file", { groups: ["databases"], location: "shared" }]);
   rerender(<PlaceToken slug="acme" token={{ ...token, placed: true }} onPlaced={placed} />);
   expect(screen.getByText(/is in the decoy plan/)).toBeTruthy();
   rerender(<PlaceToken slug="acme" token={{ ...token, file: null }} onPlaced={placed} />);

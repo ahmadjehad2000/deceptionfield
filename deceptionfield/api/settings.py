@@ -19,6 +19,7 @@ Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,49}$")]
 
 class UpdatesOut(Schema):
     current: str
+    build: str  # The commit the image was built from; "" when it does not say.
     known: bool  # False: a development build, which no release can be compared with.
     enabled: bool
     available: str | None

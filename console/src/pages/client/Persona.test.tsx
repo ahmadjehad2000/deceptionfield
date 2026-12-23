@@ -39,3 +39,15 @@ test("a viewer reads the domain and gets no controls", async () => {
   expect(await screen.findByText("Windows domain: chosen by each sensor.")).toBeTruthy();
   expect(screen.queryByRole("button")).toBeNull();
 });
+
+test("a domain no real network has is said to give the decoys away", async () => {
+  let generic = true;
+  stub((c) => (c.path === "/clients/acme/persona" ? json(200, { domain: generic ? "DEFAULT" : "ACME", domain_set: false, domain_generic: generic, sensors: [] }) : undefined));
+  render(<PersonaSection slug="acme" canAct />);
+  expect(await screen.findByText(/say their domain is DEFAULT.*gives them away.*Type your own/)).toBeTruthy();
+  cleanup();
+  generic = false;
+  render(<PersonaSection slug="acme" canAct />);
+  await screen.findByLabelText("Windows domain");
+  expect(screen.queryByText(/gives them away/)).toBeNull();
+});

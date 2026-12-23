@@ -53,6 +53,7 @@ export function PersonaSection({ slug, canAct }: { slug: string; canAct: boolean
       ) : (
         <p>Windows domain: {p.domain || "chosen by each sensor"}.</p>
       )}
+      {p.domain_generic && <p className="note">These decoys say their domain is {p.domain}. No real network is called that, so it gives them away. {canAct ? "Type your own domain above." : "Ask an administrator to set one."}</p>}
       {error && <p role="alert" className="fail">{error}</p>}
       {p.sensors.length > 0 && (
         <div className="table-wrap">

@@ -235,9 +235,20 @@ func (p *Persona) stream(use string) *draw {
 // NewPersona draws the persona of a seed. domain, when not empty, is the
 // client's NetBIOS domain from the manager; now dates the last sign-in.
 func NewPersona(seed uint64, domain string, now time.Time) *Persona {
+	return newPersonaOf(seed, domain, "", now)
+}
+
+// newPersonaOf is a persona of the system `os` (contracts.SYSTEMS), or of a
+// drawn one without it. Everything else is drawn as it would have been.
+func newPersonaOf(seed uint64, domain, os string, now time.Time) *Persona {
 	d := &draw{}
 	binary.BigEndian.PutUint64(d.state[:8], seed)
 	dist := distros[d.n(len(distros))]
+	for _, one := range distros {
+		if major, _, _ := strings.Cut(one.version, "."); os == one.id+"-"+one.version || os == one.id+"-"+major {
+			dist = one
+		}
+	}
 	p := &Persona{Seed: seed, OS: dist.os, OSID: dist.id, OSVersion: dist.version}
 	p.Kernel = d.pick(dist.kernels)
 	built := now.AddDate(0, 0, -30-d.n(200)).UTC()
@@ -308,8 +319,39 @@ func NewPersona(seed uint64, domain string, now time.Time) *Persona {
 		p.HL7Site = fmt.Sprintf("%s%02d", p.HL7Site, 1+d.n(9))
 	}
 	p.HL7Control = 10000 + d.n(9000000)
+	if w, ok := windowsServers[os]; ok {
+		p.beWindows(w)
+	}
 	return p
 }
+
+type windowsServer struct {
+	name  string
+	build uint16
+}
+
+var windowsServers = map[string]windowsServer{
+	"windows-2016": {"Windows Server 2016 Standard", 14393},
+	"windows-2019": {"Windows Server 2019 Standard", 17763},
+	"windows-2022": {"Windows Server 2022 Standard", 20348},
+}
+
+// beWindows makes the persona a Windows server's. The manager refuses one
+// that also has a decoy only Linux serves (contracts.LINUX_ONLY), so those
+// keep what was drawn.
+func (p *Persona) beWindows(w windowsServer) {
+	p.OS, p.OSID, p.OSVersion, p.WinBuild = w.name, "windows", fmt.Sprintf("10.0.%d", w.build), w.build
+	p.Kernel, p.KernelBuild, p.Issue, p.Motd, p.motdFmt = p.OSVersion, "", "", "", ""
+	p.TTL, p.HTTPServer = 128, "Microsoft-IIS/10.0"
+	p.MySQL, _, _ = strings.Cut(p.MySQL, "-")
+	if strings.HasPrefix(p.MySQL, "10.") { // A MariaDB drawn for Debian.
+		p.MySQL += "-MariaDB"
+	}
+	p.PostgresLong = "PostgreSQL " + p.Postgres + ", compiled by Visual C++ build 1940, 64-bit"
+	p.Linux = strings.ToLower(p.Host) // One machine, one name.
+}
+
+func (p *Persona) windows() bool { return p.OSID == "windows" }
 
 // netbios is name as a NetBIOS name: upper-case letters, digits and hyphens,
 // at most 15 characters.

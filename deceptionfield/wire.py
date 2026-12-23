@@ -13,7 +13,7 @@ from ipaddress import IPv4Address, IPv6Address
 from pydantic import AwareDatetime, Field, ValidationError, model_validator
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
-from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, IDENTITIES, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
+from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, IDENTITIES, IDENTITY_OS, LISTENERS_MAX, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
                         SERVICE_PROTOCOLS, TARPIT, Batch, Contract, Name, RuntimeProfile, Short)
 from . import agentupdate, capture, config, deploykit, enrollment, persona, uploads
 from . import packets as pcap
@@ -46,7 +46,7 @@ class AgentInfo(Contract):
     os: Literal["windows", "linux", "darwin"]
     arch: Literal["amd64", "arm64"]
     mode: Literal["network", "endpoint"]
-    capabilities: list[Name] = Field(max_length=48)
+    capabilities: list[Name] = Field(max_length=96)
 
 
 class _Stated(Contract):
@@ -158,10 +158,10 @@ class Report(Contract):
     ack: AwareDatetime | None
     loss: Loss | None
     gaps: list[Loss] = Field(default_factory=list,max_length=16)
-    listeners: dict[Name, State] = Field(max_length=32)
-    reached: dict[Name, AwareDatetime] = Field(max_length=32)
+    listeners: dict[Name, State] = Field(max_length=LISTENERS_MAX)
+    reached: dict[Name, AwareDatetime] = Field(max_length=LISTENERS_MAX)
     renderer: Literal["disabled","rendered","fallback"] = "disabled"
-    files: dict[Name, FileState] = Field(default_factory=dict, max_length=64)
+    files: dict[Name, FileState] = Field(default_factory=dict, max_length=320)
     watch: WatchState | None = None
     health: Health | None = None
     update: UpdateStatus | None = None
@@ -292,6 +292,8 @@ def for_capabilities(manifest, capabilities):
         return row if TARPIT in capabilities or not row.get("tarpit") else {k: v for k, v in row.items() if k != "tarpit"}
     if IDENTITIES not in capabilities:
         manifest = as_one_server(manifest)
+    elif IDENTITY_OS not in capabilities and any(row.get("os") for row in manifest.get("identities", [])):
+        manifest = {**manifest, "identities": [{k: v for k, v in row.items() if k != "os"} for row in manifest["identities"]]}
     kept = [v4_only(held(row)) for row in manifest["listeners"] if served(row)]
     kept = [row for row in kept if row is not None]
     if kept == manifest["listeners"] and all(placed(row) for row in manifest["placements"]):

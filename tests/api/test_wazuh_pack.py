@@ -82,7 +82,7 @@ def story(tenants, monkeypatch):
             "decoy died": healthlog.record_body(row), "decoy back": healthlog.record_body(back), "heartbeat": beat}
 
 
-EXPECTED = {"file": ("110812", "j.doe touched a decoy file on ws-17 with /usr/bin/less"),
+EXPECTED = {"file": ("110813", "j.doe touched the decoy file payroll.txt on ws-17 with /usr/bin/less"),
             "sign-in": ("110804", "Sign-in tried on a decoy on decoy-0, from "),
             "again": ("110801", "again, Sign-in tried on a decoy"),
             "stolen": ("110810", "a password stolen from ws-17 was used on decoy-2, from "),

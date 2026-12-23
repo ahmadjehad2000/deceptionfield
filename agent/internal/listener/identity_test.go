@@ -342,3 +342,50 @@ func TestTheSMBServerKeepsItsGUID(t *testing.T) {
 		t.Fatal("the GUID is not one per server")
 	}
 }
+
+// The systems the manager offers (contracts.SYSTEMS), each as what it is.
+func TestAnIdentityIsTheSystemItIsGiven(t *testing.T) {
+	for os, want := range map[string]string{"ubuntu-22.04": "Ubuntu 22.04", "ubuntu-24.04": "Ubuntu 24.04", "debian-12": "Debian GNU/Linux 12",
+		"rocky-9": "Rocky Linux 9", "windows-2016": "Windows Server 2016", "windows-2019": "Windows Server 2019", "windows-2022": "Windows Server 2022"} {
+		for i := range 8 { // Whatever would have been drawn.
+			s := identitiesOf(&wire.Manifest{Identities: []wire.Identity{{ID: "dc-" + strconv.Itoa(i), Addresses: []string{"10.0.0.5"}, WindowsName: "DC-01", OS: os}}})
+			p := s.of("ldap", at("10.0.0.5"))
+			if !strings.HasPrefix(p.OS, want) || p.Host != "DC-01" {
+				t.Fatalf("%s is %q called %s", os, p.OS, p.Host)
+			}
+			if !p.windows() {
+				continue
+			}
+			if p.Linux != "dc-01" || p.ttlFor("http") != 128 || p.pgVersion() != p.Postgres {
+				t.Fatalf("one machine, two stories: %s %d %s", p.Linux, p.ttlFor("http"), p.pgVersion())
+			}
+			for _, said := range []string{p.MySQL, p.PostgresLong, p.HTTPServer, p.Kernel, p.Motd, p.Issue} {
+				for _, tell := range []string{"ubuntu", "debian", "linux", "deb12", "rocky"} {
+					if strings.Contains(strings.ToLower(said), tell) {
+						t.Fatalf("a Windows server says %q", said)
+					}
+				}
+			}
+		}
+	}
+	builds := map[uint16]string{14393: "windows-2016", 17763: "windows-2019", 20348: "windows-2022"}
+	for _, build := range winBuilds {
+		if windowsServers[builds[build]].build != build {
+			t.Errorf("no system for Windows build %d", build)
+		}
+	}
+}
+
+// Without a system, everything is drawn as it was before one could be given.
+func TestAnIdentityWithoutASystemIsWhatItWas(t *testing.T) {
+	now := time.Now()
+	for i := range uint64(20) {
+		if a, b := NewPersona(i, "ACME", now), newPersonaOf(i, "ACME", "", now); a.OS != b.OS || a.Host != b.Host || a.MySQL != b.MySQL {
+			t.Fatal("the draw moved")
+		}
+		a, b := NewPersona(i, "ACME", now), newPersonaOf(i, "ACME", "debian-12", now)
+		if a.WinBuild != b.WinBuild && a.OS == b.OS {
+			t.Fatal("the same system, and another draw")
+		}
+	}
+}

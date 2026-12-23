@@ -552,3 +552,32 @@ def test_the_pillow_exception_holds_only_while_it_is_true():
     used = [str(p) for base in (root / "deceptionfield", reportlab) for p in base.rglob("*.py")
             if "ImageMath" in p.read_text("utf-8", errors="replace")]
     assert used == []
+
+
+def test_mssp_022_023_a_file_alert_names_the_person_and_the_file():
+    from deceptionfield import evidence, export, services
+    source = __import__("inspect").getsource
+    assert '"decoy": decoy' in source(export.record) and "evidence.decoy_file" in source(services.titled)
+    assert evidence.decoy_file
+    # Without cgo, os/user reads /etc/passwd only: a build with it, or a lookup without getent, brings the number back.
+    names = _agent("filedecoy/watch_linux.go")
+    assert "ask: getent" in names and "directory.name(uid" in names and '"/usr/bin/getent"' in names
+
+
+def test_mssp_024_027_domain_system_folder_and_size():
+    from deceptionfield import contracts, persona, wire
+    from deceptionfield.api.canaries import PlaceIn
+    assert "DEFAULT" in persona.GENERIC and not persona.GENERIC & set(persona.WORDS)
+    assert "os" in contracts.Identity.model_fields and "IDENTITY_OS not in capabilities" in __import__("inspect").getsource(wire.for_capabilities)
+    assert '"identity-os"' in _agent("listener/identity.go") and "location" in PlaceIn.model_fields
+    # The plan and the report of it have one limit: a report the manager refuses is an agent gone silent.
+    limit = lambda field: next(m.max_length for m in field.metadata if hasattr(m, "max_length"))  # noqa: E731
+    assert {limit(contracts.Manifest.model_fields["listeners"]), limit(wire.Report.model_fields["listeners"]),
+            limit(wire.Report.model_fields["reached"])} == {contracts.LISTENERS_MAX} and contracts.LISTENERS_MAX >= 128
+
+
+def test_a_released_image_says_which_build_it_is():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    assert "DF_BUILD=${{ github.sha }}" in (root / ".github/workflows/release.yml").read_text("utf-8")
+    assert "DF_BUILD=$DF_BUILD" in (root / "Dockerfile").read_text("utf-8")

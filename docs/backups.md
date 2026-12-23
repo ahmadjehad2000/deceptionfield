@@ -36,6 +36,8 @@ A sensor whose key the manager refuses (HTTP 403) stops its decoys and logs it o
 - Once a day the worker asks GitHub (`api.github.com`) for this project's releases. The request is the same from every install and names neither your version nor anything about you; GitHub sees the address it comes from. **Look now** asks within a minute.
 - Release candidates are offered only to an install that runs one, whatever GitHub calls them. A development build is not compared.
 - An install that cannot reach GitHub says when it last could, and nothing else changes.
+- **No internet?** Put a copy of `https://api.github.com/repos/ahmadjehad2000/deceptionfield/releases` on a web server of your own, refresh it as you like, and give its address under **Where to look for new versions** (`updates.url`, or `[updates]` with `url` in `manager.toml`).
+- The **build** beside the version is the commit the image was made from. Two builds of one version differ in it, and only in it: the daily look compares versions, so it does not announce a rebuilt one.
 - Turn it off with **Look for new versions** (`updates.check`), or in `manager.toml` with `[updates]` and `check = false`.
 - The console does not upgrade by itself: it would need control of Docker on the host, and so would whoever got into the console.
 

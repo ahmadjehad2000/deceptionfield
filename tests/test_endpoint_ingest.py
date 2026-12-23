@@ -54,7 +54,7 @@ def test_read_of_a_restricted_file_raises_a_finding(sensor):
     services.ingest(sensor, [event(sensor, "secret", "read", "opened",
                                    actor={"user": "1000", "process": "cat", "pid": 4242})])
     finding = Finding.objects.get()
-    assert (finding.rule, finding.title) == ("restricted-file-opened", "Restricted decoy file opened")
+    assert (finding.rule, finding.title) == ("restricted-file-opened", "Restricted decoy file opened (secret.txt)")
     assert (finding.evidence.action, finding.evidence.outcome, finding.evidence.audience) == (
         "read", "opened", "restricted")
     assert finding.evidence.actor == {"user": "1000", "process": "cat", "pid": 4242}
@@ -90,7 +90,7 @@ def test_read_of_a_public_file_is_an_observation_only(sensor):
 def test_drift_raises_a_drift_finding_for_any_audience(sensor, action, placement):
     services.ingest(sensor, [event(sensor, placement, action, "drifted")])
     finding = Finding.objects.get()
-    assert (finding.rule, finding.title) == ("decoy-drift", "Decoy file changed")
+    assert (finding.rule, finding.title) == ("decoy-drift", f"Decoy file changed ({placement}.txt)")
 
 
 @pytest.mark.parametrize("args", [

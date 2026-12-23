@@ -9,6 +9,7 @@ import io
 import json
 import logging
 import os
+import re
 import shutil
 import socket
 import sys
@@ -39,6 +40,12 @@ def version() -> str:
         return metadata.version("deceptionfield")
     except metadata.PackageNotFoundError:
         return "unknown"
+
+
+def build() -> str:
+    """The commit this image was built from, shortened; "" when it was not said. Two builds of one version differ in it."""
+    found = os.environ.get("DF_BUILD", "")
+    return found[:7].lower() if re.fullmatch(r"[0-9a-fA-F]{7,40}", found) else ""
 
 
 # --- Heartbeats --------------------------------------------------------------------------------------------------

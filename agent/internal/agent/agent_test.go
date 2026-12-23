@@ -429,7 +429,7 @@ func TestRunServesPlanAndShipsEvent(t *testing.T) {
 		t.Errorf("report %v", rep)
 	}
 	want, _ := json.Marshal(capabilities())
-	if caps, _ := json.Marshal(agent["capabilities"]); string(caps) != string(want) || !strings.Contains(string(caps), `"http","tcp-banner","file-decoy","tarpit","identities","smb"`) {
+	if caps, _ := json.Marshal(agent["capabilities"]); string(caps) != string(want) || !strings.Contains(string(caps), `"http","tcp-banner","file-decoy","tarpit","identities","identity-os","smb"`) {
 		t.Errorf("capabilities %s", caps)
 	}
 	if _, ok := rep["reached"].(map[string]any)["web"]; !ok {

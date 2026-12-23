@@ -34,6 +34,7 @@ type Identity struct {
 	WindowsName string   `json:"windows_name,omitempty"`
 	LinuxName   string   `json:"linux_name,omitempty"`
 	Domain      string   `json:"domain,omitempty"`
+	OS          string   `json:"os,omitempty"`
 }
 
 // IdentityState is who an identity, or an address, says it is.

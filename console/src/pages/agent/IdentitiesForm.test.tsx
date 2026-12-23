@@ -34,6 +34,20 @@ test("shows who each server says it is, and saves a new one with only what was f
     { id: "files", addresses: ["10.0.0.5"], windows_name: "FILES01" }, { id: "database", listeners: ["db"] }] }]);
 });
 
+test("a server's system is chosen, on an agent that takes it", async () => {
+  const saved = vi.fn();
+  const calls = stub((c) => (c.method === "PUT" ? json(200, NOW) : undefined));
+  render(<IdentitiesForm sensor="web-01" value={{ ...NOW, systems: true, listeners_max: 128 }} canAct onSaved={saved} />);
+  expect(screen.getByText(/It has 2 of at most 128 decoys/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("System"), { target: { value: "windows-2022" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(saved).toHaveBeenCalled());
+  expect((calls[0].body as { identities: unknown[] }).identities).toEqual([{ id: "files", addresses: ["10.0.0.5"], windows_name: "FILES01", os: "windows-2022" }]);
+  cleanup();
+  render(<IdentitiesForm sensor="web-01" value={NOW} canAct onSaved={() => {}} />);
+  expect(screen.queryByLabelText("System")).toBeNull();
+});
+
 test("the server's reason is shown when it refuses", async () => {
   stub((c) => (c.method === "PUT" ? json(422, { detail: "two identities claim the same address and listener" }) : undefined));
   render(<IdentitiesForm sensor="web-01" value={NOW} canAct onSaved={() => {}} />);

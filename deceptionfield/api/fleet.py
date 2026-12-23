@@ -7,7 +7,7 @@ from ninja.errors import HttpError
 from pydantic import Field, ValidationError
 
 from .. import access, audit, deploykit, health, packets, research, services
-from ..contracts import NAME_PATTERN, Identity
+from ..contracts import IDENTITIES_MAX, NAME_PATTERN, Identity
 from ..models import Sensor
 from .clients import ADMIN
 from .common import forbid
@@ -101,7 +101,7 @@ def set_group(request, name: str, body: GroupIn):
 
 class IdentitiesIn(Schema):
     per_address: bool = False  # Every address without an identity is a server of its own.
-    identities: list[Identity] = Field(default_factory=list, max_length=32)
+    identities: list[Identity] = Field(default_factory=list, max_length=IDENTITIES_MAX)
 
 
 class IdentitiesOut(Schema):
@@ -109,6 +109,8 @@ class IdentitiesOut(Schema):
     per_address: bool
     listeners: list[str]  # Those an identity can name.
     identities: list[Identity]
+    systems: bool  # The agent says it takes an identity's `os`; an older one draws it.
+    listeners_max: int  # What one agent may serve.
     reported: list[dict]  # wire.IdentityState: who each says it is, as of the last report.
 
 

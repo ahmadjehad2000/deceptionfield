@@ -79,6 +79,14 @@
     <group>deceptionfield_file,</group>
   </rule>
 
+  <rule id="110813" level="12">
+    <if_sid>110812</if_sid>
+    <field name="decoy.file">\.+</field>
+    <description>Deception Field: $(actor.user) touched the decoy file $(decoy.file) on $(sensor) with $(actor.process) ($(finding.incident))</description>
+    <options>no_full_log</options>
+    <group>deceptionfield_file,</group>
+  </rule>
+
   <!-- Is the deception itself alive? -->
 
   <rule id="110850" level="3">

@@ -202,7 +202,7 @@ def test_report_file_and_watch_states(admin):
     for bad in ({"files": {"payroll": {"state": "lost"}}}, {"files": {"payroll": {"state": "failed"}}},
                 {"files": {"payroll": {"state": "present", "reason": "x"}}}, {"watch": {"state": "unavailable"}},
                 {"watch": {"state": "watching", "reason": "x"}},
-                {"files": {f"f{n}": {"state": "present"} for n in range(65)}}):
+                {"files": {f"f{n}": {"state": "present"} for n in range(321)}}):
         assert sync(credential, {**SYNC, **bad}).status_code == 422, bad
 
 

@@ -3,18 +3,22 @@
 package filedecoy
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
 	"log"
 	"maps"
 	"os"
+	"os/exec"
 	"os/user"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
+	"unicode"
 	"unsafe"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -332,6 +336,7 @@ func parseEvents(buf []byte) ([]fanEvent, error) {
 // would name the new process: the pid is the one certain field.
 func actorOf(pid int) wire.Actor {
 	a := wire.Actor{Pid: pid}
+	acts, signedIn := "", ""
 	dir := "/proc/" + strconv.Itoa(pid)
 	if raw, err := os.ReadFile(dir + "/comm"); err == nil {
 		a.Process = strings.TrimSpace(string(raw))
@@ -340,17 +345,24 @@ func actorOf(pid int) wire.Actor {
 		for _, line := range strings.Split(string(raw), "\n") {
 			if rest, ok := strings.CutPrefix(line, "Uid:"); ok {
 				if f := strings.Fields(rest); len(f) > 1 {
-					a.User = userName(f[1]) // real, effective, saved, fs: the effective uid
+					acts = f[1] // real, effective, saved, fs: the effective uid
 				}
 				break
 			}
 		}
 	}
-	if raw, err := os.ReadFile(dir + "/loginuid"); err == nil && a.User != "" {
-		if id := strings.TrimSpace(string(raw)); id != "" && id != noLogin {
-			if name := userName(id); name != a.User {
-				a.User = name + " as " + a.User
-			}
+	if raw, err := os.ReadFile(dir + "/loginuid"); err == nil {
+		signedIn = strings.TrimSpace(string(raw))
+	}
+	// Named last: a directory can take a moment to answer, and the process may
+	// be gone by then.
+	if acts == "" {
+		return a
+	}
+	a.User = userName(acts)
+	if signedIn != "" && signedIn != noLogin {
+		if name := userName(signedIn); name != a.User {
+			a.User = name + " as " + a.User
 		}
 	}
 	return a
@@ -360,12 +372,94 @@ func actorOf(pid int) wire.Actor {
 const noLogin = "4294967295"
 
 // userName is the account name of uid, or uid itself when this host has none
-// for it (a container's user, a directory the agent cannot ask).
+// for it (a container's user).
 func userName(uid string) string {
 	if u, err := user.LookupId(uid); err == nil && u.Username != "" {
 		return u.Username
 	}
+	if name := directory.name(uid, time.Now()); name != "" {
+		return name
+	}
 	return uid
+}
+
+// directory names the accounts that are not in /etc/passwd: those of LDAP,
+// Active Directory or Google OS Login. This program is built without cgo, so
+// os/user reads that file only; getent asks what the host is set up to ask.
+var directory = &nameService{ask: getent}
+
+const (
+	getentWait   = 2 * time.Second
+	nameKept     = time.Hour
+	nameless     = time.Minute // An unknown uid, or a directory that is down.
+	namesKeptMax = 1024
+)
+
+type nameService struct {
+	ask  func(uid string) string
+	mu   sync.Mutex
+	kept map[string]keptName
+}
+
+type keptName struct {
+	name  string
+	until time.Time
+}
+
+func (s *nameService) name(uid string, now time.Time) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if k, ok := s.kept[uid]; ok && now.Before(k.until) {
+		return k.name
+	}
+	if s.kept == nil || len(s.kept) >= namesKeptMax {
+		s.kept = map[string]keptName{}
+	}
+	k := keptName{s.ask(uid), now.Add(nameKept)}
+	if k.name == "" {
+		k.until = now.Add(nameless)
+	}
+	s.kept[uid] = k
+	return k.name
+}
+
+// getentPaths are fixed, so no PATH decides what a root service runs.
+var getentPaths = []string{"/usr/bin/getent", "/bin/getent"}
+
+func getent(uid string) string {
+	if _, err := strconv.ParseUint(uid, 10, 32); err != nil {
+		return ""
+	}
+	for _, path := range getentPaths {
+		if _, err := os.Stat(path); err != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), getentWait)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, path, "passwd", uid) // #nosec G204 -- a fixed program and a number
+		cmd.WaitDelay = getentWait
+		out, err := cmd.Output()
+		if err != nil {
+			return ""
+		}
+		return passwdName(string(out), uid)
+	}
+	return ""
+}
+
+// passwdName is the name in a passwd line, when the line is about uid.
+func passwdName(line, uid string) string {
+	line, _, _ = strings.Cut(line, "\n")
+	f := strings.Split(line, ":")
+	if len(f) < 3 || f[2] != uid || len(f[0]) > 80 {
+		return ""
+	}
+	for _, r := range f[0] {
+		if !unicode.IsPrint(r) {
+			return ""
+		}
+	}
+	return f[0]
 }
 
 // folders is the identity of each decoy's folder. A folder that cannot be

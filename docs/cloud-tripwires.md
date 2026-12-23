@@ -141,7 +141,7 @@ With a key file, the connector signs a ten-minute JWT with the key (RS256), trad
 
 ## Place the key on agents
 
-Once you gave the token its secret (the AWS secret key, the Azure client secret, the Google key file), **What to plant** on its row offers **Place on agents**: every agent, some by name, or a group. The file gets the name its owner would have given it (`aws-credentials`, `azure.env`, `svc-export.json`) in the documents folder, and *opening* it raises a finding on the agent, before anyone uses the key. Disabling the token takes the file away. A client viewer sees that the item exists, never its text.
+Once you gave the token its secret (the AWS secret key, the Azure client secret, the Google key file), **What to plant** on its row offers **Place on agents**: every agent, some by name, or a group, and in which folder: public documents, or the shared folder (`shared_dir`) an agent was set up with. The file gets the name its owner would have given it (`aws-credentials`, `azure.env`, `svc-export.json`) in the documents folder, and *opening* it raises a finding on the agent, before anyone uses the key. Disabling the token takes the file away. A client viewer sees that the item exists, never its text.
 
 ## Connector settings and states
 

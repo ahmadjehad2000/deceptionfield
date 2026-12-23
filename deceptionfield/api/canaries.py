@@ -1,6 +1,7 @@
 """Canary tokens of a client. Every route but the connector list needs a client admin or MSSP admin: invisible is
 404, otherwise 403."""
 from contextlib import contextmanager
+from typing import Literal
 
 from django.http import Http404, HttpResponse
 from ninja import Router, Schema, Status
@@ -122,6 +123,7 @@ def canary_file(request, token_id: int):
 class PlaceIn(Schema):
     sensors: list[Name] | None = Field(default=None, max_length=50)
     groups: list[Name] | None = Field(default=None, max_length=20)
+    location: Literal["documents", "shared"] | None = None  # The folder; the kind's own without it.
 
 
 @router.post("/canaries/{token_id}/decoy-file", response={201: onboarding.PlanItem}, exclude_none=True)
@@ -136,4 +138,4 @@ def place_canary_file(request, token_id: int, body: PlaceIn | None = None):
     _admin_client(request.auth, client)
     with _refusals():
         check_agents(client, body.sensors if body else None)
-        return Status(201, canaries.place(request.auth, token_id, *((body.sensors, body.groups) if body else ())))
+        return Status(201, canaries.place(request.auth, token_id, *((body.sensors, body.groups, body.location) if body else ())))

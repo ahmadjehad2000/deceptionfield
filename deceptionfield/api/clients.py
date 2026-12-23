@@ -181,6 +181,7 @@ def _persona(client):
     from ..models import Sensor
     sensors = Sensor.objects.filter(site__client=client).order_by("name")
     return {"domain": persona.domain_of(client), "domain_set": bool(client.persona_domain),
+            "domain_generic": persona.domain_of(client) in persona.GENERIC,
             "sensors": [{"sensor": row.name, "persona": persona.reported(row)} for row in sensors]}
 
 

@@ -126,7 +126,9 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: AGENT_VERSION=${{ needs.build.outputs.image_tag }}
+          build-args: |
+            AGENT_VERSION=${{ needs.build.outputs.image_tag }}
+            DF_BUILD=${{ github.sha }}
           tags: ${{ env.IMAGE }}:${{ needs.build.outputs.image_tag }}
           labels: |
             org.opencontainers.image.version=${{ needs.build.outputs.image_tag }}

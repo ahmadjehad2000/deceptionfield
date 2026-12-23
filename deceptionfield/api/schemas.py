@@ -109,6 +109,7 @@ class SensorPersonaOut(Schema):
 class PersonaOut(Schema):
     domain: str  # The NetBIOS domain the decoys claim; "" lets each agent pick one.
     domain_set: bool  # Whether an admin set it, rather than it being made from the client's name.
+    domain_generic: bool  # It is a placeholder such as DEFAULT, which no real network is called.
     sensors: list[SensorPersonaOut]
 
 

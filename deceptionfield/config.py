@@ -172,6 +172,9 @@ KEYS: dict[str, Key] = {k.key: k for k in (
     Key("updates.check", "maintenance", "Look for new versions", "bool", True, ("updates", "check"),
         help="Once a day the worker asks GitHub for this project's releases, and administrators see when a newer one is "
              "out. The request says nothing about this install; GitHub sees the address it comes from"),
+    Key("updates.url", "maintenance", "Where to look for new versions", "url", None, ("updates", "url"),
+        help="For an install with no internet: a copy, on your own web server, of what "
+             "api.github.com/repos/ahmadjehad2000/deceptionfield/releases answers. Empty asks GitHub", check=_url),
     Key("health.history_days", "maintenance", "Health history kept (days)", "int", 90, low=7, high=730),
     # Capture and research
     Key("capture.default", "capture", "What decoys keep", "choice", "research", ("capture", "default"),

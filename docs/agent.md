@@ -254,7 +254,7 @@ Open detection on Windows reads event 4663 from the Security log, so the agent c
 
 ## Upgrade
 
-Agents of this release update themselves (below). To upgrade one by hand, or an agent older than 0.2.4: stop the agent, replace the binary, start it. State in the directory is kept. On Windows, running the current install command or RMM script on an enrolled host does not replace the binary: it says `already enrolled` (and moves a host still on the scheduled task to the service, replacing the binary then).
+Agents of this release update themselves (below). A rebuilt release of the same version is not offered to them, so replace those by hand. To upgrade one by hand, or an agent older than 0.2.4: stop the agent, replace the binary, start it. State in the directory is kept. On Windows, running the current install command or RMM script on an enrolled host does not replace the binary: it says `already enrolled` (and moves a host still on the scheduled task to the service, replacing the binary then).
 
 ### Automatic updates
 

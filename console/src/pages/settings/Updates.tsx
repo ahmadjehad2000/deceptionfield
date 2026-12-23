@@ -7,7 +7,7 @@ import { Time } from "../../time";
 import { useLoad } from "../../useLoad";
 
 export type UpdatesView = {
-  current: string; known: boolean; enabled: boolean; available: string | null; latest: string | null; published: string | null;
+  current: string; build?: string; known: boolean; enabled: boolean; available: string | null; latest: string | null; published: string | null;
   notes: string | null; checked: string | null; error: string; waiting: boolean;
 };
 
@@ -48,6 +48,7 @@ export function Updates() {
     }
   }
   if (!data) return result.state === "error" ? <p role="alert" className="fail">Updates could not be loaded.</p> : null;
+  const running = data.build ? `${data.current} (build ${data.build})` : data.current;
   const hidden = data.available !== null && me?.preferences?.hide_update === data.available;
   return (
     <section aria-labelledby="updates" className="settings-section">
@@ -56,7 +57,7 @@ export function Updates() {
         <div className="strip update">
           <div>
             <h3>{data.available} is out</h3>
-            <p className="muted">You run {data.current}.{data.published && <> Released <Time at={data.published} />.</>} {data.notes && <a href={data.notes} target="_blank" rel="noopener noreferrer">What is new<span className="sr"> (opens GitHub)</span></a>}</p>
+            <p className="muted">You run {running}.{data.published && <> Released <Time at={data.published} />.</>} {data.notes && <a href={data.notes} target="_blank" rel="noopener noreferrer">What is new<span className="sr"> (opens GitHub)</span></a>}</p>
           </div>
           {hidden
             ? <button type="button" onClick={() => void doing(() => prefer({ hide_update: "" }))}>Show in the header again</button>
@@ -68,9 +69,9 @@ export function Updates() {
         </div>
       ) : (
         <p>{!data.known ? <>This is a development build ({data.current}); it is not compared with releases.</>
-          : !data.enabled ? <>You run {data.current}. Looking for new versions is off, under <strong>Look for new versions</strong> below.</>
-          : data.checked ? <span className="tone-ok">You run {data.current}, the newest version.</span>
-          : <>You run {data.current}.</>}</p>
+          : !data.enabled ? <>You run {running}. Looking for new versions is off, under <strong>Look for new versions</strong> below.</>
+          : data.checked ? <span className="tone-ok">You run {running}, the newest version.</span>
+          : <>You run {running}.</>}</p>
       )}
       {data.enabled && (
         <p className="muted small update-checked">

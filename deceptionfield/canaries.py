@@ -275,10 +275,11 @@ def lure(token, base_url):
     return shown
 
 
-def place(actor, token_id, sensors=None, groups=None):
+def place(actor, token_id, sensors=None, groups=None, location=None):
     """Add the token's lure to its client's decoy plan as an endpoint decoy file (decoys.TOKEN_FILES, or a cloud
     credential's own file: tripwires.key_file) and return the item; client admin or MSSP admin. Opening the file then
-    raises a finding, as using the key does. `sensors` and `groups` are the agents it goes on, every one without them.
+    raises a finding, as using the key does. `sensors` and `groups` are the agents it goes on, every one without them;
+    `location` is the folder, the kind's own without it: `documents`, or the `shared` one an agent was installed with.
     ValueError (NO_BASE) while no base URL is configured for a lure that needs one, for a token whose lure is not a
     file, a disabled one, or a plan that cannot take it (onboarding.add_item). The item carries its text, so agents
     place it unchanged.
@@ -295,7 +296,7 @@ def place(actor, token_id, sensors=None, groups=None):
             raise ValueError(NO_BASE)
         item = decoys.key_item(*own, row.ident, tripwires.plant(row.kind, row.lure)) if own else \
             aitraps.decoy_file(row.kind, row.lure, row.ident, base)
-        item |= {key: value for key, value in (("sensors", sensors), ("groups", groups)) if value}
+        item |= {key: value for key, value in (("sensors", sensors), ("groups", groups), ("location", location)) if value}
         if row.state != "active":
             raise ValueError("Enable the tripwire before placing its file")
         client = onboarding.add_item(actor, row.site.client_id, item)

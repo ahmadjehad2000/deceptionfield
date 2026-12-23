@@ -55,6 +55,15 @@ FileLocation = Literal["documents", "shared", "profile"]
 EDITS = ("ssh-config", "history", "putty", "winscp")
 REGISTRY_EDITS = ("putty", "winscp")
 PROFILE_EDIT, PROFILE_REGISTRY = "profile-edit", "profile-registry"
+# What one agent may serve: a deception server can stand in for a whole subnet. The agent's report has one entry each.
+LISTENERS_MAX, IDENTITIES_MAX = 128, 64
+IDENTITY_OS = "identity-os"  # The agent honours an identity's `os`.
+# The systems an identity can be, as the agent knows them (persona.go: distros, windowsServers).
+SYSTEMS = ("ubuntu-22.04", "ubuntu-24.04", "debian-12", "rocky-9", "windows-2016", "windows-2019", "windows-2022")
+# Decoys that say they run on Linux, speak as a program of Linux does (vsftpd, Postfix, Dovecot), or are a device: not
+# for a Windows identity.
+LINUX_ONLY = ("ssh", "ftp", "smtp", "telnet", "redis", "memcached", "docker-api", "kube-api", "elasticsearch", "pop3", "sip", "ipp",
+              "adb", "tr069", "comfyui", "git")
 IDENTITIES = "identities"  # The agent honours a manifest's `identities` and `per_address`, a listener's `listen_on`.
 PROFILE_ACCOUNTS = "profile-accounts"  # The agent honours a placement's `accounts`.
 # A bait name: a NetBIOS name (at most 15 characters), asked for as is over LLMNR and NBT-NS and as <name>.local
@@ -161,7 +170,8 @@ class Identity(Contract):
     listeners it names. Both, when it names both; any, for the part it leaves out."""
     id: Name
     addresses: list[HostAddress] = Field(default_factory=list, max_length=32)
-    listeners: list[Name] = Field(default_factory=list, max_length=32)
+    listeners: list[Name] = Field(default_factory=list, max_length=LISTENERS_MAX)
+    os: Literal[SYSTEMS] | None = None  # Drawn, as everything below, when not given.
     # The names it gives itself; drawn, like the rest, when not given.
     windows_name: NetbiosName | None = None
     linux_name: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{0,62}$")] | None = None
@@ -248,10 +258,10 @@ class Manifest(Contract):
     site: Name
     sensor: Name
     assets: dict[Name, Annotated[str, Field(max_length=8192)]] = Field(max_length=100)
-    listeners: list[Listener] = Field(min_length=1, max_length=32)
+    listeners: list[Listener] = Field(min_length=1, max_length=LISTENERS_MAX)
     placements: list[Placement] = Field(max_length=256)
     exceptions: list[ExceptionRule] = Field(default_factory=list, max_length=100)
-    identities: list[Identity] = Field(default_factory=list, max_length=32)
+    identities: list[Identity] = Field(default_factory=list, max_length=IDENTITIES_MAX)
     per_address: bool = False  # Every address without an identity is a server of its own.
 
     @model_validator(mode="after")
@@ -265,7 +275,26 @@ class Manifest(Contract):
             raise ValueError("an identity names a listener with a port of this manifest")
         if len(set(claims)) != len(claims):
             raise ValueError("two identities claim the same address and listener")
+        for row in self.identities:
+            told = sorted({item.id for item in self.listeners if item.protocol in LINUX_ONLY and self._serves(row, item)}
+                          if (row.os or "").startswith("windows") else ())
+            if told:
+                raise ValueError(f"{row.id} is a Windows server, and {', '.join(told)} would show Linux there: give "
+                                 "the listener other addresses (listen_on), or the server a Linux system")
         return self
+
+    def _serves(self, row, item):
+        """Whether an identity answers for a listener: it names it, or it names an address the listener is on and no
+        other identity names both."""
+        if row.listeners and item.id not in row.listeners:
+            return False
+        addresses = set(row.addresses) & set(item.listen_on) if row.addresses and item.listen_on else set(row.addresses)
+        if row.addresses and not addresses:
+            return False
+        if row.listeners:
+            return True
+        closer = {address for other in self.identities if item.id in other.listeners for address in other.addresses}
+        return bool(addresses - closer)
 
     @staticmethod
     def _clash(a, b):
