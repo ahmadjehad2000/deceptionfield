@@ -28,6 +28,7 @@ Secrets typed in the console (API keys, client secrets, webhook URLs, CA certifi
 | `[intelligence.*]`, `[feeds]` | Settings, Threat intel |
 | `report_font` | Settings, Reports (upload the font) |
 | `agent_download_base`, `sensor_image`, `[agents] auto_update` | Settings, Agents |
+| `[updates] check` | Settings, Health and backups |
 
 Set only in the console (no TOML key): the health notice settings (`health.notify`, `health.hold_minutes`, `health.history_days`) and the backup schedule (`backups.keep`, `backups.hour`), both under Health and backups; the self-test's resolver (`reachability.resolver`, Reachability); the destination reports are emailed through (`reports.email_destination`); session recording for replay (`research.replay`, Capture and research; [Session replay](session-replay.md)); the campaign settings (`campaigns.*`, Threat intel; [Campaigns](campaigns.md)); and the blocklists and feed tokens of the pull-only exports ([Feeds](feeds.md)), which are records rather than settings.
 

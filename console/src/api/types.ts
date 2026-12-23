@@ -10,6 +10,20 @@ export interface Me {
   sites: Record<string, string>;
   /** True when the user holds only client_viewer grants: the read-only client portal. Decided by the server. */
   portal: boolean;
+  /** What this install runs; null for a portal user. */
+  version?: string | null;
+  /** A newer release, for an MSSP admin; null when there is none. */
+  update?: string | null;
+  preferences?: Preferences;
+}
+
+/** How one person wants the console (preferences.py). `timezone` empty: the browser's. */
+export interface Preferences {
+  timezone: string;
+  clock: "auto" | "12" | "24";
+  times: "relative" | "exact";
+  start: "clients" | "incidents" | "sources" | "operations";
+  hide_update: string;
 }
 
 export interface AlertChannel {

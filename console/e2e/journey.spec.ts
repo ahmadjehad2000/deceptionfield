@@ -178,6 +178,28 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     }
     await page.setViewportSize({ width: 1280, height: 800 });
 
+    // The header says what runs, and its menu shows whole at this width.
+    await page.goto("/app/incidents");
+    await expect(page.getByRole("link", { name: /^Version 0\.\d+\.\d+/ })).toBeVisible();
+    expect(await page.evaluate("(() => { const n = document.querySelector('header nav'); return n.scrollWidth - n.clientWidth; })()")).toBeLessThanOrEqual(0);
+
+    // Their own settings: a zone and a clock that hold at once, the page to start on, a token shown once, this device.
+    await page.getByRole("link", { name: "Your settings: founder" }).click();
+    await page.getByLabel("Time zone").selectOption("Asia/Amman");
+    await page.getByLabel("Clock").selectOption("24");
+    await page.getByLabel("Open after signing in").selectOption("incidents");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await page.getByRole("link", { name: "API tokens" }).click();
+    await page.getByLabel("What it is for").fill("Journey");
+    await page.getByRole("button", { name: "Make a token" }).click();
+    const token = await page.getByLabel("Token Journey").inputValue();
+    expect(token).toMatch(/^dft_/);
+    const asTool = await fetch(new URL("/api/v1/me", baseURL), { headers: { Authorization: `Bearer ${token}` } });
+    expect(((await asTool.json()) as { preferences: { timezone: string } }).preferences.timezone).toBe("Asia/Amman");
+    await page.getByRole("link", { name: "Devices" }).click();
+    await expect(page.getByRole("row").filter({ hasText: "This device" })).toContainText("127.0.0.1");
+
     // Sign out from the console header, then sign back in through /login/.
     await page.getByRole("banner").getByRole("button", { name: "Sign out" }).click();
     await expect(page).toHaveURL(/\/login\/$/);
@@ -188,7 +210,12 @@ test("an MSSP goes from a fresh install to a verified client", async ({ page, ba
     await page.getByLabel("Password").fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in" }).click();
     await secondFactor(page);
-    await expect(page).toHaveURL(/\/app\/$/);
+    await expect(page).toHaveURL(/\/app\/incidents$/);
+    await page.goto("/app/account");
+    await page.getByLabel("Open after signing in").selectOption("clients");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Saved.")).toBeVisible();
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Clients" }).click();
     await expect(page.getByRole("heading", { name: "Clients", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Acme Dental", exact: true })).toBeVisible();
   } finally {

@@ -111,10 +111,12 @@ class MfaGate:
         self.get_response = get_response
 
     def __call__(self, request):
-        from . import mfa
+        from . import devices, mfa
         path = request.path
-        if (path.startswith(MFA_OPEN) or path in MFA_OPEN_API
-                or not request.user.is_authenticated or mfa.verified(request)):
+        if path.startswith(MFA_OPEN) or path in MFA_OPEN_API or not request.user.is_authenticated:
+            return self.get_response(request)
+        if mfa.verified(request):
+            devices.used(request)
             return self.get_response(request)
         if path.startswith("/api/"):
             if request.headers.get("Authorization", "").startswith("Bearer "):

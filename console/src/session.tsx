@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError } from "./api/client";
-import type { Me, Org } from "./api/types";
+import type { Me, Org, Preferences } from "./api/types";
+import { showTimesAs } from "./time";
 
 export type SessionStatus = "loading" | "anonymous" | "ready" | "forbidden" | "failed";
 interface Session {
@@ -8,12 +9,14 @@ interface Session {
   org: Org | null;
   status: SessionStatus;
   reload: () => void;
+  /** Saves some of the person's preferences and shows the console by them at once. */
+  prefer: (changes: Partial<Preferences>) => Promise<void>;
 }
 
 const Context = createContext<Session | null>(null);
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<Omit<Session, "reload">>({ me: null, org: null, status: "loading" });
+  const [state, setState] = useState<Omit<Session, "reload" | "prefer">>({ me: null, org: null, status: "loading" });
   const [tick, setTick] = useState(0);
   const reload = useCallback(() => {
     setState((s) => ({ ...s, status: "loading" }));
@@ -22,7 +25,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let live = true;
-    const settle = (next: Omit<Session, "reload">) => live && setState(next);
+    const settle = (next: Omit<Session, "reload" | "prefer">) => live && setState(next);
     (async () => {
       let me: Me;
       try {
@@ -33,6 +36,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         else settle({ me: null, org: null, status: "failed" });
         return;
       }
+      showTimesAs(me.preferences);
       // Only an MSSP admin may read the organization; losing it must not lose the session.
       let org: Org | null = null;
       if (me.org_role === "mssp_admin") org = await api<Org>("GET", "/org").catch(() => null);
@@ -43,7 +47,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     };
   }, [tick]);
 
-  const value = useMemo(() => ({ ...state, reload }), [state, reload]);
+  const prefer = useCallback(async (changes: Partial<Preferences>) => {
+    const preferences = await api<Preferences>("PATCH", "/me/preferences", changes);
+    showTimesAs(preferences);
+    setState((s) => ({ ...s, me: s.me && { ...s.me, preferences } }));
+  }, []);
+
+  const value = useMemo(() => ({ ...state, reload, prefer }), [state, reload, prefer]);
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 

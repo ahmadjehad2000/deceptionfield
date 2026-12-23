@@ -8,7 +8,7 @@ Every local account has a second factor. There is no switch to turn this off.
 
 - **Authenticator app.** Any app that supports TOTP (RFC 6238: 6 digits, 30 seconds, SHA-1). It works over plain HTTP too. A code is accepted one step either side of now, and each code is accepted only once.
 - **Passkey.** A security key, or the passkey built into a phone or computer (WebAuthn). The browser allows passkeys only on HTTPS or on `localhost`. A passkey is tied to the host name the console is opened at: one made at `df.example.com` does not work at an IP address.
-- **Recovery codes.** Ten single-use codes are shown once, when the first factor is set. Each one signs in once in place of the factor. **Your account** makes ten new ones; the old ones then stop working.
+- **Recovery codes.** Ten single-use codes are shown once, when the first factor is set. Each one signs in once in place of the factor. **Your settings, Security** makes ten new ones; the old ones then stop working.
 
 How it goes:
 
@@ -24,7 +24,7 @@ Password guessing is slowed the same way. Ten wrong passwords for one user name 
 
 ## Changing a password
 
-- **Your own:** **Your account**, **Password**. It asks for the current password and the new one twice (12 to 128 characters), and for your second factor when you gave it more than 15 minutes ago. Your other sessions end at once; API tokens keep working.
+- **Your own:** **Your settings, Security**, **Password**. It asks for the current password and the new one twice (12 to 128 characters), and for your second factor when you gave it more than 15 minutes ago. Your other sessions end at once; API tokens keep working.
 - **Someone else's, or one you forgot:** on the manager's host, `docker compose run --rm manager --config /config/manager.toml passwd USERNAME` (or `deceptionfield --config manager.toml passwd USERNAME` outside Docker). It asks for the new password twice, or takes it from `DF_NEW_PASSWORD`, and ends every session of the account. The second factor stays; `mfa-reset` clears that.
 - **Single sign-on accounts** have no password here: change it at the identity provider.
 
@@ -32,7 +32,8 @@ Both are audited (`user.password`). Wrong current passwords count toward the loc
 
 ## Managing factors
 
-- **Your account** (the username at the top right of the console) lists your factors. From there you can add an authenticator app or a passkey, remove one, and make new recovery codes. You cannot remove your last factor.
+- **Your settings, Security** (from your username at the top right of the console) lists your factors. From there you can add an authenticator app or a passkey, remove one, and make new recovery codes. You cannot remove your last factor.
+- **Your settings, Devices** lists where you are signed in and signs out one or all the others (audited as `user.session.end`). For this each sign-in keeps the browser's name for itself and its address until it ends, or 30 days after its last use. Only you see them.
 - **Settings, Sign-in** lists everyone with access, with how many factors each has. An MSSP admin can **Reset second factor** for a lost phone or key. This removes that person's factors and recovery codes and signs them out everywhere; their next sign-in sets a new factor. An admin cannot reset their own.
 - **On the host**, `docker compose run --rm manager --config /config/manager.toml mfa-reset USERNAME` (or `deceptionfield --config manager.toml mfa-reset USERNAME` outside Docker) does the same, for the last administrator.
 

@@ -169,6 +169,9 @@ KEYS: dict[str, Key] = {k.key: k for k in (
              "Sentinel. They are queued and retried as findings are"),
     Key("health.heartbeat_minutes", "maintenance", "Heartbeat record every (minutes)", "int", 0, low=0, high=1440,
         help="A record that says this manager is running, so your SIEM can alert when it stops coming; 0 sends none"),
+    Key("updates.check", "maintenance", "Look for new versions", "bool", True, ("updates", "check"),
+        help="Once a day the worker asks GitHub for this project's releases, and administrators see when a newer one is "
+             "out. The request says nothing about this install; GitHub sees the address it comes from"),
     Key("health.history_days", "maintenance", "Health history kept (days)", "int", 90, low=7, high=730),
     # Capture and research
     Key("capture.default", "capture", "What decoys keep", "choice", "research", ("capture", "default"),

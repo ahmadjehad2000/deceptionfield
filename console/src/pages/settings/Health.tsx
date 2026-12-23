@@ -3,6 +3,7 @@ import { api, ApiError } from "../../api/client";
 import { Table } from "../../components/Table";
 import { Time } from "../../time";
 import { useLoad } from "../../useLoad";
+import { Updates } from "./Updates";
 
 type Service = { service: string; profile: string | null; state: "ok" | "stale" | "missing" | "off"; version: string | null; host: string | null; at: string | null };
 type Backups = {
@@ -47,6 +48,7 @@ export function Health() {
   const b = h.backups;
   return (
     <>
+      <Updates />
       <section aria-labelledby="health-head" className="settings-section">
         <h2 id="health-head">Install health</h2>
         {h.problems.length === 0 ? <p className="note-ok">Everything is running. Version {h.version}.</p> : (

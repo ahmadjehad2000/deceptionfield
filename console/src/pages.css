@@ -11,7 +11,7 @@ main.page { --df-verified: #86d3a7; --page-gap: 1.75rem; }
 header nav a.group { position: relative; margin-inline-start: 0.6rem; }
 header nav a.group::before { content: ""; position: absolute; inset-inline-start: -1.05rem; top: 50%; height: 1.1rem; border-inline-start: 1px solid var(--df-line); transform: translateY(-50%); }
 .account.active { color: var(--df-text); }
-@media (max-width: 80rem) and (min-width: 60.01rem) { .top { gap: 1.25rem; } header nav { gap: 1.05rem; font-size: 0.875rem; } header nav a.group { margin-inline-start: 0.4rem; } header nav a.group::before { inset-inline-start: -0.75rem; } }
+@media (min-width: 60.01rem) { .top { gap: 1.25rem; } header nav { gap: 1.05rem; font-size: 0.875rem; } header nav a.group { margin-inline-start: 0.4rem; } header nav a.group::before { inset-inline-start: -0.75rem; } }
 
 /* Headings: tables and panels have frames of their own, so a heading needs no rule under it. */
 .page h2 { border: 0; padding: 0; margin-bottom: 0.6rem; font-size: 1.125rem; }
@@ -207,3 +207,18 @@ header nav a.group::before { content: ""; position: absolute; inset-inline-start
 .page label.field > .field-name { display: block; margin-bottom: 0.3rem; }
 .page .danger-text { color: var(--df-critical); }
 .panel-grid form > p:last-child { margin: 1rem 0 0; }
+
+/* Your settings, and the update notice. */
+.page .panel-grid > .plain { padding: 0; border: 0; background: none; }
+.page .account-page .field select, .page .account-page .panel-grid .field input { width: 100%; max-width: 26rem; }
+.page .account-page form.inline .field { margin: 0; }
+.page .account-page form.inline .field input { width: 18rem; max-width: 100%; }
+.page .wizard.brand-settings { margin-inline: 0; max-width: 34rem; }
+.page .made-token { margin-bottom: 1.25rem; }
+.page .strip.update { display: grid; margin-bottom: 1.25rem; }
+.page .strip.update { grid-template-columns: minmax(0, 1fr) auto; align-items: start; border-color: var(--df-warning); }
+.page .strip.update h3 { margin: 0 0 0.25rem; font-size: 1.0625rem; }
+.page .strip.update .update-steps { grid-column: 1 / -1; min-width: 0; }
+.page .strip.update .token { max-width: none; }
+.page .account-page .titlebar .lede { margin: 0; }
+@media (max-width: 40rem) { .page .strip.update { grid-template-columns: minmax(0, 1fr); } }

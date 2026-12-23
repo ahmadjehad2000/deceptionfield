@@ -8,16 +8,17 @@ from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods, require_POST
 
-from . import mfa
+from . import mfa, preferences
 
 
 def next_url(request):
-    """Where to go once the factor is given: the `next` asked for when it stays on this host, else the home page."""
+    """Where to go once the factor is given: the `next` asked for when it stays on this host, else the page the person starts on."""
     wanted = request.POST.get("next") or request.GET.get("next") or ""
     if wanted and url_has_allowed_host_and_scheme(wanted, allowed_hosts={request.get_host()},
                                                    require_https=request.is_secure()):
-        return wanted
-    return settings.LOGIN_REDIRECT_URL
+        if wanted != settings.LOGIN_REDIRECT_URL:  # Opening the console names no page of it.
+            return wanted
+    return preferences.home(request.user) if request.user.is_authenticated else settings.LOGIN_REDIRECT_URL
 
 
 def _with_next(path, request):

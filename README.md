@@ -237,7 +237,7 @@ Put options before `sh`: `curl ... | DF_DEMO=1 sh`. [Install](docs/install.md) c
 
 ### Upgrading
 
-Back up first (Settings → Health and backups → **Back up now**, or see [Backups](docs/backups.md)), set `DF_VERSION` in `~/deceptionfield/.env`, then:
+The console tells administrators when a newer release is out, with these steps ([Updates](docs/backups.md#updates)). Back up first (Settings → Health and backups → **Back up now**, or see [Backups](docs/backups.md)), set `DF_VERSION` in `~/deceptionfield/.env`, then:
 
 ```sh
 cd ~/deceptionfield

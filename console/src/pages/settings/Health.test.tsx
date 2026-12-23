@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import { json, stub } from "../../test/stub";
+import { MemoryRouter } from "react-router-dom";
+import { SessionProvider } from "../../session";
 import { Health } from "./Health";
 
 afterEach(() => {
@@ -32,7 +34,7 @@ test("shows problems, services, disks and the last backup's error, and asks for 
       return json(202, { id: 1 });
     }
   });
-  render(<Health />);
+  render(<SessionProvider><MemoryRouter><Health /></MemoryRouter></SessionProvider>);
   expect(await screen.findByText(/worker service has not reported/)).toBeTruthy();
   expect(screen.getByText("Not started (optional)")).toBeTruthy();
   expect(screen.getByText(/pg_dump: connection refused/)).toBeTruthy();

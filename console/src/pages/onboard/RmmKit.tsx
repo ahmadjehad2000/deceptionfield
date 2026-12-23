@@ -6,6 +6,7 @@ import { Field } from "../../components/Field";
 import { useStepFocus } from "../setup/stepKit";
 import type { Placed } from "./KitStep";
 import { PLAN_START, StartFields, startBody, startProblem } from "./StartFields";
+import { exactTime } from "../../time";
 import { startTrip } from "./trip";
 import { apiMessage } from "./words";
 
@@ -127,7 +128,7 @@ export function RmmKit({ slug, tryPath, ready, onPlaced, after }: { slug: string
           ))}
         </ol>
         <p className="muted">
-          The token and script are shown only now. The token works for {token.max_uses} uses and expires {new Date(token.expires).toLocaleString()}.
+          The token and script are shown only now. The token works for {token.max_uses} uses and expires {exactTime(token.expires)}.
         </p>
         {after}
       </div>

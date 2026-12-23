@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import { useSession } from "../../session";
 import { usePageTitle } from "../../title";
@@ -87,6 +87,7 @@ function SettingsPage() {
         {tab === "ai" && (
           <section aria-labelledby="ai-choice"><h2 id="ai-choice">Provider in use</h2><AiProviderChoice /></section>
         )}
+        {tab === "organization" && <p className="muted">Its name, colours and logo are under <Link to="/account?tab=branding">your settings, Branding</Link>.</p>}
         {tab === "maintenance" && <Health />}
         {keys.filter((k) => k.tab === tab).length > 0 && (
           <dl className="setting-list">

@@ -3,6 +3,7 @@ import { api, ApiError } from "../../api/client";
 import type { SensorOut, TripTest } from "../../api/types";
 import { CopyBox } from "../../components/CopyBox";
 import type { Placed } from "./KitStep";
+import { exactTime } from "../../time";
 import { clearTrip, sinceFor } from "./trip";
 
 const EVERY_MS = 3000;
@@ -97,7 +98,7 @@ export function Progress({ slug, placed, path, onDone }: { slug: string; placed:
           <li data-state={passed ? "done" : connected ? "now" : "next"}>
             <p role="status">
               {passed ? (
-                <><strong>Test passed:</strong> request received from {passed.sensor}{passed.observed ? ` at ${new Date(passed.observed).toLocaleTimeString()}` : ""}.{passed.finding_id !== null ? " It raised a finding." : ""}</>
+                <><strong>Test passed:</strong> request received from {passed.sensor}{passed.observed ? ` at ${exactTime(passed.observed)}` : ""}.{passed.finding_id !== null ? " It raised a finding." : ""}</>
               ) : (
                 <strong>{connected ? "Now touch a decoy, as an intruder would" : "Then touch a decoy, as an intruder would"}</strong>
               )}

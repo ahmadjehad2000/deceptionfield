@@ -1,10 +1,24 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { api, csrfToken } from "../api/client";
-import type { Branding } from "../api/types";
+import type { Branding, Me } from "../api/types";
 import { applyBranding, DEFAULT_NAME } from "../brand";
 import { portalHome, seesUsage } from "../portal";
 import { useSession } from "../session";
+
+/** What this install runs, and for an administrator that a newer release is out until they put the notice away. */
+function Version({ me }: { me: Me }) {
+  if (!me.version) return null;
+  const admin = me.org_role === "mssp_admin";
+  const fresh = me.update && me.update !== me.preferences?.hide_update ? me.update : null;
+  if (!admin) return <span className="version">{me.version}</span>;
+  return (
+    <Link className={fresh ? "version fresh" : "version"} to="/settings?tab=maintenance#updates"
+      aria-label={fresh ? `Version ${me.version}. Version ${fresh} is out: see how to upgrade` : `Version ${me.version}: see updates`}>
+      {me.version}{fresh && <span className="fresh-note">{fresh}<span className="fresh-words">is out</span></span>}
+    </Link>
+  );
+}
 
 /** A menu item that begins a group: a line stands before it. */
 const group = ({ isActive }: { isActive: boolean }) => (isActive ? "group active" : "group");
@@ -34,6 +48,7 @@ export function Layout() {
           </Link>
           {status === "ready" && (
             <>
+              {me && <Version me={me} />}
               {/* In the order of the work: what happened, what to do about it, what it runs on. */}
               <nav aria-label="Main">
                 {me?.portal ? (
@@ -51,7 +66,10 @@ export function Layout() {
                 {me && seesUsage(me) && <NavLink to="/usage">Usage</NavLink>}
                 {me?.org_role === "mssp_admin" && <NavLink to="/settings">Settings</NavLink>}
               </nav>
-              <Link className={`account${pathname === "/account" ? " active" : ""}`} to="/account" title="Your account and second factors">{me?.username}</Link>
+              <Link className={`account${pathname === "/account" ? " active" : ""}`} to="/account" title="Your settings">
+                <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5" r="3" /><path d="M2.5 14a5.5 5.5 0 0 1 11 0" /></svg>
+                <span className="sr">Your settings: </span>{me?.username}
+              </Link>
               <form className="signout" action="/logout/" method="post">
                 <input type="hidden" name="csrfmiddlewaretoken" value={csrfToken()} />
                 <button type="submit">Sign out</button>

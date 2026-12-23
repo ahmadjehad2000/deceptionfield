@@ -68,6 +68,8 @@ def mark(request, how):
     request.session[VERIFIED_AT] = time.time()
     for key in (PENDING_TOTP, CHALLENGE):
         request.session.pop(key, None)
+    from . import devices
+    devices.signed_in(request, how)
 
 
 def recent(request, seconds=STEP_UP):
@@ -92,10 +94,14 @@ def enrolled(user):
 
 def end_sessions(user, keep=None):
     """Delete every stored session of `user` but `keep` (a session key)."""
+    from . import devices
+    from .models import SignIn
     ended = 0
     for row in Session.objects.filter(expire_date__gt=timezone.now()).iterator():
-        if row.session_key != keep and str(row.get_decoded().get("_auth_user_id")) == str(user.pk):
+        data = row.get_decoded()
+        if row.session_key != keep and str(data.get("_auth_user_id")) == str(user.pk):
             row.delete()
+            SignIn.objects.filter(user=user, pk=data.get(devices.SESSION_KEY) or 0).delete()
             ended += 1
     return ended
 

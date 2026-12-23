@@ -1,3 +1,5 @@
+import { chosen } from "../time";
+
 /** Numbers and times for chart labels: full below 10,000, compact above; one style per axis. */
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const full = new Intl.NumberFormat("en");
@@ -16,13 +18,16 @@ export function ticks(max: number, want = 4): number[] {
   return out;
 }
 
-const day = new Intl.DateTimeFormat("en", { month: "short", day: "numeric" });
-const hour = new Intl.DateTimeFormat("en", { hour: "2-digit", minute: "2-digit", hour12: false });
-const dayHour = new Intl.DateTimeFormat("en", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+/** Chart labels in English and on a 24 hour clock, unless the reader chose a zone or a clock of their own. */
+const format = (parts: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en", { hourCycle: "h23", ...parts, ...chosen() });
+const DAY = { month: "short", day: "numeric" } as const;
+const HOUR = { hour: "2-digit", minute: "2-digit" } as const;
 
 /** A bucket's start as an axis label (`short`) or a tooltip heading. */
 export function bucketLabel(iso: string, unit: "hour" | "day", short = true): string {
   const at = new Date(iso);
-  if (unit === "day") return day.format(at);
-  return short ? (at.getHours() === 0 ? day.format(at) : hour.format(at)) : dayHour.format(at);
+  if (unit === "day") return new Intl.DateTimeFormat("en", { ...DAY, timeZone: chosen().timeZone }).format(at);
+  if (!short) return format({ ...DAY, ...HOUR }).format(at);
+  const midnight = Number(new Intl.DateTimeFormat("en", { hour: "numeric", hourCycle: "h23", timeZone: chosen().timeZone }).format(at)) === 0;
+  return format(midnight ? DAY : HOUR).format(at);
 }

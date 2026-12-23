@@ -13,7 +13,7 @@ A **feed token** (made in Settings, Threat intel) is a bearer token that opens o
 
 Tokens are shown once, when created. Only a SHA-256 digest is stored, so a lost token cannot be recovered; revoke it and make another. Expiry is 1 to 365 days, or never.
 
-- Creating a token (`POST /api/v1/me/tokens`) and revoking one (`DELETE /api/v1/me/tokens/{token_id}`) need a browser session. A token cannot create or delete tokens.
+- Creating a token (`POST /api/v1/me/tokens`) and revoking one (`DELETE /api/v1/me/tokens/{token_id}`) need a browser session, and creating one a second factor given in the last 15 minutes (403 `step_up_required` otherwise). A token cannot create or delete tokens.
 - On routes that accept bearer tokens, an invalid, revoked or expired Bearer token always gets 401, even if a session cookie is also sent. `POST` and `DELETE` on `/me/tokens` are session-only.
 - A token stops working when its user is deactivated or loses every grant.
 - Token issue and revoke are written to the audit log.
@@ -62,9 +62,14 @@ Paths are relative to `https://df.example.com`.
 
 | Route | Notes |
 |---|---|
-| `GET /api/v1/me` | Your username, org role, effective roles per client and site, and `portal` (true when every grant you hold is `client_viewer`: the read-only client portal) |
+| `GET /api/v1/me` | Your username, org role, effective roles per client and site, and `portal` (true when every grant you hold is `client_viewer`: the read-only client portal). `version` is what the install runs (null for a portal user), `update` a newer release (MSSP admin only, else null), and `preferences` as below |
+| `GET /api/v1/me/preferences` | How you see the console: `{timezone, clock, times, start, hide_update}`. `timezone` empty: the browser's; `clock` `auto`, `12` or `24`; `times` `relative` or `exact`; `start` `clients`, `incidents`, `sources` or `operations`; `hide_update` the version whose notice you put away |
+| `PATCH /api/v1/me/preferences` | Session only. Any of the same fields; the others stay. 400 with the reason for a value that is not one |
+| `GET /api/v1/me/sessions` | Session only. Where you are signed in, this session first: `[{id, current, complete, agent, address, since, seen}]`. `complete` is false until the second factor is given; `agent` and `address` are empty for a session from before 0.2.4; `seen` is to about ten minutes |
+| `DELETE /api/v1/me/sessions/{session_id}` | Session only. Signs out one of your other sessions: 204. 404 for this one, or one that is not yours. Audited (`user.session.end`) |
+| `POST /api/v1/me/sessions/end-others` | Session only. Signs out everywhere but here: `{ended}`. API tokens stay. Audited |
 | `GET /api/v1/me/tokens` | Your tokens: id, name, created, last_used, expires, revoked |
-| `POST /api/v1/me/tokens` | Session only. Body `{name, expires_days?}`. Returns `{id, token}` once |
+| `POST /api/v1/me/tokens` | Session only, with a second factor under 15 minutes old (403 `step_up_required`). Body `{name, expires_days?}`. Returns `{id, token}` once |
 | `DELETE /api/v1/me/tokens/{token_id}` | Session only. Revokes your own token; repeating it is a no-op |
 | `GET /api/v1/me/mfa` | Your second factors (id, kind `totp` or `passkey`, name, created, last_used), recovery codes left, and how this session gave its factor (`sso` for single sign-on). See [Second factor](sign-in.md#second-factor) |
 | `POST /api/v1/me/mfa/app` | Session only. Begins an authenticator app: `{secret, uri, qr}` (an otpauth URI and its QR code as an SVG data URI), held in the session for 15 minutes |
@@ -356,6 +361,8 @@ Install settings an MSSP admin edits in the console (**Settings**): see [Configu
 | `DELETE /api/v1/settings/sections/{name}` | MSSP admin, as for a key (step-up). Drops the console's section and its secrets. Audited |
 | `GET /api/v1/settings/reachability` | MSSP admin. `entry` (`{mode, host}`: `caddy`, `tunnel` or `none`, as the deployment says), `public_url` (the canary link base, else the public address), `dns_zone`, and `latest`: the newest self-test `{id, actor, requested, completed, ok, target, checks}`, each check `{id, label, state, detail, fix}` with `state` `ok`, `warn`, `fail` or `skip`; `completed` and `ok` are null while it waits. See [Reachability](reachability.md) |
 | `GET /api/v1/settings/health` | MSSP admin. Install health: `services` (`[{service, profile, state, version, host, at, started}]`, `state` `ok`, `stale`, `missing` or `off` for an optional service that never ran), `migrations` not applied, `disks`, `queue` (`{waiting, lag_s, state}`), `certificate` (from the last self-test), `backups` (`{state, dir, last, files, requested}`, `state` `ok`, `stale`, `failed`, `none` or `unavailable`) and `problems` (`[{level, text}]`, `fail` first). See [Backups](backups.md#install-health) |
+| `GET /api/v1/settings/updates` | MSSP admin. `{current, known, enabled, available, latest, published, notes, checked, error, waiting}`: what runs, and the newest release the worker saw. `available` is null unless it is newer; `known` is false for a development build; `waiting` is true until a check that was asked for is done. See [Updates](backups.md#updates) |
+| `POST /api/v1/settings/updates/check` | MSSP admin. 202: the worker looks within a minute. 409 while `updates.check` is off |
 | `POST /api/v1/settings/backups/now` | MSSP admin. 202 `{id}`: the backup service takes a backup within a minute (one request waits at a time). Audited (`backup.request`) |
 | `GET /api/v1/settings/diagnostics` | MSSP admin. A zip for a support request: `about.json`, `health.json`, `settings.json` (values as the console shows them: a secret only as set or not), `sections.json` (entry names only), `counts.json`, `recent-errors.txt` (the manager's last 200 warnings) and `README.txt`. Audited (`diagnostics.download`) |
 | `POST /api/v1/settings/reachability/test` | MSSP admin. 202 `{id}`: queues a self-test for the worker (one waits at a time; a second request answers the waiting one). Audited (`reachability.test`) |

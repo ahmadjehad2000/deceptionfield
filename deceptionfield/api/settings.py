@@ -1,6 +1,7 @@
 """Install settings in the console (config.py): MSSP admin only; anyone else gets 404. Every change is audited;
 secrets are write-only."""
 import ipaddress
+from datetime import datetime
 from typing import Annotated, Any
 
 from django.http import Http404
@@ -14,6 +15,19 @@ from ..cloud import ConnectorConfig
 
 router = Router(tags=["settings"])
 Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,49}$")]
+
+
+class UpdatesOut(Schema):
+    current: str
+    known: bool  # False: a development build, which no release can be compared with.
+    enabled: bool
+    available: str | None
+    latest: str | None
+    published: datetime | None
+    notes: str | None
+    checked: datetime | None
+    error: str
+    waiting: bool
 
 
 class _Strict(BaseModel):
@@ -292,6 +306,26 @@ def get_health(request):
     _admin(request)
     from .. import upkeep
     return upkeep.status()
+
+
+@router.get("/settings/updates", response=UpdatesOut)
+def get_updates(request):
+    """What this install runs and the newest release the worker has seen; `available` when that one is newer."""
+    _admin(request)
+    from .. import releases
+    return releases.status()
+
+
+@router.post("/settings/updates/check", response={202: UpdatesOut, 409: dict})
+def check_updates(request):
+    """Ask the worker to look now, within a minute; poll GET /settings/updates until `waiting` is false. 409 while
+    `updates.check` is off."""
+    _admin(request)
+    from .. import releases
+    if not config.value("updates.check"):
+        raise HttpError(409, "Looking for new versions is off in Settings")
+    releases.ask_now()
+    return Status(202, releases.status())
 
 
 @router.post("/settings/backups/now", response={202: dict, 409: dict})

@@ -407,3 +407,31 @@ a.account:hover { text-decoration: underline; }
 .stepup input { width: 100%; }
 /* One line for organization-wide destinations that need attention (Dashboard, UI-179). */
 .org-banner { padding: 0.6rem 0.9rem; border: 1px solid var(--df-warning); border-left-width: 4px; border-radius: 4px; background: var(--df-surface); }
+
+/* What this install runs, beside its name; a newer release is a dot and its number. */
+.version { margin-inline: -0.75rem 0; display: inline-flex; align-items: center; gap: 0.5rem; color: var(--df-muted); font-size: 0.8125rem; font-variant-numeric: tabular-nums; text-decoration: none; white-space: nowrap; }
+a.version:hover { color: var(--df-text); text-decoration: underline; }
+.version.fresh { color: var(--df-text); }
+.fresh-note { display: inline-flex; align-items: center; gap: 0.4rem; }
+.fresh-note::before { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--df-warning); }
+.account { display: inline-flex; align-items: center; gap: 0.4rem; }
+.account svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.brand, .version, .account, .signout { flex: none; }
+/* A long company or user name takes from the menu, which then scrolls in its own row; the page never does. */
+header nav { min-width: 0; overflow-x: auto; scrollbar-width: none; }
+header nav a { white-space: nowrap; }
+@media (max-width: 84rem) { .fresh-words { display: none; } }
+/* Between a phone and a full screen the menu has its own row before it would run off the page. */
+@media (max-width: 79.9rem) and (min-width: 60.01rem) {
+  .top { flex-wrap: wrap; align-content: start; min-height: 0; gap: 0.1rem 1.25rem; padding-block: 0.4rem 0; }
+  .version { margin-inline-start: -0.5rem; }
+  header nav { order: 3; flex: 1 0 100%; min-height: 2.75rem; }
+  .account { margin-inline-start: auto; }
+}
+@media (max-width: 40rem) {
+  .top { column-gap: 0.75rem; }
+  .version { margin-inline-start: -0.25rem; gap: 0.35rem; }
+  .fresh-note { font-size: 0; gap: 0; }
+  .account svg { display: none; }
+  .signout button { padding-inline: 0.6rem; }
+}

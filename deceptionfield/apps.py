@@ -8,6 +8,10 @@ class DeceptionfieldConfig(AppConfig):
 
     def ready(self):
         checks.register(bundled_packs)
+        from django.contrib.auth.signals import user_logged_out
+
+        from . import devices
+        user_logged_out.connect(lambda sender, request, user, **_: devices.forget(request), weak=False, dispatch_uid="devices")
 
 
 def bundled_packs(app_configs, **kwargs):

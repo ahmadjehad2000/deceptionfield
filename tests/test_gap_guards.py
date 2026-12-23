@@ -450,7 +450,7 @@ def test_mssp_007_a_password_can_be_changed_in_the_console_and_on_the_host():
     from deceptionfield import cli
     from deceptionfield.api import account
     root = Path(__file__).resolve().parents[1]
-    assert account.change_password and "/me/password" in (root / "console/src/pages/account/Account.tsx").read_text("utf-8")
+    assert account.change_password and "/me/password" in (root / "console/src/pages/account/Security.tsx").read_text("utf-8")
     assert "passwd" in cli._parser().format_help()
 
 
@@ -517,3 +517,21 @@ def test_mssp_017_an_agent_serves_ssh_and_lets_nobody_in():
     source = _agent("listener/ssh.go")
     # No success message (52), channel (90 to 100) or session of any kind is written there.
     assert "sshAuthFailure" in source and not re.search(r"sshAuthSuccess|\b52\b|channel", source, re.I)
+
+
+def test_the_update_check_tells_github_nothing_and_the_portal_is_told_nothing():
+    import inspect
+
+    from deceptionfield import releases
+    from deceptionfield.api import me
+    assert releases.HEADERS == {"User-Agent": "deceptionfield", "Accept": "application/vnd.github+json"}
+    assert releases.URL.startswith("https://api.github.com/repos/") and "follow_redirects=False" in inspect.getsource(releases.tick)
+    assert "version()" not in inspect.getsource(releases._ask)
+    assert "None if portal else upkeep.version()" in inspect.getsource(me.me)
+
+
+def test_a_session_alone_makes_no_lasting_access():
+    import inspect
+
+    from deceptionfield.api import me
+    assert "mfa.require_recent(request)" in inspect.getsource(me.create_token)

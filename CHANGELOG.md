@@ -62,6 +62,15 @@ The first final release of 0.2.4. It closes 21 gaps an MSSP reported from runnin
 - On a phone, tables scroll in their own box. Eight pages scrolled sideways as a whole.
 - The dashboard is as it was.
 
+### The version, upgrades and your own settings
+
+- **The header shows the version you run**, to your own staff only, **and says when a newer release is out**, to administrators. **Settings, Health and backups, Updates** has the commands to upgrade, which take a backup first ([Updates](docs/backups.md#updates)). The worker asks GitHub once a day and sends nothing about your install; `updates.check` turns it off.
+- **Your settings**, from your name in the header: time zone, clock and exact or relative times for the whole console, the page that opens when you sign in, and for administrators the organization's branding, which only the setup wizard could set.
+- **API tokens have a page**: make one with an end date, see when it was last used, revoke it. It took the API.
+- **See where you are signed in**, and sign out one device or all the others.
+- **Making an API token needs a recent second factor.** A token works without one, so a session left open was enough to make lasting access.
+- The header stays in one piece at every width. Between 960 and 1,200 pixels it ran off the page.
+
 ### Safety and accounts
 
 - **Change your password** on **Your account**, or anyone's on the host with `deceptionfield passwd USERNAME`. Either ends the account's other sessions. There was no way to before.
@@ -81,12 +90,14 @@ Nothing your decoys do changes until you set it, except where they answered wron
 
 1. **Back up**: `docker compose run --rm backup now`.
 2. **Take the deploy files**: run the new `install.sh` again. It changes nothing of yours, names each file that differs and writes the release's beside it as `FILE.new`. Move your own changes into `compose.override.yaml`, then run it with `DF_UPDATE_FILES=1`.
-3. Set `DF_VERSION=0.2.4` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d`. The migrations are 0057 (health records) and 0058 (what an enrolment token starts its agents with); both can be undone.
+3. Set `DF_VERSION=0.2.4` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d`. The migrations are 0057 (health records), 0058 (what an enrolment token starts its agents with) and 0059 (updates, preferences and devices); all can be undone.
 4. **Agents** follow within a minute, unless updates are off. On each Linux host, once: `sudo deceptionfield-agent service install`. It limits the service and moves the program to a folder of its own. A host that already has bait in users' home folders keeps the right to write there, so that the bait can be taken off again; for new bait of that kind add `--profiles`.
 5. **Parsers and rules in a SIEM.** Records gain `actor`, `planted`, `token`, `repeats` and `finding`, and lines of a new kind, `"schema": "deceptionfield.health/1"`, arrive at every record destination. A rule that matches exact titles may need a change: a planted credential's title now ends with *(stolen from HOST)*, a token's with its label. **Settings, Health and backups** (`health.records`) turns the new lines off.
 6. **MySQL and HL7 decoys answer differently**: MySQL 8 personas ask for `caching_sha2_password`, HL7 acknowledgements carry the present time and the persona's or the banner's names. A test that expects the old answer needs a change.
 7. **`healthy` means a report in the last 90 seconds**, and an agent that serves no port counts as an endpoint, so a client's coverage may move.
 8. **An SSH listener in an agent's plan starts serving.** It was refused before.
+9. **The worker now asks GitHub once a day** whether a newer release is out. If nothing may go out from this host, put `[updates]` with `check = false` in `manager.toml` before you start 0.2.4.
+10. **A script that makes API tokens** through a browser session gets 403 `step_up_required` when its second factor is older than 15 minutes. Tokens you have keep working.
 
 **Rolling back**: `docker compose down`, restore the backup, set `DF_VERSION=0.2.4-rc.2`, `docker compose up -d`. Leave the agents at 0.2.4: they work with an rc2 manager (tried), and what they fixed stays fixed.
 

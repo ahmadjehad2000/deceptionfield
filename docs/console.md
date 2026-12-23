@@ -21,7 +21,7 @@ If an administrator already exists but setup is unfinished, the wizard asks you 
 
 ## Finding your way
 
-The menu has three groups: what to watch (Clients, Incidents, Sources, Campaigns), what decides (Detections, Playbooks) and what runs it (Operations, Destinations, Usage, Settings). It marks where you are, inside a client too, and the line above a page's title leads back. On every page but the dashboard, colour means one thing: a frame is a severity, green works, amber needs a look, rose failed, blue opens something, and orange is the next thing to do.
+The menu has three groups: what to watch (Clients, Incidents, Sources, Campaigns), what decides (Detections, Playbooks) and what runs it (Operations, Destinations, Usage, Settings). It marks where you are, inside a client too, and the line above a page's title leads back. On every page but the dashboard, colour means one thing: a frame is a severity, green works, amber needs a look, rose failed, blue opens something, and orange is the next thing to do. Beside the name of the console stands the version you run, for your own staff and not in the client portal. When a newer release is out, administrators see its number there; it leads to [the upgrade steps](backups.md#updates).
 
 ## Onboarding wizard
 
@@ -98,9 +98,15 @@ Findings are grouped into incidents: one client, one site, one source (a network
 - **Mark source as expected.** For a network source, an analyst marks the address as expected on the incident's site (or, as a client admin or an MSSP role, on every site of the client) for 24 hours, 7 days, 30 days or until withdrawn, with a reason. The incident is resolved as Expected, and until the mark ends that address raises no finding there: its observations are kept with the mark as their exception, as a deployment's automation exception does. A source that reached the decoys only through a proxy cannot be marked, since its address is the proxy's. The client page lists the marks under **Expected sources**; who could make one withdraws it.
 - **ATT&CK names.** Technique chips show the name beside the id, for example `T1021.002 SMB/Windows Admin Shares`, from the bundled ATT&CK data.
 
-## Your account
+## Your settings
 
-`/app/account`, from your username in the header, is open to everyone signed in. It lists your second factors and adds an authenticator app or a passkey, removes one (never the last) and makes new recovery codes. See [Signing in](sign-in.md).
+`/app/account`, from your username in the header, is each person's own:
+
+- **Preferences**: your time zone (the browser's unless you choose one) and clock for every time and chart in the console, whether recent times read *3 h ago* or as a date, and the page that opens when you sign in. A link you were sent still opens what it links to. Records, reports and exports stay in UTC, and evidence names its zone.
+- **Security**: your password, second factors and recovery codes. See [Signing in](sign-in.md).
+- **API tokens**: make one with an end date (it is shown once), see when each was last used, and revoke it. Making one asks for your second factor when you gave it more than 15 minutes ago.
+- **Devices**: where you are signed in, with the browser, address and last use (to about ten minutes); sign out one or all the others. A sign-in from before 0.2.4 shows as *Unknown device*. *Password given, no second factor* means that somebody has your password: change it.
+- **Branding** (MSSP admins): the organization's name, colours and logo, as the setup wizard asked for them.
 
 ## Settings
 

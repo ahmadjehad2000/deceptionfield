@@ -294,6 +294,9 @@ def minute(now):
     uploads.purge(now)  # Parts of SMB uploads that never completed.
     from . import healthlog
     healthlog.tick(now)  # Health history and health notices.
+    from . import devices, releases
+    devices.purge(now)  # What sessions long gone were known by.
+    releases.tick(now)  # Once a day: is a newer release out? This service has the only route to the internet.
 
 
 def worker(once=False, process=work, service="worker"):

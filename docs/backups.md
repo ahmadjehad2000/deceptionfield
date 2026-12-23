@@ -29,6 +29,16 @@ Test a restore before you need it, on another host. This procedure was run end t
 
 A sensor whose key the manager refuses (HTTP 403) stops its decoys and logs it once: `docker compose logs sensor`.
 
+## Updates
+
+**Settings, Health and backups, Updates** says which version you run and whether a newer one is out, with the commands to get it; administrators also see its number beside the version in the header. **Hide until the next version** puts that notice away for you.
+
+- Once a day the worker asks GitHub (`api.github.com`) for this project's releases. The request is the same from every install and names neither your version nor anything about you; GitHub sees the address it comes from. **Look now** asks within a minute.
+- Release candidates are offered only to an install that runs one, whatever GitHub calls them. A development build is not compared.
+- An install that cannot reach GitHub says when it last could, and nothing else changes.
+- Turn it off with **Look for new versions** (`updates.check`), or in `manager.toml` with `[updates]` and `check = false`.
+- The console does not upgrade by itself: it would need control of Docker on the host, and so would whoever got into the console.
+
 ## Install health
 
 **Settings, Health and backups** shows, for MSSP admins:

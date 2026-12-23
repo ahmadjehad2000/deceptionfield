@@ -1002,6 +1002,32 @@ class SelfTest(models.Model):
     result = models.JSONField(default=list)
 
 
+class ReleaseCheck(models.Model):
+    """What the worker last learned of newer releases (releases.py): one row. The manager only reads it."""
+    due = models.DateTimeField(default=timezone.now)  # When to ask next.
+    checked = models.DateTimeField(null=True)  # The last answer that was understood.
+    tag = models.CharField(max_length=40, blank=True, default="")  # The newest release's tag, such as v0.2.5.
+    published = models.DateTimeField(null=True)
+    error = models.CharField(max_length=80, blank=True, default="")  # Why the last attempt gave no answer.
+
+
+class UserPreference(models.Model):
+    """How one person wants the console (preferences.py); no row means the defaults."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, primary_key=True)
+    values = models.JSONField(default=dict)
+
+
+class SignIn(models.Model):
+    """What a signed-in session is known by to its owner (devices.py). The session holds this row's id; the row
+    never holds the session's key."""
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="sign_ins")
+    how = models.CharField(max_length=10)  # The second factor it gave, as mfa.mark has it.
+    agent = models.CharField(max_length=300, blank=True, default="")
+    address = models.CharField(max_length=45, blank=True, default="")
+    created = models.DateTimeField(default=timezone.now)
+    seen = models.DateTimeField(default=timezone.now, db_index=True)
+
+
 class Heartbeat(models.Model):
     """The last sign of life of one long-running service (upkeep.beat): at most one write a minute each."""
     service = models.CharField(max_length=40, primary_key=True)

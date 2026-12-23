@@ -104,8 +104,9 @@ def test_verify_with_app_code_once_and_recovery_code_once(person):
     secret, codes = enrol_app()
     http = HttpClient()
     password_login(http)
-    # The code that enrolled the app was used: the same step is refused (a replayed code).
-    replay = http.post("/login/verify/", {"code": now_code(secret), "next": "/app/"})
+    # The code that enrolled the app was used: the same step is refused (a replayed code). It is that step's code, not
+    # the one of this moment, which is a new and valid one when 30 seconds have gone by in between.
+    replay = http.post("/login/verify/", {"code": mfa.totp(secret, person.mfa_devices.get().last_step), "next": "/app/"})
     assert replay.status_code == 401 and http.get(f"{API}/me").status_code == 401
     r = http.post("/login/verify/", {"code": codes[0], "next": "/app/"})
     assert (r.status_code, r["Location"]) == (302, "/app/")

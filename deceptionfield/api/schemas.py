@@ -24,12 +24,23 @@ from ..tripwires import KINDS as TOKEN_KINDS
 SLUG = NAME_PATTERN  # Same rule as manifest names, so every site can be named in a manifest.
 
 
+class PreferencesOut(Schema):
+    timezone: str  # An IANA name; empty for the browser's.
+    clock: Literal["auto", "12", "24"]
+    times: Literal["relative", "exact"]
+    start: Literal["clients", "incidents", "sources", "operations"]
+    hide_update: str  # The version whose notice this person has put away.
+
+
 class MeOut(Schema):
     username: str
     org_role: str | None
     clients: dict[str, str]
     sites: dict[str, str]
     portal: bool  # access.is_portal: every grant is client_viewer, so the console shows the read-only portal.
+    version: str | None  # What this install runs; null for a portal user.
+    update: str | None  # A newer release, for an MSSP admin; null when there is none.
+    preferences: PreferencesOut
 
 
 class TokenOut(Schema):

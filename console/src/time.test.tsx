@@ -1,8 +1,12 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, test } from "vitest";
-import { exactTime, shortTime, Time } from "./time";
+import { bucketLabel } from "./charts/format";
+import { exactTime, shortTime, showTimesAs, Time, zonedTime } from "./time";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  showTimesAs();
+});
 const NOW = new Date(2026, 11, 19, 12, 0, 0); // Local time, like the reader's clock.
 const back = (ms: number) => new Date(NOW.getTime() - ms).toISOString();
 const MIN = 60_000;
@@ -31,4 +35,39 @@ test("Time shows the short form and keeps the exact moment, with its year, in th
   expect(node.getAttribute("datetime")).toBe(at);
   expect(node.getAttribute("title")).toBe(exactTime(at));
   expect(node.getAttribute("title")).toMatch(/2026/);
+});
+
+const AT = "2026-12-20T22:30:00Z";
+const LATER = new Date("2026-12-25T00:00:00Z");
+
+test("someone who chose nothing sees times as the browser has them", () => {
+  const plain = { exact: exactTime(AT), short: shortTime(AT, LATER), hour: bucketLabel(AT, "hour", false) };
+  expect(plain.exact).toBe(new Date(AT).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" }));
+  showTimesAs({ timezone: "", clock: "auto", times: "relative" });
+  expect({ exact: exactTime(AT), short: shortTime(AT, LATER), hour: bucketLabel(AT, "hour", false) }).toEqual(plain);
+});
+
+test("a chosen zone and clock hold everywhere: text, tooltip, evidence and charts", () => {
+  showTimesAs({ timezone: "Asia/Amman", clock: "24", times: "relative" });
+  expect(shortTime(AT, LATER)).toMatch(/21.*01:30/); // Three hours on, so the next day.
+  expect(exactTime(AT)).toMatch(/21.*01:30:00/);
+  expect(zonedTime(AT)).toMatch(/GMT\+3/);
+  expect(bucketLabel(AT, "hour", false)).toMatch(/21.*01:30/);
+  expect(bucketLabel("2026-12-20T21:00:00Z", "hour")).toBe("Dec 21"); // Midnight there starts a day.
+  showTimesAs({ timezone: "America/New_York", clock: "12", times: "relative" });
+  expect(shortTime(AT, LATER)).toMatch(/20.*5:30\sPM/);
+  expect(bucketLabel(AT, "hour")).toMatch(/05:30\sPM/);
+});
+
+test("the year is left out by the chosen zone's calendar", () => {
+  showTimesAs({ timezone: "Asia/Amman", clock: "24", times: "relative" });
+  const eve = "2026-12-31T22:30:00Z"; // Already 2027 in Amman.
+  expect(shortTime(eve, new Date("2027-03-01T00:00:00Z"))).not.toMatch(/202/);
+});
+
+test("exact times leave no 'ago', and a zone this browser does not know falls back to its own", () => {
+  showTimesAs({ timezone: "", clock: "auto", times: "exact" });
+  expect(shortTime(back(12 * MIN), NOW)).not.toMatch(/ago/);
+  showTimesAs({ timezone: "Mars/Olympus", clock: "auto", times: "relative" });
+  expect(exactTime(AT)).toBe(new Date(AT).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" }));
 });
