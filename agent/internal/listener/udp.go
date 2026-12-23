@@ -1,10 +1,13 @@
 package listener
 
 import (
+	"context"
 	"encoding/binary"
 	"log"
 	"net"
 	"net/netip"
+	"runtime"
+	"sync"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -148,15 +151,65 @@ func (p *packetPeer) record(to string, d *wire.Detail) bool {
 	return first || news
 }
 
-// packets serves a packet (UDP) protocol decoy: each datagram is read within
-// protoReadMax and answered at most once, from the address it was sent to.
+// splitFamilies: a decoy on every address has a socket for IPv4 and one for
+// IPv6. Windows sends from the address it is told on an IPv4 socket, but on
+// one that takes both families it refuses some of the host's own addresses
+// (WSAEINVAL, WSAEADDRNOTAVAIL), and the answer would leave from another.
+var splitFamilies = runtime.GOOS == "windows"
+
+// packetSockets opens what a packet decoy listens on at address: one socket,
+// or one for each family.
+func packetSockets(lc net.ListenConfig, address string) ([]net.PacketConn, error) {
+	ctx := context.Background()
+	host, port, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil, err
+	}
+	if ip := net.ParseIP(host); !splitFamilies || ip == nil || !ip.IsUnspecified() {
+		pc, err := lc.ListenPacket(ctx, "udp", address)
+		if err != nil {
+			return nil, err
+		}
+		return []net.PacketConn{pc}, nil
+	}
+	v4, err := lc.ListenPacket(ctx, "udp4", net.JoinHostPort("0.0.0.0", port))
+	if err != nil {
+		return nil, err
+	}
+	_, port, _ = net.SplitHostPort(v4.LocalAddr().String()) // The one drawn, when port is 0.
+	v6, err := lc.ListenPacket(ctx, "udp6", net.JoinHostPort("::", port))
+	if err != nil {
+		// A host without IPv6 has only the one. On any other the port is taken,
+		// and half a decoy must not pass for a whole one.
+		if probe, no := net.ListenPacket("udp6", "[::]:0"); no == nil {
+			probe.Close()
+			v4.Close()
+			return nil, err
+		}
+		return []net.PacketConn{v4}, nil
+	}
+	return []net.PacketConn{v4, v6}, nil
+}
+
+// packets serves a packet (UDP) protocol decoy on each of its sockets.
 func (e *Engine) packets(s *server, proto protocol) {
 	defer close(s.done)
+	var each sync.WaitGroup
+	for _, pc := range s.pcs {
+		each.Go(func() { e.packetsOn(s, pc, proto) })
+	}
+	each.Wait()
+}
+
+// packetsOn reads each datagram of one socket within protoReadMax and answers
+// it at most once, from the address it was sent to. A sender has one family,
+// so each socket remembers its own.
+func (e *Engine) packetsOn(s *server, pc net.PacketConn, proto protocol) {
 	memory := packetMemory{}
 	buf := make([]byte, 65536)
 	oob := make([]byte, 256)
 	for {
-		n, addr, dst, err := readAsked(s.pc, buf, oob)
+		n, addr, dst, err := readAsked(pc, buf, oob)
 		if err != nil {
 			if s.stopped(err) {
 				return
@@ -180,8 +233,8 @@ func (e *Engine) packets(s *server, proto protocol) {
 				}
 			}()
 			p := s.plan.Load()
-			reply := func(b []byte) { writeFrom(s.pc, b, addr, dst) }
-			local := s.pc.LocalAddr()
+			reply := func(b []byte) { writeFrom(pc, b, addr, dst) }
+			local := pc.LocalAddr()
 			if dst.to.IsValid() {
 				local = &net.UDPAddr{IP: dst.to.AsSlice()}
 			}

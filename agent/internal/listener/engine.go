@@ -158,7 +158,7 @@ type server struct {
 	port  int
 	proto string
 	ln    net.Listener
-	pc    net.PacketConn // a packet (UDP) protocol decoy's socket, instead of ln
+	pcs   []net.PacketConn // a packet (UDP) protocol decoy's sockets (packetSockets), instead of ln
 	plan  atomic.Pointer[plan]
 	slots chan struct{}
 	quit  chan struct{}
@@ -376,11 +376,11 @@ func (e *Engine) start(address string, p *plan) (*server, string) {
 		lc.Control = func(_, _ string, c syscall.RawConn) error {
 			return c.Control(func(fd uintptr) { setTTL(fd, ttl); askWhere(fd) })
 		}
-		pc, err := lc.ListenPacket(context.Background(), "udp", address)
+		pcs, err := packetSockets(lc, address)
 		if err != nil {
 			return nil, reasonBind
 		}
-		s.pc = pc
+		s.pcs = pcs
 		go e.packets(s, proto)
 		return s, ""
 	}
@@ -403,8 +403,8 @@ func (e *Engine) stop(s *server) {
 	if s.ln != nil {
 		s.ln.Close()
 	}
-	if s.pc != nil {
-		s.pc.Close()
+	for _, pc := range s.pcs {
+		pc.Close()
 	}
 	<-s.done
 	// The accept loop has returned, so no connection or handler can be added.
@@ -604,8 +604,8 @@ func (e *Engine) addr(id string) string {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if s := e.servers[id]; s != nil {
-		if s.pc != nil {
-			return s.pc.LocalAddr().String()
+		if s.pcs != nil {
+			return s.pcs[0].LocalAddr().String()
 		}
 		return s.ln.Addr().String()
 	}

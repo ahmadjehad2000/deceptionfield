@@ -165,7 +165,8 @@ func moreProbes() map[string][]string {
 }
 
 // probeOnce sends input and reads until the decoy closes or is quiet, over
-// TLS when secure.
+// TLS when secure. The first words may take seconds: some hundred probes run at
+// once, on machines slower than the ones people write tests on.
 func probeOnce(addr, input string, secure bool) string {
 	raw, err := net.DialTimeout("tcp", addr, 2*time.Second)
 	if err != nil {
@@ -183,7 +184,11 @@ func probeOnce(addr, input string, secure bool) string {
 	var out bytes.Buffer
 	buf := make([]byte, 4096)
 	for {
-		c.SetReadDeadline(time.Now().Add(600 * time.Millisecond))
+		wait := 600 * time.Millisecond
+		if out.Len() == 0 {
+			wait = 5 * time.Second
+		}
+		c.SetReadDeadline(time.Now().Add(wait))
 		n, err := c.Read(buf)
 		out.Write(buf[:n])
 		if err != nil {

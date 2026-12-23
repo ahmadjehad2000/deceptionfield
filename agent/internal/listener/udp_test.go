@@ -59,7 +59,12 @@ func TestPacketDecoysAnswerFromTheAddressAsked(t *testing.T) {
 	if runtime.GOOS == "darwin" {
 		t.Skip("one loopback address")
 	}
-	for _, bind := range []string{"0.0.0.0", "::"} {
+	for _, way := range []struct {
+		bind  string
+		split bool
+	}{{"0.0.0.0", splitFamilies}, {"::", splitFamilies}, {"0.0.0.0", true}, {"::", true}} {
+		split(t, way.split)
+		bind := way.bind
 		port, rec := udpEngine(t, "sip", bind)
 		for _, host := range []string{"127.0.0.2", "127.0.0.3"} {
 			c, err := net.DialUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)}, mustUDP(t, host+":"+port))
@@ -74,6 +79,61 @@ func TestPacketDecoysAnswerFromTheAddressAsked(t *testing.T) {
 			if ev := rec.next(t); ev.Detail.Stream.Local != host {
 				t.Fatalf("bound to %s, asked %s: the event says %q", bind, host, ev.Detail.Stream.Local)
 			}
+		}
+	}
+}
+
+// split serves packet decoys with a socket for each family, as on Windows, or
+// with one for both, until the test ends.
+func split(t *testing.T, on bool) {
+	was := splitFamilies
+	splitFamilies = on
+	t.Cleanup(func() { splitFamilies = was })
+}
+
+// With a socket for each family both are served, the port is free again when
+// the decoy stops, and one whose port is taken in either family is not ready.
+func TestPacketDecoysServeBothFamiliesOrSayTheyCannot(t *testing.T) {
+	if probe, err := net.ListenPacket("udp6", "[::1]:0"); err != nil {
+		t.Skip("no IPv6 loopback")
+	} else {
+		probe.Close()
+	}
+	split(t, true)
+	port, rec := udpEngine(t, "sip", "0.0.0.0")
+	for _, host := range []string{"127.0.0.1", "::1"} {
+		c, err := net.Dial("udp", net.JoinHostPort(host, port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ask(t, c, sipRequest("OPTIONS", ""))
+		c.Close()
+		if !strings.HasPrefix(got, "SIP/2.0 200 OK") {
+			t.Fatalf("%s: %q", host, got)
+		}
+		if ev := rec.next(t); ev.Detail.Stream.Local != host {
+			t.Fatalf("asked %s: the event says %q", host, ev.Detail.Stream.Local)
+		}
+	}
+	for _, family := range []string{"udp4", "udp6"} {
+		taken, err := net.ListenPacket(family, ":0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, p, _ := net.SplitHostPort(taken.LocalAddr().String())
+		if pcs, err := packetSockets(net.ListenConfig{}, "0.0.0.0:"+p); err == nil {
+			for _, pc := range pcs {
+				pc.Close()
+			}
+			t.Errorf("a port taken over %s passed for free", family)
+		}
+		taken.Close()
+		pcs, err := packetSockets(net.ListenConfig{}, "0.0.0.0:"+p) // Nothing was left open.
+		if err != nil {
+			t.Fatalf("%s: %v", family, err)
+		}
+		for _, pc := range pcs {
+			pc.Close()
 		}
 	}
 }

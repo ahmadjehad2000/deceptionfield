@@ -258,7 +258,10 @@ jobs:
       - name: pip-audit of the locked runtime dependencies
         run: |
           uv export --frozen --no-dev --no-hashes --no-emit-project --format requirements-txt -o /tmp/requirements.txt
-          uvx pip-audit==2.10.1 --disable-pip --no-deps -r /tmp/requirements.txt
+          # GHSA-rr9w-vmjp-9cg9 (Pillow 13.0.0, no fixed release yet): a crash in ImageMath's division on a crafted
+          # TIFF. Nothing here or in ReportLab uses ImageMath, and a logo must be a PNG. tests/test_gap_guards.py
+          # fails when that changes, or when uv.lock takes a newer Pillow and this exception has to go.
+          uvx pip-audit==2.10.1 --disable-pip --no-deps --ignore-vuln GHSA-rr9w-vmjp-9cg9 -r /tmp/requirements.txt
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "22"

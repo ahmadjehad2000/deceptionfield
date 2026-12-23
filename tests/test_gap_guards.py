@@ -535,3 +535,20 @@ def test_a_session_alone_makes_no_lasting_access():
 
     from deceptionfield.api import me
     assert "mfa.require_recent(request)" in inspect.getsource(me.create_token)
+
+
+def test_the_pillow_exception_holds_only_while_it_is_true():
+    """CI ignores GHSA-rr9w-vmjp-9cg9 (ImageMath) because nothing that runs here uses ImageMath and no fixed Pillow is
+    out. Either changing makes the exception wrong."""
+    import importlib.util
+    import re
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    if "GHSA-rr9w-vmjp-9cg9" not in (root / ".github/workflows/ci.yml").read_text("utf-8"):
+        return
+    locked = re.search(r'name = "pillow"\s+version = "([^"]+)"', (root / "uv.lock").read_text("utf-8"))[1]
+    assert locked == "13.0.0", "Pillow moved on: take the exception out of ci.yml"
+    reportlab = Path(importlib.util.find_spec("reportlab").origin).parent
+    used = [str(p) for base in (root / "deceptionfield", reportlab) for p in base.rglob("*.py")
+            if "ImageMath" in p.read_text("utf-8", errors="replace")]
+    assert used == []

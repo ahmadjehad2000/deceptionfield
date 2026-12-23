@@ -6,6 +6,7 @@ package linuxsvc
 import (
 	"fmt"
 	"os"
+	slash "path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -79,7 +80,8 @@ func Unit(o Options) string {
 		if o.Profiles {
 			caps = append(append([]string{}, caps...), profileCapabilities...)
 		}
-		writable := append([]string{o.Dir, filepath.Dir(o.Exe)}, o.Writable...)
+		// A unit has Linux paths, whatever system writes or tests it.
+		writable := append([]string{o.Dir, slash.Dir(o.Exe)}, o.Writable...)
 		home := "ProtectHome=read-only"
 		if o.Profiles {
 			writable, home = append(writable, "-/home", "-/root"), "ProtectHome=no"
@@ -172,7 +174,7 @@ var shared = map[string]bool{"/bin": true, "/sbin": true, "/usr/bin": true, "/us
 // alone reports whether a folder is the program's own: not a shared one, and
 // holding only it and what an update keeps beside it.
 func alone(exe string) bool {
-	if shared[filepath.Dir(exe)] {
+	if shared[slash.Dir(filepath.ToSlash(exe))] {
 		return false
 	}
 	entries, err := os.ReadDir(filepath.Dir(exe))
