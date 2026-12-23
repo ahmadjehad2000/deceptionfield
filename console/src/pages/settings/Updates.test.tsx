@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
 import { Layout } from "../../components/Layout";
@@ -32,7 +32,7 @@ test("a newer release: the header says so and leads to the steps, which name the
   expect(steps[1]).toBe("sed -i 's/^DF_VERSION=.*/DF_VERSION=0.2.5/' .env");
   expect(steps.at(-1)).toBe("docker compose up -d");
   expect(screen.getByRole("link", { name: /What is new/ }).getAttribute("href")).toBe(VIEW.notes);
-  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Updates" }));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Updates" })));
 });
 
 test("the notice is put away for this version only", async () => {

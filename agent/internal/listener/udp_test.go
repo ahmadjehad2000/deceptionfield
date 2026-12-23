@@ -74,13 +74,50 @@ func TestPacketDecoysAnswerFromTheAddressAsked(t *testing.T) {
 			got := ask(t, c, sipRequest("OPTIONS", ""))
 			c.Close()
 			if !strings.HasPrefix(got, "SIP/2.0 200 OK") {
-				t.Fatalf("bound to %s, asked %s: %q", bind, host, got)
+				t.Fatalf("bound to %s, asked %s: %q; %s", bind, host, got, waysToAnswer(t, host))
 			}
 			if ev := rec.next(t); ev.Detail.Stream.Local != host {
 				t.Fatalf("bound to %s, asked %s: the event says %q", bind, host, ev.Detail.Stream.Local)
 			}
 		}
 	}
+}
+
+// waysToAnswer says what this OS makes of each way to answer from host, for a
+// failure on a machine nobody can sign in to.
+func waysToAnswer(t *testing.T, host string) string {
+	from := netip.MustParseAddr(host)
+	dst := asked{to: from, from: from}
+	var said []string
+	for _, network := range []string{"udp4", "udp"} {
+		pc, err := net.ListenPacket(network, "0.0.0.0:0")
+		if err != nil {
+			said = append(said, err.Error())
+			continue
+		}
+		c := pc.(*net.UDPConn)
+		to := &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: c.LocalAddr().(*net.UDPAddr).Port}
+		for way, send := range map[string]func(*net.UDPAddr) error{
+			"told": func(peer *net.UDPAddr) error {
+				_, _, err := c.WriteMsgUDP([]byte("x"), sourceControl(dst), peer)
+				return err
+			},
+			"bound": func(peer *net.UDPAddr) error { return writeBound(c, []byte("x"), peer, dst, 128) },
+		} {
+			client, err := net.DialUDP("udp4", mustUDP(t, "127.0.0.1:0"), &net.UDPAddr{IP: from.AsSlice(), Port: to.Port})
+			if err != nil {
+				said = append(said, err.Error())
+				continue
+			}
+			sent := send(client.LocalAddr().(*net.UDPAddr))
+			client.SetReadDeadline(time.Now().Add(time.Second))
+			_, got := client.Read(make([]byte, 1))
+			client.Close()
+			said = append(said, fmt.Sprintf("%s %s: sent %v, received %v", network, way, sent, got))
+		}
+		pc.Close()
+	}
+	return strings.Join(said, "; ")
 }
 
 // split serves packet decoys with a socket for each family, as on Windows, or
@@ -255,5 +292,35 @@ func TestControlMessages(t *testing.T) {
 	}
 	if (asked{from: netip.MustParseAddr("224.0.1.75")}).valid() || (asked{}).valid() {
 		t.Fatal("a multicast or missing address is not one to answer from")
+	}
+}
+
+// The way round a refusal: an answer from a socket bound to the address that
+// was asked, on the decoy's port, reaches a client that takes one from nowhere
+// else. Linux allows it only when the decoy's socket is not in the way, so the
+// decoy here has another address.
+func TestAnAnswerFromASocketOfItsOwn(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("one loopback address")
+	}
+	decoy, err := net.ListenUDP("udp4", mustUDP(t, "127.0.0.1:0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer decoy.Close()
+	port := decoy.LocalAddr().(*net.UDPAddr).Port
+	c, err := net.DialUDP("udp4", mustUDP(t, "127.0.0.1:0"), &net.UDPAddr{IP: net.IPv4(127, 0, 0, 2), Port: port})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	from := netip.MustParseAddr("127.0.0.2")
+	if err := writeBound(decoy, []byte("hello"), c.LocalAddr().(*net.UDPAddr), asked{to: from, from: from}, 128); err != nil {
+		t.Fatal(err)
+	}
+	c.SetReadDeadline(time.Now().Add(2 * time.Second))
+	buf := make([]byte, 16)
+	if n, err := c.Read(buf); err != nil || string(buf[:n]) != "hello" {
+		t.Fatalf("%q, %v", buf[:n], err)
 	}
 }

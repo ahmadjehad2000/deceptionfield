@@ -7,7 +7,9 @@ import (
 	"net"
 	"net/netip"
 	"runtime"
+	"strconv"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -233,7 +235,7 @@ func (e *Engine) packetsOn(s *server, pc net.PacketConn, proto protocol) {
 				}
 			}()
 			p := s.plan.Load()
-			reply := func(b []byte) { writeFrom(pc, b, addr, dst) }
+			reply := func(b []byte) { writeFrom(pc, b, addr, dst, e.who().ttlFor(s.proto)) }
 			local := pc.LocalAddr()
 			if dst.to.IsValid() {
 				local = &net.UDPAddr{IP: dst.to.AsSlice()}
@@ -270,9 +272,12 @@ func readAsked(pc net.PacketConn, buf, oob []byte) (n int, peer *net.UDPAddr, ds
 	return n, peer, askedOf(oob[:oobn]), nil
 }
 
-// writeFrom answers peer from the address it asked, or from the one the route
-// picks when that is unknown or refused.
-func writeFrom(pc net.PacketConn, b []byte, peer *net.UDPAddr, dst asked) {
+// writeFrom answers peer from the address it asked. Where the OS refuses to
+// send from it on the decoy's own socket, as some Windows versions do for some
+// of the host's addresses, a socket bound to that address and port sends this
+// one answer; Linux and macOS do not allow one beside the decoy's. Last comes
+// the address the route picks, also when the one asked is not known.
+func writeFrom(pc net.PacketConn, b []byte, peer *net.UDPAddr, dst asked, ttl int) {
 	c, ok := pc.(*net.UDPConn)
 	if !ok {
 		return
@@ -281,6 +286,32 @@ func writeFrom(pc net.PacketConn, b []byte, peer *net.UDPAddr, dst asked) {
 		if _, _, err := c.WriteMsgUDP(b, sourceControl(dst), peer); err == nil {
 			return
 		}
+		if writeBound(c, b, peer, dst, ttl) == nil {
+			return
+		}
 	}
 	c.WriteToUDP(b, peer)
+}
+
+// writeBound sends b to peer from a socket of its own on the asked address and
+// the decoy's port, with the decoy's TTL.
+func writeBound(c *net.UDPConn, b []byte, peer *net.UDPAddr, dst asked, ttl int) error {
+	network, from := "udp4", dst.from
+	if from.Is6() {
+		network = "udp6"
+		if from.IsLinkLocalUnicast() {
+			from = from.WithZone(strconv.FormatUint(uint64(dst.zone), 10))
+		}
+	}
+	at := netip.AddrPortFrom(from, uint16(c.LocalAddr().(*net.UDPAddr).Port))
+	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
+		return c.Control(func(fd uintptr) { setTTL(fd, ttl) })
+	}}
+	own, err := lc.ListenPacket(context.Background(), network, at.String())
+	if err != nil {
+		return err
+	}
+	defer own.Close()
+	_, err = own.WriteTo(b, peer)
+	return err
 }
