@@ -215,7 +215,7 @@ jobs:
         if: runner.os == 'Linux'
         run: go test -race ./...
       # No job runs on a Mac. This checks the macOS code, its tests included, as far as compiling goes; what it does
-      # there is tried by hand (docs/verification.md, "Mac").
+      # there is tried by hand.
       - name: Vet the macOS code
         if: runner.os == 'Linux'
         shell: bash

@@ -68,7 +68,7 @@ suricata-update add-source deceptionfield https://manager.example.com/api/v1/fee
 suricata-update && suricatasc -c reload-rules
 ```
 
-The file loads in `suricata -T` (7.0), and every content rule has been run over traffic from the real tool: redis-cli, the docker CLI, curl, psql, the MySQL client and adb, captured attacking the decoys. Each rule fires on its attack, and none fires on another protocol's (`tests/test_suricata_traffic.py`, run in CI; [verification](verification.md)).
+The file loads in `suricata -T` (7.0), and every content rule has been run over traffic from the real tool: redis-cli, the docker CLI, curl, psql, the MySQL client and adb, captured attacking the decoys. Each rule fires on its attack, and none fires on another protocol's (`tests/test_suricata_traffic.py`, run in CI).
 
 ## Prometheus and Grafana
 

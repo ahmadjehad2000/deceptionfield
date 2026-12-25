@@ -111,7 +111,7 @@ def test_a_wrong_token_an_unknown_index_and_an_untrusted_certificate_are_each_a_
 
     destination("wrong-token", profile(splunk, secret, token="00000000-0000-0000-0000-000000000000"), index="dfv")
     # A token limited to its indexes makes Splunk refuse another index. A token without that limit is answered
-    # 200 and the event is dropped inside Splunk (its own behaviour: see docs/verification.md).
+    # 200 and the event is dropped inside Splunk (its own behaviour).
     api = f"https://localhost:{splunk['ports']['splunk_api']}/servicesNS/nobody/splunk_httpinput/data/inputs/http"
     made = httpx.post(api, auth=("admin", splunk["splunk"]["password"]), verify=False, timeout=30, data={
         "name": f"dfv-{uuid.uuid4().hex[:8]}", "index": "dfv", "indexes": "dfv", "output_mode": "json"})

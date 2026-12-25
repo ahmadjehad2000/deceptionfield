@@ -64,7 +64,7 @@ Closes seven new gaps. Read [Upgrading from 0.2.4](#upgrading-from-024): **a ful
 
 - **`enroll-token`** makes an agent's enrolment token from a script, without a console account ([docs](docs/agent.md#install-from-the-console)).
 - **A version is one build.** The release workflow is started by hand, refuses a version that was published before or whose CI is not green, and publishes last, with every file attached. 0.2.4 was published twice; both builds take this update by themselves.
-- CI no longer runs on macOS, whose machines often never came. The macOS agent is built and released as before, and its code is checked for compiling only; [its tests are run by hand](docs/verification.md#mac-ver-004-ver-005-ver-006-ver-015).
+- CI no longer runs on macOS, whose machines often never came. The macOS agent is built and released as before, and its code is checked for compiling only; its tests are run by hand.
 - Clearing old hits is up to ten times faster on a large site.
 - Documentation said the agent has no SSH decoy. It has had one since 0.2.4.
 
@@ -198,7 +198,7 @@ Nothing your decoys do changes until you set it, except where they answered wron
 
 ## 0.2.4rc2
 
-The second release candidate. It fixes everything 0.2.4rc1's end-to-end testing found (the gap register's 98 code rows) and four defects that running the real install, backup and restore, Let's Encrypt, Suricata and others in containers found. No feature was added: what is left before 0.2.4 is checking it on real systems ([verification](docs/verification.md)).
+The second release candidate. It fixes everything 0.2.4rc1's end-to-end testing found (the gap register's 98 code rows) and four defects that running the real install, backup and restore, Let's Encrypt, Suricata and others in containers found. No feature was added: what is left before 0.2.4 is checking it on real systems.
 
 ### Fixed: security
 
@@ -252,7 +252,7 @@ The second release candidate. It fixes everything 0.2.4rc1's end-to-end testing 
 
 ### Verified
 
-Run against the real software in containers, each recorded with its versions in [verification](docs/verification.md): the Compose install, backup and restore on a new host (`scripts/verify-restore.sh`); Let's Encrypt through Caddy against Pebble; Cowrie's personas; Suricata over traffic from redis-cli, the docker CLI, curl, psql, MySQL and adb (now in CI); Samba's smbclient; a self-hosted Ollama through the relay; the MISP feed against PyMISP; two managers behind the ingress. Runbooks for a Linux server, Windows, a Mac and Azure cover the rest, with `scripts/azure-sentinel-setup.sh` for Sentinel.
+Run against the real software in containers: the Compose install, backup and restore on a new host (`scripts/verify-restore.sh`); Let's Encrypt through Caddy against Pebble; Cowrie's personas; Suricata over traffic from redis-cli, the docker CLI, curl, psql, MySQL and adb (now in CI); Samba's smbclient; a self-hosted Ollama through the relay; the MISP feed against PyMISP; two managers behind the ingress. Runbooks for a Linux server, Windows, a Mac and Azure cover the rest, with `scripts/azure-sentinel-setup.sh` for Sentinel.
 
 ### Upgrading from 0.2.4rc1
 
@@ -598,7 +598,7 @@ Released 2026-12-19.
 
 - `ca_file` on the `splunk_hec`, `elastic` and `webhook` profiles, for a destination whose certificate comes from a private authority. A certificate that fails its check reads `Destination certificate not trusted` in the delivery log, for every destination type.
 - `framing = "newline"` on the syslog profile, for a Splunk TCP input and a Wazuh manager.
-- A live-test harness (`tests/live/`): a local stack of vendor software (Splunk, Elasticsearch, OpenSearch, syslog-ng, rsyslog, Wazuh, Postfix, a Samba domain controller) and tests that run against a real account when its variables are set. [Verification](docs/verification.md) records what each integration was run against.
+- A live-test harness (`tests/live/`): a local stack of vendor software (Splunk, Elasticsearch, OpenSearch, syslog-ng, rsyslog, Wazuh, Postfix, a Samba domain controller) and tests that run against a real account when its variables are set.
 
 ### Changed
 

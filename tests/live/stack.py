@@ -137,7 +137,7 @@ def down() -> None:
 
 
 def versions() -> None:
-    """Each running stack container's image and digest, for docs/verification.md."""
+    """Each running stack container's image and digest, to note beside a result."""
     listed = subprocess.run(["docker", "ps", "--filter", "name=dfv-", "--format", "{{.Names}}\t{{.Image}}"],
                             capture_output=True, text=True, check=True).stdout.split("\n")
     for line in filter(None, listed):

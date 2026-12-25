@@ -265,7 +265,7 @@ dcr_id = "dcr-0123456789abcdef0123456789abcdef"
 
 Each row is one notice (`Kind` `notice`: `Event` is `opened`, `raised` and so on, `Incident` its uid, `Reference` `INC-n`) or one record (`Kind` `record`: `Event` is the action and outcome). `Ocsf` holds the OCSF object the other SIEM types send, so analytics rules can read any field of it. The token is kept until a minute before it expires and dropped on a 401; calls are split under the API's 1 MB. The delivery log shows Azure's answer: `Sign-in refused` (tenant, client id or secret), `HTTP 403` (the app lacks the role on the DCR), `HTTP 404` (a wrong DCR id or stream). Console options cannot change the endpoint, the DCR, the stream or the tenant: they come only from the profile. Tested against a fake of both Azure endpoints, not yet against Azure itself.
 
-`scripts/azure-sentinel-setup.sh RESOURCE_GROUP WORKSPACE` creates the endpoint, the table, the rule and the app with the az CLI and prints the profile above, filled in ([verification](verification.md) has the check to run with it).
+`scripts/azure-sentinel-setup.sh RESOURCE_GROUP WORKSPACE` creates the endpoint, the table, the rule and the app with the az CLI and prints the profile above, filled in. Then send a test from the console and look for it in the table.
 
 A KQL query to start an analytics rule from:
 

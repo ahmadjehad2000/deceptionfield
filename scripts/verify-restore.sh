@@ -1,5 +1,5 @@
 #!/bin/sh
-# Backup and restore on a new host, end to end, with the real installer (docs/backups.md, docs/verification.md).
+# Backup and restore on a new host, end to end, with the real installer (docs/backups.md).
 #
 #   sh scripts/verify-restore.sh CHECKOUT WORKDIR
 #

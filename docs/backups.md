@@ -41,7 +41,7 @@ A backup that cannot be encrypted is not written at all, and health says why. Wh
 4. On the same host, these files have not changed and nothing else is needed. On a new host, install first, then copy that `manager/` over `DF_HOME/manager` and that `sensor/` over `DF_HOME/sensor` (as root; both belong to uid 10001) before starting anything: the services read the database password from `manager/`, and the bundled sensor's key must be the one the restored database knows. Agents on other hosts keep their own keys and need nothing.
 5. `docker compose up -d`, then run `migrate` if the backup is from an older version.
 
-Test a restore before you need it, on another host. This procedure was run end to end on a new host with the real installer: [verification](verification.md).
+Test a restore before you need it, on another host. This procedure was run end to end on a new host with the real installer.
 
 A sensor whose key the manager refuses (HTTP 403) stops its decoys and logs it once: `docker compose logs sensor`.
 

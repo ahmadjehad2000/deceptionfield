@@ -1,4 +1,4 @@
-"""What each channel sends, held against the vendor's published limits and rules (docs/verification.md names the
+"""What each channel sends, held against the vendor's published limits and rules (their
 pages, read 2026-12-19), and the failures found while sending to the vendors' own software (tests/live), each
 kept from coming back."""
 import json

@@ -1,6 +1,6 @@
 # Roadmap
 
-Deceptionfield is a complete deception platform today, and every part of it is in the open-source edition. This page lists what ships in the current release and what comes next. [Verification](verification.md) records how each part is checked.
+Deceptionfield is a complete deception platform today, and every part of it is in the open-source edition. This page lists what ships in the current release and what comes next.
 
 ## What ships today
 

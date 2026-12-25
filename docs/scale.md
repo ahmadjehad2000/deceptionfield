@@ -48,7 +48,7 @@ python scripts/loadtest.py report --since <the "started" time the run printed>
 
 ## Several managers, and reads under load
 
-On the same kind of host (4 vCPU, December 2026, 0.2.4rc2), with the Compose stack's nginx ingress in front of one and then two `manager` replicas and PostgreSQL in its own container ([verification](verification.md)):
+On the same kind of host (4 vCPU, December 2026, 0.2.4rc2), with the Compose stack's nginx ingress in front of one and then two `manager` replicas and PostgreSQL in its own container:
 
 | Managers | Sites | Events stored a second | Batch latency p50 | Console reads p50 while loaded |
 |---|---|---|---|---|
@@ -59,4 +59,4 @@ On the same kind of host (4 vCPU, December 2026, 0.2.4rc2), with the Compose sta
 
 No request failed, and both managers served. On one 4-core host a second manager adds nothing: the load generator, both managers and PostgreSQL share the cores. Run several managers for availability, and on hosts of their own for capacity. While ingest saturates the host, console reads wait seconds (they answer in 25 ms to 1 s when idle): give the database and the managers headroom rather than run at the ceiling.
 
-Not yet measured: managers and PostgreSQL on separate hosts. [Verification](verification.md) has the steps.
+Not yet measured: managers and PostgreSQL on separate hosts.

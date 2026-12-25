@@ -6,7 +6,7 @@ skipped unless its environment variables are set.
 There are two kinds.
 
 - **`test_stack_*.py`** run against the vendors' own software in containers on your machine. No account is
-  needed. `docs/verification.md` records what they showed.
+  needed.
 - **`test_live_*.py`** run against a real account of yours. Each makes one artefact that is plainly a test
   (`Deceptionfield test notice`, marked `test: true`) and takes it away again where the vendor's API can.
 
@@ -52,8 +52,7 @@ not.
 - **Attack tools.** `DF_ATTACK_TOOLS=1 go test -run TestAttackToolsForSuricata -v ./internal/listener/` (in `agent/`)
   runs redis-cli, the docker CLI, curl, psql, the MySQL client and adb against the decoys; capture the loopback
   interface meanwhile to renew `tests/fixtures/suricata/`.
-- **Backup and restore.** `sh scripts/verify-restore.sh . WORKDIR` installs, backs up, destroys and restores two stacks
-  ([verification](../../docs/verification.md)).
+- **Backup and restore.** `sh scripts/verify-restore.sh . WORKDIR` installs, backs up, destroys and restores two stacks.
 
 ## Real accounts
 
