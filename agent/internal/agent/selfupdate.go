@@ -28,6 +28,7 @@ type updater struct {
 	dir, exe string
 	deadline time.Time // a pending update must sync by then; zero when none
 	tried    map[string]time.Time
+	refused  *wire.UpdateStatus // the last offer refused, for the report, until it may be tried again
 	now      func() time.Time
 }
 
@@ -97,6 +98,7 @@ func (u *updater) offered(ctx context.Context, client *wire.Client, base string,
 		return nil
 	}
 	u.tried[offer.Version] = u.now()
+	u.refused = nil
 	err := update.Apply(ctx, client.Download(), base, u.dir, u.exe, Version, update.Offer{
 		Version: offer.Version, Name: offer.Name, URL: offer.URL, SHA256: offer.SHA256,
 	}, u.now())
@@ -106,6 +108,9 @@ func (u *updater) offered(ctx context.Context, client *wire.Client, base string,
 	}
 	if err != nil && ctx.Err() == nil {
 		log.Printf("agent: update to %s failed, will retry in an hour: %v", offer.Version, err)
+	}
+	if errors.Is(err, update.ErrRefused) {
+		u.refused = &wire.UpdateStatus{State: "failed", From: Version, To: short(offer.Version), Reason: short(strings.TrimPrefix(err.Error(), "update: ")), At: u.now()}
 	}
 	return nil
 }
@@ -140,9 +145,23 @@ func replaceable(exe string) bool {
 
 // status is the update block for the report.
 func (u *updater) status() *wire.UpdateStatus {
+	if u.refused != nil {
+		if u.now().Sub(u.refused.At) < retryUpdate {
+			return u.refused
+		}
+		u.refused = nil // The manager offers it again, and it is tried again.
+	}
 	r := update.Report(u.dir)
 	if r == nil {
 		return nil
 	}
 	return &wire.UpdateStatus{State: r.State, From: r.From, To: r.To, Reason: r.Reason, At: r.At}
+}
+
+// short is s as the manager's contract takes a word: at most 120 characters.
+func short(s string) string {
+	if r := []rune(s); len(r) > 120 {
+		return string(r[:120])
+	}
+	return s
 }

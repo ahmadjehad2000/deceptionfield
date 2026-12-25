@@ -92,6 +92,8 @@ jobs:
           echo "image_tag=${TAG#v}" >> "$GITHUB_OUTPUT"
           # install.sh and deploy/ must default to the version being released.
           uv run --no-sync python scripts/sign_release.py check-versions "${TAG#v}"
+          # Agents take no update that is not signed with a key kept offline, which this workflow never sees.
+          sh scripts/release-key.sh check "${TAG#v}"
           # install.sh, the deployment kit and this workflow must name the same image repository.
           repo=$(sed -n 's/^REPO=//p' install.sh)
           if [ "ghcr.io/$repo" != "$IMAGE" ] || [ "$repo" != "$GITHUB_REPOSITORY" ]; then
@@ -281,7 +283,12 @@ jobs:
           test "$#" -eq 5
           sha256sum -c SHA256SUMS
           test "$(cat VERSION)" = "$VERSION"
-          rm SHA256SUMS VERSION
+          # The image carries the offline signature only for the very binaries that were signed.
+          if [ ! -s SHA256SUMS.sig ]; then
+            echo "The image's agents are not the ones that were signed: run scripts/release-key.sh sums and sign again." >&2
+            exit 1
+          fi
+          rm SHA256SUMS SHA256SUMS.sig VERSION
           chmod +x deceptionfield-agent-linux-amd64
           ./deceptionfield-agent-linux-amd64 version | grep -F "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -421,6 +428,8 @@ jobs:
           set -- deceptionfield-agent-*
           test "$#" -eq 5
           sha256sum deceptionfield-agent-* > agent-SHA256SUMS
+          # The offline signature, unless an optional job above changed a binary by signing it for its system.
+          if cmp -s agent-SHA256SUMS ../keys/agent-SHA256SUMS; then cp ../keys/agent-SHA256SUMS.sig .; fi
           # The web app trap SDKs (sdk/), as archives to install from: not published to PyPI or npm.
           tar -C ../sdk/python -czf "deceptionfield-web-python-${VERSION}.tar.gz" deceptionfield_web pyproject.toml README.md
           tar -C ../sdk/node -czf "deceptionfield-web-node-${VERSION}.tgz" deceptionfield-web/package.json \
@@ -486,8 +495,6 @@ jobs:
           cp keys/release.pub release/release.pub
           # Refuse to publish anything that does not verify against the committed key.
           uv run --no-sync deceptionfield-verify-update release --trusted-key keys/release.pub --version "$VERSION"
-          openssl pkeyutl -sign -inkey "$keyfile" -rawin -in release/agent-SHA256SUMS -out release/agent-SHA256SUMS.sig
-          openssl pkeyutl -verify -pubin -inkey keys/release.pub -rawin -in release/agent-SHA256SUMS -sigfile release/agent-SHA256SUMS.sig
       # A draft that is there already (written by hand, or left by a run that failed) keeps its text. Publishing comes
       # after the last file: a published release may be locked, and then takes no more.
       - name: Attach the files to a draft release, then publish it

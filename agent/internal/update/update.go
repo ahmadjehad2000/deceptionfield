@@ -3,8 +3,10 @@
 //
 // The manager offers an update in its sync answer when it bundles a newer
 // agent than the one reporting: the binary's name, where to fetch it and its
-// SHA-256. The agent fetches it, checks the hash (and, in a build that embeds
-// a release key, an Ed25519 signature over the SHA256SUMS that lists it),
+// SHA-256. The manager is not trusted with that: whoever took it over could
+// offer any program to every machine. So the agent takes a later release only
+// (version.go), and only one listed in a SHA256SUMS that is signed with a key
+// built into it (release.keys), whose private half no manager ever has. It
 // keeps the running binary as <exe>.previous, moves the new one into place,
 // writes update.json in its state directory and exits so its service manager
 // (systemd, launchd or the Windows SCM) starts the new one.
@@ -21,6 +23,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -33,15 +36,40 @@ import (
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 )
 
-// ReleaseKey is the base64 of the raw 32-byte Ed25519 public key that signs
-// SHA256SUMS, set at build time with
-// -ldflags "-X .../internal/update.ReleaseKey=...". Empty: the hash from the
-// authenticated manager is the only check.
-var ReleaseKey = ""
+//go:embed release.keys
+var releaseKeys string
+
+// ErrRefused is an offer this agent will not take whatever the manager says:
+// not a later release, or not signed with a key it knows.
+var ErrRefused = errors.New("refused")
+
+// Keys are the release keys of this build.
+func Keys() ([]ed25519.PublicKey, error) {
+	var out []ed25519.PublicKey
+	for line := range strings.Lines(releaseKeys) {
+		line = strings.TrimSpace(line)
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		key, err := base64.StdEncoding.DecodeString(line)
+		if err != nil || len(key) != ed25519.PublicKeySize {
+			return nil, fmt.Errorf("update: a built-in release key is malformed")
+		}
+		out = append(out, key)
+	}
+	return out, nil
+}
+
+// Signed says whether sig is a signature of sums by one of keys.
+func Signed(keys []ed25519.PublicKey, sums, sig []byte) bool {
+	return len(sig) == ed25519.SignatureSize &&
+		slices.ContainsFunc(keys, func(key ed25519.PublicKey) bool { return ed25519.Verify(key, sums, sig) })
+}
 
 const (
 	// MaxBytes is the largest binary the agent accepts.
@@ -54,6 +82,9 @@ const (
 	// RollbackAfter is how long the new binary gets to sync once.
 	RollbackAfter = 5 * time.Minute
 	stateFile     = "update.json"
+	// signedList is where the manager keeps the signed list. A download mirror
+	// may hold the binary alone: the signature counts, not where it came from.
+	signedList = "/agent/download/SHA256SUMS"
 )
 
 // CheckBinary runs a downloaded binary before it replaces the running one: it
@@ -252,6 +283,13 @@ func Apply(ctx context.Context, hc *http.Client, base, dir, exe, current string,
 	if offer.Version == "" || offer.Version == current || Refused(dir, offer.Version) {
 		return nil
 	}
+	if !newer(offer.Version, current) {
+		return fmt.Errorf("update: %w: %s is not a later release than %s", ErrRefused, trim(offer.Version, 40), current)
+	}
+	keys, err := Keys()
+	if err != nil {
+		return err
+	}
 	want, err := hex.DecodeString(strings.ToLower(offer.SHA256))
 	if err != nil || len(want) != sha256.Size || offer.Name == "" || strings.ContainsAny(offer.Name, `/\`) {
 		return fmt.Errorf("update: malformed offer")
@@ -268,8 +306,8 @@ func Apply(ctx context.Context, hc *http.Client, base, dir, exe, current string,
 	if !bytes.Equal(sum[:], want) {
 		return fmt.Errorf("update: %s does not match its SHA-256", offer.Name)
 	}
-	if ReleaseKey != "" {
-		if err := verifySigned(ctx, hc, target, offer.Name, sum[:]); err != nil {
+	if len(keys) > 0 {
+		if err := verifySigned(ctx, hc, keys, base, offer.Name, sum[:]); err != nil {
 			return err
 		}
 	}
@@ -341,22 +379,21 @@ func fetch(ctx context.Context, hc *http.Client, target string, limit int64) ([]
 // verifySigned checks SHA256SUMS and SHA256SUMS.sig next to the binary: the
 // signature over SHA256SUMS with ReleaseKey, and that SHA256SUMS lists name
 // with sum.
-func verifySigned(ctx context.Context, hc *http.Client, target, name string, sum []byte) error {
-	key, err := base64.StdEncoding.DecodeString(ReleaseKey)
-	if err != nil || len(key) != ed25519.PublicKeySize {
-		return fmt.Errorf("update: the built-in release key is malformed")
-	}
-	dir := target[:strings.LastIndex(target, "/")+1]
-	sums, err := fetch(ctx, hc, dir+"SHA256SUMS", 1<<16)
+func verifySigned(ctx context.Context, hc *http.Client, keys []ed25519.PublicKey, base, name string, sum []byte) error {
+	list, err := resolve(base, signedList)
 	if err != nil {
 		return err
 	}
-	sig, err := fetch(ctx, hc, dir+"SHA256SUMS.sig", 1<<10)
+	sums, err := fetch(ctx, hc, list, 1<<16)
 	if err != nil {
 		return err
 	}
-	if len(sig) != ed25519.SignatureSize || !ed25519.Verify(ed25519.PublicKey(key), sums, sig) {
-		return fmt.Errorf("update: SHA256SUMS is not signed by the release key")
+	sig, err := fetch(ctx, hc, list+".sig", 1<<10)
+	if err != nil {
+		return fmt.Errorf("%w: it has no signature: %w", ErrRefused, err)
+	}
+	if !Signed(keys, sums, sig) {
+		return fmt.Errorf("update: %w: SHA256SUMS is not signed with a release key", ErrRefused)
 	}
 	lines := bufio.NewScanner(bytes.NewReader(sums))
 	for lines.Scan() {
@@ -365,8 +402,8 @@ func verifySigned(ctx context.Context, hc *http.Client, target, name string, sum
 			if strings.EqualFold(digest, hex.EncodeToString(sum)) {
 				return nil
 			}
-			return fmt.Errorf("update: the signed SHA256SUMS lists another hash for %s", name)
+			return fmt.Errorf("update: %w: the signed SHA256SUMS lists another hash for %s", ErrRefused, name)
 		}
 	}
-	return fmt.Errorf("update: the signed SHA256SUMS does not list %s", name)
+	return fmt.Errorf("update: %w: the signed SHA256SUMS does not list %s", ErrRefused, name)
 }

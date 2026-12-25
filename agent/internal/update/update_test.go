@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -155,9 +156,9 @@ func TestApplyIgnoresSameVersionAndMalformedOffers(t *testing.T) {
 		t.Fatalf("same version: %v", err)
 	}
 	for _, o := range []Offer{
-		{Version: "1", Name: "a", URL: "/a", SHA256: "zz"},
-		{Version: "1", Name: "../a", URL: "/a", SHA256: digest(nil)},
-		{Version: "1", Name: "a", URL: "file:///etc/passwd", SHA256: digest(nil)},
+		{Version: "0.2.5", Name: "a", URL: "/a", SHA256: "zz"},
+		{Version: "0.2.5", Name: "../a", URL: "/a", SHA256: digest(nil)},
+		{Version: "0.2.5", Name: "a", URL: "file:///etc/passwd", SHA256: digest(nil)},
 	} {
 		if err := Apply(context.Background(), http.DefaultClient, "http://x", dir, exe, "0.2.4", o, t0); err == nil {
 			t.Errorf("offer %+v accepted", o)
@@ -167,15 +168,14 @@ func TestApplyIgnoresSameVersionAndMalformedOffers(t *testing.T) {
 
 func TestSignedReleaseIsVerified(t *testing.T) {
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	old := ReleaseKey
-	ReleaseKey = base64.StdEncoding.EncodeToString(pub)
-	t.Cleanup(func() { ReleaseKey = old })
+	_, spare, _ := ed25519.GenerateKey(rand.Reader)
+	keys(t, spare.Public().(ed25519.PublicKey), pub) // Any one of the keys will do.
 	fresh := []byte("signed binary")
 	sums := []byte(fmt.Sprintf("%s  deceptionfield-agent-linux-arm64\n", digest(fresh)))
 	files := map[string][]byte{
 		"/d/deceptionfield-agent-linux-arm64": fresh,
-		"/d/SHA256SUMS":                       sums,
-		"/d/SHA256SUMS.sig":                   ed25519.Sign(priv, sums),
+		"/agent/download/SHA256SUMS":          sums,
+		"/agent/download/SHA256SUMS.sig":      ed25519.Sign(priv, sums),
 	}
 	offer := Offer{Version: "0.2.5", Name: "deceptionfield-agent-linux-arm64",
 		URL: "/d/deceptionfield-agent-linux-arm64", SHA256: digest(fresh)}
@@ -187,17 +187,68 @@ func TestSignedReleaseIsVerified(t *testing.T) {
 	}
 
 	_, other, _ := ed25519.GenerateKey(rand.Reader)
-	files["/d/SHA256SUMS.sig"] = ed25519.Sign(other, sums)
+	files["/agent/download/SHA256SUMS.sig"] = ed25519.Sign(other, sums)
 	dir, exe = setup(t)
-	if err := Apply(context.Background(), srv.Client(), srv.URL, dir, exe, "0.2.4", offer, t0); err == nil || errors.Is(err, ErrRestart) {
+	if err := Apply(context.Background(), srv.Client(), srv.URL, dir, exe, "0.2.4", offer, t0); !errors.Is(err, ErrRefused) {
 		t.Fatalf("signed by another key: %v", err)
 	}
-	delete(files, "/d/SHA256SUMS.sig")
-	if err := Apply(context.Background(), srv.Client(), srv.URL, dir, exe, "0.2.4", offer, t0); err == nil || errors.Is(err, ErrRestart) {
+	delete(files, "/agent/download/SHA256SUMS.sig")
+	if err := Apply(context.Background(), srv.Client(), srv.URL, dir, exe, "0.2.4", offer, t0); !errors.Is(err, ErrRefused) {
 		t.Fatalf("unsigned: %v", err)
 	}
 	if read(t, exe) != "old binary" {
 		t.Fatal("swapped without a valid signature")
+	}
+}
+
+// keys makes pubs the release keys of this build for one test.
+func keys(t *testing.T, pubs ...ed25519.PublicKey) {
+	t.Helper()
+	old := releaseKeys
+	t.Cleanup(func() { releaseKeys = old })
+	releaseKeys = "# The keys of a test\n\n"
+	for _, pub := range pubs {
+		releaseKeys += base64.StdEncoding.EncodeToString(pub) + "\r\n"
+	}
+}
+
+func TestTheBuiltInKeysCanBeRead(t *testing.T) {
+	if _, err := Keys(); err != nil {
+		t.Fatal(err)
+	}
+	keys(t)
+	releaseKeys += "bm90IGEga2V5\n"
+	dir, exe := setup(t)
+	err := Apply(context.Background(), http.DefaultClient, "http://x", dir, exe, "0.2.4", Offer{Version: "0.2.5"}, t0)
+	if err == nil || !strings.Contains(err.Error(), "malformed") {
+		t.Fatalf("a build with a broken key takes updates: %v", err)
+	}
+}
+
+// A genuine older release has holes that are known by now: signed or not, it is refused before anything is fetched.
+func TestAnOlderReleaseIsRefused(t *testing.T) {
+	for _, c := range []struct {
+		offered, current string
+		later            bool
+	}{
+		{"0.2.5", "0.2.5-hotfix", false}, {"0.2.5-hotfix", "0.2.5-hotfix", false}, {"0.2.5-hotfix", "0.2.5-hotfix.2", false},
+		{"0.2.6-rc.1", "0.2.6", false}, {"0.1.99", "0.2.0", false}, {"dev", "0.2.5", false}, {"0.2.6", "dev", false},
+		{"0.2.6 ", "0.2.5", false}, {"0.2.6-evil", "0.2.5", false}, {"", "0.2.5", false}, {"9999999.0.0", "0.2.5", false},
+		{"0.2.5-hotfix", "0.2.5", true}, {"0.2.5-hotfix.2", "0.2.5-hotfix", true}, {"0.2.6-rc.1", "0.2.5-hotfix.9", true},
+		{"0.2.6rc2", "0.2.6-rc.1", true}, {"0.2.10", "0.2.9", true}, {"1.0.0", "0.99.99", true},
+	} {
+		if got := newer(c.offered, c.current); got != c.later {
+			t.Errorf("newer(%q, %q) = %v", c.offered, c.current, got)
+		}
+	}
+	dir, exe := setup(t)
+	asked := false
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked = true }))
+	defer srv.Close()
+	err := Apply(context.Background(), srv.Client(), srv.URL, dir, exe, "0.2.5-hotfix",
+		Offer{Version: "0.2.5", Name: "a", URL: "/a", SHA256: digest(nil)}, t0)
+	if !errors.Is(err, ErrRefused) || asked || read(t, exe) != "old binary" {
+		t.Fatalf("an older release: %v, fetched %v", err, asked)
 	}
 }
 

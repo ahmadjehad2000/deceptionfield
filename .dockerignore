@@ -14,6 +14,8 @@ deceptionfield/static/agent/
 **/__pycache__/
 **/*.pyc
 
+!keys/
+!keys/agent-*
 !examples/
 !examples/**
 console/test-results/
