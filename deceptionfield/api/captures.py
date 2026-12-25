@@ -5,7 +5,7 @@ from typing import Literal
 from django.http import Http404, HttpResponse
 from ninja import Router
 
-from .. import access, capturekit, packets
+from .. import access, approvals, capturekit, packets
 from ..models import PacketCapture
 from .findings import _findings
 from .schemas import CaptureOut, CaptureSetupOut, TranscriptOut
@@ -47,6 +47,7 @@ def download_capture(request, capture_id: int):
     """The capture as a pcapng file (`application/x-pcapng`), for Wireshark or tcpdump. MSSP admin only (anyone
     else gets 404); each download is in the audit log. 404 once retention removed it."""
     capture = _capture(request, capture_id)
+    approvals.need(request.auth, "capture", f"capture:{capture.pk}", f"Read packet capture {capture.pk}, which can hold passwords")
     data = packets.download(request.auth.get_username(), capture)
     if data is None:
         raise Http404
@@ -62,6 +63,7 @@ def capture_transcript(request, capture_id: int):
     in time order, at most [capture] payload_kb. MSSP admin only, audited: a cleartext protocol's payload can hold
     a password."""
     capture = _capture(request, capture_id)
+    approvals.need(request.auth, "capture", f"capture:{capture.pk}", f"Read packet capture {capture.pk}, which can hold passwords")
     out = packets.transcript(request.auth.get_username(), capture)
     if out is None:
         raise Http404

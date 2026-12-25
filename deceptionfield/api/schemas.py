@@ -557,6 +557,7 @@ class SensorStatusOut(Schema):
     oldest_pending: datetime | None
     loss: dict | None
     update: dict | None  # wire.UpdateStatus: how the last automatic update ended.
+    apart: dict | None  # wire.Apart: {on, reason}; null for an agent before 0.2.5-hotfix.
     service: dict | None  # wire.ServiceLimits: {limited, profiles}; null but for a Linux agent from 0.2.4.
     # services.identities_of: {supported, per_address, listeners, identities, reported}.
     identities: dict
@@ -661,6 +662,7 @@ class CanaryOut(Schema):
     # What to plant for a log kind or an AI-agent kind (bait secrets included, `plant` the text ready to copy);
     # {} for URL and DNS tokens.
     lure: dict[str, str]
+    warning: str  # Its planted password looks like one somebody chose; "" when it does not.
     file: str | None  # The file name its lure gets on an agent (`decoy-file`); null when the lure is not a file.
     placed: bool  # Whether the client's plan has that file.
     created: datetime

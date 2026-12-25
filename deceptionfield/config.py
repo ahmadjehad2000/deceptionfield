@@ -123,6 +123,28 @@ def _ip(value):
         raise ValueError("Use an IP address, for example 1.1.1.1") from None
 
 
+def within(address, networks) -> bool:
+    """Whether an address is in one of the networks; an unknown one is in none."""
+    from ipaddress import ip_address, ip_network
+    try:
+        at = ip_address(address or "")
+    except ValueError:
+        return False
+    at = getattr(at, "ipv4_mapped", None) or at
+    return any(at in ip_network(n, strict=False) for n in networks)
+
+
+def _enough_admins(value, other):
+    from . import approvals
+    approvals.enough(value, other)
+
+
+def _certificate(value, _other):
+    if value is not None:
+        from . import backupkey
+        backupkey.read(value)
+
+
 def _feeds(value, _other):
     if value is None:
         return
@@ -150,6 +172,10 @@ KEYS: dict[str, Key] = {k.key: k for k in (
         check=lambda v, _o: [_ip(x) for x in v],
         help="Addresses of your own proxies in front of the manager; a token hit through one is credited to the address "
              "it forwards. The bundled Caddy and tunnel are always trusted and need no entry here"),
+    Key("console.networks", "reachability", "Console only from these addresses", "list", [], ("console", "networks"),
+        check=lambda v, _o: [_network(x) for x in v or []],
+        help="Addresses and networks that may open the console, the API and the sign-in page; everyone else is told there "
+             "is nothing there. Empty: anyone who can reach it. Canary links and agents are not affected"),
     Key("reachability.resolver", "reachability", "Resolver for the DNS token test", "text", "1.1.1.1",
         help="A public resolver the self-test asks for a name in the canary DNS zone", check=lambda v, _o: _ip(v)),
     # Health and backups
@@ -157,6 +183,10 @@ KEYS: dict[str, Key] = {k.key: k for k in (
         help="The backup service keeps this many daily backups and deletes older ones"),
     Key("backups.hour", "maintenance", "Backup hour (UTC)", "int", 2, low=0, high=23,
         help="When the daily backup runs"),
+    Key("backups.certificate", "maintenance", "Encrypt backups to this certificate", "certificate", None,
+        help="Each backup is encrypted so that only the key of this certificate opens it: not this manager, nor whoever "
+             "takes a backup. Make both on your own computer (Backups in the documentation) and keep the key off this "
+             "host", check=_certificate),
     Key("backups.dir", "maintenance", "Backups folder", "path", "/backups", attr="BACKUPS_DIR", editable=False,
         help="DF_HOME/backups on the host: database dumps and the manager's configuration and secrets"),
     Key("health.notify", "maintenance", "Health notices go to", "choice", "org", choices=("org", "all", "off"),
@@ -265,6 +295,14 @@ KEYS: dict[str, Key] = {k.key: k for k in (
     Key("agents.auto_update", "agents", "Update agents automatically", "bool", True, ("agents", "auto_update"),
         help="Agents move to the version this manager bundles, and put their previous binary back when the new one "
              "does not sync. A client's page can pause updates for that client only"),
+    Key("agents.update_wait_hours", "agents", "Hours between the first agents and the rest", "int", 24,
+        ("agents", "update_wait_hours"), low=0, high=720,
+        help="A new version goes to a few agents first, one of each system. The others follow this many hours later, "
+             "unless one of the first put it back. 0 updates everyone at once"),
+    # Who may do what alone
+    Key("approvals.second_admin", "approvals", "A second admin approves", "bool", False, ("approvals", "second_admin"),
+        check=_enough_admins, help="One MSSP admin alone cannot show a captured password, change where updates come "
+             "from, switch updates on for everyone or change single sign-on: another one has to agree first"),
 )}
 
 # Sections: whole tables of manager.toml, edited as one value. A field named `*_file` holds a secret's (or a
@@ -281,7 +319,7 @@ SECTIONS: dict[str, dict] = {
 }
 TABS = (("organization", "Organization"), ("reachability", "Reachability"), ("signin", "Sign-in"),
         ("capture", "Capture and research"), ("fetch", "Payload fetching"), ("enrich", "Enrichment"), ("ai", "AI"), ("cloud", "Cloud connectors"),
-        ("destinations", "Destinations"), ("intel", "Threat intel"), ("reports", "Reports"), ("agents", "Agents"),
+        ("destinations", "Destinations"), ("intel", "Threat intel"), ("reports", "Reports"), ("agents", "Agents"), ("approvals", "Approvals"),
         ("maintenance", "Health and backups"))
 
 
@@ -446,6 +484,12 @@ def _coerce(spec: Key, raw):
         if not isinstance(raw, str) or len(raw) > 500 or not raw.isprintable():
             raise ValueError("Use printable text, at most 500 characters")
         return raw.strip()
+    if spec.kind == "certificate":
+        if raw is None or raw == "":
+            return None
+        if not isinstance(raw, str) or len(raw) > 20_000:
+            raise ValueError("Paste a certificate in PEM form")
+        return "\n".join(line.strip() for line in raw.strip().splitlines()) + "\n"
     if spec.kind == "list":
         if raw is None:
             return None

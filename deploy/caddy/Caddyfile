@@ -9,7 +9,7 @@
 	encode gzip
 	@public path /c/* /d/* /k/* /l/* /m/* /a/* /t/* /w/* /wire/* /agent/download/*
 	handle @public {
-		reverse_proxy manager:18720 {
+		reverse_proxy public:18720 {
 			header_up X-Forwarded-Proto https
 		}
 	}

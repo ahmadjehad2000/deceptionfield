@@ -459,6 +459,8 @@ def _parser():
     run = commands.add_parser("manager", help="Serve the manager: API, console and the sensors' wire")
     run.add_argument("--bind", default="127.0.0.1")
     run.add_argument("--port", type=int, default=18720)
+    run.add_argument("--only", choices=("all", "public", "console"), default="all",
+                     help="public: canary links, agent sync and downloads alone; console: everything else")
     canary_dns = commands.add_parser("canary-dns", help="Answer DNS canary tokens for DF_CANARY_DNS_ZONE (UDP)")
     canary_dns.add_argument("--bind", default=os.environ.get("DF_CANARY_DNS_BIND") or "0.0.0.0:53",
                             help="HOST:PORT or [V6]:PORT (default DF_CANARY_DNS_BIND, else 0.0.0.0:53)")
@@ -653,6 +655,10 @@ def _run(parser, args):
         from waitress import serve
         # The app decides which peers' X-Forwarded-For to believe (canaryhttp._source, config.trusted_proxies): waitress
         # must pass the header through instead of dropping it for want of a trusted_proxy of its own.
+        from django.conf import settings
+        if args.only != "all":
+            settings.ROOT_URLCONF = f"deceptionfield.{args.only}_urls"
+            settings.SERVES = "public" if args.only == "public" else "manager"
         serve(get_wsgi_application(), host=args.bind, port=args.port, max_request_body_size=524288,
               clear_untrusted_proxy_headers=False)
     elif args.action == "canary-smtp":

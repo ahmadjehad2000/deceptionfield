@@ -3,7 +3,7 @@
 The sync answer offers an agent the binary this manager bundles for its OS and architecture whenever that binary is
 newer than the one reporting. The agent fetches it from /agent/download/ (or the download mirror), checks it against
 the SHA-256 from this manager's SHA256SUMS, swaps it in, and puts its previous binary back when the new one does not
-sync. Updates are on by default; the `agents.auto_update` setting turns them off for every client, and a client's
+sync. A few agents get a new version first (rollout.py). Updates are on by default; the `agents.auto_update` setting turns them off for every client, and a client's
 own switch pauses them for that client only.
 """
 import re
@@ -59,9 +59,12 @@ def offer(sensor, report) -> dict | None:
     current, target = parse(agent.version), bundled()
     if current is None or target is None or parse(target) <= current or paused(sensor):
         return None
+    from . import rollout
     last = report.update
     if last is not None and last.state != "updated" and last.to_version == target:
         return None  # It was tried here and put back; the agent refuses it too.
+    if not rollout.due(sensor):
+        return None  # Its turn comes later.
     name = binary_name(agent.os, agent.arch)
     sums = agentdownload.checksums()
     if not sums or name not in sums:

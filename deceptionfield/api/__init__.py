@@ -11,7 +11,7 @@ from ninja.errors import ValidationError
 
 from . import (account, audit, operations, breadcrumbs, campaigns, canaries, captures, feeds, settings, clients, destinations, detections, findings, fleet, incidents,
                invitations, me, insights, monitoring, onboarding, org, packs, payloads, reports, setup, sources, usage)
-from .. import mfa
+from .. import approvals, mfa
 from .auth import FeedBasicAuth, SessionAuth, TokenAuth
 from ..middleware import NUL_REFUSED
 from .common import FORBIDDEN
@@ -49,6 +49,13 @@ def step_up_required(request, exc):
     detail = ("Install settings change only from a console session: an API token can read them" if token else
               "Confirm with your second factor: install settings change only within 15 minutes of it")
     return api.create_response(request, {"detail": detail, "code": "step_up_required"}, status=403)
+
+
+@api.exception_handler(approvals.Needed)
+def approval_needed(request, exc):
+    return api.create_response(request, {
+        "detail": f"Another MSSP admin has to approve this first (request {exc.approval.pk}, Settings, Approvals). Then do it "
+                  "again within an hour", "code": "approval_required", "approval": exc.approval.pk}, status=409)
 
 
 @api.exception_handler(DataError)

@@ -345,7 +345,7 @@ def out(token, base_url, planned=None):
         recent = _recent(CanaryHit.objects.filter(token=token))
     return {"id": token.pk, "site": token.site_id, "kind": token.kind, "label": token.label,
             "response": token.response, "state": token.state, "trigger": trigger(token, base_url),
-            "match": token.match, "lure": lure(token, base_url), "file": file_name(token),
+            "match": token.match, "lure": lure(token, base_url), "warning": tripwires.warning(token.kind, token.lure or {}), "file": file_name(token),
             "placed": decoys.token_item_id(token.ident) in planned,
             "created": token.created, "disabled_at": token.disabled_at, "hits": token.hits,
             "last_hit": token.last_hit,

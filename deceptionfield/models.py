@@ -1280,3 +1280,30 @@ class ReplyDay(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["client", "day"], name="reply_day_once")]
+
+
+class AgentRollout(models.Model):
+    """A version of the agent on its way to every machine (rollout.py): which ones got it first, and since when all may."""
+    version = models.CharField(max_length=40, primary_key=True)
+    started = models.DateTimeField()
+    first = models.JSONField(default=list)  # Sensor names.
+    everyone = models.DateTimeField(null=True)  # When an MSSP admin let it go on; null while it follows the clock.
+    by = models.CharField(max_length=150, blank=True)
+
+
+class Approval(models.Model):
+    """An action one MSSP admin asked for and another has to agree to (approvals.py)."""
+    kind = models.CharField(max_length=20)
+    target = models.CharField(max_length=200)
+    digest = models.CharField(max_length=32)  # Of the value asked for: another one is another request.
+    summary = models.CharField(max_length=300)
+    asked_by = models.CharField(max_length=150)
+    asked = models.DateTimeField()
+    state = models.CharField(max_length=8, default="waiting")
+    decided_by = models.CharField(max_length=150, blank=True)
+    decided = models.DateTimeField(null=True)
+    used = models.DateTimeField(null=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(state__in=("waiting", "approved", "refused", "used")), name="approval_state")]
+        indexes = [models.Index(fields=["state", "asked"], name="df_approval_open")]

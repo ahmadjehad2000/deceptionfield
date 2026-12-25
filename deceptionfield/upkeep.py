@@ -29,7 +29,7 @@ RECENT_KEPT = 50  # Warnings each service keeps with its heartbeat, for the diag
 BEAT_EVERY = 60
 BACKUP_STALE = timedelta(hours=26)
 # Services an install runs, the profile that starts the optional ones (None: always), for the health page.
-SERVICES = {"manager": None, "worker": None, "enrich-worker": None, "fetch-worker": "fetch", "intel-worker": "intelligence",
+SERVICES = {"manager": None, "public": "public", "worker": None, "enrich-worker": None, "fetch-worker": "fetch", "intel-worker": "intelligence",
             "ai-worker": "ai", "cloud-worker": "cloud"}
 _last_beat: dict[str, float] = {}
 _beat_lock = threading.Lock()
@@ -80,7 +80,7 @@ class Beat:
         self.get_response = get_response
 
     def __call__(self, request):
-        beat("manager")
+        beat(settings.SERVES)
         return self.get_response(request)
 
 
@@ -150,9 +150,9 @@ def backup_status(now=None) -> dict:
         status = None
     files = []
     if found:
-        for path in sorted(folder.glob("df-*.tar.gz"), reverse=True)[:30]:
+        for path in sorted(folder.glob("df-*.tar.gz*"), reverse=True)[:30]:
             try:
-                files.append({"name": path.name, "bytes": path.stat().st_size})
+                files.append({"name": path.name, "bytes": path.stat().st_size, "encrypted": path.suffix == ".enc"})
             except OSError:
                 continue
     state = "none"
@@ -255,6 +255,10 @@ def status(now=None) -> dict:
     from . import config, replies
     if config.value("replies.mode") != "off" and replies.provider_name() and replies.relay_down():
         problems.append(("warn", replies.RELAY_DOWN + "."))
+    from . import rollout
+    update = rollout.state(now)
+    if update and update["held"]:
+        problems.append(("warn", f"The agents' update to {update['version']} is held: {update['held']}. See Settings, Agents."))
     problems += [(d["state"], f"{d['label']} has {d['free'] * 100 // max(d['total'], 1)}% free.") for d in result["disks"]
                  if d["state"] != "ok"]
     if result["queue"]["state"] != "ok":

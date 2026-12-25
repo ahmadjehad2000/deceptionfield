@@ -27,6 +27,7 @@ export function Plant({ token, focusOnMount = false }: { token: Canary; focusOnM
   return (
     <>
       {token.lure.note && <p className="note">{token.lure.note}</p>}
+      {token.warning && <p className="note">{token.warning}</p>}
       <CopyBox label={`Plant this for ${token.label}`} value={text} rows={Math.min(18, text.trimEnd().split("\n").length)} focusOnMount={focusOnMount} />
     </>
   );

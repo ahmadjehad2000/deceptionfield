@@ -2,6 +2,8 @@
 # The backup service (docs/backups.md): a daily backup of the database and of the manager's configuration and
 # secrets, kept for Settings, Health and backups, "Backups to keep" days. It also takes one when the console asks
 # ("Back up now"), and restores one: docker compose run --rm backup restore FILE.
+# With a certificate in Settings ("Encrypt backups to this certificate") each backup is encrypted to it: only its
+# private key, which is never on this host, opens it: docker compose run --rm -v "$PWD/backup.key:/key:ro" backup restore FILE /key
 # Runs in the postgres:16 image; reads the database password from the compose secret.
 set -eu
 DIR=${DF_BACKUPS:-/backups}
@@ -22,14 +24,29 @@ setting() {
 
 json_escape() { printf '%s' "$1" | tr '\n\r\t' '   ' | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
+ENCRYPTED=false
 write_status() {  # ok file bytes error
   umask 022
-  printf '{"at": "%s", "ok": %s, "file": "%s", "bytes": %s, "error": "%s", "keep": %s}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" "$(json_escape "$4")" "$(setting backups.keep 14)" \
+  printf '{"at": "%s", "ok": %s, "file": "%s", "bytes": %s, "error": "%s", "keep": %s, "encrypted": %s}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" "$(json_escape "$4")" "$(setting backups.keep 14)" "$ENCRYPTED" \
     > "$DIR/.status.json" && mv "$DIR/.status.json" "$DIR/status.json"
 }
 
+# Encrypts FILE to the certificate in Settings, as FILE.enc, and removes FILE. Never leaves a readable backup behind
+# when it cannot: whoever set a certificate counts on it.
+encrypt() {
+  command -v openssl > /dev/null || { echo "openssl is missing in this image: the backup cannot be encrypted"; return 1; }
+  printf '%s\n' "$CERTIFICATE" > "$work/certificate.pem"
+  openssl cms -encrypt -binary -stream -aes-256-gcm -outform DER -in "$1" -out "$1.enc" "$work/certificate.pem" 2>&1 ||
+    { rm -f "$1.enc"; return 1; }
+  rm -f "$1"
+}
+
 backup() {
+  rm -rf "$DIR"/.work-* "$DIR"/.df-*  # What an interrupted one left, readable.
+  CERTIFICATE=$(sql "SELECT value #>> '{}' FROM deceptionfield_setting WHERE key = 'backups.certificate'") ||
+    { write_status false "" 0 "the settings could not be read"; return 1; }
+  ENCRYPTED=false; [ -z "$CERTIFICATE" ] || ENCRYPTED=true
   stamp=$(date -u +%Y%m%dT%H%M%SZ)
   work="$DIR/.work-$stamp"
   name="df-$stamp.tar.gz"
@@ -42,7 +59,9 @@ backup() {
   # shellcheck disable=SC2086 # sensor_files: our own words, split on purpose
   if err=$(pg_dump -Fc -f "$work/database.dump" 2>&1) &&
      err=$(tar -czf "$DIR/.$name" -C "$work" database.dump -C "$(dirname "$MANAGER")" "$(basename "$MANAGER")" \
-           ${sensor_files:+-C "$(dirname "$SENSOR")"} $sensor_files 2>&1); then
+           ${sensor_files:+-C "$(dirname "$SENSOR")"} $sensor_files 2>&1) &&
+     { [ "$ENCRYPTED" = false ] || err=$(encrypt "$DIR/.$name"); }; then
+    [ "$ENCRYPTED" = false ] || name="$name.enc"
     mv "$DIR/.$name" "$DIR/$name"
     rm -rf "$work"
     bytes=$(wc -c < "$DIR/$name" | tr -d ' ')
@@ -50,9 +69,9 @@ backup() {
     keep=$(setting backups.keep 14)
     # Oldest first: everything but the newest $keep goes.
     total=0
-    for old in "$DIR"/df-*.tar.gz; do [ -e "$old" ] && total=$((total + 1)); done
+    for old in "$DIR"/df-*.tar.gz*; do [ -e "$old" ] && total=$((total + 1)); done
     extra=$((total - keep))
-    for old in "$DIR"/df-*.tar.gz; do  # The glob sorts by name, so by time: the oldest go first.
+    for old in "$DIR"/df-*.tar.gz*; do  # The glob sorts by name, so by time: the oldest go first.
       [ "$extra" -gt 0 ] || break
       rm -f "$old"
       extra=$((extra - 1))
@@ -60,7 +79,7 @@ backup() {
     echo "backup: wrote $name ($bytes bytes), keeping $keep"
     return 0
   fi
-  rm -rf "$work" "$DIR/.$name"
+  rm -rf "$work" "$DIR/.$name" "$DIR/.$name.enc"
   write_status false "" 0 "$err"
   echo "backup: FAILED: $err" >&2
   return 1
@@ -70,6 +89,10 @@ restore() {
   file=$1
   case $file in /*) ;; *) file="$DIR/$file" ;; esac
   [ -f "$file" ] || { echo "restore: no such backup: $file" >&2; exit 1; }
+  case $file in *.enc) [ -r "${2:-}" ] || {
+    echo "restore: $file is encrypted. Give the private key of its certificate:" >&2
+    echo "  docker compose run --rm -v \"\$PWD/backup.key:/key:ro\" backup restore $(basename "$file") /key" >&2; exit 1; } ;;
+  esac
   others=$(sql "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()")
   # A service between two queries holds no connection: its heartbeat (one a minute) says it still runs.
   alive=$(sql "SELECT string_agg(service, ', ') FROM deceptionfield_heartbeat WHERE at > now() - interval '2 minutes'" 2>/dev/null) || alive=
@@ -81,7 +104,14 @@ restore() {
   out="$DIR/restore-$(date -u +%Y%m%dT%H%M%SZ)"
   umask 077
   mkdir -p "$out"
-  tar -xzf "$file" -C "$out"
+  case $file in
+    *.enc)
+      openssl cms -decrypt -binary -inform DER -in "$file" -inkey "$2" -out "$out/backup.tar.gz" ||
+        { rm -rf "$out"; echo "restore: that key does not open $(basename "$file")" >&2; exit 1; }
+      tar -xzf "$out/backup.tar.gz" -C "$out"
+      rm -f "$out/backup.tar.gz" ;;
+    *) tar -xzf "$file" -C "$out" ;;
+  esac
   pg_restore --clean --if-exists --no-owner -d "$PGDATABASE" "$out/database.dump"
   rm -f "$out/database.dump"
   # The backup's manager/ holds the password its install used (pg.pass). On a new host the database was made with
@@ -112,7 +142,7 @@ tick() {
   requested || true
   hour=$(setting backups.hour 2)
   today=$(date -u +%Y%m%d)
-  if [ "$(date -u +%H | sed 's/^0//')" -ge "$hour" ] && ! ls "$DIR"/df-"$today"T*.tar.gz >/dev/null 2>&1; then
+  if [ "$(date -u +%H | sed 's/^0//')" -ge "$hour" ] && ! ls "$DIR"/df-"$today"T*.tar.gz* >/dev/null 2>&1; then
     backup || true
   fi
 }
@@ -130,6 +160,6 @@ case ${1:-loop} in
   loop) loop ;;
   now) mkdir -p "$DIR"; backup ;;
   once) mkdir -p "$DIR"; tick ;;
-  restore) [ $# -eq 2 ] || { echo "usage: restore FILE (a df-*.tar.gz in the backups folder)" >&2; exit 2; }; restore "$2" ;;
-  *) echo "usage: backup.sh [loop|now|once|restore FILE]" >&2; exit 2 ;;
+  restore) [ $# -eq 2 ] || [ $# -eq 3 ] || { echo "usage: restore FILE [KEY] (a df-*.tar.gz in the backups folder; the key of an encrypted one)" >&2; exit 2; }; restore "$2" "${3:-}" ;;
+  *) echo "usage: backup.sh [loop|now|once|restore FILE [KEY]]" >&2; exit 2 ;;
 esac

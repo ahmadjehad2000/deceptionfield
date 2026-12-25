@@ -338,6 +338,8 @@ export interface CanaryHit {
 }
 
 export interface Canary {
+  /** Its planted password looks like one somebody chose; "" when it does not. */
+  warning?: string;
   id: number;
   site: string;
   kind: CanaryKind;
@@ -1008,6 +1010,8 @@ export type SensorStatus = {
   /** The servers this agent pretends to be (services.identities_of). */
   identities?: Identities;
   /** How a Linux agent's service is confined; null for any other. */
+  /** Whether its network decoys run in a process without rights, or why not; null for an agent before 0.2.5-hotfix. */
+  apart?: { on: boolean; reason: string } | null;
   service?: { limited: boolean; profiles: boolean } | null;
 };
 

@@ -2,7 +2,7 @@
 import json
 from urllib.parse import urlencode
 
-from django.http import HttpResponseBadRequest, JsonResponse
+from django.http import HttpResponseBadRequest, HttpResponseNotFound, JsonResponse
 from django.shortcuts import redirect
 
 from . import config
@@ -71,6 +71,23 @@ def _nul_in_json(request):
         elif isinstance(item, list):
             stack.extend(item)
     return False
+
+
+class ConsoleNetworks:
+    """`console.networks`: the console, the API and the sign-in pages exist only for the addresses listed. Everybody
+    else gets the 404 of a page that is not there; the public paths (canary hits, agents) stay open to all. The address
+    is the one the manager sees, or the one a trusted proxy names (canaryhttp._source)."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        from . import canaryhttp, public_urls
+        networks = config.value("console.networks")
+        if networks and not request.path.startswith(public_urls.PREFIXES) and \
+                not config.within(canaryhttp.client_address(request), networks):
+            return HttpResponseNotFound("Not found", content_type="text/plain; charset=utf-8")
+        return self.get_response(request)
 
 
 class SettingsCookies:

@@ -558,7 +558,8 @@ def status(sensor, now) -> dict:
             "watch": {"state": watch.get("state"), "reason": watch.get("reason", "")} if watch else None,
             "backlog": report.get("backlog") if isinstance(report.get("backlog"), int) else None,
             "oldest_pending": _when(report.get("oldest_pending")), "loss": _part(report, "loss") or None,
-            "update": _part(report, "update") or None, "service": _part(report, "service") or None, "problems": agent_problems(sensor, now)}
+            "update": _part(report, "update") or None, "service": _part(report, "service") or None, "apart": _part(report, "apart") or None,
+            "problems": agent_problems(sensor, now)}
 
 
 def owners(ip, sites):

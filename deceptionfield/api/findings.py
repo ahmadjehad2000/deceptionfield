@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.http import Http404, HttpResponse
 from ninja import Query, Router
 
-from .. import access, evidence, intelligence, research
+from .. import access, approvals, evidence, intelligence, research
 from .common import forbid
 from ..incidents import STATES
 from ..models import Finding
@@ -87,6 +87,8 @@ def reveal_password(request, finding_id: int):
     if not access.is_org_admin(request.auth):
         forbid()
     finding = _findings(request.auth).select_related("evidence__sensor__site__client").filter(pk=finding_id).first()
+    if finding is not None and ((finding.evidence.detail or {}).get("credential") or {}).get("secret_enc"):
+        approvals.need(request.auth, "reveal", f"finding:{finding.pk}", f"Show the password captured in alert {finding.pk}")
     password = research.reveal(request.auth.get_username(), finding) if finding else None
     if password is None:
         raise Http404

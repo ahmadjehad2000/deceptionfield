@@ -37,7 +37,9 @@ ALLOWED_HOSTS = AllowedHosts(CONFIG.get("hosts", ["127.0.0.1", "localhost"]))
 DEBUG = False
 INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",
                   "django.contrib.staticfiles", "deceptionfield.apps.DeceptionfieldConfig"]
-MIDDLEWARE = ["django.middleware.security.SecurityMiddleware", "deceptionfield.middleware.NulGuard",
+SERVES = "manager"  # Which service this process is: `public` under `manager --only public`.
+MIDDLEWARE = ["deceptionfield.middleware.ConsoleNetworks", "django.middleware.security.SecurityMiddleware",
+              "deceptionfield.middleware.NulGuard",
               "whitenoise.middleware.WhiteNoiseMiddleware",
               "django.contrib.sessions.middleware.SessionMiddleware", "django.middleware.common.CommonMiddleware",
               "django.middleware.csrf.CsrfViewMiddleware", "django.contrib.auth.middleware.AuthenticationMiddleware",

@@ -6,8 +6,16 @@
 
 {$DF_PUBLIC_HOST} {
 	encode gzip
-	reverse_proxy manager:18720 {
-		header_up X-Forwarded-Proto https
+	@public path /c/* /d/* /k/* /l/* /m/* /a/* /t/* /w/* /wire/* /agent/download/*
+	handle @public {
+		reverse_proxy public:18720 {
+			header_up X-Forwarded-Proto https
+		}
+	}
+	handle {
+		reverse_proxy manager:18720 {
+			header_up X-Forwarded-Proto https
+		}
 	}
 	log {
 		output stderr

@@ -39,6 +39,28 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
     networks: [database,wire,public,ai]
+  # What strangers and agents reach, and nothing else: canary links, agent sync and agent downloads. Caddy and the
+  # tunnel lead here, so what comes from the internet never meets the process that has the console (docs/reachability.md).
+  public:
+    profiles: [public,tunnel,apart]
+    restart: unless-stopped
+    image: *image
+    command: ["--config","/config/manager.toml","manager","--bind","0.0.0.0","--only","public"]
+    environment:
+      DF_CANARY_DNS_ZONE: ${DF_CANARY_DNS_ZONE:-}
+      DF_CANARY_BASE_URL: ${DF_CANARY_BASE_URL:-}
+      DF_ENTRY: ${DF_ENTRY:-}
+      DF_PUBLIC_HOST: ${DF_PUBLIC_HOST:-}
+      DF_TRUSTED_PROXIES: ${DF_PUBLIC_PREFIX:-172.31.250}.2,${DF_PUBLIC_PREFIX:-172.31.250}.3
+      DF_AI_RELAY: http://ai-worker:18730/replies
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: ["${DF_HOME:?set DF_HOME}/manager:/config:ro","${DF_HOME}/captures:/captures"]
+    depends_on:
+      postgres: {condition: service_healthy}
+    networks: [database,wire,public,ai]
   worker:
     restart: unless-stopped
     image: *image
@@ -101,7 +123,9 @@ services:
     image: nginx:stable-alpine@sha256:8eb2b5540eae779603cc3db84b3986a15ecb5308b54303146eee9837c137b51a
     # The SSH decoy port is loopback until DF_SSH_PUBLISH says otherwise (<address>:22 to face a network).
     ports: ["127.0.0.1:${DF_MANAGER_PORT:-19720}:18720","127.0.0.1:${DF_SENSOR_PORT:-19721}:18721",
-            "${DF_SSH_PUBLISH:-127.0.0.1:19722}:18722"]
+            "${DF_SSH_PUBLISH:-127.0.0.1:19722}:18722",
+            # The public paths alone (profile apart), for a reverse proxy of your own; a port Docker picks until set.
+            "${DF_PUBLIC_PUBLISH:-127.0.0.1:}:18723"]
     volumes: ["${DF_HOME}/ingress.conf:/etc/nginx/nginx.conf:ro"]
     depends_on: [manager,sensor]
     networks: [entry,wire]
@@ -129,12 +153,12 @@ services:
       DF_PUBLIC_HOST: ${DF_PUBLIC_HOST:-}
     ports: ["${DF_HTTP_PUBLISH:-80}:80","${DF_HTTPS_PUBLISH:-443}:443","${DF_HTTPS_PUBLISH:-443}:443/udp"]
     volumes: ["${DF_HOME}/caddy/${DF_CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro","caddy-data:/data","caddy-config:/config"]
-    depends_on: [manager]
+    depends_on: [manager,public]
     networks:
       entry: {}
       public: {ipv4_address: "${DF_PUBLIC_PREFIX:-172.31.250}.2"}
   # Instead of opening ports: a Cloudflare named tunnel (profile "tunnel"). Its public hostname is set in the
-  # Cloudflare dashboard with the service http://manager:18720. Hits then pass through Cloudflare.
+  # Cloudflare dashboard with the service http://public:18720 (http://manager:18720 would publish the console too). Hits then pass through Cloudflare.
   tunnel:
     profiles: [tunnel]
     restart: unless-stopped
@@ -142,7 +166,7 @@ services:
     command: ["tunnel","--no-autoupdate","run"]
     environment:
       TUNNEL_TOKEN: ${DF_TUNNEL_TOKEN:-}
-    depends_on: [manager]
+    depends_on: [manager,public]
     networks:
       egress: {}
       public: {ipv4_address: "${DF_PUBLIC_PREFIX:-172.31.250}.3"}

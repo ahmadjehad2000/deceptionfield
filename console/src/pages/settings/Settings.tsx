@@ -10,6 +10,8 @@ import { People } from "./People";
 import { Reachability } from "./Reachability";
 import { Feeds } from "./Feeds";
 import { Health } from "./Health";
+import { Approvals } from "./Approvals";
+import { AgentUpdates } from "./AgentUpdates";
 
 export type FieldSpec = { name: string; kind: string; required: boolean; default: unknown; choices: string[] };
 export type Form =
@@ -89,6 +91,7 @@ function SettingsPage() {
         )}
         {tab === "organization" && <p className="muted">Its name, colours and logo are under <Link to="/account?tab=branding">your settings, Branding</Link>.</p>}
         {tab === "maintenance" && <Health />}
+        {tab === "agents" && <AgentUpdates />}
         {keys.filter((k) => k.tab === tab).length > 0 && (
           <dl className="setting-list">
             {keys.filter((k) => k.tab === tab).map((k) => <KeyRow key={k.key} view={k} reload={reload} />)}
@@ -98,6 +101,7 @@ function SettingsPage() {
         {tab === "signin" && <People />}
         {tab === "reachability" && <Reachability />}
         {tab === "intel" && <Feeds />}
+        {tab === "approvals" && <Approvals />}
       </div>
       </div>
     </div>
@@ -106,7 +110,7 @@ function SettingsPage() {
 
 // The tabs by what they are about. One this list does not know (a newer manager) stands under the last.
 const GROUPS: [string, string[]][] = [
-  ["This install", ["organization", "signin", "reachability", "maintenance"]],
+  ["This install", ["organization", "signin", "approvals", "reachability", "maintenance"]],
   ["Decoys", ["capture", "fetch", "ai", "agents"]],
   ["What you know of a source", ["enrich", "intel", "cloud"]],
   ["What goes out", ["destinations", "reports"]],
@@ -168,6 +172,14 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
         <span>{name ?? "None"}</span>
         {!locked && <input id={id} type="file" accept=".ttf,font/ttf" disabled={busy} onChange={(e) => upload(e.target.files?.[0])} />}
       </span>
+    );
+  } else if (view.kind === "certificate") {
+    control = (
+      <form className="inline-field certificate" onSubmit={(e) => { e.preventDefault(); send("PUT", String(draft ?? "")); }}>
+        <textarea id={id} rows={4} spellCheck={false} className="mono" value={String(draft ?? "")} disabled={locked || busy}
+          placeholder="-----BEGIN CERTIFICATE-----" onChange={(e) => setDraft(e.target.value)} />
+        {!locked && <button type="submit" className={String(draft ?? "") !== String(view.value ?? "") ? undefined : "quiet"} disabled={busy}>Save</button>}
+      </form>
     );
   } else if (view.kind === "path") {
     control = <code id={id}>{String(view.value ?? "")}</code>;

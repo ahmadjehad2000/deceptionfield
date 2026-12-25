@@ -9,7 +9,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from .. import access, config, destconfig, mfa
+from .. import access, approvals, config, destconfig, mfa
 from ..ai import config as ai_config
 from ..cloud import ConnectorConfig
 
@@ -29,6 +29,35 @@ class UpdatesOut(Schema):
     checked: datetime | None
     error: str
     waiting: bool
+
+
+class RolloutFirst(Schema):
+    sensor: str
+    done: bool
+    failed: bool
+
+
+class RolloutOut(Schema):
+    """An agent version on its way: a few machines first, the rest at `due` unless it is `held`."""
+    version: str
+    started: datetime
+    due: datetime
+    everyone: bool
+    by: str
+    held: str
+    first: list[RolloutFirst]
+    total: int
+    done: int
+
+
+class ApprovalOut(Schema):
+    id: int
+    what: str
+    asked_by: str
+    asked: datetime
+    state: str  # waiting, approved, refused, used or expired.
+    decided_by: str
+    decided: datetime | None
 
 
 class _Strict(BaseModel):
@@ -208,6 +237,18 @@ def _change(request):
     mfa.require_recent(request)
 
 
+def _keeps_you(request, networks):
+    """Nobody locks themselves out: the address this request comes from has to be in the list."""
+    from ..canaryhttp import client_address
+    own = client_address(request)
+    try:
+        inside = config.within(own, networks)
+    except (ValueError, TypeError):
+        return  # Not networks: config.save says so.
+    if not inside:
+        raise HttpError(422, f"You are using the console from {own}: add it, or you lock yourself out")
+
+
 def _sections():
     return [{"name": name, "label": spec["label"], "tab": spec["tab"], "source": config.section_source(name),
              "editable": spec.get("editable", True) and config.section_source(name) != "host",
@@ -232,6 +273,9 @@ def put_key(request, key: str, body: KeyIn):
     _change(request)
     if key not in config.KEYS:
         raise Http404
+    if key == "console.networks" and body.value:
+        _keeps_you(request, body.value)
+    approvals.setting(request.auth, key, body.value)
     try:
         config.save(request.auth.get_username(), key, body.value)
     except ValueError as error:
@@ -245,6 +289,7 @@ def delete_key(request, key: str):
     _change(request)
     if key not in config.KEYS:
         raise Http404
+    approvals.setting(request.auth, key, None)
     try:
         config.reset(request.auth.get_username(), key)
     except ValueError as error:
@@ -259,6 +304,7 @@ def put_section(request, name: str, body: SectionIn):
     _change(request)
     if name not in config.SECTIONS:
         raise Http404
+    approvals.section(request.auth, name, body.value)
     try:
         stored = config.save_section(request.auth.get_username(), name, body.value, VALIDATE.get(name))
     except ValueError as error:
@@ -272,6 +318,7 @@ def delete_section(request, name: str):
     _change(request)
     if name not in config.SECTIONS:
         raise Http404
+    approvals.section(request.auth, name, None)
     config.reset(request.auth.get_username(), f"section:{name}")
     from ..models import Setting
     Setting.objects.filter(key__startswith=f"secret:{name}.").delete()
@@ -327,6 +374,58 @@ def check_updates(request):
         raise HttpError(409, "Looking for new versions is off in Settings")
     releases.ask_now()
     return Status(202, releases.status())
+
+
+@router.get("/settings/agent-updates", response=RolloutOut | None)
+def get_agent_updates(request):
+    """How the update of the agents to the version this manager bundles goes; null when every agent has it."""
+    _admin(request)
+    from .. import rollout
+    return rollout.state()
+
+
+@router.post("/settings/agent-updates/everyone", response=RolloutOut)
+def update_everyone(request):
+    """Do not wait: every agent may update now, also when the update is held. Audited (`agents.update-everyone`)."""
+    _change(request)
+    from .. import rollout
+    found = rollout.state()
+    if found is None or found["everyone"]:
+        raise HttpError(409, "No update is waiting")
+    approvals.need(request.auth, "agents.everyone", found["version"], f"Update every agent to {found['version']} now")
+    rollout.everyone(request.auth.get_username())
+    return rollout.state()
+
+
+@router.get("/approvals", response=list[ApprovalOut])
+def list_approvals(request):
+    """What MSSP admins asked for and another one has to agree to, open requests first."""
+    _admin(request)
+    return approvals.listing()
+
+
+def _decide(request, approval_id, approve):
+    _change(request)
+    from ..models import Approval
+    try:
+        approvals.decide(request.auth, approval_id, approve)
+    except Approval.DoesNotExist:
+        raise Http404 from None
+    except ValueError as error:
+        raise HttpError(409, str(error)) from error
+    return approvals.listing()
+
+
+@router.post("/approvals/{approval_id}/approve", response=list[ApprovalOut])
+def approve(request, approval_id: int):
+    """Agree to another admin's request: they can then do it, once, within an hour. 409 for your own. Audited."""
+    return _decide(request, approval_id, True)
+
+
+@router.post("/approvals/{approval_id}/refuse", response=list[ApprovalOut])
+def refuse(request, approval_id: int):
+    """Refuse a request, or take your own back. Audited."""
+    return _decide(request, approval_id, False)
 
 
 @router.post("/settings/backups/now", response={202: dict, 409: dict})

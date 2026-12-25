@@ -644,3 +644,78 @@ def test_ci_waits_for_no_mac_and_still_checks_the_macos_code():
     from pathlib import Path
     ci = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text("utf-8")
     assert "macos-latest" not in ci and "GOOS=darwin GOARCH=$arch go vet" in ci and "darwin/arm64" in ci
+
+
+def _root():
+    from pathlib import Path
+    return Path(__file__).resolve().parents[1]
+
+
+def test_mssp_035_a_repeat_is_its_readers_and_a_second_reader_is_named():
+    agent = (_root() / "agent/internal/filedecoy/place.go").read_text("utf-8")
+    assert "windows map[string]*openWindowState" in agent and 'Actor{User: name, Process: fmt.Sprintf("+%d more"' in agent
+
+
+def test_mssp_036_a_lookup_that_never_ran_is_no_result():
+    from deceptionfield.api.schemas import InsightsOut
+    assert "lookup" in InsightsOut.model_fields
+    assert "NotLookedUp" in (_root() / "console/src/pages/insights/Insights.tsx").read_text("utf-8")
+
+
+def test_mssp_037_country_data_can_be_brought_by_hand():
+    from deceptionfield.enrich import byhand
+    assert byhand.fetch and byhand.load and "enrich load /in" in (_root() / "docs/enrichment.md").read_text("utf-8")
+
+
+def test_mssp_038_a_client_has_its_own_link_address():
+    from deceptionfield.models import Client
+    assert Client._meta.get_field("canary_base").default == ""
+
+
+def test_security_1_and_2_agents_take_only_a_signed_later_release():
+    update = (_root() / "agent/internal/update/update.go").read_text("utf-8")
+    assert "//go:embed release.keys" in update and "if !newer(offer.Version, current)" in update
+    flow = (_root() / ".github/workflows/release.yml").read_text("utf-8")
+    assert 'sh scripts/release-key.sh check "${TAG#v}"' in flow and "secrets.DF_AGENT" not in flow
+
+
+def test_security_3_the_agent_limits_what_a_manager_can_write():
+    crumbs = (_root() / "agent/internal/crumbs/crumbs.go").read_text("utf-8")
+    assert crumbs.count("return errNotAllowed") == 3
+    assert "!m.allowed(f)" in (_root() / "agent/internal/filedecoy/place.go").read_text("utf-8")
+
+
+def test_security_4_the_network_decoys_have_no_rights():
+    main = (_root() / "agent/cmd/deceptionfield-agent/main.go").read_text("utf-8")
+    assert "engine, stop := decoyProcess(" in main and "apart.Start(" in main
+    unit = (_root() / "agent/internal/linuxsvc/unit.go").read_text("utf-8")
+    assert all(cap in unit for cap in ("CAP_SETUID", "CAP_SETGID", "CAP_SYS_CHROOT"))
+
+
+def test_security_5_a_backup_that_cannot_be_encrypted_is_not_written():
+    script = (_root() / "deploy/backup.sh").read_text("utf-8")
+    assert "-aes-256-gcm" in script and '[ "$ENCRYPTED" = false ] || err=$(encrypt' in script
+
+
+def test_security_6_what_one_admin_cannot_do_alone():
+    from deceptionfield import approvals, config
+    assert {"agent_download_base", "agents.auto_update", "approvals.second_admin"} <= approvals.SETTINGS <= set(config.KEYS)
+    for name in ("findings", "captures", "account"):
+        assert "approvals.need(" in (_root() / f"deceptionfield/api/{name}.py").read_text("utf-8")
+
+
+def test_security_7_what_comes_from_the_internet_meets_no_console():
+    caddy = (_root() / "deploy/caddy/Caddyfile").read_text("utf-8")
+    assert "reverse_proxy public:18720" in caddy and "manager:18720" not in caddy
+    assert '"--only","public"' in (_root() / "deploy/compose.yaml").read_text("utf-8")
+
+
+def test_security_8_an_update_goes_to_a_few_machines_first():
+    from deceptionfield import agentupdate, config
+    assert config.KEYS["agents.update_wait_hours"].default == 24
+    assert "rollout.due(sensor)" in __import__("inspect").getsource(agentupdate.offer)
+
+
+def test_security_9_a_password_somebody_chose_is_said_to_look_real():
+    from deceptionfield import tripwires
+    assert tripwires.chosen("Summer2026!!") and not tripwires.chosen("xK7mQ2vRt9LpZs!4")

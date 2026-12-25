@@ -104,6 +104,11 @@ function Status({ status }: { status: SensorStatus }) {
               {status.service.limited ? `Limited to its decoys${status.service.profiles ? " and users' profiles" : ""}` : <>Root without limits. Run <code>deceptionfield-agent service install</code> on the host</>}
             </dd></div>
           )}
+          {status.apart && (
+            <div><dt>Decoys</dt><dd className={status.apart.on ? undefined : "tone-warn"}>
+              {status.apart.on ? "In a process without rights on the host" : `With the agent's own rights: ${status.apart.reason}`}
+            </dd></div>
+          )}
           {status.loss && <div><dt>Events lost</dt><dd className="tone-warn">{status.loss.count}</dd></div>}
           {status.update && (
             <div><dt>Last update</dt><dd className={status.update.state === "updated" ? undefined : "tone-warn"}>

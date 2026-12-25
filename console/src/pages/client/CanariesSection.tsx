@@ -9,8 +9,12 @@ import { CANARY_STATE, CANARY_STATE_TONE, CONNECTOR_TYPE, siteName } from "../..
 import { exactTime, Time } from "../../time";
 import { useLoad } from "../../useLoad";
 import { bodyOf, EMPTY, FORM, HAS_FORM, KIND, KIND_FIELDS, KIND_GROUPS, KIND_HELP, problemOf, READER, withKind, type Draft, type FieldSpec } from "./canaryKinds";
+import { chosen, madeUp } from "./chosen";
 import { PlaceToken } from "./PlaceToken";
 import { AdKitDownloads, FileToken, Plant } from "./Tripwires";
+
+// The kinds whose secret is a password; the others' come from a provider (tripwires.PASSWORD_KINDS).
+const PASSWORDS: CanaryKind[] = ["gcp_secret", "entra_user", "ad_user"];
 
 export { withKind, type Draft };
 
@@ -49,6 +53,7 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
   const [row, setRow] = useState<RowAction>({ step: "idle" });
   // The one token whose lure is shown, in a row of its own under the token's so the text has the table's full width.
   const [open, setOpen] = useState<number | null>(null);
+  const [shown, setShown] = useState(false); // A password made up here is no secret yet: it is to be planted.
   const createAlert = useRef<HTMLParagraphElement>(null);
   const rowAlert = useRef<HTMLParagraphElement>(null);
   const labelInput = useRef<HTMLInputElement>(null);
@@ -129,8 +134,16 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
     return (
       <div className="field" key={`${draft.kind}-${f.name}`}>
         <label htmlFor={id}>{f.label}{f.required ? "" : " (optional)"}</label>
-        {f.input === "textarea" ? <textarea {...shared} rows={4} /> : <input {...shared} type={f.input} />}
+        {f.input === "textarea" ? <textarea {...shared} rows={4} /> : <input {...shared} type={f.input === "password" && shown ? "text" : f.input} />}
         <p id={`${id}-hint`} className="muted">{f.hint}</p>
+        {f.name === "secret" && PASSWORDS.includes(draft.kind) && (
+          <>
+            <button type="button" className="link-button small" onClick={() => { setShown(true); setDraft({ ...draft, secret: madeUp() }); }}>Make one up</button>
+            {draft.secret && chosen(draft.secret) && (
+              <p role="status" className="note">This looks like a password somebody chose: {chosen(draft.secret)}. If it is used anywhere, whoever finds the bait gets in there. Plant one made for this and nothing else.</p>
+            )}
+          </>
+        )}
       </div>
     );
   }

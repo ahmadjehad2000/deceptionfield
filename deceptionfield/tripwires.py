@@ -150,7 +150,8 @@ def plan(kind: str, match: str | None, secret: str | None, tenant: str | None,
     if kind == "gcp_bucket" and secret is not None:
         raise ValueError("A bait bucket has no secret: put a decoy file in it instead")
     if kind == "gcp_secret" and secret is None:
-        secret = secrets.token_urlsafe(12) + "!" + str(secrets.randbelow(10))
+        while secret is None or chosen(secret):
+            secret = secrets.token_urlsafe(12) + "!" + str(secrets.randbelow(10))
     if secret is not None:
         if not isinstance(secret, str) or not secret.strip() or len(secret) > SECRET_MAX or "\x00" in secret:
             raise ValueError(f"The bait secret must be 1 to {SECRET_MAX} characters")
@@ -199,3 +200,38 @@ def plant(kind: str, lure: dict) -> str:
         return (f"gcloud storage buckets create gs://{lure['bucket']} --project=PROJECT_ID "
                 "--uniform-bucket-level-access --public-access-prevention\n")
     return "\n".join(lure[field] for field in (MATCH_FIELD[kind], "password") if field in lure)
+
+
+# --- A password somebody chose ------------------------------------------------------------------------------------
+
+PASSWORD_KINDS = ("gcp_secret",) + IDENTITY_KINDS  # The kinds whose secret is a password; the others' come from a provider.
+RUNS = ("0123456789", "9876543210", "abcdefghijklmnopqrstuvwxyz", "qwertyuiop", "asdfghjkl", "zxcvbnm", "1qaz2wsx3edc")
+USUAL = ("password", "passw", "pass", "admin", "change", "welcome", "secret", "backup", "server", "login", "letmein", "root", "test", "user")
+SWAPS = str.maketrans("013457@$!", "oleastasi")
+CHOSEN = ("This looks like a password somebody chose. A planted password is meant to be found: if it is, or was, used "
+          "anywhere, whoever finds it gets in there. Plant one made for this and nothing else.")
+
+
+def chosen(password: str) -> str:
+    """Why a password looks chosen by a person rather than made up by a machine; "" when it does not. The console asks
+    the same as it is typed (console/src/pages/client/chosen.ts; both read tests/chosen_passwords.json)."""
+    text, low = password.strip(), password.strip().lower()
+    if len(text) < 12:
+        return "it is short"
+    if re.search(r"(?<!\d)(19[5-9]\d|20[0-4]\d)(?!\d)", text):
+        return "it has a year in it"
+    if any(run[i:i + 4] in low for run in RUNS for i in range(len(run) - 3)) or re.search(r"(.)\1\1", low):
+        return "it has a pattern in it"
+    if any(word in low.translate(SWAPS) for word in USUAL):
+        return "it has a word in it"
+    # Letters in a row in one case (or a capital first), with vowels among them, read as a word: a long one, or
+    # shorter ones that make up half of it. Chance makes one in about 3 of 100 random passwords.
+    words = [w for w in re.findall(r"[A-Z]?[a-z]{3,}|[A-Z]{4,}", text) if 0.25 <= sum(c in "aeiou" for c in w.lower()) / len(w) <= 0.6]
+    if any(len(w) >= 7 for w in words) or 2 * sum(map(len, words)) >= len(text):
+        return "it has a word in it"
+    return ""
+
+
+def warning(kind: str, lure: dict) -> str:
+    """What to say of a token whose planted password looks real; "" when there is nothing to say."""
+    return CHOSEN if kind in PASSWORD_KINDS and lure.get(SECRET_FIELD.get(kind, "")) and chosen(lure[SECRET_FIELD[kind]]) else ""

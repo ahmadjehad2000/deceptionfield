@@ -10,7 +10,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import Field
 
-from .. import access, canaryhttp, mfa, passwords, throttle
+from .. import access, approvals, canaryhttp, mfa, passwords, throttle
 from ..models import ClientMembership, Membership, OrgMembership
 from .auth import SessionAuth
 
@@ -211,6 +211,8 @@ def reset_factors(request, username: str):
         raise Http404
     if user.pk == request.auth.pk:
         raise HttpError(400, "Another MSSP admin resets your own second factor")
+    if access.is_org_admin(user):
+        approvals.need(request.auth, "mfa-reset", user.get_username(), f"Clear the second factor of the MSSP admin {user.get_username()}")
     mfa.reset(request.auth, user)
     return Status(204, None)
 
@@ -226,6 +228,8 @@ def _set_active(request, username, active):
         raise Http404
     if user.pk == request.auth.pk:
         raise HttpError(400, "Another MSSP admin turns your own account off or on")
+    if active and not user.is_active and OrgMembership.objects.filter(user=user, role="mssp_admin").exists():
+        approvals.need(request.auth, "activate", user.get_username(), f"Turn the MSSP admin account {user.get_username()} back on")
     if user.is_active != active:
         user.is_active = active
         user.save(update_fields=["is_active"])
