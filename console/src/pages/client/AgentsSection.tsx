@@ -155,7 +155,7 @@ export function AgentsSection({
                       <td className="num">{t.uses} / {t.max_uses}</td>
                       <td>{t.start === "nothing" ? "Nothing" : t.start === "manifest" ? "Its own manifest" : "The plan"}{t.group && t.group !== "agent" && <span className="sub">group {t.group}</span>}</td>
                       <td><StateBadge state={t.state} labels={TOKEN_STATE} tones={TOKEN_STATE_TONE} /></td>
-                      <td className="fit"><Time at={t.created} /></td>
+                      <td className="fit"><Time at={t.created} />{t.made_by && <div className="small muted">by {t.made_by}</div>}</td>
                       <td className="fit"><Time at={t.expires} /></td>
                       <td>{t.sensor ?? <span className="muted">—</span>}</td>
                       <td className="row-actions">

@@ -594,3 +594,9 @@ def test_mssp_028_a_version_is_built_once_and_published_last():
     from pathlib import Path
     flow = (Path(__file__).resolve().parents[1] / ".github/workflows/release.yml").read_text("utf-8")
     assert "scripts/release_guard.py" in flow and "types: [published]" not in flow
+
+
+def test_mssp_034_a_script_can_enrol_an_agent():
+    from deceptionfield import cli
+    from deceptionfield.models import EnrollmentToken
+    assert "enroll-token" in cli._parser().format_help() and EnrollmentToken._meta.get_field("created_by").null

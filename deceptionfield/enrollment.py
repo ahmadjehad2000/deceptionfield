@@ -162,7 +162,9 @@ def issue(actor, client_slug, site, kind="single", max_uses=None, days=None, sta
         else:
             row_site = existing
         raw = PREFIX + secrets.token_urlsafe(32)
-        row = EnrollmentToken.objects.create(site=row_site, digest=services.digest(raw), created_by=actor,
+        row = EnrollmentToken.objects.create(site=row_site, digest=services.digest(raw),
+                                             created_by=None if isinstance(actor, tenancy.SystemActor) else actor,
+                                             made_by=tenancy._label(actor),
                                              kind=kind, max_uses=max_uses, start=start, manifest=template, group=group,
                                              expires=timezone.now() + timedelta(days=days))
         audit.record(tenancy._label(actor), "enrollment.issue", client=client, target_type="enrollment",
@@ -198,9 +200,10 @@ def list_tokens(actor, client_slug):
     """The client's tokens, newest first; never the token or its digest. `expired` is derived, not stored."""
     client = tenancy._authorized_client(actor, client_slug)
     now = timezone.now()
-    rows = EnrollmentToken.objects.filter(site__client=client).select_related("site").order_by("-pk")
+    rows = EnrollmentToken.objects.filter(site__client=client).select_related("site", "created_by").order_by("-pk")
     return [{"id": row.pk, "site": row.site_id, "created": row.created, "expires": row.expires, "used": row.used,
-             "sensor": row.sensor_id, "start": row.start, "group": row.group, "kind": row.kind, "uses": row.uses, "max_uses": row.max_uses,
+             "sensor": row.sensor_id, "made_by": row.made_by or (row.created_by.get_username() if row.created_by else ""),
+             "start": row.start, "group": row.group, "kind": row.kind, "uses": row.uses, "max_uses": row.max_uses,
              "state": "expired" if row.state in LIVE and row.expires <= now else row.state} for row in rows]
 
 

@@ -97,6 +97,43 @@ def run_tenancy(args):
         raise SystemExit(1) from None
 
 
+def run_enroll_token(args):
+    """Make an enrolment token on the host, so a script can enrol agents without a console account. It goes to a new
+    file only its owner reads, or, asked for with `-`, to standard output for the script to keep."""
+    from . import enrollment
+    from .tenancy import SystemActor
+
+    try:
+        path = None if args.out == "-" else os.open(args.out, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except OSError as error:
+        print(f"error: {error}", file=sys.stderr)
+        raise SystemExit(1) from None
+    try:
+        start, manifest = args.starts_with, None
+        if start not in ("plan", "nothing"):
+            start, manifest = "manifest", Path(args.starts_with).read_text("utf-8")
+        made = enrollment.issue(SystemActor(f"cli:{getpass.getuser()}"), args.client, args.site,
+                                kind="fleet" if args.fleet else "single", max_uses=args.fleet, days=args.days,
+                                start=start, manifest=manifest, group=args.group)
+        if path is None:
+            print(made["token"])
+        else:
+            os.write(path, made["token"].encode())
+    except BaseException as error:
+        if path is not None:  # Created above, so it is ours; none is kept for a token that was not made.
+            os.close(path)
+            os.unlink(args.out)
+        if isinstance(error, (PermissionError, ValueError, OSError)):
+            print(f"error: {error}", file=sys.stderr)
+            raise SystemExit(1) from None
+        raise
+    if path is not None:
+        os.close(path)
+    print(f"Enrolment token for site {made['site']}, {made['max_uses']} use{'s' * (made['max_uses'] != 1)}, until "
+          f"{made['expires'].isoformat(timespec='minutes')}" + (f": written to {args.out}" if path is not None else ""),
+          file=sys.stderr if path is None else sys.stdout)
+
+
 def queue_canary_hit(ident, kind, source, detail):
     """Hand a candidate canary hit to the recorder URL hits use; it never waits. Unknown or disabled: ignored."""
     from functools import partial
@@ -361,6 +398,15 @@ def _parser():
     client_quota = client.add_parser("quota", help="Set a client's retained-observation quota (all its sites together)")
     client_quota.add_argument("slug")
     client_quota.add_argument("quota", type=int)
+    token = commands.add_parser("enroll-token", help="Make a token that enrols agents on a client's site, from a script")
+    token.add_argument("client")
+    token.add_argument("site", help="An existing site of the client, or a new one's short name")
+    token.add_argument("--out", required=True, metavar="FILE", help="A new file for the token, or - for standard output")
+    token.add_argument("--fleet", type=int, metavar="N", help="A token for up to N agents instead of one")
+    token.add_argument("--days", type=int, help="How long a fleet token lasts")
+    token.add_argument("--starts-with", default="plan", metavar="plan|nothing|FILE",
+                       help="What its agents serve first: the client's plan, nothing, or a manifest in YAML")
+    token.add_argument("--group", default="agent", help="The group its agents join")
     sensors_list = commands.add_parser("sensors", help="List the sensors and agents, their state and version").add_subparsers(
         dest="sub", required=True, metavar="ACTION").add_parser("list", help="One line each: name, client, site, group,"
                                                                 " state, mode, last seen, version")
@@ -666,6 +712,8 @@ def _run(parser, args):
         except (PermissionError, ValueError) as exc:
             print(f"error: {exc}", file=sys.stderr)
             raise SystemExit(1) from None
+    elif args.action == "enroll-token":
+        run_enroll_token(args)
     elif args.action in ("enroll","rotate","issue-token"):
         key_file=os.open(args.out,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
         try:

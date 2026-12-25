@@ -195,6 +195,7 @@ class EnrollmentTokenRow(Schema):
     expires: datetime
     used: datetime | None  # First use.
     sensor: str | None  # Single tokens only.
+    made_by: str  # The account, or `cli:<host user>` for one made on the host.
     kind: Literal["single", "fleet"]
     uses: int
     max_uses: int

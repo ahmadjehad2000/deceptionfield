@@ -151,7 +151,8 @@ class EnrollmentToken(models.Model):
     """
     site = models.ForeignKey(Site, on_delete=models.CASCADE)
     digest = models.CharField(max_length=64, unique=True)
-    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.CASCADE)  # Null: on the host.
+    made_by = models.CharField(max_length=150, blank=True, default="")  # The actor label; "" for one made before 0.2.5.
     created = models.DateTimeField(default=timezone.now)
     expires = models.DateTimeField()
     kind = models.CharField(max_length=6, choices=[("single", "Single"), ("fleet", "Fleet")], default="single")

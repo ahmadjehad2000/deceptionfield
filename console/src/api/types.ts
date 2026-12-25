@@ -294,6 +294,8 @@ export interface EnrollmentTokenRow {
   expires: string;
   used: string | null;
   sensor: string | null;
+  /** The account, or `cli:<host user>` for one made on the host. */
+  made_by?: string;
   kind: "single" | "fleet";
   uses: number;
   max_uses: number;
