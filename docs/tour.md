@@ -33,6 +33,13 @@ Every picture comes from `deceptionfield demo`, the same data `DF_DEMO=1` gives 
       <a href="screenshots/03-client-monitoring.png"><img src="screenshots/03-client-monitoring.png" alt="A client's monitoring page: figures, findings over time and techniques reached"></a>
     </td>
   </tr>
+  <tr>
+    <td colspan="2" valign="top">
+      <strong>Can anyone reach the decoys?</strong><br>
+      The client's agents try each other's decoys and send nothing. A decoy behind a closed firewall is as silent as a quiet network: this tells them apart.<br><br>
+      <a href="screenshots/17-check-reach.png"><img src="screenshots/17-check-reach.png" alt="Check reach: one machine reaches 31 of 31 decoys, another 3 of 31, with the reasons"></a>
+    </td>
+  </tr>
 </table>
 
 **Watch the session back.** A research shell records what the intruder saw and typed. It plays in the evidence, with passwords redacted, and downloads as an asciinema recording.

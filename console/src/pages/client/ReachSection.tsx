@@ -69,13 +69,13 @@ export function ReachSection({ slug }: { slug: string }) {
       {error && <p role="alert" className="fail">{error}</p>}
       {last && (
         <>
-          <p className="small muted" role="status">{running ? "Checking now; this takes a minute or two." : <>Checked <Time at={last.at} /> by {last.made_by}.</>}</p>
+          <p className="small muted" role="status">{running ? "Checking now; this takes a minute or two." : <>Last check, by {last.made_by}: <Time at={last.at} /></>}</p>
           <Table label="Can anyone reach them?">
             <thead><tr><th>From</th><th>Reaches</th><th>Does not reach</th></tr></thead>
             <tbody>
               {last.sources.map((s) => (
                 <tr key={s.sensor}>
-                  <td>{s.sensor}</td>
+                  <td className="fit">{s.sensor}</td>
                   <td className="fit"><Badge tone={s.waiting ? "muted" : s.reached === s.asked ? "ok" : s.reached ? "warn" : "fail"}>{s.reached} of {s.asked} decoys</Badge></td>
                   <td>
                     {s.failed.length === 0 ? <span className="muted">{s.waiting ? "Waiting for the agent" : ""}</span> : (
@@ -83,7 +83,7 @@ export function ReachSection({ slug }: { slug: string }) {
                         <summary>{s.failed.length} {s.failed.length === 1 ? "decoy" : "decoys"}</summary>
                         {byReason(s.failed).map(([where, outcome, decoys]) => (
                           <div key={`${where}/${outcome}`} className="reach">
-                            <p>{WHY[outcome]}:</p>
+                            <p>{WHY[outcome]}.</p>
                             <p className="small muted">{where}: <span className="mono">{decoys.map((f) => `${f.decoy} ${f.port}`).join(", ")}</span></p>
                           </div>
                         ))}
