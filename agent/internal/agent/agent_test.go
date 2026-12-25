@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -23,6 +26,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	_ "unsafe" // go:linkname
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
@@ -34,6 +38,12 @@ import (
 )
 
 const credential = "cred-0123456789-secret"
+
+// releaseKeys are the keys built into the update package. These tests sign with
+// one of their own; the package offers no way to change them, on purpose.
+//
+//go:linkname releaseKeys github.com/deceptionfield/deceptionfield/agent/internal/update.releaseKeys
+var releaseKeys string
 
 func TestMain(m *testing.M) {
 	log.SetOutput(io.Discard)                                                       // the loop logs every failed sync
@@ -63,6 +73,7 @@ type manager struct {
 	poisonAlone int    // times the poison id was sent on its own
 	updates     bool   // whether the sync answer says it takes the update block
 	offer       *wire.AgentUpdate
+	sums, sig   []byte // the signed list beside it
 	binary      []byte // served at /agent/download/<offer name>
 	takes       bool   // whether the answer says it takes every optional block
 	old         bool   // an older manager: refuses (422) a report with any of them
@@ -157,6 +168,13 @@ func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
 }
 
 func (f *manager) download(w http.ResponseWriter, r *http.Request) bool {
+	f.mu.Lock()
+	list := map[string][]byte{"/agent/download/SHA256SUMS": f.sums, "/agent/download/SHA256SUMS.sig": f.sig}[r.URL.Path]
+	f.mu.Unlock()
+	if list != nil {
+		w.Write(list)
+		return true
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.offer == nil || r.URL.Path != "/agent/download/"+f.offer.Name {
@@ -1098,6 +1116,10 @@ func TestOfferedUpdateIsAppliedAndConfirmed(t *testing.T) {
 	t.Cleanup(func() { Version = old })
 	fresh := []byte("agent 0.2.5")
 	sum := sha256.Sum256(fresh)
+	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
+	keys := releaseKeys
+	releaseKeys = base64.StdEncoding.EncodeToString(pub)
+	t.Cleanup(func() { releaseKeys = keys })
 	f := newManager(t, nil)
 	dir := enrolled(t, f.srv.URL)
 	exe := filepath.Join(t.TempDir(), "deceptionfield-agent")
@@ -1107,6 +1129,8 @@ func TestOfferedUpdateIsAppliedAndConfirmed(t *testing.T) {
 	f.set(func(f *manager) {
 		f.updates = true
 		f.binary = fresh
+		f.sums = []byte(hex.EncodeToString(sum[:]) + "  deceptionfield-agent-linux-amd64\n")
+		f.sig = ed25519.Sign(priv, f.sums)
 		f.offer = &wire.AgentUpdate{Version: "0.2.5", Name: "deceptionfield-agent-linux-amd64",
 			URL: "/agent/download/deceptionfield-agent-linux-amd64", SHA256: hex.EncodeToString(sum[:])}
 	})

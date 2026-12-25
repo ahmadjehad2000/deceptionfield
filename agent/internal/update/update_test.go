@@ -22,7 +22,12 @@ import (
 var t0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 
 // The test binaries are text: CheckBinary accepts them unless a test says otherwise.
+// shipped are the keys this source is built with. The tests bring their own,
+// so that they say the same before and after a maintainer adds one.
+var shipped = releaseKeys
+
 func TestMain(m *testing.M) {
+	releaseKeys = ""
 	CheckBinary = func(context.Context, string, string) error { return nil }
 	os.Exit(m.Run())
 }
@@ -213,6 +218,8 @@ func keys(t *testing.T, pubs ...ed25519.PublicKey) {
 }
 
 func TestTheBuiltInKeysCanBeRead(t *testing.T) {
+	keys(t)
+	releaseKeys = shipped
 	if _, err := Keys(); err != nil {
 		t.Fatal(err)
 	}
