@@ -14,7 +14,7 @@ scripts/release-key.sh sign /media/stick/agents.pem    # sign that list
 
 It needs `openssl` 3 and Go or Docker. On Windows, run it with Git's shell: `& "C:\Program Files\Git\bin\bash.exe" scripts/release-key.sh ...`. Keep two copies of the key in different places, and the passphrase apart from both. What to do when it is lost or stolen: [docs/compromise.md](../docs/compromise.md#if-the-release-key-is-lost-or-taken).
 
-To check a release yourself: `sh scripts/release-key.sh check VERSION`, and compare `sums` on your computer.
+To check a release yourself, in its tag: `sh scripts/release-key.sh prove VERSION` builds the agents and compares them with the signed list. The release workflow does the same before it uploads anything.
 
 ## The optional key for the manager's files
 

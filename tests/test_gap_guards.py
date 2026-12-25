@@ -676,7 +676,7 @@ def test_security_1_and_2_agents_take_only_a_signed_later_release():
     update = (_root() / "agent/internal/update/update.go").read_text("utf-8")
     assert "//go:embed release.keys" in update and "if !newer(offer.Version, current)" in update
     flow = (_root() / ".github/workflows/release.yml").read_text("utf-8")
-    assert 'sh scripts/release-key.sh check "${TAG#v}"' in flow and "secrets.DF_AGENT" not in flow
+    assert 'sh scripts/release-key.sh prove "${TAG#v}"' in flow and "secrets.DF_AGENT" not in flow
 
 
 def test_security_3_the_agent_limits_what_a_manager_can_write():

@@ -93,7 +93,7 @@ jobs:
           # install.sh and deploy/ must default to the version being released.
           uv run --no-sync python scripts/sign_release.py check-versions "${TAG#v}"
           # Agents take no update that is not signed with a key kept offline, which this workflow never sees.
-          sh scripts/release-key.sh check "${TAG#v}"
+          sh scripts/release-key.sh prove "${TAG#v}"
           # install.sh, the deployment kit and this workflow must name the same image repository.
           repo=$(sed -n 's/^REPO=//p' install.sh)
           if [ "ghcr.io/$repo" != "$IMAGE" ] || [ "$repo" != "$GITHUB_REPOSITORY" ]; then

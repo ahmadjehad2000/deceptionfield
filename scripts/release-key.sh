@@ -7,8 +7,9 @@
 #   scripts/release-key.sh sums VERSION    build the five agents from the last commit and write their checksums
 #   scripts/release-key.sh sign KEY.pem    sign those checksums
 #   scripts/release-key.sh check VERSION   whether the checksums are signed, and for VERSION
+#   scripts/release-key.sh prove VERSION   the same, and that the last commit gives these very agents
 #
-# Needs openssl 3 and base64 (Git for Windows brings both) and, for sums, Go 1.21 or later, or Docker.
+# Needs openssl 3 and base64 (Git for Windows brings both) and, for sums and prove, Go 1.21 or later, or Docker.
 set -eu
 ROOT=${DF_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 KEYS=$ROOT/agent/internal/update/release.keys
@@ -42,6 +43,20 @@ build() {  # VERSION OUT: the same commands as in the Dockerfile, in agent/.
   done
 }
 
+make_list() {  # VERSION: builds what is committed, and nothing else, and lists it in $tmp/list.
+  git -C "$ROOT" -c core.autocrlf=false archive HEAD agent | tar -x -C "$tmp"
+  mkdir "$tmp/out"
+  if command -v go > /dev/null; then
+    (cd "$tmp/agent" && build "$1" "$tmp/out")
+  else
+    { echo 'set -eu'; echo 'build() {'; sed -n '/^build() {/,/^}/p' "$0" | sed 1d; echo "build '$1' /out"; } > "$tmp/build.sh"
+    host=$tmp; command -v cygpath > /dev/null && host=$(cygpath -m "$tmp")
+    MSYS_NO_PATHCONV=1 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/go -e GOPATH=/tmp/gopath \
+      -v "$host/agent:/src:ro" -v "$host/out:/out" -v "$host/build.sh:/build.sh:ro" -w /src "$GO_IMAGE" sh /build.sh
+  fi
+  (cd "$tmp/out" && LC_ALL=C sha256sum deceptionfield-agent-* | sed 's/ \*/  /') > "$tmp/list"
+}
+
 case "${1:-}:$#" in
   new:2)
     [ ! -s "$2" ] || die "$2 exists already"
@@ -53,17 +68,8 @@ case "${1:-}:$#" in
     echo "Made $2. Copy it to a second place offline, and keep its passphrase apart from it."
     echo "Its public half is now in agent/internal/update/release.keys: commit that file." ;;
   sums:2)
-    git -C "$ROOT" archive HEAD agent | tar -x -C "$tmp"  # What is committed, and nothing else.
-    mkdir "$tmp/out"
-    if command -v go > /dev/null; then
-      (cd "$tmp/agent" && build "$2" "$tmp/out")
-    else
-      { echo 'set -eu'; echo 'build() {'; sed -n '/^build() {/,/^}/p' "$0" | sed 1d; echo "build '$2' /out"; } > "$tmp/build.sh"
-      host=$tmp; command -v cygpath > /dev/null && host=$(cygpath -m "$tmp")
-      MSYS_NO_PATHCONV=1 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e GOCACHE=/tmp/go -e GOPATH=/tmp/gopath \
-        -v "$host/agent:/src:ro" -v "$host/out:/out" -v "$host/build.sh:/build.sh:ro" -w /src "$GO_IMAGE" sh /build.sh
-    fi
-    (cd "$tmp/out" && LC_ALL=C sha256sum deceptionfield-agent-* | sed 's/ \*/  /') > "$LIST"
+    make_list "$2"
+    cp "$tmp/list" "$LIST"
     printf '%s\n' "$2" > "$ROOT/keys/agent-VERSION"
     rm -f "$LIST.sig"
     cat "$LIST" ;;
@@ -77,5 +83,10 @@ case "${1:-}:$#" in
     verify
     [ "$(tr -d '\r\n' < "$ROOT/keys/agent-VERSION")" = "$2" ] || die "the signed agents are $(cat "$ROOT/keys/agent-VERSION"), not $2"
     echo "The agents of $2 are signed." ;;
-  *) sed -n '2,12s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
+  prove:2)
+    sh "$0" check "$2"
+    make_list "$2"
+    cmp -s "$tmp/list" "$LIST" || { diff "$tmp/list" "$LIST" >&2; die "the signed agents are not what this source gives: run sums and sign again"; }
+    echo "They are what this source gives." ;;
+  *) sed -n '2,13s/^# \{0,1\}//p' "$0" >&2; exit 2 ;;
 esac
