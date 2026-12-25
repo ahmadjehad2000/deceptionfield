@@ -39,9 +39,10 @@ type kept struct {
 }
 
 var keeper struct {
-	mu   sync.Mutex
-	dir  string
-	kept map[string]*kept
+	mu    sync.Mutex
+	dir   string // the folder, when files is one
+	files Files  // nil keeps them in memory only
+	kept  map[string]*kept
 }
 
 // KeepKeys says where the decoys' keys are kept ("" keeps them in memory
@@ -49,13 +50,14 @@ var keeper struct {
 func KeepKeys(dir string) {
 	keeper.mu.Lock()
 	defer keeper.mu.Unlock()
-	keeper.dir, keeper.kept = dir, nil
+	keeper.dir, keeper.files, keeper.kept = dir, nil, nil
 	if dir == "" {
 		return
 	}
+	keeper.files = Folder(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		log.Printf("listener: keys are not kept: %v", err)
-		keeper.dir = ""
+		keeper.dir, keeper.files = "", nil
 		return
 	}
 	entries, _ := os.ReadDir(dir)
@@ -75,6 +77,13 @@ func KeepKeys(dir string) {
 	}
 }
 
+// KeepKeysIn says who keeps them.
+func KeepKeysIn(files Files) {
+	keeper.mu.Lock()
+	defer keeper.mu.Unlock()
+	keeper.dir, keeper.files, keeper.kept = "", files, nil
+}
+
 // keep returns what is kept under name, made by build the first time and
 // again once its certificate has ended.
 func keep(name string, build func() (chain [][]byte, key crypto.Signer, err error)) (*kept, error) {
@@ -87,7 +96,7 @@ func keep(name string, build func() (chain [][]byte, key crypto.Signer, err erro
 		k = &kept{}
 		keeper.kept[name] = k
 	}
-	dir := keeper.dir
+	files := keeper.files
 	keeper.mu.Unlock()
 
 	k.mu.Lock()
@@ -95,11 +104,11 @@ func keep(name string, build func() (chain [][]byte, key crypto.Signer, err erro
 	if k.valid() {
 		return k, nil
 	}
-	path := ""
-	if dir != "" {
+	file := ""
+	if files != nil {
 		sum := sha256.Sum256([]byte(name))
-		path = filepath.Join(dir, hex.EncodeToString(sum[:12])+".pem")
-		if raw, err := os.ReadFile(path); err == nil && k.read(raw) && k.valid() {
+		file = hex.EncodeToString(sum[:12]) + ".pem"
+		if raw, _, err := files.Read(file); err == nil && k.read(raw) && k.valid() {
 			return k, nil
 		}
 	}
@@ -108,8 +117,8 @@ func keep(name string, build func() (chain [][]byte, key crypto.Signer, err erro
 		return nil, err
 	}
 	k.set(chain, key)
-	if path != "" {
-		if err := k.write(path); err != nil {
+	if file != "" {
+		if err := k.write(files, file); err != nil {
 			log.Printf("listener: a key was not kept: %v", err)
 		}
 	}
@@ -155,7 +164,7 @@ func (k *kept) read(raw []byte) bool {
 	return true
 }
 
-func (k *kept) write(path string) error {
+func (k *kept) write(files Files, name string) error {
 	der, err := x509.MarshalPKCS8PrivateKey(k.key)
 	if err != nil {
 		return err
@@ -165,11 +174,7 @@ func (k *kept) write(path string) error {
 	for _, c := range k.chain {
 		pem.Encode(&b, &pem.Block{Type: "CERTIFICATE", Bytes: c})
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b.Bytes(), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return files.Write(name, b.Bytes())
 }
 
 // certOf is a kept certificate as TLS takes it.

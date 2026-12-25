@@ -34,6 +34,9 @@ var capabilities = []string{
 	"CAP_NET_RAW",          // packet capture; decoy hosts' ARP and NDP
 	"CAP_NET_ADMIN",        // decoy hosts' addresses
 	"CAP_SYS_ADMIN",        // fanotify: who opened a decoy file
+	"CAP_SETUID",           // to take every right from the decoys' own process
+	"CAP_SETGID",           // (internal/apart): its user,
+	"CAP_SYS_CHROOT",       // and the disk
 }
 
 // profileCapabilities let it write files of other users, and give them back.

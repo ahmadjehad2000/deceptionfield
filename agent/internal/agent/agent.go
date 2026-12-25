@@ -190,17 +190,36 @@ func (l *loop) backoff(n int) time.Duration {
 	return d*8/10 + time.Duration(l.jitter()*float64(d)/5)
 }
 
+// Decoys serve a plan's network decoys: a listener.Engine in this process, or
+// an apart.Remote with one in a process of its own.
+type Decoys interface {
+	SetPersona(*listener.Persona)
+	Persona() *listener.Persona
+	SetDetail(on bool)
+	SetCapture(version int, level string)
+	SetReplay(on bool)
+	SetUploads(func(event string, files []listener.Upload))
+	SetReplier(listener.Replier)
+	Reconcile(m *wire.Manifest, revision int) map[string]wire.State
+	Reached() map[string]time.Time
+	Identities() []wire.IdentityState
+}
+
+// Apart is whether the network decoys run in a process without rights, and
+// why not; main sets it before Run.
+var Apart wire.Apart
+
 // Run serves the cached plan, then syncs every 5 s until ctx is done. It
 // returns an error when the agent is not enrolled, and ErrRestart after it
 // replaced its own binary or put the previous one back. The caller owns, and
 // closes, engine and sp. Decoy files go in the location folders (`shared`
 // in cfg.SharedDir when set), are recorded in cfg.LedgerPath() and are
 // checked for drift every 30 s.
-func Run(ctx context.Context, cfg state.Config, client *wire.Client, engine *listener.Engine, sp *spool.Spool) error {
+func Run(ctx context.Context, cfg state.Config, client *wire.Client, engine Decoys, sp *spool.Spool) error {
 	return defaults().run(ctx, cfg, client, engine, sp)
 }
 
-func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, engine *listener.Engine, sp *spool.Spool) error {
+func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, engine Decoys, sp *spool.Spool) error {
 	credential, err := state.LoadCredential(cfg.Dir)
 	if err != nil {
 		return fmt.Errorf("agent: not enrolled: %w", err)
@@ -322,6 +341,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			s.health = d.Health
 			s.reportService = d.Service
 			s.reportIdentities = d.Identities
+			s.reportApart = d.Apart
 			s.applyPersona(d.Persona, credential)
 			s.serve(plan(d))
 			slices.apply(d.PacketCapture, d.Manifest)
@@ -364,7 +384,7 @@ func plan(d wire.Desired) (*wire.Manifest, int) {
 // surfaces serves a plan on both surfaces, network listeners and decoy files,
 // and holds what the last serve reported.
 type surfaces struct {
-	engine  *listener.Engine
+	engine  Decoys
 	files   *filedecoy.Manager
 	watcher filedecoy.Watcher
 	reach   *reach.Checker // nil when agent.json switches it off
@@ -391,6 +411,8 @@ type surfaces struct {
 	reportService bool
 	// reportIdentities is whether it takes who the plan's identities are.
 	reportIdentities bool
+	// reportApart is whether it takes how the decoys run.
+	reportApart bool
 
 	// persona is the seed of the persona the engine has; reportPersona is
 	// set once the manager sends one, which is when it takes the summary.
@@ -402,7 +424,7 @@ type surfaces struct {
 // again what else this one does. A manager put back to an older release does
 // not take what the newer one asked for, and would refuse every report.
 func (s *surfaces) plain() {
-	s.health, s.reportUpdate, s.reportPersona, s.reportService, s.reportIdentities = false, false, false, false, false
+	s.health, s.reportUpdate, s.reportPersona, s.reportService, s.reportIdentities, s.reportApart = false, false, false, false, false, false
 }
 
 // applyPersona gives the engine the manager's persona, or one seeded from the
@@ -499,6 +521,9 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	if s.reach != nil {
 		info.Capabilities = append(info.Capabilities, reach.Capability)
 		r.Reach = s.reach.Report()
+	}
+	if s.reportApart {
+		r.Apart = &Apart
 	}
 	if s.reportIdentities {
 		r.Identities = s.engine.Identities()

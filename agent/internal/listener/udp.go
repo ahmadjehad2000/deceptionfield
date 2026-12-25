@@ -1,7 +1,6 @@
 package listener
 
 import (
-	"context"
 	"encoding/binary"
 	"log"
 	"net"
@@ -9,7 +8,6 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -161,25 +159,29 @@ var splitFamilies = runtime.GOOS == "windows"
 
 // packetSockets opens what a packet decoy listens on at address: one socket,
 // or one for each family.
-func packetSockets(lc net.ListenConfig, address string) ([]net.PacketConn, error) {
-	ctx := context.Background()
-	host, port, err := net.SplitHostPort(address)
+func packetSockets(open Opener, want Socket) ([]net.PacketConn, error) {
+	host, port, err := net.SplitHostPort(want.Address)
 	if err != nil {
 		return nil, err
 	}
+	at := func(network, address string) (net.PacketConn, error) {
+		s := want
+		s.Network, s.Address = network, address
+		return open.Packet(s)
+	}
 	if ip := net.ParseIP(host); !splitFamilies || ip == nil || !ip.IsUnspecified() {
-		pc, err := lc.ListenPacket(ctx, "udp", address)
+		pc, err := at("udp", want.Address)
 		if err != nil {
 			return nil, err
 		}
 		return []net.PacketConn{pc}, nil
 	}
-	v4, err := lc.ListenPacket(ctx, "udp4", net.JoinHostPort("0.0.0.0", port))
+	v4, err := at("udp4", net.JoinHostPort("0.0.0.0", port))
 	if err != nil {
 		return nil, err
 	}
 	_, port, _ = net.SplitHostPort(v4.LocalAddr().String()) // The one drawn, when port is 0.
-	v6, err := lc.ListenPacket(ctx, "udp6", net.JoinHostPort("::", port))
+	v6, err := at("udp6", net.JoinHostPort("::", port))
 	if err != nil {
 		// A host without IPv6 has only the one. On any other the port is taken,
 		// and half a decoy must not pass for a whole one.
@@ -304,10 +306,7 @@ func writeBound(c *net.UDPConn, b []byte, peer *net.UDPAddr, dst asked, ttl int)
 		}
 	}
 	at := netip.AddrPortFrom(from, uint16(c.LocalAddr().(*net.UDPAddr).Port))
-	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
-		return c.Control(func(fd uintptr) { setTTL(fd, ttl) })
-	}}
-	own, err := lc.ListenPacket(context.Background(), network, at.String())
+	own, err := System{}.Packet(Socket{Network: network, Address: at.String(), TTL: ttl})
 	if err != nil {
 		return err
 	}

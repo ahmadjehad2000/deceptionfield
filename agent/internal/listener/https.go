@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io/fs"
 	"net"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -84,7 +83,7 @@ type ownCert struct {
 
 var owns struct {
 	mu    sync.Mutex
-	dir   string
+	files Files
 	certs map[string]*ownCert
 }
 
@@ -92,14 +91,14 @@ var owns struct {
 // it: "" when there is none.
 func ownCertificate(id string) (*tls.Certificate, string) {
 	keeper.mu.Lock()
-	dir := keeper.dir
+	files := keeper.files
 	keeper.mu.Unlock()
 	owns.mu.Lock()
 	defer owns.mu.Unlock()
-	if owns.certs == nil || owns.dir != dir {
-		owns.dir, owns.certs = dir, map[string]*ownCert{}
+	if owns.certs == nil || owns.files != files {
+		owns.files, owns.certs = files, map[string]*ownCert{}
 	}
-	if dir == "" || id != filepath.Base(id) {
+	if files == nil || id != filepath.Base(id) {
 		return nil, ""
 	}
 	o := owns.certs[id]
@@ -110,7 +109,7 @@ func ownCertificate(id string) (*tls.Certificate, string) {
 	now := time.Now()
 	if now.Sub(o.looked) >= ownEvery || o.looked.IsZero() {
 		o.looked = now
-		o.look(filepath.Join(dir, ownFolder, id))
+		o.look(files, ownFolder+"/"+id)
 	}
 	switch {
 	case o.cert == nil:
@@ -126,22 +125,26 @@ func ownCertificate(id string) (*tls.Certificate, string) {
 // look reads the pair again when either file has changed. A pair that is being
 // replaced may not fit for a moment: what served before serves on until the
 // next look, which finds both new.
-func (o *ownCert) look(path string) {
-	crt, crtErr := os.Stat(path + ".crt")
-	key, keyErr := os.Stat(path + ".key")
+func (o *ownCert) look(files Files, name string) {
+	crt, crtStamp, crtErr := files.Read(name + ".crt")
+	key, keyStamp, keyErr := files.Read(name + ".key")
 	if errors.Is(crtErr, fs.ErrNotExist) && errors.Is(keyErr, fs.ErrNotExist) {
 		*o = ownCert{looked: o.looked}
 		return
 	}
-	if crtErr != nil || keyErr != nil {
+	if errors.Is(crtErr, fs.ErrNotExist) || errors.Is(keyErr, fs.ErrNotExist) {
 		o.fail(ownMissing, "")
 		return
 	}
-	stamp := crt.ModTime().String() + "|" + key.ModTime().String()
+	stamp := crtStamp + "|" + keyStamp
+	if crtErr != nil || keyErr != nil {
+		o.fail(ownUnusable, stamp)
+		return
+	}
 	if stamp == o.stamp && o.problem == "" {
 		return
 	}
-	pair, err := tls.LoadX509KeyPair(path+".crt", path+".key")
+	pair, err := tls.X509KeyPair(crt, key)
 	if err != nil {
 		o.fail(ownUnusable, stamp)
 		return

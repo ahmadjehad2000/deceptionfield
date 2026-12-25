@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/agent"
+	"github.com/deceptionfield/deceptionfield/agent/internal/apart"
 	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
 	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
@@ -79,6 +80,8 @@ func main() {
 		err = enroll(os.Args[2:])
 	case "run":
 		err = run(os.Args[2:])
+	case apart.Command: // The decoys' process, started by run alone.
+		err = apart.Work(version)
 	case "guard":
 		err = guard(os.Args[2:])
 	case "service":
@@ -221,8 +224,8 @@ func runAgent(ctx context.Context, dir string) error {
 		return fmt.Errorf("run: open spool: %w", err)
 	}
 	defer sp.Close()
-	engine := listener.New(cfg.Bind, agent.Sink(sp))
-	defer engine.Close() // runs before sp.Close: no event follows it
+	engine, stop := decoyProcess(cfg, agent.Sink(sp))
+	defer stop() // runs before sp.Close: no event follows it
 	log.Printf("%s %s running (manager %s, bind %s)", name, version, cfg.Manager, cfg.Bind)
 	var ca []byte
 	if cfg.CAFile != "" {
@@ -237,6 +240,33 @@ func runAgent(ctx context.Context, dir string) error {
 	err = agent.Run(ctx, cfg, wire.NewClient(cfg.Manager, wire.HTTPClient(wire.Timeout, ca)), engine, sp)
 	log.Print(name + " stopping")
 	return err
+}
+
+// decoyProcess is who serves the network decoys: a process without rights
+// where the host lets the agent have one, else the agent itself, which the
+// manager is told.
+func decoyProcess(cfg state.Config, sink func(wire.Event)) (agent.Decoys, func()) {
+	reason := "switched off in agent.json"
+	if cfg.Apart == nil || *cfg.Apart {
+		exe, err := agent.StartPath()
+		if err == nil {
+			var r *apart.Remote
+			if r, err = apart.Start(apart.Options{Exe: exe, Version: version, Bind: cfg.Bind,
+				Files: listener.Folder(filepath.Join(cfg.Dir, "tls")), Sink: sink}); err == nil {
+				agent.Apart = wire.Apart{On: true}
+				log.Print("agent: the network decoys run apart, without rights on this host")
+				return r, r.Close
+			}
+		}
+		reason = err.Error()
+	}
+	if r := []rune(reason); len(r) > 200 {
+		reason = string(r[:200])
+	}
+	agent.Apart = wire.Apart{Reason: reason}
+	log.Printf("agent: the network decoys run with the agent's own rights: %s", reason)
+	e := listener.New(cfg.Bind, sink)
+	return e, e.Close
 }
 
 // service manages the Windows service, or is the service (run).

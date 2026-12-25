@@ -21,6 +21,7 @@ import (
 // persona is consistent: an Ubuntu 22.04 host claims Ubuntu 22.04's kernel,
 // OpenSSH, nginx, MySQL and PostgreSQL. They are plausible, not the newest.
 type Persona struct {
+	origin Origin // see Origin
 	Seed   uint64
 	Domain string // NetBIOS domain, upper case, at most 15 characters
 	Host   string // NetBIOS host name of the Windows-protocol decoys
@@ -235,7 +236,9 @@ func (p *Persona) stream(use string) *draw {
 // NewPersona draws the persona of a seed. domain, when not empty, is the
 // client's NetBIOS domain from the manager; now dates the last sign-in.
 func NewPersona(seed uint64, domain string, now time.Time) *Persona {
-	return newPersonaOf(seed, domain, "", now)
+	p := newPersonaOf(seed, domain, "", now)
+	p.origin = Origin{Seed: seed, Domain: domain, Now: now}
+	return p
 }
 
 // newPersonaOf is a persona of the system `os` (contracts.SYSTEMS), or of a

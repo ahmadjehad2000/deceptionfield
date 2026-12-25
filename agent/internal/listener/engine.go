@@ -6,7 +6,6 @@
 package listener
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -18,7 +17,6 @@ import (
 	"strconv"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -42,6 +40,7 @@ const FileProtocol = "file"
 type Engine struct {
 	bind string
 	sink func(wire.Event)
+	open Opener
 
 	// anyPort lets tests bind port 0. Production manifests never may: port 0
 	// would bind a random port the manager does not know about.
@@ -175,6 +174,7 @@ func New(bind string, sink func(wire.Event)) *Engine {
 	return &Engine{
 		bind:    bind,
 		sink:    sink,
+		open:    System{},
 		servers: map[string]*server{},
 		reached: map[string]time.Time{},
 		hosted:  map[string]*hostedEntry{},
@@ -369,19 +369,10 @@ func (e *Engine) start(address string, p *plan) (*server, string) {
 	// The socket answers with the TTL of the host the decoy claims to be: 128
 	// for the Windows protocols, 64 otherwise (persona.go). The SYN-ACK and
 	// every connection accepted take it from the listening socket.
-	ttl := e.who().ttlFor(l.Protocol)
-	lc := net.ListenConfig{Control: func(_, _ string, c syscall.RawConn) error {
-		return c.Control(func(fd uintptr) { setTTL(fd, ttl) })
-	}}
-	// Plain TCP, as the servers the decoys claim to be speak: Go's default
-	// Multipath TCP would offer MP_CAPABLE, which no Windows server and few
-	// Linux services do, and it refuses the TTL.
-	lc.SetMultipathTCP(false)
+	want := Socket{Network: "tcp", Address: address, TTL: e.who().ttlFor(l.Protocol)}
 	if isProto && proto.packet != nil {
-		lc.Control = func(_, _ string, c syscall.RawConn) error {
-			return c.Control(func(fd uintptr) { setTTL(fd, ttl); askWhere(fd) })
-		}
-		pcs, err := packetSockets(lc, address)
+		want.Where = true
+		pcs, err := packetSockets(e.open, want)
 		if err != nil {
 			return nil, reasonBind
 		}
@@ -389,7 +380,7 @@ func (e *Engine) start(address string, p *plan) (*server, string) {
 		go e.packets(s, proto)
 		return s, ""
 	}
-	ln, err := lc.Listen(context.Background(), "tcp", address)
+	ln, err := e.open.Listen(want)
 	if err != nil {
 		return nil, reasonBind
 	}

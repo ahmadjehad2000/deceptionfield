@@ -127,7 +127,7 @@ func pair(t *testing.T, dir, id, name string, from time.Time, days int) {
 	}
 	k := &kept{chain: [][]byte{der}, key: key}
 	path := filepath.Join(dir, "whole.pem")
-	if err := k.write(path); err != nil {
+	if err := k.write(Folder(dir), "whole.pem"); err != nil {
 		t.Fatal(err)
 	}
 	raw, _ := os.ReadFile(path)

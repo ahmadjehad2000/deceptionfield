@@ -98,13 +98,15 @@ func (e *Engine) touch(id string) {
 // connection to one of them names it in its detail (Detail.local), so the
 // manager knows a decoy host was reached.
 type decoyAddresses struct {
-	mu  sync.RWMutex
-	set map[string]map[string]bool // listener id -> addresses held
+	mu      sync.RWMutex
+	set     map[string]map[string]bool // listener id -> addresses held
+	changed func()                     // told of each change (OnHeld)
 }
 
 func (d *decoyAddresses) put(id string, held map[string]bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	defer d.tell()
 	if d.set == nil {
 		d.set = map[string]map[string]bool{}
 	}
@@ -113,6 +115,13 @@ func (d *decoyAddresses) put(id string, held map[string]bool) {
 		return
 	}
 	d.set[id] = held
+}
+
+// tell reports the set. Called with d.mu held.
+func (d *decoyAddresses) tell() {
+	if d.changed != nil {
+		d.changed()
+	}
 }
 
 // local is the address a connection reached, when it is a decoy host's.

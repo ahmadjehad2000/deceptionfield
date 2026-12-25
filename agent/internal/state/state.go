@@ -32,7 +32,10 @@ type Config struct {
 	CAFile string `json:"ca_file,omitempty"`
 	// Reach is false when this machine must never try the client's other
 	// decoys (internal/reach); absent, it does when the manager asks.
-	Reach *bool  `json:"reach,omitempty"`
+	Reach *bool `json:"reach,omitempty"`
+	// Apart is false when the network decoys must run inside the agent, as
+	// before 0.2.5-hotfix; absent, in a process without rights (internal/apart).
+	Apart *bool  `json:"apart,omitempty"`
 	Dir   string `json:"-"`
 }
 

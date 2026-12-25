@@ -158,14 +158,14 @@ func TestPacketDecoysServeBothFamiliesOrSayTheyCannot(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, p, _ := net.SplitHostPort(taken.LocalAddr().String())
-		if pcs, err := packetSockets(net.ListenConfig{}, "0.0.0.0:"+p); err == nil {
+		if pcs, err := packetSockets(System{}, Socket{Address: "0.0.0.0:" + p, TTL: 64}); err == nil {
 			for _, pc := range pcs {
 				pc.Close()
 			}
 			t.Errorf("a port taken over %s passed for free", family)
 		}
 		taken.Close()
-		pcs, err := packetSockets(net.ListenConfig{}, "0.0.0.0:"+p) // Nothing was left open.
+		pcs, err := packetSockets(System{}, Socket{Address: "0.0.0.0:" + p, TTL: 64}) // Nothing was left open.
 		if err != nil {
 			t.Fatalf("%s: %v", family, err)
 		}

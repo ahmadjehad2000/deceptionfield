@@ -287,6 +287,8 @@ type Report struct {
 	// Service is how the agent's service is confined. Sent only to a manager
 	// whose last sync answer took it (Desired.Service).
 	Service *Service `json:"service,omitempty"`
+	// Apart is how the network decoys run. Sent only to a manager that takes it.
+	Apart *Apart `json:"apart,omitempty"`
 	// Identities is who the plan's identities say they are. Sent only to a
 	// manager that takes it (Desired.Identities), and only while there are any.
 	Identities []IdentityState `json:"identities,omitempty"`
@@ -299,6 +301,13 @@ type Report struct {
 type Service struct {
 	Limited  bool `json:"limited"`
 	Profiles bool `json:"profiles"`
+}
+
+// Apart is whether the network decoys run in a process of their own that has
+// no rights on the host; Reason says why not.
+type Apart struct {
+	On     bool   `json:"on"`
+	Reason string `json:"reason"`
 }
 
 // UpdateStatus is the outcome of the agent's last self-update
@@ -401,6 +410,8 @@ type Desired struct {
 	Updates bool `json:"updates,omitempty"`
 	// Service is whether the manager takes the report's service block.
 	Service bool `json:"service,omitempty"`
+	// Apart is whether the manager takes the report's apart block.
+	Apart bool `json:"apart,omitempty"`
 	// Identities is whether the manager takes the report's identities.
 	Identities bool `json:"identities,omitempty"`
 	// Uploads is whether the manager takes files written to the SMB decoy

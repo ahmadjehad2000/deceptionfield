@@ -18,19 +18,19 @@ import (
 // are held to testdata/manager.json) and refuses the whole edit otherwise.
 
 const (
-	host  = `[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?`
-	port  = `[0-9]{1,5}`
-	user  = `[A-Za-z0-9][A-Za-z0-9._@\\-]{0,63}` // never a leading "-", which would be an option
-	word  = `[A-Za-z0-9]{1,64}![0-9]`            // a breadcrumb's password
-	alias = `[A-Za-z0-9][A-Za-z0-9-]{0,39}`      // no dot or wildcard: never a name like github.com
+	hostShape  = `[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?`
+	portShape  = `[0-9]{1,5}`
+	userShape  = `[A-Za-z0-9][A-Za-z0-9._@\\-]{0,63}` // never a leading "-", which would be an option
+	wordShape  = `[A-Za-z0-9]{1,64}![0-9]`            // a breadcrumb's password
+	aliasShape = `[A-Za-z0-9][A-Za-z0-9-]{0,39}`      // no dot or wildcard: never a name like github.com
 )
 
 func whole(shape string) *regexp.Regexp {
-	return regexp.MustCompile("^(?:" + strings.NewReplacer("HOST", host, "PORT", port, "USER", user, "WORD", word).Replace(shape) + ")$")
+	return regexp.MustCompile("^(?:" + strings.NewReplacer("HOST", hostShape, "PORT", portShape, "USER", userShape, "WORD", wordShape).Replace(shape) + ")$")
 }
 
 var (
-	aliasForm = whole(alias)
+	aliasForm = whole(aliasShape)
 	hostForm  = whole("HOST")
 	userForm  = whole("USER")
 	hexForm   = whole(`[0-9A-F]{2,400}`)
