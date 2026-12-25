@@ -9,6 +9,8 @@ export const KIND: Record<CanaryKind, string> = {
   aws_key: "AWS access key",
   azure_app: "Azure application",
   gcp_key: "GCP service account",
+  gcp_secret: "Bait secret (Google Cloud)",
+  gcp_bucket: "Bait bucket (Google Cloud)",
   entra_user: "Entra user",
   ad_user: "Active Directory user",
   mcp_server: "Decoy MCP server",
@@ -32,7 +34,7 @@ export const KIND: Record<CanaryKind, string> = {
 export const FORM: Record<CanaryForm, string> = { runbook: "Runbook", skill: "Skill file", hidden: "Hidden paragraph" };
 /** The kinds that ask for a form. */
 export const HAS_FORM: Record<CanaryKind, boolean> = {
-  url: false, dns: false, aws_key: false, azure_app: false, gcp_key: false, entra_user: false, ad_user: false,
+  url: false, dns: false, aws_key: false, azure_app: false, gcp_key: false, gcp_secret: false, gcp_bucket: false, entra_user: false, ad_user: false,
   mcp_server: false, llm_key: false, ai_doc: true, agent_card: false,
   word_doc: false, excel_doc: false, pdf_doc: false, web_clone: false, qr_code: false, win_folder: false, sens_cmd: false, wireguard: false, sql_dump: false, kubeconfig: false, email: false, web_trap: false,
 };
@@ -42,13 +44,13 @@ export const KIND_GROUPS: { label: string; kinds: CanaryKind[] }[] = [
   { label: "Documents and files", kinds: ["word_doc", "excel_doc", "pdf_doc", "qr_code", "web_clone", "win_folder", "sens_cmd"] },
   { label: "Infrastructure", kinds: ["kubeconfig", "wireguard", "sql_dump"] },
   { label: "Web apps", kinds: ["web_trap"] },
-  { label: "Cloud", kinds: ["aws_key", "azure_app", "gcp_key"] },
+  { label: "Cloud", kinds: ["aws_key", "azure_app", "gcp_key", "gcp_secret", "gcp_bucket"] },
   { label: "Identity", kinds: ["entra_user", "ad_user"] },
   { label: "AI agents", kinds: ["mcp_server", "llm_key", "ai_doc", "agent_card"] },
 ];
 
 /** The fields of the create request that only some kinds have. */
-export type FieldName = "match" | "secret" | "tenant";
+export type FieldName = "match" | "secret" | "tenant" | "expected";
 
 export interface FieldSpec {
   name: FieldName;
@@ -64,6 +66,7 @@ export interface FieldSpec {
 }
 
 const BAIT = "This secret is bait: it is stored and shown in the console on purpose, because it is what you plant. It must open nothing.";
+const EXPECTED: FieldSpec = { name: "expected", label: "Accounts that may read it", hint: "Optional, up to 10, with commas: a security scanner that reads everything. Their reads are kept without an alert. Everyone else's alert, yours too.", placeholder: "scanner@project.iam.gserviceaccount.com", required: false, input: "text", shape: /^[^@\s,]+@[^@\s,]+(\s*,\s*[^@\s,]+@[^@\s,]+)*$/ };
 const GUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** The kind's own fields, in the order shown. URL and DNS tokens have none. */
@@ -82,6 +85,15 @@ export const KIND_FIELDS: Record<CanaryKind, FieldSpec[]> = {
   gcp_key: [
     { name: "match", label: "Service account email", hint: "Calls made as this account are found in the audit log.", placeholder: "svc-backup-legacy@project.iam.gserviceaccount.com", required: true, input: "text", shape: /^[^@\s]+@[^@\s]+\.gserviceaccount\.com$/i },
     { name: "secret", label: "Key file (JSON)", hint: `Optional. ${BAIT}`, placeholder: '{"type": "service_account", ...}', required: false, input: "textarea" },
+  ],
+  gcp_secret: [
+    { name: "match", label: "Secret", hint: "The project's id and a name an intruder would try first. Reads of it are found in the audit log.", placeholder: "acme-prod-1/db-admin-password", required: true, input: "text", shape: /^[a-z][a-z0-9-]+\/[A-Za-z0-9_-]+$/ },
+    { name: "secret", label: "What it holds", hint: "Optional. Left empty, it gets a password of its own: tried on one of your decoys, that password raises a second alert.", placeholder: "", required: false, input: "password" },
+    EXPECTED,
+  ],
+  gcp_bucket: [
+    { name: "match", label: "Bucket name", hint: "Listing it or opening anything in it is found in the audit log.", placeholder: "acme-old-exports", required: true, input: "text", shape: /^(gs:\/\/)?[a-z0-9][a-z0-9._-]+\/?$/i },
+    EXPECTED,
   ],
   entra_user: [
     { name: "match", label: "User principal name", hint: "Sign-ins to this user, blocked ones included, are found in the Entra sign-in log.", placeholder: "svc.backup@example.com", required: true, input: "text", shape: /^[^@\s]+@[^@\s]+$/ },
@@ -115,6 +127,8 @@ export const KIND_HELP: Record<CanaryKind, string> = {
   aws_key: "First create an IAM user with no policy, no group and no console access, and one access key for it. The user must be powerless: nothing legitimate uses the key, and it opens nothing.",
   azure_app: "First register an application in Entra ID and grant it nothing: no API permissions and no role assignments. The application must be powerless.",
   gcp_key: "First create a service account with no role, and a key for it if you plant the key file. The account must be powerless.",
+  gcp_secret: "Create it after the token, with the command shown under What to plant. Google logs reads only when Data Access logs are on for Secret Manager: they are off until you turn them on.",
+  gcp_bucket: "Create it after the token, with the command shown under What to plant, and put a decoy file in it. Keep it private: Google never logs reads of a public bucket. Data Access logs for Cloud Storage must be on: they are off until you turn them on.",
   entra_user: "First create a cloud-only user with no licence, no roles and no group memberships. The user must be powerless: keep it out of every group and application.",
   mcp_server: "Nothing to create first. The token is a tool server of its own: plant its configuration where an AI agent or its operator would find it. Listing its tools is a low alert; calling one is critical.",
   llm_key: "Nothing to create first. The token comes with a bait API key and an endpoint of its own: plant them as an environment file. Any request to the endpoint is an alert.",
@@ -136,7 +150,7 @@ export const KIND_HELP: Record<CanaryKind, string> = {
 };
 
 /** The connector type that reads a kind's hits; null where none is needed (an AD account's are posted by its forwarder). */
-export const READER: Record<CanaryKind, ConnectorType | null> = { url: null, dns: null, aws_key: "aws", azure_app: "azure", gcp_key: "gcp", entra_user: "azure", ad_user: null, mcp_server: null, llm_key: null, ai_doc: null, agent_card: null, word_doc: null, excel_doc: null, pdf_doc: null, web_clone: null, qr_code: null, win_folder: null, sens_cmd: null, wireguard: null, sql_dump: null, kubeconfig: null, email: null, web_trap: null };
+export const READER: Record<CanaryKind, ConnectorType | null> = { url: null, dns: null, aws_key: "aws", azure_app: "azure", gcp_key: "gcp", gcp_secret: "gcp", gcp_bucket: "gcp", entra_user: "azure", ad_user: null, mcp_server: null, llm_key: null, ai_doc: null, agent_card: null, word_doc: null, excel_doc: null, pdf_doc: null, web_clone: null, qr_code: null, win_folder: null, sens_cmd: null, wireguard: null, sql_dump: null, kubeconfig: null, email: null, web_trap: null };
 
 /** The form's fields. `response` is null unless the kind is a link; the three texts belong to the chosen kind. */
 export interface Draft {
@@ -147,11 +161,13 @@ export interface Draft {
   match: string;
   secret: string;
   tenant: string;
+  /** Accounts with commas between them. */
+  expected: string;
   /** Read only for a kind in HAS_FORM. */
   form: CanaryForm;
 }
 
-export const EMPTY: Pick<Draft, FieldName> = { match: "", secret: "", tenant: "" };
+export const EMPTY: Pick<Draft, FieldName> = { match: "", secret: "", tenant: "", expected: "" };
 
 /** Switching kind keeps site and label, resets the answer (gif for a link) and forgets the old kind's own fields. */
 export const withKind = (d: Draft, kind: CanaryKind): Draft => ({ ...d, ...EMPTY, kind, response: kind === "url" ? "gif" : null });
@@ -173,6 +189,10 @@ export function bodyOf(d: Draft, site: string): CanaryIn {
   const body: CanaryIn = { site, kind: d.kind, label: d.label };
   if (d.kind === "url" || d.kind === "dns") body.response = d.kind === "url" ? d.response : null;
   if (HAS_FORM[d.kind]) body.form = d.form;
-  for (const f of fields) if (d[f.name].trim()) body[f.name] = d[f.name];
+  for (const f of fields) {
+    if (!d[f.name].trim()) continue;
+    if (f.name === "expected") body.expected = d.expected.split(",").map((a) => a.trim()).filter(Boolean);
+    else body[f.name] = d[f.name];
+  }
   return body;
 }

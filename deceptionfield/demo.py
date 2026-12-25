@@ -166,6 +166,11 @@ def _tokens(slug, site, n, domain, now):
                secret="wJalrXUtnFEMI/K7MDENG/bPxRfiCYDEMOKEY01")
     hits.append((aws, "aws_key", "203.0.113.120", {"event": "GetCallerIdentity", "region": "us-east-1"},
                  "demo-aws-1", tripwires.KEY_USED, 100))
+    vault = make("gcp_secret", "Database password in Secret Manager", match=f"demo-{n}-prod/db-admin-password")
+    hits.append((vault, "gcp_secret", "203.0.113.121", {
+        "method": "google.cloud.secretmanager.v1.SecretManagerService.AccessSecretVersion", "service":
+        "secretmanager.googleapis.com", "principal": f"ci-deploy@demo-{n}-prod.iam.gserviceaccount.com",
+        "resource": "projects/100200300/secrets/db-admin-password/versions/latest"}, "demo-gcp-1", tripwires.BAIT_READ, 98))
     ad = make("ad_user", "Service account in the SQL connection string", match=f"{domain}\\svc_sql", secret=HONEY)
     hits.append((ad, "ad_user", "10.20.4.89", {"event": 4625, "user": "svc_sql"}, "demo-ad-1", tripwires.SIGNED_IN, 95))
     hits.append((ad, "ad_user", "10.20.4.89", {"event": 4769, "user": "svc_sql"}, "demo-ad-2",

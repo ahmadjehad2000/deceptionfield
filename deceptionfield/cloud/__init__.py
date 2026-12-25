@@ -220,6 +220,14 @@ def configured() -> dict[str, _Connector | None]:
     return found
 
 
+def unread_project(client_slug: str, match: str) -> str | None:
+    """The project of a bait secret (`project/name`) when the client has Google connectors and none reads it."""
+    projects = {config.project for config in configured().values()
+                if config is not None and config.type == "gcp" and config.client == client_slug and config.enabled}
+    project = match.partition("/")[0]
+    return project if projects and project not in projects else None
+
+
 def secret(config: _Connector, name: str) -> str:
     """The credential in the file `config` names, read now; Failure(CREDENTIALS) if it cannot be read."""
     try:
@@ -320,12 +328,13 @@ def instant(value) -> datetime:
 
 
 def events(session: Session, items: Iterable[dict], parse) -> list[Event]:
-    """`parse(item)` of each item. An item that is not a record of the provider's shape is left out and counted
+    """`parse(item)`, one event or a list of them, of each item. An item that is not a record of the provider's shape is left out and counted
     in `session.skipped`, so it neither hides the other records of its batch nor goes unseen (`poll`)."""
     found = []
     for item in items:
         try:
-            found.append(parse(item))
+            one = parse(item)
+            found += one if isinstance(one, list) else [one]
         except (Failure, ValueError, LookupError, TypeError, AttributeError, ArithmeticError, OSError):
             session.skipped += 1
     return found
@@ -452,8 +461,12 @@ def _record(connector, tokens: dict, batch: Iterable[Event], canaries) -> tuple[
                         "of its client", connector.name)
             ignored += 1
             continue
+        if token.kind in tripwires.BAIT_KINDS and event.at < token.created:
+            continue  # Its owner was making the bait.
+        known = event.detail.get("principal", "").lower() in (token.lure.get("expected") or ())
         hit = canaries.record(token.ident, token.kind, event.source, event.detail, at=event.at,
-                              event_id=event.event_id[:canaries.EVENT_ID_MAX], outcome=event.outcome)
+                              event_id=event.event_id[:canaries.EVENT_ID_MAX], outcome=event.outcome,
+                              exception="expected caller" if known else "")
         recorded += hit is not None
     return recorded, ignored
 

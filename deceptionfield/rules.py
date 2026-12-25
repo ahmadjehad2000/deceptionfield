@@ -118,6 +118,10 @@ RULES = {rule.slug: rule for rule in (
     Rule("cloud-key-used", "Honey cloud credential used", "critical", ("T1552.001", "T1078.004"),
          "A cloud provider's log shows a call made with a honey credential that nothing legitimate uses. "
          "Whoever made it found the credential where it was planted. The token's label says where.", "peer"),
+    Rule("cloud-bait-read", "Bait secret or bucket read", "critical", ("T1555.006", "T1530"),
+         "A cloud provider's log shows a call to a secret or a storage bucket that exists only as bait. Nothing "
+         "legitimate knows of it, so whoever asked was looking for what the account they hold can open. The evidence "
+         "names that account.", "peer"),
     Rule("honey-identity-signin", "Sign-in attempted on a honey identity", "high", ("T1078", "T1110"),
          "A directory's log shows a sign-in attempt on a honey account that nobody uses. "
          "The token's label says where the account was planted.", "peer"),

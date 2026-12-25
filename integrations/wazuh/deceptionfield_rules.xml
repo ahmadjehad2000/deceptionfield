@@ -71,6 +71,15 @@
     <mitre><id>T1078</id></mitre>
   </rule>
 
+  <rule id="110814" level="14">
+    <if_sid>110804,110805</if_sid>
+    <field name="token.kind">_secret$|_bucket$</field>
+    <description>Deception Field: the bait "$(token.label)" was read by $(token.caller), from $(peer) ($(finding.incident))</description>
+    <options>no_full_log</options>
+    <group>deceptionfield_bait_account,</group>
+    <mitre><id>T1555.006</id></mitre>
+  </rule>
+
   <rule id="110812" level="12">
     <if_sid>110804,110805</if_sid>
     <field name="actor.user">\.+</field>

@@ -39,15 +39,16 @@ def _refusals():
 @router.post("/clients/{slug}/canaries", response={201: CanaryOut})
 def create_canary(request, slug: str, body: CanaryIn):
     return Status(201, create(request.auth, slug, body.site, body.kind, body.label, body.response,
-                              _base_url(request), body.match, body.secret, body.tenant, body.form))
+                              _base_url(request), body.match, body.secret, body.tenant, body.form, body.expected))
 
 
-def create(user, slug, site, kind, label, response, base_url, match=None, secret=None, tenant=None, form=None):
+def create(user, slug, site, kind, label, response, base_url, match=None, secret=None, tenant=None, form=None,
+           expected=None):
     """A new token on the client's site as `user`, as the API shows it: 404 when the client is invisible, 403
     without an admin role, 422 on a refusal."""
     _admin_client(user, slug)
     with _refusals():
-        token = canaries.create(user, slug, site, kind, label, response, match, secret, tenant, form)
+        token = canaries.create(user, slug, site, kind, label, response, match, secret, tenant, form, expected)
     return canaries.out(token, base_url)
 
 

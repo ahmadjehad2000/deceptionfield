@@ -28,7 +28,8 @@ ITEMS_MAX = 32  # Entries of any one list.
 FAMILIES = ("network", "endpoint", "token", "cloud", "identity", "ai")
 # Of a log hit's detail, who the caller was: it names the honey principal, so a viewer does not get it.
 CALLER_FIELDS = ("principal", "principal_id", "account", "issuer")
-PROVIDERS = {"aws_key": "aws", "azure_app": "azure", "gcp_key": "gcp", "entra_user": "entra", "ad_user": "ad"}
+PROVIDERS = {"aws_key": "aws", "azure_app": "azure", "gcp_key": "gcp", "gcp_secret": "gcp", "gcp_bucket": "gcp",
+             "entra_user": "entra", "ad_user": "ad"}
 _FAMILY = {**dict.fromkeys(tripwires.URL_KINDS, "token"), **dict.fromkeys(tripwires.CLOUD_KINDS, "cloud"),
            **dict.fromkeys(tripwires.IDENTITY_KINDS, "identity"), **dict.fromkeys(tripwires.AI_KINDS, "ai")}
 

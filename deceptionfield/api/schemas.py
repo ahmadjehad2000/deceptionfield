@@ -603,6 +603,7 @@ class CanaryIn(Schema):
     match: str | None = Field(default=None, max_length=200)
     secret: str | None = Field(default=None, max_length=8192)
     tenant: str | None = Field(default=None, max_length=36)
+    expected: list[str] | None = Field(default=None, max_length=10)  # A bait secret or bucket: who may read it.
     form: Literal[AI_DOC_FORMS] | None = None  # A canary document (`ai_doc`) only, and required for it.
 
 

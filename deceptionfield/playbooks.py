@@ -29,6 +29,8 @@ ACTIONS = {
     "review-reference": "Review where the expired reference is still written down, and remove it there.",
     "escalate": "Escalate to whoever leads incident response for this client.",
     "acknowledge": "Acknowledge the incident so that others know it is being handled.",
+    "identify-cloud-caller": "Find who or what uses the account that made the call (the evidence names it), and suspend it "
+                             "or its keys if it is not one of your own checks.",
     "disable-honey-credential": "Disable or delete the honey credential at its provider, then plant a new one.",
     "review-provider-logs": "Review the provider's own logs for what else that caller did, and from where.",
     "find-credential-exposure": "Find where the honey credential was planted (its label) and how that place was read.",
@@ -224,6 +226,13 @@ PLAYBOOKS = {
         "credentials kept in the same place should be treated as taken.",
         ("acknowledge", "find-credential-exposure", "review-provider-logs", "reset-credentials",
          "disable-honey-credential", "check-other-decoys", "escalate")),
+    "cloud-bait-read": Playbook(
+        "Someone read a secret or a storage bucket that exists only as bait. It holds nothing of value, but nobody "
+        "who does their work in this cloud account has a reason to open it.",
+        "Critical. The account that made the call, named in the evidence, is being used to look for secrets and data. "
+        "Treat it as taken over, and whatever else it can read as read.",
+        ("acknowledge", "identify-cloud-caller", "review-provider-logs", "reset-credentials", "check-other-decoys",
+         "escalate")),
     "honey-identity-signin": Playbook(
         "Someone tried to sign in as a honey account. No person uses this account, so any attempt is deliberate.",
         "High. An attempt on a honey account usually means password guessing across the directory, or use of "

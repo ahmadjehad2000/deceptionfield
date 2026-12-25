@@ -38,7 +38,8 @@ NO_ZONE = "DNS tokens need a delegated zone (DF_CANARY_DNS_ZONE)"
 NO_BASE = "Set DF_CANARY_BASE_URL or public_url first: a decoy file names the address its tripwire is reached at"
 WINDOW = timedelta(seconds=60)  # The rate cap: later hits from the same source inside a hit's window fold into it.
 LISTENERS = {"url": "canary-url", "dns": "canary-dns", "aws_key": "cloud-aws", "azure_app": "cloud-azure",
-             "gcp_key": "cloud-gcp", "entra_user": "identity-entra", "ad_user": "identity-ad",
+             "gcp_key": "cloud-gcp", "gcp_secret": "cloud-gcp", "gcp_bucket": "cloud-gcp",
+             "entra_user": "identity-entra", "ad_user": "identity-ad",
              "mcp_server": "ai-mcp", "llm_key": "ai-llm", "ai_doc": "ai-doc", "agent_card": "ai-card",
              **{kind: "token-" + kind.replace("_", "-") for kind in tripwires.FILE_KINDS}, "web_trap": "web-trap"}
 # A URL hit's source is the socket peer, perhaps a proxy, and so is an AI-agent tripwire's; a DNS hit's is always
@@ -74,6 +75,7 @@ LINK_PREVIEWS = (
 )
 KIND_NAMES = {"url": "URL token", "dns": "DNS token", "aws_key": "Honey AWS key",
               "azure_app": "Honey Azure application", "gcp_key": "Honey GCP service account",
+              "gcp_secret": "Bait secret (Google Cloud)", "gcp_bucket": "Bait bucket (Google Cloud)",
               "entra_user": "Honey Entra user", "ad_user": "Honey AD account", "mcp_server": "Decoy MCP server",
               "llm_key": "Honey LLM API key", "ai_doc": "Canary document", "agent_card": "Decoy agent card",
               "word_doc": "Word document", "excel_doc": "Excel workbook", "pdf_doc": "PDF document",
@@ -146,18 +148,19 @@ def _response(kind, response):
     raise ValueError(f"Token kind must be one of {', '.join(KINDS)}")
 
 
-def _plan(kind, match, secret, tenant, form):
+def _plan(kind, match, secret, tenant, form, expected=None):
     """(match, lure) of a new token: tripwires.plan, or aitraps.plan for an AI-agent kind."""
     if kind not in tripwires.AI_KINDS:
         if form is not None:
             raise ValueError("Only a canary document has a form")
-        return tripwires.plan(kind, match, secret, tenant)
-    if match is not None or secret is not None or tenant is not None:
+        return tripwires.plan(kind, match, secret, tenant, expected)
+    if match is not None or secret is not None or tenant is not None or expected:
         raise ValueError("An AI-agent tripwire has no match, secret or tenant")
     return "", aitraps.plan(kind, form)
 
 
-def create(actor, client_slug, site, kind, label, response=None, match=None, secret=None, tenant=None, form=None):
+def create(actor, client_slug, site, kind, label, response=None, match=None, secret=None, tenant=None, form=None,
+           expected=None):
     """A new active token on a site of the client; client admin or MSSP admin. ValueError on a refusal.
 
     A log kind takes its `match`, the bait `secret` (an AWS key must have one) and, for an Azure application, the
@@ -167,12 +170,17 @@ def create(actor, client_slug, site, kind, label, response=None, match=None, sec
     if not 1 <= len(label) <= LABEL_MAX:
         raise ValueError(f"The label must be 1 to {LABEL_MAX} characters")
     response = _response(kind, response)
-    key, lure = _plan(kind, match, secret, tenant, form)
+    key, lure = _plan(kind, match, secret, tenant, form, expected)
     with transaction.atomic():
         client = tenancy._authorized_client(actor, client_slug)
         row_site = Site.objects.filter(pk=site, client=client).first()
         if row_site is None:
             raise ValueError("Unknown site for this client")
+        if kind == "gcp_secret":
+            from .cloud import unread_project
+            if project := unread_project(client.pk, key):
+                raise ValueError(f"No Google connector of this client reads the project {project}, so nobody would see "
+                                 "this secret read")
         try:
             with transaction.atomic():
                 row = CanaryToken.objects.create(site=row_site, kind=kind, label=label, ident=new_ident(),
@@ -264,7 +272,10 @@ def lure(token, base_url):
         return {}
     shown = {**token.lure, "plant": tripwires.plant(token.kind, token.lure)}
     shown.pop("key", None)  # An AD token's signing key is no bait: it leaves only inside the forwarder script.
-    if tripwires.SECRET_FIELD[token.kind] in token.lure:
+    shown.pop("expected", None)
+    if token.lure.get("expected"):
+        shown["expected"] = ", ".join(token.lure["expected"])
+    if tripwires.SECRET_FIELD.get(token.kind) in token.lure:
         shown["note"] = tripwires.BAIT_NOTE
     if token.kind == "ad_user":
         shown["ingest_url"] = ingest_url(token, base_url)
@@ -367,7 +378,7 @@ def token_sensor(site):
     return sensor, revision
 
 
-def record(ident, kind, source, detail, preview=None, at=None, event_id=None, outcome=None):
+def record(ident, kind, source, detail, preview=None, at=None, event_id=None, outcome=None, exception=""):
     """Record one trigger of the `kind` token `ident` from `source`; the hit it was recorded or folded into.
 
     None, with nothing written, for an unknown ident, another kind, or a disabled token.
@@ -391,6 +402,7 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
     if preview is None:
         preview = (preview_service(detail.get("user_agent")) if kind == "url" else None) or ""
     via = kind
+    # `exception` is why this hit is no surprise (an expected caller): it is kept, and raises no finding.
     with transaction.atomic():
         # Lock order: the token row, then its site, then the site's client (both in admit).
         # move() takes only the token row, and ingest() and retention take site then client: no cycle.
@@ -409,7 +421,8 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
                 return None
         # Folded only into a hit from the same source: another address inside the window is another attacker, with
         # its own observation, incident and blocklist entry (OPS-091).
-        hit = (CanaryHit.objects.filter(token=row, at__gt=at - WINDOW, observation__outcome=outcome, source=source)
+        hit = (CanaryHit.objects.filter(token=row, at__gt=at - WINDOW, observation__outcome=outcome, source=source,
+                                        observation__exception=exception)
                .order_by("-at", "-pk").first())
         if hit is not None:
             hit.folded += 1
@@ -423,7 +436,7 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
             candidate = Observation(
                 sensor=sensor, event_id=event, revision=revision, observed=at, listener=LISTENERS[kind], peer=source,
                 peer_topology=TOPOLOGY[kind], placement=row.ident, action=action, outcome=outcome,
-                provenance=PROVENANCE)
+                exception=exception, provenance=PROVENANCE)
             saved = services.admit(sensor, {event: candidate})
             if len(saved) != 1:  # A fresh event id under the site lock is always new.
                 raise RuntimeError("A canary observation was not admitted")
@@ -456,7 +469,7 @@ def evidence(obs):
 
 
 def token_of(obs) -> dict | None:
-    """{label, kind} of the token behind an observation: the canary token it triggered, or the honey account whose
+    """{label, kind} of the token behind an observation, and for a bait secret or bucket who read it, how and what: the canary token it triggered, or the honey account whose
     planted password it used (`honey:<kind>:<id>`, services.honey_passwords); None for any other. The label is the
     one its owner gave it, never text the source sent."""
     match = str(((obs.detail or {}).get("credential") or {}).get("match", "")) if isinstance(obs.detail, dict) else ""
@@ -466,7 +479,12 @@ def token_of(obs) -> dict | None:
         rows = CanaryToken.objects.filter(pk=int(match.rpartition(":")[2]))
     else:
         return None
-    return rows.values("label", "kind").first()
+    found = rows.values("label", "kind").first()
+    if found and found["kind"] in tripwires.BAIT_KINDS and obs.provenance == PROVENANCE:
+        detail = CanaryHit.objects.filter(observation=obs).values_list("detail", flat=True).first() or {}
+        found |= {name: detail[field] for name, field in (("caller", "principal"), ("did", "method"),
+                                                          ("resource", "resource")) if detail.get(field)}
+    return found
 
 
 def _text(value):

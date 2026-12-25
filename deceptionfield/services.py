@@ -260,7 +260,7 @@ def honey_passwords(client_id):
     from . import breadcrumbs, onboarding
     from .models import CanaryToken
     out = []
-    for token in CanaryToken.objects.filter(site__client_id=client_id, kind__in=("entra_user", "ad_user")).only(
+    for token in CanaryToken.objects.filter(site__client_id=client_id, kind__in=("entra_user", "ad_user", "gcp_secret")).only(
             "pk", "kind", "lure"):
         if (token.lure or {}).get("password"):
             out.append((token.lure["password"], f"honey:{token.kind}:{token.pk}"))

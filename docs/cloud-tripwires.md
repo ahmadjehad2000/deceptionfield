@@ -9,6 +9,8 @@ Two things make it work, and they are set up separately:
 
 Connectors are polled by their own process, so a slow provider never delays alert delivery. Start it once the first connector is set: `docker compose --profile cloud up -d cloud-worker` (or `deceptionfield --config manager.toml cloud-worker`). Without it no connector is polled and every connector stays `new`. With no block configured it makes no outbound call.
 
+Two more kinds are not used but **read**: a [bait secret and a bait bucket](#a-bait-secret-and-a-bait-bucket) on Google Cloud. They catch whoever already holds an account of yours and looks at what it can open, which a honey credential cannot.
+
 The manager never creates, changes or disables anything at the provider. You create the honey principal yourself with the snippets below, and remediation stays with you.
 
 ## The honey secret is bait
@@ -138,6 +140,27 @@ identity = "metadata"
 Give that service account `roles/logging.privateLogViewer` on the project, and the machine the `logging.read` or `cloud-platform` access scope. On Compose the cloud worker reaches the metadata server through the host. Two things to know: it is the *manager's* identity, so anything else that account may do, a hole in the cloud worker could do too (give it that role and nothing else); and only an MSSP admin can set it, in Settings or `manager.toml`.
 
 With a key file, the connector signs a ten-minute JWT with the key (RS256), trades it for a token with the `logging.read` scope, and lists entries whose `protoPayload.authenticationInfo.principalEmail` is a honey account.
+
+## A bait secret and a bait bucket
+
+From 0.2.5, on Google Cloud. An intruder with a stolen sign-in, or with a hole in one of your services, already has an account that works. They don't need your honey key: they list your secrets and buckets and read what looks useful. So give them something to read. Any call to a bait secret or bucket raises `cloud-bait-read` (critical, ATT&CK T1555.006 and T1530), and the evidence names **the account that made it**: that is the one to suspend.
+
+1. **Turn the read logs on.** Google does not log reads until you do: in the Google Cloud console, *IAM & Admin, Audit Logs*, tick **Data Read** for *Secret Manager API* and *Google Cloud Storage*. They cost what logs cost; look at the volume of a busy bucket first. An account exempted there is not logged and cannot be seen.
+2. **Create the token**: kind *Bait secret* with `project-id/secret-name`, or *Bait bucket* with its name. Choose names that somebody would try first (`db-admin-password`, `acme-old-exports`), and leave out any word like "test" or "honey".
+3. **Create the bait** with the command under **What to plant**. The secret is given a password that exists nowhere else: tried on one of your decoys, it raises a second alert. Put a decoy document in the bucket.
+4. **Who may read it without an alert**: up to 10 accounts, for a scanner that opens everything (Google's own Sensitive Data Protection, a backup). Their reads are kept as observations. Leave your own administrators out: an alert about yourself is explained in a minute, and someone using your account is what you want to hear about.
+5. **Read it once yourself** and wait two minutes for the incident.
+
+The connector is the one you have for service accounts, with the same role, for the same project. A secret of a project that no connector of the client reads is refused.
+
+What you should know:
+
+- **Only the exact name counts.** `db-admin-password-2` is another secret. Regional secrets count too.
+- **Making the bait does not alert**: creating it, adding a version, changing its rights and putting objects in the bucket are its owner's work. Reading, listing and deleting do alert. A tool that refreshes its state (Terraform) reads what it manages: create the bait by hand, or name the tool's account as expected.
+- **Listing all secrets of a project is not a hit**: Google's entry for that names the project, not the secret.
+- **A refused read may come without its caller**: Google can leave the account out of the log. It alerts all the same.
+- **A public bucket is never logged.** The command shown creates one that cannot be made public.
+- This was tested against a stand-in for Google's log, not yet on Google Cloud. If your entries look different, tell us.
 
 ## Place the key on agents
 

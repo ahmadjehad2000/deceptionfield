@@ -68,6 +68,7 @@ def test_rule_values():
         "email-token-received": ("medium", ("T1114", "T1589.002"), "peer"),
         "canary-token-triggered": ("high", ("T1552", "T1213"), "peer"),
         "cloud-key-used": ("critical", ("T1552.001", "T1078.004"), "peer"),
+        "cloud-bait-read": ("critical", ("T1555.006", "T1530"), "peer"),
         "honey-identity-signin": ("high", ("T1078", "T1110"), "peer"),
         "kerberoast-lure": ("high", ("T1558.003",), "peer"),
         "ai-tool-enumerated": ("low", ("T1046",), "peer"),

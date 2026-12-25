@@ -304,7 +304,7 @@ export interface EnrollmentTokenRow {
   group?: string;
 }
 
-export type CanaryKind = "url" | "dns" | "aws_key" | "azure_app" | "gcp_key" | "entra_user" | "ad_user" | "mcp_server" | "llm_key" | "ai_doc" | "agent_card"
+export type CanaryKind = "url" | "dns" | "aws_key" | "azure_app" | "gcp_key" | "gcp_secret" | "gcp_bucket" | "entra_user" | "ad_user" | "mcp_server" | "llm_key" | "ai_doc" | "agent_card"
   | "word_doc" | "excel_doc" | "pdf_doc" | "web_clone" | "qr_code" | "win_folder" | "sens_cmd" | "wireguard" | "sql_dump" | "kubeconfig" | "email" | "web_trap";
 export type CanaryForm = "runbook" | "skill" | "hidden";
 export type CanaryState = "active" | "disabled";
@@ -354,6 +354,8 @@ export interface CanaryIn {
   match?: string;
   secret?: string;
   tenant?: string;
+  /** A bait secret or bucket only: the accounts that may read it. */
+  expected?: string[];
   /** A canary document only. */
   form?: CanaryForm;
 }

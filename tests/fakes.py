@@ -658,15 +658,35 @@ class FakeGcpLogging(FakeHttp):
         self.route("POST", "/token", self._token)
         self.route("POST", "/v2/entries:list", self._list)
 
-    def add(self, principal, at, ip="192.0.2.77", method="storage.buckets.list", insert_id=None):
+    def add(self, principal, at, ip="192.0.2.77", method="storage.buckets.list", insert_id=None, resource=None,
+            service="storage.googleapis.com", code=7):
+        """`resource` is the entry's resourceName; a bucket's also gives the entry its monitored resource, as Google
+        does. A `principal` of None is one Google left out."""
         entry = {"insertId": insert_id or f"entry{len(self.entries) + 1:04d}",
                  "timestamp": at.strftime("%Y-%m-%dT%H:%M:%S.%f") + "000Z",  # Nine digits, as Cloud Logging writes.
                  "logName": f"projects/{self.project}/logs/cloudaudit.googleapis.com%2Fdata_access",
-                 "protoPayload": {"serviceName": "storage.googleapis.com", "methodName": method,
-                                  "authenticationInfo": {"principalEmail": principal}, "status": {"code": 7},
+                 "protoPayload": {"serviceName": service, "methodName": method,
+                                  "authenticationInfo": {"principalEmail": principal} if principal else {},
+                                  **({"status": {"code": code}} if code else {}),
+                                  **({"resourceName": resource} if resource else {}),
                                   "requestMetadata": {"callerIp": ip, "callerSuppliedUserAgent": "gcloud/460.0"}}}
+        if resource and resource.startswith("projects/_/buckets/"):
+            entry["resource"] = {"type": "gcs_bucket", "labels": {"bucket_name": resource.split("/")[3]}}
         self.entries.append(entry)
         return entry["insertId"]
+
+    @staticmethod
+    def _asked(expression, entry):
+        """Whether the filter's names find `entry`: `=(...)` is the whole value, `:(...)` a part of it."""
+        def names(field):
+            found = re.search(re.escape(field) + r"[=:]\(([^)]*)\)", expression)
+            return re.findall(r'"([^"]*)"', found.group(1)) if found else []
+        payload = entry["protoPayload"]
+        bucket = entry.get("resource", {}).get("labels", {}).get("bucket_name")
+        return (payload["authenticationInfo"].get("principalEmail") in names("principalEmail")
+                or payload["serviceName"] == "secretmanager.googleapis.com" and any(
+                    part in payload.get("resourceName", "") for part in names("protoPayload.resourceName"))
+                or bucket is not None and bucket in names("resource.labels.bucket_name"))
 
     def _claims(self, form):
         """The claims of a valid assertion; None otherwise."""
@@ -714,8 +734,9 @@ class FakeGcpLogging(FakeHttp):
         since = re.search(r'timestamp>="([^"]+)"', expression).group(1)
         if "pageToken" not in asked:
             self.queries.append(principals)
+        everything = not re.search(r"(principalEmail|resourceName|bucket_name)[=:]", expression)
         found = [entry for entry in self.entries if entry["timestamp"] >= since and (
-            principals is None or entry["protoPayload"]["authenticationInfo"]["principalEmail"] in principals)]
+            everything or self._asked(expression, entry))]
         first = int(asked.get("pageToken") or 0)
         size = min(self.page_size, asked.get("pageSize", 50))
         page = {"entries": found[first:first + size]}

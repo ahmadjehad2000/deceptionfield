@@ -22,7 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const draft: Draft = { kind: "url", site: "hq", label: "x", response: "gif", match: "", secret: "", tenant: "", form: "runbook" };
+const draft: Draft = { kind: "url", site: "hq", label: "x", response: "gif", match: "", secret: "", tenant: "", expected: "", form: "runbook" };
 
 test("illegal reducer events leave the state as it was", () => {
   const d = { kind: "draft" } as const;
@@ -258,4 +258,10 @@ test("an AI-agent kind sends only its own fields: a form for a canary document, 
   expect(bodyOf({ ...typed, kind: "ai_doc", response: null }, "hq")).toEqual({ site: "hq", kind: "ai_doc", label: "x", form: "skill" });
   for (const kind of ["mcp_server", "llm_key", "agent_card"] as const)
     expect(bodyOf({ ...typed, kind, response: null }, "hq")).toEqual({ site: "hq", kind, label: "x" });
+});
+
+test("a bait secret or bucket sends its expected readers as a list, and no other kind does", () => {
+  const typed = { ...draft, match: "acme-old-exports", expected: " scan@acme.example, audit@acme.example ," };
+  expect(bodyOf({ ...typed, kind: "gcp_bucket", response: null }, "hq")).toEqual({ site: "hq", kind: "gcp_bucket", label: "x", match: "acme-old-exports", expected: ["scan@acme.example", "audit@acme.example"] });
+  expect(bodyOf({ ...typed, kind: "gcp_key", response: null }, "hq")).not.toHaveProperty("expected");
 });

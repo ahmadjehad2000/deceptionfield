@@ -600,3 +600,12 @@ def test_mssp_034_a_script_can_enrol_an_agent():
     from deceptionfield import cli
     from deceptionfield.models import EnrollmentToken
     assert "enroll-token" in cli._parser().format_help() and EnrollmentToken._meta.get_field("created_by").null
+
+
+def test_mssp_030_a_bait_secret_and_bucket_are_found_by_what_was_read():
+    from deceptionfield import tripwires
+    from deceptionfield.cloud import gcp
+    assert tripwires.BAIT_KINDS == ("gcp_secret", "gcp_bucket") and all(tripwires.READER[k] == "gcp" for k in tripwires.BAIT_KINDS)
+    entry = {"serviceName": "secretmanager.googleapis.com", "methodName": "x.AccessSecretVersion",
+             "resourceName": "projects/1/secrets/db-2/versions/1"}
+    assert gcp._bait(entry, "acme-1") == ("gcp_secret", "acme-1/db-2")

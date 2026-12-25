@@ -2,7 +2,7 @@
 
 from ipaddress import ip_address
 
-LOG_RULES = {"key-used": "cloud-key-used", "signed-in": "honey-identity-signin",
+LOG_RULES = {"key-used": "cloud-key-used", "bait-read": "cloud-bait-read", "signed-in": "honey-identity-signin",
              "ticket-requested": "kerberoast-lure"}
 # What an AI-agent tripwire saw (tripwires.OUTCOMES); like a canary token, it has no placement and no exception.
 AI_RULES = {"tools-listed": "ai-tool-enumerated", "tool-called": "ai-decoy-tool-called",
@@ -83,6 +83,8 @@ def finding_rule(outcome, audience, exception):
     # A canary token lives outside the fleet: no placement, so no automation exception can cover it.
     if outcome == "triggered":
         return "canary-token-triggered"
+    if outcome == "bait-read" and exception:  # Read by an account its owner named (canaries.record).
+        return ""
     if outcome in LOG_RULES:  # A honey credential or identity seen in a provider's log (tripwires.OUTCOMES).
         return LOG_RULES[outcome]
     if outcome in AI_RULES:
