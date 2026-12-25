@@ -516,6 +516,9 @@ export interface Delta {
   previous: number | null;
 }
 
+/** `stopped`: the enrich worker does not run. `no-data`: it runs, and never got its files. `waiting`: not there yet. */
+export type LookupState = "ok" | "off" | "stopped" | "no-data" | "waiting";
+
 /** GET /insights: what the decoys saw over a range, each figure against the range before. */
 export interface Insights {
   range: SourceRange;
@@ -535,6 +538,8 @@ export interface Insights {
   week: number[][];
   time_zone: string;
   countries: { country: string; name: string; hits: number }[];
+  /** Whether the sources were looked up at all; the map or the blocklist figure says nothing unless it is "ok". */
+  lookup?: { countries: LookupState; lists: LookupState; error: string; staff: boolean };
   sources: { total: number; public: number; internal: number; unprofiled: number; unlisted: number; returning: number; new: number; kinds: Record<string, number> };
   campaigns: {
     sources: { ip: string; clients: number; hits: number; profile: SourceProfile | null }[];
@@ -1038,6 +1043,14 @@ export interface Persona {
   /** A placeholder such as DEFAULT, which no real network is called. */
   domain_generic?: boolean;
   sensors: { sensor: string; persona: Record<string, string> | null }[];
+}
+
+/** Where a client's canary links point: GET and PUT /clients/{slug}/canary-address. */
+export interface CanaryAddress {
+  /** Its own; "" when it has none. */
+  address: string;
+  used: string | null;
+  default: string | null;
 }
 
 /** Whether a client's decoys recognise the passwords planted at every client: GET and PUT /clients/{slug}/any-bait. */

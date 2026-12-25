@@ -275,6 +275,29 @@ def set_persona(actor, slug, domain: str | None, reroll: bool):
     return client
 
 
+def set_canary_base(actor, slug, address: str):
+    """Where this client's canary links point (canaries.base_url); empty: where every client's do. MSSP admins only:
+    the manager answers to that host name too (config.AllowedHosts). Audited."""
+    from . import config
+    address = (address or "").strip().rstrip("/")
+    if len(address) > 200:
+        raise ValueError("Use an address of at most 200 characters")
+    config._url(address, None)
+    if "?" in address or "#" in address:
+        raise ValueError("Use an address without ? or #")
+    with transaction.atomic():
+        _require_org_admin(actor)
+        client = _locked_client(slug)
+        if client.canary_base == address:
+            return client
+        before, client.canary_base = client.canary_base, address
+        client.save(update_fields=["canary_base"])
+        audit.record(_label(actor), "client.canary_address", client=client, target_type="client", target_id=slug,
+                     detail={"from": before, "to": address})
+    config.forget_link_hosts()
+    return client
+
+
 def set_llm_replies(actor, slug, on: bool):
     """Let (`on`) or stop this client's decoys answering with the self-hosted model (replies.py). The MSSP admin
     or the client's admin; audited. Setting the value it already has changes and audits nothing."""

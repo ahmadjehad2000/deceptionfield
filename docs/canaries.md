@@ -56,10 +56,12 @@ Check the delegation from outside with `dig +trace <ident>.canary.example.com`: 
 
 All are environment variables. The manager reads `DF_CANARY_DNS_ZONE` and `DF_CANARY_BASE_URL`; `canary-dns` reads the `DF_CANARY_DNS_*` ones. The link base can also be set in **Settings, Reachability, Canary link base**, which the variable, when set, pins. See also [configuration](configuration.md#canary-tokens).
 
+**An address for one client.** A link fires only where its address can be reached. For a client whose network cannot reach the usual one, an MSSP admin sets **Address of canary links** on the client's **Settings** tab (or `PUT /api/v1/clients/{slug}/canary-address`): `http://` or `https://`, a port and a path if you need them. It must lead to this manager, through your proxy or a forwarded port; the manager answers to that name by itself. Links, files, QR codes, kubeconfigs and lures for AI agents of that client carry it from then on. **What is planted already keeps the old address**: download it and plant it again. Then open one link from where it is planted and see the hit arrive: nothing else proves that it can. DNS tokens and email addresses use the zone and are not affected.
+
 | Variable | Default | Meaning |
 |---|---|---|
 | `DF_CANARY_DNS_ZONE` | unset | The delegated zone. Lower-cased, a trailing dot dropped; a hostname of at most 226 characters, so `<ident>.<zone>` stays within 253. Unset: no DNS tokens, and `canary-dns` exits 1 with one line. An invalid value stops the manager at start |
-| `DF_CANARY_BASE_URL` | unset | The base of URL tokens, such as `https://cdn-assets.example.com`; else `public_url`, else the request's address |
+| `DF_CANARY_BASE_URL` | unset | The base of URL tokens, such as `https://cdn-assets.example.com`; else `public_url`, else the request's address. A client's own address goes first |
 | `DF_CANARY_DNS_BIND` | `0.0.0.0:53` | Where `canary-dns` listens, `HOST:PORT` or `[V6]:PORT` (`--bind` wins). The Compose service listens on 5353 inside the container |
 | `DF_CANARY_DNS_NS` | `ns1.<zone>` | One or two name server names, separated by commas or spaces |
 | `DF_CANARY_DNS_HOSTMASTER` | `hostmaster.<zone>` | The SOA's responsible-person name |

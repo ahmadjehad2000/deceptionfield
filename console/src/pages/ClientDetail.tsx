@@ -15,6 +15,7 @@ import { BreadcrumbsSection } from "./client/BreadcrumbsSection";
 import { CaptureSection } from "./client/CaptureSection";
 import { AiSection } from "./client/AiSection";
 import { AnyBait } from "./client/AnyBait";
+import { CanaryAddress } from "./client/CanaryAddress";
 import { LlmReplies } from "./client/LlmReplies";
 import { KeepSection } from "./client/KeepSection";
 import { PersonaSection } from "./client/Persona";
@@ -235,6 +236,7 @@ function ClientPage({ slug }: { slug: string }) {
           {sites.result.state === "ready" && <KeepSection slug={c.slug} sites={sites.result.data} canSet={isOrgAdmin && !c.archived} onSaved={sites.reload} />}
           <PersonaSection slug={c.slug} canAct={canAct && !c.archived} />
           <AiSection slug={c.slug} state={c.ai ?? "off"} offered={aiOffered} canEdit={canAct && !c.archived} />
+          {canAct && <CanaryAddress slug={c.slug} canSet={isOrgAdmin && !c.archived} />}
           <LlmReplies slug={c.slug} canAct={canAct && !c.archived} />
           {me?.org_role && org.result.state === "ready" && org.result.data.mode !== "single" && <AnyBait slug={c.slug} canSet={isOrgAdmin && !c.archived} />}
       {isOrgAdmin && !c.archived && (

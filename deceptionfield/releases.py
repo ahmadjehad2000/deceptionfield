@@ -38,12 +38,12 @@ def newest(rows, running: str) -> dict | None:
     """The newest release of GitHub's list for an install that runs `running`: finals only, unless it runs a
     pre-release itself. Anything that does not read as a version is left out."""
     current = parse(running)
-    early = current is not None and current[3] != FINAL
+    early = current is not None and current[3] < FINAL
     found = []
     for row in rows if isinstance(rows, list) else []:
         tag = row.get("tag_name") if isinstance(row, dict) else None
         rank = parse(tag) if isinstance(tag, str) and len(tag) <= 40 else None
-        if rank is None or row.get("draft") or ((row.get("prerelease") or rank[3] != FINAL) and not early):
+        if rank is None or row.get("draft") or ((row.get("prerelease") or rank[3] < FINAL) and not early):
             continue
         found.append((rank, tag.strip(), row.get("published_at")))
     if not found:

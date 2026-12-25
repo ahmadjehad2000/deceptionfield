@@ -498,7 +498,7 @@ def agent(request, ident, rest=""):
     if request.method == "POST":
         answer, detail = aitraps.task(_capped(request))
         return _answer(request, key, "agent_card", tripwires.TASK_SENT, {"path": path, **detail}, answer)
-    base = canaries.base_url()
+    base = canaries.base_url(CanaryToken.objects.filter(ident=key).values_list("site__client", flat=True).first())
     if base and request.method in METHODS and rest in aitraps.CARD_PATHS:
         return _answer(request, key, "agent_card", tripwires.CARD_READ, {"path": path},
                        aitraps.agent_card(key, base))

@@ -37,7 +37,8 @@ _beat_lock = threading.Lock()
 
 def version() -> str:
     try:
-        return metadata.version("deceptionfield")
+        # A hotfix as its tag, its image and DF_VERSION spell it: Python packages know no such word.
+        return re.sub(r"\.post(\d+)$", lambda m: "-hotfix" + ("" if m[1] == "1" else f".{m[1]}"), metadata.version("deceptionfield"))
     except metadata.PackageNotFoundError:
         return "unknown"
 

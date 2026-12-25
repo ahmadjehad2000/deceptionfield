@@ -194,7 +194,7 @@ Needs a VPS (2 vCPU, 4 GB) with ports 80 and 443 open, Docker with Compose, and 
 Cloudflare part, a Cloudflare account with the name on it.
 
 1. Point an A record, for example `df.example.com`, at the server. Then install with automatic HTTPS:
-   `curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5/install.sh | DF_PUBLIC_HOST=df.example.com DF_PROFILE=research sh`
+   `curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh | DF_PUBLIC_HOST=df.example.com DF_PROFILE=research sh`
 2. Finish the setup in the console (through an SSH tunnel to port 19720), then **Settings, Reachability, Run the self-test**.
    **Paste back:** the self-test result, and `echo | openssl s_client -connect df.example.com:443 -servername df.example.com 2>/dev/null | openssl x509 -noout -issuer -dates`.
 3. From another machine: make a URL token in the console and open it with `curl`. **Paste back:** the source address the

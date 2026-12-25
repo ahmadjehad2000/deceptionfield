@@ -11,6 +11,7 @@ import { Change, duration, Kpi } from "../../charts/Kpi";
 import { SERIES, SEVERITY_FILL, SEVERITY_ORDER } from "../../charts/palette";
 import { Sparkline } from "../../charts/Sparkline";
 import { TimeSeries } from "../../charts/TimeSeries";
+import { NotLookedUp } from "./NotLookedUp";
 import { WorldMap } from "../../charts/WorldMap";
 import { SourceChip } from "../../components/SourceChip";
 import { SEVERITY } from "../../labels";
@@ -78,6 +79,8 @@ export function Insights({ client }: { client?: string }) {
   const series = [...SEVERITY_ORDER].map((s) => ({ key: s, label: SEVERITY[s], color: SEVERITY_FILL[s] }));
   const weekMax = Math.max(0, ...d.week.flat());
   const s = d.sources;
+  const countriesOk = (d.lookup?.countries ?? "ok") === "ok";
+  const listsOk = (d.lookup?.lists ?? "ok") === "ok";
 
   return (
     <div className="insights" style={{ opacity: shown.refreshing ? 0.6 : 1 }} aria-busy={shown.refreshing}>
@@ -123,7 +126,9 @@ export function Insights({ client }: { client?: string }) {
           subtitle="Public sources that no open blocklist lists: the ones only a decoy catches"
           columns={[{ key: "what", label: "Sources" }, { key: "n", label: "Count", numeric: true }]}
           rows={[{ what: "Public", n: s.public }, { what: "On no blocklist", n: s.unlisted }, { what: "Internal", n: s.internal }, { what: "New in this range", n: s.new }, { what: "Seen before", n: s.returning }]}>
-          <div className="hero-stat"><strong>{pct(s.unlisted, s.public)}%</strong><span className="muted">of {count(s.public)} public sources were on no blocklist</span></div>
+          {listsOk ? (
+            <div className="hero-stat"><strong>{pct(s.unlisted, s.public)}%</strong><span className="muted">of {count(s.public)} public sources were on no blocklist</span></div>
+          ) : <NotLookedUp state={d.lookup!.lists} error={d.lookup!.error} staff={d.lookup!.staff} what="the blocklists" />}
           <div className="segbar" role="img" aria-label={`${s.new} new sources and ${s.returning} seen before`}>
             {s.new > 0 && <span style={{ flex: s.new, background: SERIES[0] }} />}
             {s.returning > 0 && <span style={{ flex: s.returning, background: SERIES[1] }} />}
@@ -149,11 +154,15 @@ export function Insights({ client }: { client?: string }) {
             </ol>
           ) : <p className="muted">No source in this range.</p>}
         </Figure>
-        <Figure title="Where they come from" subtitle={`${count(s.public)} public and ${count(s.internal)} internal sources`}
-          legend={<HeatScale max={Math.max(0, ...d.countries.map((c) => c.hits))} />}
+        <Figure title="Where they come from" subtitle={countriesOk ? `${count(s.public)} public and ${count(s.internal)} internal sources` : `${count(s.total)} sources, countries unknown`}
+          legend={countriesOk ? <HeatScale max={Math.max(0, ...d.countries.map((c) => c.hits))} /> : undefined}
           columns={[{ key: "name", label: "Country" }, { key: "hits", label: "Hits", numeric: true }]} rows={d.countries}>
-          <WorldMap rows={d.countries} label={`Hits from ${d.countries.length} countries`} />
-          <BarList label="Hits by country" items={d.countries.slice(0, 5).map((c) => ({ key: c.country, label: c.name, value: c.hits }))} />
+          {countriesOk ? (
+            <>
+              <WorldMap rows={d.countries} label={`Hits from ${d.countries.length} countries`} />
+              <BarList label="Hits by country" items={d.countries.slice(0, 5).map((c) => ({ key: c.country, label: c.name, value: c.hits }))} />
+            </>
+          ) : <NotLookedUp state={d.lookup!.countries} error={d.lookup!.error} staff={d.lookup!.staff} what="the countries" />}
         </Figure>
       </div>
 

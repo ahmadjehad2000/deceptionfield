@@ -54,6 +54,8 @@ class Client(models.Model):
     llm_replies = models.BooleanField(default=True)  # Decoys may answer with the self-hosted model (replies.py).
     # Its decoys recognise the passwords planted at every client, not only its own (elsewhere.py).
     any_bait = models.BooleanField(default=False)
+    # Where this client's canary links point; empty: where every client's do (canaries.base_url).
+    canary_base = models.CharField(max_length=200, blank=True, default="", db_default="")  # 0.2.5 can still add clients.
     # Seeds the persona of each of the client's sensors (persona.py); a reroll replaces it.
     persona_seed = models.CharField(max_length=16, default=_persona_seed)
     # The NetBIOS domain its decoys claim; empty derives one from the name.

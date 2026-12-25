@@ -104,6 +104,7 @@ def refresh(store, now=None, client=None, geo="city", feed_ids=None):
     own = client is None
     client = client or httpx.Client(timeout=TIMEOUT, headers={"User-Agent": USER_AGENT}, follow_redirects=True)
     state = store.state()
+    known = dict(state)
     changed = []
     try:
         for name, kind in (("geo", f"{geo}"), ("asn", "asn")):
@@ -186,7 +187,10 @@ def refresh(store, now=None, client=None, geo="city", feed_ids=None):
     finally:
         if own:
             client.close()
-        store.save(state)
+        # Somebody may have put newer files in meanwhile (byhand.load): what they brought stays.
+        latest = store.state()
+        store.save({**latest, **{name: entry for name, entry in state.items() if entry is not known.get(name)
+                                 and latest.get(name, {}).get("fetched", "") <= entry.get("fetched", "")}})
     return changed
 
 

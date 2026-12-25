@@ -15,7 +15,7 @@ from . import config as install
 from .models import NO_VISIT, Finding, Observation, Organization, Sensor, Site
 
 PORT = 18721
-IMAGE = "ghcr.io/ahmadjehad2000/deceptionfield:0.2.5"
+IMAGE = "ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix"
 DEPLOYED = "Already deployed; send replace=true to issue a new key"
 SENSOR_TAKEN = "Sensor name is not available"
 SERVES_NOTHING = ("The sensor is retired or has nothing applied, so a new key would serve nothing; "

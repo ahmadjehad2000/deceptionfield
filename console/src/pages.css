@@ -230,3 +230,6 @@ header nav a.group::before { content: ""; position: absolute; inset-inline-start
 .page ul.reach { padding-left: 1.1rem; }
 .page .reach p { margin: 0; }
 .page .reach li { margin: 0.15rem 0; overflow-wrap: anywhere; }
+.page #canary-address form { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; margin: 0.5rem 0 0.75rem; }
+.page #canary-address form label { flex-basis: 100%; }
+.page #canary-address form input { flex: 1 1 16rem; min-width: 0; max-width: 30rem; }

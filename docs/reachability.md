@@ -18,7 +18,7 @@ Both bundled entry points serve only what the internet needs: the token paths (`
 ### Caddy
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5/install.sh | DF_PUBLIC_HOST=df.example.com sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh | DF_PUBLIC_HOST=df.example.com sh
 ```
 
 Before you run it, point an A (or AAAA) record for the name at this host and open ports 80 and 443 to it: Let's Encrypt checks the name over port 80 before it issues the certificate. This path was run end to end against Pebble, Let's Encrypt's test server, with the real installer and Caddyfile ([verification](verification.md)). The installer:
@@ -48,6 +48,10 @@ Every hit then passes through Cloudflare: the caller's address, headers and the 
 ### Your own proxy
 
 Set the public address in **Settings, Reachability** and forward the paths above to the manager. A hit is credited to the address that connected to the manager, which is your proxy's, unless you list the proxy's address under **Trusted proxies**: the manager then takes the right-most `X-Forwarded-For` address, the one your proxy appended. Anything to its left came from the caller and stays in the evidence only.
+
+## One client that cannot reach it
+
+The public address is the one every client's canary links use. Give a client whose network cannot reach it [an address of its own](canaries.md#settings). The self-test below checks the common address only, from the manager's host.
 
 ## The self-test
 

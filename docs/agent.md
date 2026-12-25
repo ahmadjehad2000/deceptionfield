@@ -223,7 +223,7 @@ Besides the network listeners, the agent places decoy files on the host and repo
 
 **Drift.** Every 30 seconds the agent compares each decoy with what it placed. A decoy that was deleted, renamed or rewritten raises a `decoy-drift` event and the agent restores it. A file that cannot be read (locked by another program) is retried on the next pass and counts as modified only after repeated failures, so a locked decoy cannot hide tampering. A decoy that could not be restored is retried as a restore and reported as failed, with a reason, until it is.
 
-**Opens.** A watcher reports an open of a decoy as an event carrying the actor (below). Opens by the agent itself are ignored. The first open of a file is reported; further opens within a minute are summarised in one event.
+**Opens.** A watcher reports an open of a decoy as an event carrying the actor (below). Opens by the agent itself are ignored. The first open of a file by each user is reported; their further opens within a minute are summarised in one event under the same name (`+2 more`), which joins the first one's incident. A second user within that minute is reported at once. Who opened it stays unknown when the program ended before the agent could look; such an open joins the incident of the file's last reader and names nobody. A file opened over 500 times a minute is only counted from there on.
 
 **Findings.** Two rules apply to file events:
 

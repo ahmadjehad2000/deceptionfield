@@ -19,7 +19,7 @@ import sys
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_pem_private_key
 
-TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)(?:-(alpha|beta|rc)\.([0-9]+))?")
+TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)(?:-(alpha|beta|rc)\.([0-9]+)|-(hotfix)(?:\.([2-9]|[1-9][0-9]+))?)?")
 SUFFIX = {"alpha": "a", "beta": "b", "rc": "rc"}
 
 
@@ -27,11 +27,13 @@ def pep440_from_tag(tag: str) -> str:
     match = TAG.fullmatch(tag)
     if not match:
         raise ValueError(f"Unsupported release tag: {tag!r}")
-    base, kind, number = match.groups()
+    base, kind, number, hotfix, again = match.groups()
+    if hotfix:  # A release after the release: 0.2.5-hotfix is 0.2.5.post1, 0.2.5-hotfix.2 is 0.2.5.post2.
+        return f"{base}.post{again or 1}"
     return base if kind is None else f"{base}{SUFFIX[kind]}{number}"
 
 
-PEP440 = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:(a|b|rc)([0-9]+))?")
+PEP440 = re.compile(r"([0-9]+\.[0-9]+\.[0-9]+)(?:(a|b|rc)([0-9]+)|\.post([1-9][0-9]*))?")
 KIND = {value: key for key, value in SUFFIX.items()}
 
 
@@ -40,7 +42,9 @@ def tag_from_pep440(version: str) -> str:
     match = PEP440.fullmatch(version)
     if not match:
         raise ValueError(f"Unsupported package version: {version!r}")
-    base, kind, number = match.groups()
+    base, kind, number, post = match.groups()
+    if post:
+        return f"v{base}-hotfix" + ("" if post == "1" else f".{post}")
     return f"v{base}" if kind is None else f"v{base}-{KIND[kind]}.{number}"
 
 
@@ -68,7 +72,7 @@ def check_versions(repo_root: Path, image_tag: str) -> list[str]:
 
 def is_prerelease(tag: str) -> bool:
     pep440_from_tag(tag)
-    return "-" in tag
+    return "-" in tag and "-hotfix" not in tag
 
 
 def _load_key(private_pem: bytes) -> Ed25519PrivateKey:

@@ -46,6 +46,10 @@ def github(monkeypatch):
     ("0.2.4rc2", ["v0.2.4"], "0.2.4"),
     ("0.2.4rc2", ["v0.2.4-rc.3", "v0.2.4-rc.2"], "0.2.4-rc.3"),
     ("0.2.4rc2", ["v0.2.4-rc.1"], None),
+    ("0.2.5", ["v0.2.5", "v0.2.5-hotfix"], "0.2.5-hotfix"),
+    ("0.2.5-hotfix", ["v0.2.5-hotfix", "v0.2.5"], None),
+    ("0.2.5-hotfix", ["v0.2.5-hotfix.2", "v0.2.6-rc.1"], "0.2.5-hotfix.2"),
+    ("0.2.5-hotfix.2", ["v0.2.6", "v0.2.5-hotfix.3"], "0.2.6"),
     ("unknown", ["v0.2.5"], None),  # A development build.
 ])
 def test_what_counts_as_newer(github, running, tags, expected):

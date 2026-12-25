@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.5-hotfix
+
+Mends four things in 0.2.5. Nothing else changes, and your settings stay as they are.
+
+- **Whoever opens a bait file is named, also the second person.** For a minute after the first opening the agent only counted the next ones. The count came without a name and opened an incident of its own, as if a stranger had been there; and a second person within that minute was never named at all. Now each person is counted separately: a repeat joins the first incident under its reader's name (*opened 2 more times by j.doe*, `finding.alert` `repeat`), and a second person gets an incident of their own at once.
+- **The map and the blocklist figure say when nothing was looked up, and why**, instead of *0% of 0 public sources* and an empty map ([When nothing is looked up](docs/enrichment.md#when-nothing-is-looked-up)). The service behind them no longer stops when it cannot use its folder: it says so.
+- **Country data by hand**, for a manager without internet: `enrich fetch FOLDER` on a machine that has it, `enrich load FOLDER` on the manager ([Without internet](docs/enrichment.md#without-internet)).
+- **An address for canary links per client** ([docs](docs/canaries.md#settings)). A link whose address cannot be reached where it is planted never fires. The manager answers to that name, and to the **Canary link base** of the settings, by itself; it used to refuse a name that was not under **Allowed host names** too.
+
+### Upgrading from 0.2.5
+
+1. **0.2.5 does not tell you about this release**: it cannot read the name. Later releases are announced as before.
+2. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.5-hotfix` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` (0063, one column) and `docker compose up -d`. The deploy files are those of 0.2.5 but for the version.
+3. **Agents update themselves** within a minute, unless you turned that off. Until an agent has, its counts still come without a name; the manager adds them to the incident of whoever opened the file last, and names nobody.
+4. **In a SIEM**, a record with `repeats` may now have `actor` too, with the user only.
+
+From 0.2.4, follow [Upgrading from 0.2.4](#upgrading-from-024) with this version. **Rolling back** to 0.2.5: set `DF_VERSION=0.2.5` and `docker compose up -d`. It runs on the newer database; clients' own link addresses are then not used.
+
 ## 0.2.5
 
 Closes seven new gaps. Read [Upgrading from 0.2.4](#upgrading-from-024): **a full site now forgets old hits by itself**.

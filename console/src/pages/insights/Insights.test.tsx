@@ -87,3 +87,14 @@ test("for one client: no client filter and nothing across clients", async () => 
   expect(screen.queryByText("Across clients")).toBeNull();
   expect(calls.some((c) => c.path === "/insights?range=7d&client=acme")).toBe(true);
 });
+
+test("sources nobody looked up show the reason, not 0% and an empty map; the other figures stay", async () => {
+  const blind = { ...DATA, countries: [], lookup: { countries: "stopped", lists: "stopped", error: "", staff: true }, sources: { ...DATA.sources, public: 0, internal: 0, unprofiled: 6, unlisted: 0 } };
+  stub((c) => (c.path.startsWith("/insights") ? json(200, blind) : c.path === "/clients" ? json(200, []) : undefined));
+  render(<SessionProvider><MemoryRouter><Insights /></MemoryRouter></SessionProvider>);
+  expect(await screen.findByText("The lookup of the countries has not run")).toBeTruthy();
+  expect(screen.getByText("The lookup of the blocklists has not run")).toBeTruthy();
+  expect(screen.queryByText(/of 0 public sources/)).toBeNull();
+  expect(screen.getByText("6 sources, countries unknown")).toBeTruthy();
+  expect(screen.getByText("5 new")).toBeTruthy();
+});

@@ -84,6 +84,16 @@ class AgentUpdatesIn(Schema):
     on: bool
 
 
+class CanaryAddressIn(Schema):
+    address: str = Field(max_length=400)  # http(s)://host[:port][/path]; "" for the one every client uses.
+
+
+class CanaryAddressOut(Schema):
+    address: str  # The client's own; "" when it has none.
+    used: str | None  # Where its links point now; null while no address is set at all.
+    default: str | None  # Where they point without one of its own.
+
+
 class AnyBaitIn(Schema):
     on: bool
 
@@ -903,6 +913,14 @@ class InsightSourcesOut(Schema):
     kinds: dict[str, int]
 
 
+class InsightLookupOut(Schema):
+    """Whether the sources were looked up at all. Anything but `ok`: that figure says nothing."""
+    countries: Literal["ok", "off", "stopped", "no-data", "waiting"]
+    lists: Literal["ok", "off", "stopped", "no-data", "waiting"]
+    error: str  # What the enrich worker met with; empty for a client's own people.
+    staff: bool  # Whether the reader is one of the provider's people, who can do something about it.
+
+
 class CampaignSourceOut(Schema):
     ip: str
     clients: int
@@ -941,6 +959,7 @@ class InsightsOut(Schema):
     time_zone: str
     countries: list[InsightCountryOut]
     sources: InsightSourcesOut
+    lookup: InsightLookupOut
     campaigns: CampaignsOut | None  # Organization members, across all clients, only.
 
 

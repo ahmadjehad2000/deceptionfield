@@ -470,6 +470,13 @@ def _parser():
                         ).add_argument("--once",action="store_true")
     commands.add_parser("fetch-worker", help="Fetch the payloads research sessions asked for, through the fetch egress"
                         ).add_argument("--once", action="store_true")
+    by_hand = commands.add_parser("enrich", help="Country data and blocklists for a manager without internet").add_subparsers(
+        dest="sub", required=True, metavar="ACTION")
+    fetched = by_hand.add_parser("fetch", help="Download them into a folder, on any machine with internet; needs no --config")
+    fetched.add_argument("folder", type=Path)
+    fetched.add_argument("--geo", choices=("city", "country"), default="city", help="Location detail (default city)")
+    loaded = by_hand.add_parser("load", help="Give the enrich worker the files `fetch` left in a folder")
+    loaded.add_argument("folder", type=Path)
     commands.add_parser("enrich-worker", help="Keep open GeoIP/ASN data and feeds current and profile every source"
                         ).add_argument("--once", action="store_true")
     commands.add_parser("ai-worker", help="Write AI narratives and summaries; relay decoy replies (DF_AI_RELAY_LISTEN)"
@@ -575,6 +582,13 @@ def _run(parser, args):
         raise SystemExit(bridge_main(args.url, args.token_file))
     if args.action == "detections" and args.sub == "validate":  # For CI: no config, no database.
         return run_detections(args)
+    if args.action == "enrich" and args.sub == "fetch":  # On any machine with internet: no config, no database.
+        from .enrich import byhand
+        rows = byhand.fetch(args.folder, geo=args.geo)
+        for name, problem in rows:
+            print(f"{name.removeprefix('feed:'):16} {problem or 'ok'}")
+        print(f"Copy the whole folder {args.folder} to the manager's host, then: enrich load FOLDER")
+        return
     if args.config is None:
         parser.error("--config is required")
     path = _config(parser, args.config)
@@ -657,6 +671,11 @@ def _run(parser, args):
     elif args.action == "fetch-worker":
         from .fetcher import worker
         worker(args.once)
+    elif args.action == "enrich":
+        from django.conf import settings
+        from .enrich import byhand
+        print(f"Loaded {', '.join(byhand.load(args.folder, settings.ENRICH_DIR))}. The enrich worker looks every source up "
+              "again within a minute")
     elif args.action == "enrich-worker":
         from .enrich.worker import worker
         worker(args.once)

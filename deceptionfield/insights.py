@@ -68,6 +68,14 @@ def build(user, range_="7d", client=None, now=None):
     return found
 
 
+def _lookup(user, now, public, unprofiled, countries, profiles):
+    """Whether the map and the blocklist figure say something (enrich.status); its error for the provider's people only."""
+    from .enrich import status
+    found = status.of(now, public=public, unprofiled=unprofiled, known=bool(countries),
+                      listed=any(row.get("feeds") for row in profiles.values()))
+    return {**found, "staff": True} if access.org_role(user) else {**found, "error": "", "staff": False}
+
+
 def _build(user, sites, range_, client, now):
     span = sources.RANGES[range_]
     since, before = now - span, now - span * 2
@@ -177,6 +185,7 @@ def _build(user, sites, range_, client, now):
         "sources": {"total": len(peers), "public": public, "internal": internal, "unprofiled": unprofiled,
                     "unlisted": unlisted, "returning": returning, "new": len(peers) - returning,
                     "kinds": dict(kinds)},
+        "lookup": _lookup(user, now, public, unprofiled, countries, profiles),
         "campaigns": None,
     }
     if access.org_role(user) is not None and not client:

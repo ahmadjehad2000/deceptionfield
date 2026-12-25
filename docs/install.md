@@ -9,10 +9,10 @@
 ## One-line install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh | sh
 ```
 
-That is the whole install. The script checks Docker, downloads the Compose file and its companion files from `deploy/` for the same tag, pulls the published image `ghcr.io/ahmadjehad2000/deceptionfield:0.2.5` (linux/amd64 and linux/arm64), creates the configuration and secrets in `~/deceptionfield`, starts the stack, waits for the manager and prints a setup code. Nothing is built on your machine and no source checkout is needed. The image also carries the agent for Windows, Linux and macOS, so the manager hands out agents to endpoints by itself.
+That is the whole install. The script checks Docker, downloads the Compose file and its companion files from `deploy/` for the same tag, pulls the published image `ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix` (linux/amd64 and linux/arm64), creates the configuration and secrets in `~/deceptionfield`, starts the stack, waits for the manager and prints a setup code. Nothing is built on your machine and no source checkout is needed. The image also carries the agent for Windows, Linux and macOS, so the manager hands out agents to endpoints by itself.
 
 The URL names the release tag, so the script, the Compose files and the image are all the same version.
 
@@ -27,7 +27,7 @@ Verified: ghcr.io/ahmadjehad2000/deceptionfield@sha256:... is signed by the rele
 When cosign is not installed, the installer goes on and says so in a line that starts with `NOT VERIFIED`. To refuse an unverified install, set `DF_VERIFY=1`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5/install.sh | DF_VERIFY=1 sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh | DF_VERIFY=1 sh
 ```
 
 ### Read the installer first
@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.
 If you would rather not pipe a script to a shell, download it, read it, then run it:
 
 ```sh
-curl -fsSL -o install.sh https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh
 less install.sh
 sh install.sh
 ```
@@ -133,7 +133,7 @@ Everything under the install directory that holds secrets, configuration or capt
 
 ```sh
 DF_HOME=$HOME/deceptionfield
-IMAGE=ghcr.io/ahmadjehad2000/deceptionfield:0.2.5
+IMAGE=ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix
 ```
 
 Most manager settings are edited in the console, in **Settings** ([Configuration](configuration.md#settings-in-the-console)); only `secret_file` and `[postgres]` need the file. A value you set in the file pins that setting: the console then shows it locked. To edit `manager/manager.toml` (the sensor config is `sensor/sensor.toml`, edited the same way) with `sudo`:
@@ -175,7 +175,7 @@ See [configuration](configuration.md#backup) for the database dump that goes wit
 The release workflow signs the image with keyless cosign: there is no key to keep or lose, and the certificate names the workflow and the tag it ran on. This is the check the installer makes:
 
 ```sh
-cosign verify ghcr.io/ahmadjehad2000/deceptionfield:0.2.5 \
+cosign verify ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix \
   --certificate-identity-regexp '^https://github\.com/ahmadjehad2000/deceptionfield/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -183,7 +183,7 @@ cosign verify ghcr.io/ahmadjehad2000/deceptionfield:0.2.5 \
 Two more things are attached to the image. A CycloneDX SBOM, as a signed attestation:
 
 ```sh
-cosign verify-attestation --type cyclonedx ghcr.io/ahmadjehad2000/deceptionfield:0.2.5 \
+cosign verify-attestation --type cyclonedx ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix \
   --certificate-identity-regexp '^https://github\.com/ahmadjehad2000/deceptionfield/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -191,7 +191,7 @@ cosign verify-attestation --type cyclonedx ghcr.io/ahmadjehad2000/deceptionfield
 And build provenance, which the GitHub CLI checks:
 
 ```sh
-gh attestation verify oci://ghcr.io/ahmadjehad2000/deceptionfield:0.2.5 --repo ahmadjehad2000/deceptionfield
+gh attestation verify oci://ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix --repo ahmadjehad2000/deceptionfield
 ```
 
 ## Verify a release
@@ -224,7 +224,7 @@ git clone https://github.com/ahmadjehad2000/deceptionfield
 deceptionfield-verify-update DIR --trusted-key deceptionfield/keys/release.pub --version X
 ```
 
-`DIR` is the directory holding the downloaded release files and `X` is the package version, for example `0.2.5`. The command checks the signature, then every file against `SHA256SUMS`, without installing anything.
+`DIR` is the directory holding the downloaded release files and `X` is the package version, for example `0.2.5.post1`. The command checks the signature, then every file against `SHA256SUMS`, without installing anything.
 
 ## Remove
 
@@ -239,6 +239,6 @@ To delete the install directory as well, including the `.installed` marker (whic
 ```sh
 sudo rm -rf ~/deceptionfield
 # or, without sudo
-docker run --rm --user 0 --entrypoint sh -v "$HOME/deceptionfield:/d" ghcr.io/ahmadjehad2000/deceptionfield:0.2.5 -c 'rm -rf /d/* /d/.[!.]*'
+docker run --rm --user 0 --entrypoint sh -v "$HOME/deceptionfield:/d" ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix -c 'rm -rf /d/* /d/.[!.]*'
 rmdir ~/deceptionfield
 ```

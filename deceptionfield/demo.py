@@ -342,7 +342,7 @@ def _health(now):
                   "listeners": listeners, "reached": {
                       listener: at.isoformat() for listener, at in Observation.objects.filter(sensor=sensor).exclude(
                           provenance="detection").values_list("listener").annotate(at=Max("observed"))},
-                  "agent": {"version": "0.2.5", "os": "windows" if windows else "linux", "arch": "amd64",
+                  "agent": {"version": "0.2.5-hotfix", "os": "windows" if windows else "linux", "arch": "amd64",
                             "mode": "network", "capabilities": ["http", "smb", "ftp", "redis", "file-decoy"]},
                   "health": {"uptime_s": 86400 * (3 + n), "memory_bytes": (38 + n) << 20, "goroutines": 24,
                              "disk_free_bytes": 42 << 30, "clock": now.isoformat(),

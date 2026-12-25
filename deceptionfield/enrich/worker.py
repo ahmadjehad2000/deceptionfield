@@ -75,8 +75,8 @@ def _when(value):
         return None
 
 
-def record_state(store, feed_ids=None):
-    """state.json into EnrichSource rows, for the console."""
+def record_state(store, feed_ids=None, problem=""):
+    """state.json into EnrichSource rows, for the console. `problem` is why the data folder cannot be used."""
     state = store.state()
     titles = {f"feed:{feed.id}": feed.title for feed in feeds.selected(feed_ids)}
     names = {"geo": "DB-IP Lite (location)", "asn": "DB-IP Lite (ASN)", "ip2asn": "IPtoASN", **titles}
@@ -84,9 +84,14 @@ def record_state(store, feed_ids=None):
         entry = state.get(name, {})
         EnrichSource.objects.update_or_create(name=name, defaults={
             "fetched": _when(entry.get("fetched")), "checked": _when(entry.get("checked")),
-            "error": str(entry.get("error", ""))[:200], "entries": entry.get("entries"),
+            "error": str(problem or entry.get("error", ""))[:200], "entries": entry.get("entries"),
             "detail": str(entry.get("url", "")).rsplit("/", 1)[-1][:120] or label})
     EnrichSource.objects.exclude(name__in=list(names)).delete()
+
+
+def _brought(state):
+    """The files a state.json stands for: new when a download, or `enrich load`, replaced one."""
+    return {name: entry.get("sha256") for name, entry in (state or {}).items() if isinstance(entry, dict)}
 
 
 def worker(once=False, client=None, sleep=time.sleep):
@@ -100,20 +105,30 @@ def worker(once=False, client=None, sleep=time.sleep):
     store = data.Store(settings.ENRICH_DIR)
     feed_ids = config.value("enrich.feeds")
     dataset = None
-    refreshed = pruned = None
+    refreshed = pruned = seen = None
     while True:
         now = timezone.now()
         upkeep.beat("enrich-worker")
         try:
-            if refreshed is None or now - refreshed >= REFRESH_EVERY:
-                changed = data.refresh(store, now=now, client=client, geo=config.value("enrich.geo"), feed_ids=feed_ids)
-                refreshed = now
-                if changed or dataset is None:
-                    if dataset:
-                        dataset.close()
-                    dataset = data.Dataset.load(store, feed_ids)
-                    log.info("enrich: data %s loaded (%s changed)", dataset.version, ", ".join(changed) or "none")
-                record_state(store, feed_ids)
+            due = refreshed is None or now - refreshed >= REFRESH_EVERY
+            if due:
+                refreshed, problem = now, ""
+                try:
+                    data.refresh(store, now=now, client=client, geo=config.value("enrich.geo"), feed_ids=feed_ids)
+                except OSError as error:
+                    # Without its folder it still tells public addresses from internal ones, and says what is wrong.
+                    problem = f"The data folder {store.dir} cannot be used: {error.strerror or error}"
+                    log.error("enrich: %s", problem)
+            held = store.state()
+            if dataset is None or held != seen and _brought(held) != _brought(seen):
+                if dataset:
+                    dataset.close()
+                dataset = data.Dataset.load(store, feed_ids)
+                log.info("enrich: data %s loaded", dataset.version)
+                due = True
+            seen = held
+            if due:
+                record_state(store, feed_ids, problem)
             done = profile_new(dataset, now) + rebuild_stale(dataset, now)
             if pruned is None or now - pruned >= PRUNE_EVERY:
                 prune()

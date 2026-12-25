@@ -163,7 +163,7 @@ def _move(event):
 
 def _create_canary_token(request, user, args):
     row = canaries_api.create(user, args["client"], args["site"], args["kind"], args["label"], None,
-                              canaries_api._base_url(request))
+                              canaries_api._base_url(request, args["client"]))
     return ({"id": row["id"], "client": args["client"], "site": row["site"], "kind": row["kind"],
              "state": row["state"], "trigger": row["trigger"], "created": row["created"],
              "untrusted": {"label": row["label"]}}, args["client"])

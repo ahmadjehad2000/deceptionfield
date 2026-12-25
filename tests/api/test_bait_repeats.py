@@ -18,7 +18,7 @@ FIRST = {"user": "j.doe", "process": "cat", "pid": 7}
 def host(tenants):
     Finding.objects.filter(incident__site="a1").delete()
     Incident.objects.filter(site="a1").delete()
-    sensor = Sensor.objects.create(site_id="a1", name="fin-ws-07", credential="f" * 64, group="agent")
+    Sensor.objects.create(site_id="a1", name="fin-ws-07", credential="f" * 64, group="agent")
 
     def item(name):
         return {"id": name, "listener": "endpoint", "asset": "x", "title": name, "owner": "A", "audience": "restricted",

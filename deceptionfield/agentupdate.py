@@ -12,17 +12,20 @@ from django.conf import settings
 
 from . import agentdownload, config
 
-_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-?(a|alpha|b|beta|rc)\.?(\d+))?")
+_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-?(a|alpha|b|beta|rc)\.?(\d+)|-(hotfix)(?:\.(\d+))?|\.(post)(\d+))?")
 _PRE = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2}
 FINAL = 3
+HOTFIX = 4  # After the release it mends, before the next one. The package spells 0.2.5-hotfix as 0.2.5.post1.
 
 
 def parse(text):
-    """A comparable key for an agent version such as 0.2.5, 0.2.4-rc.1 or 0.2.4rc1; None for dev and other builds."""
+    """A comparable key for an agent version such as 0.2.5, 0.2.5-hotfix, 0.2.4-rc.1 or 0.2.4rc1; None for dev and other builds."""
     match = _VERSION.fullmatch((text or "").strip())
     if not match:
         return None
-    major, minor, patch, pre, number = match.groups()
+    major, minor, patch, pre, number, hotfix, again, post, count = match.groups()
+    if hotfix or post:
+        return int(major), int(minor), int(patch), HOTFIX, int(again or count or 1)
     return int(major), int(minor), int(patch), _PRE[pre] if pre else FINAL, int(number or 0)
 
 

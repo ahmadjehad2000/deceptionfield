@@ -8,21 +8,21 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import Field
 
-from .. import access, adkit, canaries, cloud, onboarding, tokenfiles
+from .. import access, adkit, canaries, cloud, onboarding, tenancy, tokenfiles
 from ..contracts import Name
-from ..models import CanaryToken
+from ..models import CanaryToken, Client
 from .breadcrumbs import check_agents
 from .clients import _admin_client
 from .common import forbid
 from .onboarding import _manager_url
-from .schemas import AdKitOut, CanaryIn, CanaryList, CanaryOut, ConnectorOut
-from .. import config
+from .schemas import AdKitOut, CanaryAddressIn, CanaryAddressOut, CanaryIn, CanaryList, CanaryOut, ConnectorOut
 
 router = Router(tags=["canaries"])
 
 
-def _base_url(request):
-    return config.value("canary.base_url") or _manager_url(request)
+def _base_url(request, slug):
+    """Where the client's links point: canaries.base_url, else this request's own address (shown, never planted)."""
+    return canaries.base_url(slug) or _manager_url(request)
 
 
 @contextmanager
@@ -39,7 +39,7 @@ def _refusals():
 @router.post("/clients/{slug}/canaries", response={201: CanaryOut})
 def create_canary(request, slug: str, body: CanaryIn):
     return Status(201, create(request.auth, slug, body.site, body.kind, body.label, body.response,
-                              _base_url(request), body.match, body.secret, body.tenant, body.form, body.expected))
+                              _base_url(request, slug), body.match, body.secret, body.tenant, body.form, body.expected))
 
 
 def create(user, slug, site, kind, label, response, base_url, match=None, secret=None, tenant=None, form=None,
@@ -54,7 +54,30 @@ def create(user, slug, site, kind, label, response, base_url, match=None, secret
 
 @router.get("/clients/{slug}/canaries", response=CanaryList)
 def list_canaries(request, slug: str):
-    return canaries.listing(_admin_client(request.auth, slug), _base_url(request))
+    return canaries.listing(_admin_client(request.auth, slug), _base_url(request, slug))
+
+
+def _address(slug):
+    own = canaries.base_url(slug)
+    return {"address": Client.objects.get(pk=slug).canary_base, "used": own, "default": canaries.base_url()}
+
+
+@router.get("/clients/{slug}/canary-address", response=CanaryAddressOut)
+def get_canary_address(request, slug: str):
+    """Where the client's canary links and files point: an address of its own, or the one every client's do."""
+    return _address(_admin_client(request.auth, slug))
+
+
+@router.put("/clients/{slug}/canary-address", response=CanaryAddressOut)
+def set_canary_address(request, slug: str, body: CanaryAddressIn):
+    """Give this client an address of its own, or take it away (`""`). MSSP admin only: the manager answers to that
+    name from then on. Tokens show the new address at once; what is planted already keeps the old one."""
+    _admin_client(request.auth, slug)
+    if not access.is_org_admin(request.auth):
+        forbid()
+    with _refusals():
+        tenancy.set_canary_base(request.auth, slug, body.address)
+    return _address(slug)
 
 
 @router.get("/clients/{slug}/connectors", response=list[ConnectorOut])
@@ -76,7 +99,7 @@ def _move(request, token_id, event):
     _admin_client(request.auth, client)
     with _refusals():
         token = canaries.move(request.auth, token_id, event)
-    return canaries.out(token, _base_url(request))
+    return canaries.out(token, _base_url(request, client))
 
 
 @router.post("/canaries/{token_id}/disable", response=CanaryOut)
@@ -100,7 +123,7 @@ def canary_kit(request, token_id: int, spn: str = adkit.DEFAULT_SPN):
     with _refusals():
         if token.kind != "ad_user":
             raise ValueError("Only an AD account token has a kit")
-        return adkit.kit(token.lure["account"], token.lure["key"], canaries.ingest_url(token, _base_url(request)), spn)
+        return adkit.kit(token.lure["account"], token.lure["key"], canaries.ingest_url(token, _base_url(request, token.site.client_id)), spn)
 
 
 @router.get("/canaries/{token_id}/file")
@@ -113,7 +136,7 @@ def canary_file(request, token_id: int):
         raise Http404
     _admin_client(request.auth, token.site.client_id)
     with _refusals():
-        name, content_type, body = tokenfiles.build(token, _base_url(request))
+        name, content_type, body = tokenfiles.build(token, _base_url(request, token.site.client_id))
     response = HttpResponse(body, content_type=content_type)
     response["Content-Disposition"] = f'attachment; filename="{name}"'
     response["X-Content-Type-Options"] = "nosniff"

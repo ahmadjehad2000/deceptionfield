@@ -75,12 +75,14 @@ def test_missing_member_refuses_to_sign(release, keys):
     ("v0.3.0-alpha.0", "0.3.0a0"),
     ("v0.4.3-beta.2", "0.4.3b2"),
     ("v0.3.0-rc.11", "0.3.0rc11"),
+    ("v0.2.5-hotfix", "0.2.5.post1"),
+    ("v0.2.5-hotfix.2", "0.2.5.post2"),
 ])
 def test_pep440_from_tag(tag, expected):
-    assert sign_release.pep440_from_tag(tag) == expected
+    assert sign_release.pep440_from_tag(tag) == expected and sign_release.tag_from_pep440(expected) == tag
 
 
-@pytest.mark.parametrize("tag", ["0.3.0", "v0.3", "v0.3.0-gamma.1", "v0.3.0-alpha", "v0.3.0-alpha.0.1", ""])
+@pytest.mark.parametrize("tag", ["0.3.0", "v0.3", "v0.3.0-gamma.1", "v0.3.0-alpha", "v0.3.0-alpha.0.1", "v0.2.5-hotfix.1", "v0.2.5-hotfix1", ""])
 def test_pep440_rejects_bad_tags(tag):
     with pytest.raises(ValueError):
         sign_release.pep440_from_tag(tag)
@@ -89,6 +91,7 @@ def test_pep440_rejects_bad_tags(tag):
 def test_is_prerelease():
     assert sign_release.is_prerelease("v0.3.0-rc.1")
     assert not sign_release.is_prerelease("v0.3.0")
+    assert not sign_release.is_prerelease("v0.2.5-hotfix")  # It becomes the latest release.
 
 
 def test_cli_sign_writes_verifiable_public_key(release, keys, tmp_path):

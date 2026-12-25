@@ -599,6 +599,27 @@ def save_section(actor: str, name: str, raw: dict, validate: Callable[[dict], No
 
 # --- Hosts ---------------------------------------------------------------------------------------------------
 
+_links = {"at": -CACHE_SECONDS, "hosts": ()}
+
+
+def forget_link_hosts() -> None:
+    """Read them again at the next request of this process."""
+    _links["at"] = -CACHE_SECONDS
+
+
+def _link_hosts() -> tuple:
+    """The host names canary links point at: the install's link base and each client's own (tenancy.set_canary_base).
+    A link whose name the manager refused would never fire. Cached as the settings are."""
+    now = time.monotonic()
+    if now - _links["at"] >= CACHE_SECONDS:
+        from urllib.parse import urlsplit
+
+        from .models import Client
+        bases = [value("canary.base_url"), *Client.objects.exclude(canary_base="").filter(archived=False).values_list("canary_base", flat=True)]
+        _links.update(at=now, hosts=tuple({host for base in bases if base and (host := urlsplit(base).hostname)}))
+    return _links["hosts"]
+
+
 class AllowedHosts(list):
     """ALLOWED_HOSTS that also takes the console's host names: Django checks a request's Host against it."""
 
@@ -619,6 +640,11 @@ class AllowedHosts(list):
             host = urlsplit(public).hostname
             if host:
                 yield host
+        try:
+            links = _link_hosts()
+        except Exception:  # No table yet (before migrate) or no database: the host config stands.
+            links = ()
+        yield from links
 
 
 def trusted_proxies() -> list[str]:

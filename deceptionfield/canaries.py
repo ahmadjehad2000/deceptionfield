@@ -112,10 +112,12 @@ def reader_class(user_agent):
     return "browser" if "mozilla/" in agent else "unknown"
 
 
-def base_url():
-    """The configured base of the URLs lures point at: DF_CANARY_BASE_URL, else `public_url`; None while neither
-    is set. Text that is planted or served to a caller is built from this alone, never from a request's Host."""
-    return config.value("canary.base_url") or config.value("public_url") or None
+def base_url(client=None):
+    """The configured base of the URLs lures point at: the `client`'s own address, else DF_CANARY_BASE_URL, else
+    `public_url`; None while none is set. Text that is planted or served to a caller is built from this alone, never
+    from a request's Host."""
+    own = Client.objects.filter(pk=client).values_list("canary_base", flat=True).first() if client else ""
+    return own or config.value("canary.base_url") or config.value("public_url") or None
 
 
 def new_ident():
@@ -293,12 +295,11 @@ def place(actor, token_id, sensors=None, groups=None, location=None):
 
     Agents that placed the plan's files before now get this one too (deploykit.place_item); the rest get it with
     the plan. Under the token's row lock, as `move` is, so a disable cannot fall between the check and the plan."""
-    base = base_url()
     with transaction.atomic():
         row = CanaryToken.objects.select_for_update(of=("self",)).select_related("site").get(pk=token_id)
         if file_name(row) is None:
             raise ValueError("This tripwire's lure is not a file")
-        own = tripwires.key_file(row.kind, row.lure or {})
+        own, base = tripwires.key_file(row.kind, row.lure or {}), base_url(row.site.client_id)
         if own is None and not base:
             raise ValueError(NO_BASE)
         item = decoys.key_item(*own, row.ident, tripwires.plant(row.kind, row.lure)) if own else \

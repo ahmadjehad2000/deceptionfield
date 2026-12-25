@@ -76,4 +76,43 @@ Its loop:
 
 The manager itself has no internet access and needs none. It reads the profiles from the database, and the download state from the same place (`EnrichSource`), which `GET /api/v1/enrichment` shows to organization members.
 
-It needs about 110 MB of memory while it loads the data. Without network access it keeps working from whatever it last downloaded, and profiles say nothing until the first download succeeds.
+It needs about 110 MB of memory while it loads the data. Without network access it keeps working from whatever it last downloaded; until the first download succeeds a profile says only whether an address is public or internal.
+
+## When nothing is looked up
+
+The dashboard's **Where they come from** and **What deception sees that blocklists don't** say so when the lookup has not run, and why:
+
+| It says | What to do on the manager's host |
+|---|---|
+| Looking sources up is switched off | Turn on **Settings, Enrichment, Enrich sources**, then `docker compose restart enrich-worker` |
+| The service is not running | `docker compose up -d enrich-worker`, then `docker compose logs --tail 40 enrich-worker` |
+| The service runs, but never got its data | The line below it is what the download met with. With internet, allow the sites under [The data](#the-data); a failed download is tried again after an hour. Without, bring the data [by hand](#without-internet) |
+| The data folder cannot be used | `sudo chown -R 10001:10001 ~/deceptionfield/enrich`, then restart the service |
+| The sources are being looked up | Wait a minute or two |
+
+Hits from before are looked up too. The error itself is shown to your own people, not in the client portal.
+
+## Without internet
+
+A manager without internet can be given the country data and the blocklists by hand. Every address is still looked up on the manager only.
+
+1. On any machine with Docker and internet:
+
+   ```sh
+   mkdir enrich-data
+   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/enrich-data:/out" \
+     ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix enrich fetch /out
+   ```
+
+   It downloads about 60 MB and lists what came. It needs no configuration and sends nothing of yours.
+2. Copy the whole folder `enrich-data` to the manager's host, for example with `scp -r`.
+3. There, in the install directory:
+
+   ```sh
+   chmod -R a+rX enrich-data
+   docker compose run --rm -v "$PWD/enrich-data:/in:ro" enrich-worker --config /config/manager.toml enrich load /in
+   ```
+
+   Every file is read and its checksum compared first; a damaged or half-copied folder changes nothing. The running service notices within seconds and looks every source up again.
+
+The country data changes monthly and the blocklists by the hour, so repeat it once a month at least. Old data stays in use until then.

@@ -26,7 +26,7 @@
 **Look around first, with demo data.** You need Linux with Docker and curl:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5/install.sh \
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh \
   | DF_DEMO=1 sh
 ```
 
@@ -102,7 +102,7 @@ One agent can [look like a whole rack of servers](docs/fingerprinting.md#several
 The same command without the demo. If you tried the demo, [remove it](#will-it-get-in-the-way) first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh | sh
 ```
 
 1. **Open the address it prints** and enter the setup code. The wizard makes your account and connects a Slack or Teams channel.
@@ -147,7 +147,7 @@ Only where you send it. Once a day a worker asks GitHub whether a newer version 
 
 ### How mature is it?
 
-Young, and tested hard. An MSSP runs it at a customer and has sent back 34 gaps; all are closed. Every release is signed, and CI fuzzes the decoys' parsers and probes the decoys for known honeypot giveaways. There has been no third-party audit, and [eleven checks still need real systems we do not have](docs/verification.md#on-your-own-systems-what-is-not-verified-yet), such as Microsoft Sentinel in Azure and the bait secret on Google Cloud.
+Young, and tested hard. An MSSP runs it at a customer and has sent back 38 gaps; all are closed. Every release is signed, and CI fuzzes the decoys' parsers and probes the decoys for known honeypot giveaways. There has been no third-party audit, and [eleven checks still need real systems we do not have](docs/verification.md#on-your-own-systems-what-is-not-verified-yet), such as Microsoft Sentinel in Azure and the bait secret on Google Cloud.
 
 ### Is it really free?
 
@@ -223,4 +223,4 @@ New here: [Install](docs/install.md), [Protocol decoys](docs/protocol-decoys.md)
 - **Want to help?** [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the tests.
 - **Find it useful?** A star helps other defenders find it.
 
-[What is new in 0.2.5](CHANGELOG.md#025) · [Threat model](docs/threat-model.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0](LICENSE)
+[What is new in 0.2.5](CHANGELOG.md#025) and [its hotfix](CHANGELOG.md#025-hotfix) · [Threat model](docs/threat-model.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0](LICENSE)

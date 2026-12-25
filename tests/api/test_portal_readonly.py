@@ -59,6 +59,7 @@ BODIES = {
     ("PUT", "/clients/{slug}/agent-updates"): {"on": False},
     ("PUT", "/clients/{slug}/llm-replies"): {"on": False},
     ("PUT", "/clients/{slug}/any-bait"): {"on": True},
+    ("PUT", "/clients/{slug}/canary-address"): {"address": "https://links.example.com"},
     ("PUT", "/clients/{slug}/sites/{name}/keep"): {"keep_days": 30},
     ("PUT", "/clients/{slug}/persona"): {"reroll": True},
     ("POST", "/feeds/settings/blocklists"): {"slug": "edge"},
