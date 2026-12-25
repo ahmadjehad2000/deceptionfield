@@ -13,9 +13,9 @@ import (
 	"errors"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -164,18 +164,23 @@ func (c *Checker) try(ctx context.Context, targets []wire.ReachTarget) []wire.Re
 	return found
 }
 
+// isAny says whether err is one of these, which differ by system (errno_*.go).
+func isAny(err error, of []error) bool {
+	return slices.ContainsFunc(of, func(one error) bool { return errors.Is(err, one) })
+}
+
 func outcome(err error) string {
 	var slow net.Error
 	switch {
 	case err == nil:
 		return open
-	case errors.Is(err, syscall.ECONNREFUSED):
+	case isAny(err, refusals):
 		return refused
-	case errors.Is(err, syscall.EHOSTUNREACH), errors.Is(err, syscall.ENETUNREACH):
+	case isAny(err, noRoutes):
 		return unreachable
-	case errors.Is(err, syscall.EPERM), errors.Is(err, syscall.EACCES):
+	case isAny(err, forbids):
 		return blocked
-	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &slow) && slow.Timeout():
+	case isAny(err, silences), errors.Is(err, context.DeadlineExceeded), errors.As(err, &slow) && slow.Timeout():
 		return timeout
 	}
 	return failed

@@ -1170,11 +1170,12 @@ func TestKeptCopiesNeverUpdateThemselves(t *testing.T) {
 	}
 }
 
-// A manager refuses a report with more than 48 capabilities; the most an agent
-// can say (every protocol, the host listeners, every OS capability and the
-// open watcher) stays within it.
+// The first build of 0.2.4 refuses a report with more than 48 capabilities
+// (96 since). The most an agent can say stays within it: what it serves
+// (Capabilities, the host listeners included), and then three for profiles,
+// low ports, the open watcher and the reach check.
 func TestCapabilitiesFitTheContract(t *testing.T) {
-	most := len(Capabilities) + len(listener.HostedProtocols()) + 6
+	most := len(Capabilities) + 6
 	if most > 48 {
 		t.Fatalf("an agent may report %d capabilities", most)
 	}

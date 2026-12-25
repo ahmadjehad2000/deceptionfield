@@ -6,7 +6,6 @@ import (
 	"net"
 	"net/netip"
 	"sync/atomic"
-	"syscall"
 	"testing"
 	"time"
 
@@ -56,11 +55,11 @@ func TestEachConnectionSaysHowItWentAndSendsNothing(t *testing.T) {
 			}()
 			return here, nil
 		case "10.0.0.2:22":
-			return nil, &net.OpError{Op: "dial", Err: syscall.ECONNREFUSED}
+			return nil, &net.OpError{Op: "dial", Err: refusals[0]}
 		case "10.0.0.3:22":
-			return nil, &net.OpError{Op: "dial", Err: syscall.EHOSTUNREACH}
+			return nil, &net.OpError{Op: "dial", Err: noRoutes[0]}
 		case "10.0.0.4:22":
-			return nil, &net.OpError{Op: "dial", Err: syscall.EPERM}
+			return nil, &net.OpError{Op: "dial", Err: forbids[0]}
 		case "10.0.0.5:22":
 			return nil, context.DeadlineExceeded
 		case "10.0.0.6:22":
@@ -96,7 +95,7 @@ func TestEachConnectionSaysHowItWentAndSendsNothing(t *testing.T) {
 
 func TestACheckIsDoneOnceAndNotTooOften(t *testing.T) {
 	var tried atomic.Int32
-	c, now := checker(func(context.Context, string) (net.Conn, error) { tried.Add(1); return nil, syscall.ECONNREFUSED })
+	c, now := checker(func(context.Context, string) (net.Conn, error) { tried.Add(1); return nil, refusals[0] })
 	one := wire.ReachTarget{N: 1, Address: "10.0.0.1", Port: 22}
 	many := make([]wire.ReachTarget, maxTargets+50)
 	for i := range many {
