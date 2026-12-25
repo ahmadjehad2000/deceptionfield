@@ -67,7 +67,7 @@ Most detection has to pick an attacker out of thousands of people doing similar 
 |---|---|
 | **[Fake servers](docs/protocol-decoys.md)**: 30 kinds, from SMB, Remote Desktop, SSH and SQL Server to Docker, printers, medical systems and AI model servers | Someone moving through the network, with the account, machine and tool they used |
 | **[Passwords](docs/breadcrumbs.md) and [files](docs/agent.md)** on Windows, Linux and macOS machines | Which machine was searched, and usually by which account and program |
-| **[Cloud keys and accounts](docs/cloud-tripwires.md)** for AWS, Azure, Google Cloud, Entra and [Active Directory](docs/identity-tripwires.md) | A leaked key or a harvested account the first time it is used |
+| **[Cloud keys and accounts](docs/cloud-tripwires.md)** for AWS, Azure, Google Cloud, Entra and [Active Directory](docs/identity-tripwires.md), and [a bait secret or bucket](docs/cloud-tripwires.md#a-bait-secret-and-a-bait-bucket) in Google Cloud | A leaked key or a harvested account the first time it is used, and an account that reads what it should not |
 | **[Links, documents, QR codes and email addresses](docs/canaries.md)** | A file or a page in the wrong hands, inside your network or, with [a public address](docs/reachability.md), anywhere |
 | **[Traps in your web application](docs/web-deception.md)** | Scanners and people looking for a way in |
 | **[Bait for AI agents](docs/ai-agent-tripwires.md)** | An assistant that was told to steal, or follows planted instructions |
@@ -79,7 +79,7 @@ One agent can [look like a whole rack of servers](docs/fingerprinting.md#several
 | | You get |
 |---|---|
 | **A security team** | Lateral movement caught at its first step, sent to Slack, Teams, email, PagerDuty, [Wazuh](docs/wazuh.md), Splunk, Sentinel, Elasticsearch or syslog |
-| **An MSSP** | All of it for every client from one console: isolation between clients, roles, a read-only client portal, tickets in ConnectWise, Autotask or HaloPSA, monthly reports with your brand and usage metering |
+| **An MSSP** | All of it for every client from one console: isolation between clients, a password stolen at one [recognised at another](docs/breadcrumbs.md#used-at-another-client), roles, a read-only client portal, tickets in ConnectWise, Autotask or HaloPSA, monthly reports with your brand and usage metering |
 | **A researcher or a homelab** | A honeypot that keeps whole sessions: commands, [replays](docs/session-replay.md) and the malware they download, fetched through Tor and never run |
 
 <table>
@@ -131,6 +131,12 @@ cd ~/deceptionfield && docker compose down -v && cd ~ && sudo rm -rf ~/deception
 
 Rarely, but not never. A curious colleague can open a bait file, and your own vulnerability scanner will find the decoys. Mark a source as expected for a day, a week or for good.
 
+### It is quiet. Is it working?
+
+Press **Check reach**: your agents try each other's decoys and tell you which machine can touch which, and what stands in between. It raises no alert.
+
+<a href="docs/screenshots/17-check-reach.png"><img src="docs/screenshots/17-check-reach.png" alt="Check reach: ws-1 reaches 31 of 31 decoys, media-1 only 3 of 31, because a firewall drops the rest"></a>
+
 ### How is it different from OpenCanary or T-Pot?
 
 They do other jobs well. [OpenCanary](https://opencanary.readthedocs.io/) is a honeypot you run on a host and that sends alerts: if one or two are all you need, it is the simpler choice. [T-Pot](https://github.security.telekom.com/2024/04/honeypot-tpot-24.04-released.html) gathers many honeypots to study attacks from the internet. Deceptionfield is for running deception inside networks you defend: bait that leads to decoys, an agent for your machines, incidents your team can work, and many clients in one place.
@@ -141,7 +147,7 @@ Only where you send it. Once a day a worker asks GitHub whether a newer version 
 
 ### How mature is it?
 
-Young, and tested hard. An MSSP runs it at a customer and sent back 27 gaps; all are closed. Every release is signed, and CI fuzzes the decoys' parsers and probes the decoys for known honeypot giveaways. There has been no third-party audit, and [ten checks still need real systems we do not have](docs/verification.md#on-your-own-systems-what-is-not-verified-yet), such as Microsoft Sentinel in Azure.
+Young, and tested hard. An MSSP runs it at a customer and has sent back 34 gaps; all are closed. Every release is signed, and CI fuzzes the decoys' parsers and probes the decoys for known honeypot giveaways. There has been no third-party audit, and [eleven checks still need real systems we do not have](docs/verification.md#on-your-own-systems-what-is-not-verified-yet), such as Microsoft Sentinel in Azure and the bait secret on Google Cloud.
 
 ### Is it really free?
 

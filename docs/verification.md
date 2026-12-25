@@ -239,6 +239,16 @@ Needs Windows 10 or 11 with an administrator account, on the same LAN as a spare
 7. A hardware security key: **Account, Add a security key**, then sign out and in with it. **Paste back:** the key's model
    and whether both worked.
 
+### Google Cloud (MSSP-L30)
+
+Needs a project where you may turn on Data Access audit logs, and a [connector](cloud-tripwires.md#gcp) that reads it.
+
+1. Make a [bait secret and a bait bucket](cloud-tripwires.md#a-bait-secret-and-a-bait-bucket), and read each once with another account:
+   `gcloud secrets versions access latest --secret NAME` and `gcloud storage ls gs://NAME`. **Paste back:** the two
+   incidents, or that none came within ten minutes.
+2. In Logs Explorer, open the entry of each read and copy it as JSON. **Paste back:** both, with names, project and
+   addresses blanked but the shape of `resourceName` kept.
+
 ### Mac (VER-004, VER-005, VER-006, VER-015)
 
 Needs macOS 14 or later with an administrator account.
