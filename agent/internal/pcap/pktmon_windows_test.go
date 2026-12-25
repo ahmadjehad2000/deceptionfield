@@ -32,30 +32,40 @@ func TestPktmonRecordsRealTraffic(t *testing.T) {
 	}
 	defer p.Stop()
 
-	before := time.Now()
-	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, "tcp4", "github.com:443",
-		&tls.Config{ServerName: "github.com"})
-	if err != nil {
-		t.Fatalf("no connection out to github.com:443: %v", err)
-	}
-	local := netip.MustParseAddrPort(conn.LocalAddr().String())
-	remote := netip.MustParseAddrPort(conn.RemoteAddr().String())
-	conn.Close()
-	time.Sleep(time.Second)
-	after := time.Now()
-
-	packets, err := p.Snapshot()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ours []Packet
-	for _, pk := range packets {
-		if (pk.Src == local && pk.Dst == remote) || (pk.Src == remote && pk.Dst == local) {
-			ours = append(ours, pk)
+	// "pktmon start" can return before anything is recorded: on a busy machine a
+	// connection made at once was once missed whole (0 packets). So a second and
+	// a third are made, each in a slice of its own; one of them must be there.
+	var ours, packets []Packet
+	var before, after time.Time
+	for try := 1; len(ours) < 3; try++ {
+		before = time.Now()
+		conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 15 * time.Second}, "tcp4", "github.com:443",
+			&tls.Config{ServerName: "github.com"})
+		if err != nil {
+			t.Fatalf("no connection out to github.com:443: %v", err)
 		}
-	}
-	if len(ours) < 3 {
-		t.Fatalf("%d of %d packets are the connection %v <-> %v: %+v", len(ours), len(packets), local, remote, packets)
+		local := netip.MustParseAddrPort(conn.LocalAddr().String())
+		remote := netip.MustParseAddrPort(conn.RemoteAddr().String())
+		conn.Close()
+		time.Sleep(time.Second)
+		after = time.Now()
+
+		if packets, err = p.Snapshot(); err != nil {
+			t.Fatal(err)
+		}
+		ours = nil
+		for _, pk := range packets {
+			if (pk.Src == local && pk.Dst == remote) || (pk.Src == remote && pk.Dst == local) {
+				ours = append(ours, pk)
+			}
+		}
+		if len(ours) < 3 {
+			t.Logf("try %d: %d of %d packets are the connection %v <-> %v: %+v", try, len(ours), len(packets), local, remote, packets)
+			if try == 3 {
+				t.Fatal("three connections, and none was recorded")
+			}
+			time.Sleep(2 * time.Second)
+		}
 	}
 	for _, pk := range ours {
 		if pk.At.Before(before.Add(-2*time.Second)) || pk.At.After(after.Add(2*time.Second)) {
