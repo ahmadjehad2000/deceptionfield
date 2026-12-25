@@ -12,6 +12,8 @@ header nav a.group { position: relative; margin-inline-start: 0.6rem; }
 header nav a.group::before { content: ""; position: absolute; inset-inline-start: -1.05rem; top: 50%; height: 1.1rem; border-inline-start: 1px solid var(--df-line); transform: translateY(-50%); }
 .account.active { color: var(--df-text); }
 @media (min-width: 60.01rem) { .top { gap: 1.25rem; } header nav { gap: 1.05rem; font-size: 0.875rem; } header nav a.group { margin-inline-start: 0.4rem; } header nav a.group::before { inset-inline-start: -0.75rem; } }
+/* A laptop: closer together, so that the menu shows whole beside a long version name (0.2.5-hotfix). */
+@media (min-width: 60.01rem) and (max-width: 84rem) { .top { gap: 0.9rem; } header nav { gap: 0.8rem; } header nav a.group { margin-inline-start: 0.3rem; } header nav a.group::before { inset-inline-start: -0.6rem; } }
 
 /* Headings: tables and panels have frames of their own, so a heading needs no rule under it. */
 .page h2 { border: 0; padding: 0; margin-bottom: 0.6rem; font-size: 1.125rem; }
