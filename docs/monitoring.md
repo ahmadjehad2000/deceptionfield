@@ -51,6 +51,29 @@ The coverage map has one row per surface: `network`, `endpoint` and `tokens`; th
 - A sensor counts for `endpoint` when it is an endpoint or its report lists decoy files.
 - Retired sensors are left out.
 - The detail column says how many sensors have a working decoy, for example `1 of 3 sensors healthy with a working decoy`.
+- The console calls these states **Decoys up** (`protected`), **Decoys down** (`degraded`) and **No decoys** (`unprotected`). A state says that a decoy works, not that anybody can reach it: that is what [Check reach](#check-reach) and *Last touched* are for.
+
+## Last touched
+
+Every surface, decoy listener and decoy file says when someone last touched it. The manager keeps this apart from the hits themselves, so neither an agent's restart nor the clean-up of old hits turns it into *Never*. Touches from an expected source, under an exception, or by a reach check don't count. After an upgrade from 0.2.4 it is filled from the hits still stored.
+
+## Check reach
+
+A decoy behind a firewall rule that nobody opened is silent, and so is a quiet network. **Check reach** on a client's Monitoring page tells them apart: the client's agents open a TCP connection to each other's decoys, send nothing and close it. A minute or two later the page says, for example, *media-1 reaches 3 of 31 decoys*, and which it does not and why:
+
+| Result | Usually |
+|---|---|
+| Nothing answered | A firewall between them drops the connection, or the machine's own outbound rules |
+| Nothing listens | The decoy's port is closed: another address, or a firewall that refuses |
+| No route | The two networks are not connected |
+| Forbidden here | The firewall of the machine that tried |
+| Did not report in time | The agent went away within five minutes |
+
+- **Who can start it**: a client admin or MSSP admin; at most once in ten minutes for a client. **Settings, Check reach every (days)** (`reach.every_days`) does it by schedule, off by default. When an agent no longer reaches what it reached at the check before, that is a health event (`reach`, `lost`) and a [health notice](#health-notices).
+- **No alert, and not counted**: an empty connection from an agent that was asked, to a decoy it was asked for, while the check runs, is kept as an observation with the exception `reach check N`. Whoever sends even one byte meanwhile, from the same machine, raises what they always would.
+- **Your own firewall or IDS will see it**: up to 256 connections from each machine, 8 at a time.
+- **What is not checked**: machines without an agent, agents older than 0.2.5, UDP decoys (SNMP, SIP), decoy hosts, and a decoy that has only a public address. A decoy on several addresses is tried on one.
+- **What an agent will never do**, whoever asks: connect to a public, loopback, link-local or cloud metadata address, or to itself; try more than 256 connections, or a second check within nine minutes. `"reach": false` in the host's `agent.json` turns it off for good.
 
 ## Coverage score
 
@@ -91,12 +114,13 @@ The server decides the order. The console shows the rows as it receives them and
 
 `/app/clients/SLUG/monitoring` shows one client:
 
-- **Coverage**: the score as a bar and words, and the coverage map with each surface's state and detail.
+- **Coverage**: the score as a bar and words, and the coverage map with each surface's state, detail and when it was [last touched](#last-touched).
+- **Can anyone reach them?**: the last [reach check](#check-reach) and the button for a new one.
 - **Sensors**: name, site, state, last seen, mode (network or endpoint) and agent version. Retired sensors are listed as Retired.
-- **Decoys**: name, kind (listener or file), sensor, state and the reason for a failed one.
+- **Decoys**: name, kind (listener or file), sensor, state, when it was last touched and the reason for a failed one.
 - **Delivery**: destination, type, scope (organization, client or site), state, pending, delayed, rejected in 24 hours, oldest pending and last test.
 
-Rows that need attention are marked. The page has no controls: it changes nothing.
+Rows that need attention are marked. Apart from **Check reach** the page has no controls.
 
 ## The portal
 

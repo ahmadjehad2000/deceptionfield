@@ -43,8 +43,9 @@ def test_a_tick_records_each_state_once_and_then_only_changes(tenants, sent):
     Sensor.objects.filter(pk="sa1").update(report={"listeners": {
         "web": {"ready": True, "actual": 3, "port": 8080}, "smb": {"ready": False, "actual": None, "port": 445,
                                                                   "reason": "Port in use"}}})
-    assert healthlog.tick(now) == 4
-    assert states() == {("sensor", "sa1"): "healthy", ("listener", "sa1/web"): "ok",
+    assert healthlog.tick(now) == 7
+    assert {k: v for k, v in states().items() if k[0] == "room"} == {("room", site): "ok" for site in ("a1", "a2", "b1")}
+    assert {k: v for k, v in states().items() if k[0] != "room"} == {("sensor", "sa1"): "healthy", ("listener", "sa1/web"): "ok",
                         ("listener", "sa1/smb"): "failed", ("sensor", "sb1"): "stale"}
     assert healthlog.tick(now + timedelta(seconds=5)) == 0
     Sensor.objects.filter(pk="sa1").update(seen=now - timedelta(hours=1))
@@ -226,7 +227,8 @@ def test_the_history_endpoint(tenants, sent):
     http.force_login(tenants.users["viewer_a"])
     rows = http.get(f"{API}/clients/a/health-history").json()
     assert {(r["kind"], r["subject"], r["state"], r["bad"]) for r in rows} == {
-        ("sensor", "sa1", "healthy", False), ("listener", "sa1/web", "ok", False)}
+        ("sensor", "sa1", "healthy", False), ("listener", "sa1/web", "ok", False),
+        ("room", "a1", "ok", False), ("room", "a2", "ok", False)}
     assert len(http.get(f"{API}/clients/a/health-history?subject=sa1").json()) == 2
     assert http.get(f"{API}/clients/b/health-history").status_code == 404
 

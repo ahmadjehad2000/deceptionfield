@@ -30,7 +30,10 @@ type Config struct {
 	// manager besides the system's: a private authority's. A name without a
 	// folder is in Dir, where enrolment keeps its copy.
 	CAFile string `json:"ca_file,omitempty"`
-	Dir    string `json:"-"`
+	// Reach is false when this machine must never try the client's other
+	// decoys (internal/reach); absent, it does when the manager asks.
+	Reach *bool  `json:"reach,omitempty"`
+	Dir   string `json:"-"`
 }
 
 // LedgerPath is where the agent records the files it placed. An agent

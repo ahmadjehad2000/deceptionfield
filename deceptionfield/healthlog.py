@@ -3,7 +3,8 @@
 Once a minute the delivery worker compares what it sees now with the last recorded state of every subject:
 a sensor (healthy, stale or silent), each of its decoys' listeners (ok or failed), its packet capture (ok or failed),
 each destination that carries a client's records or notices (ok, backlog, failing or idle) and how full each site is
-(ok, filling or full). A change is one
+(ok, filling or full), and
+whether an agent still reaches the decoys it reached at the check before (ok or lost). A change is one
 HealthEvent row. A change to a bad state that holds for `health.hold_minutes` sends a notice; the return to a good
 state after a notice sends a second one. Notices go only to chat, email and webhook destinations: to the
 organization's (`health.notify` "org", the default), to the client's own as well ("all"), or nowhere ("off"). They
@@ -25,16 +26,16 @@ from datetime import timedelta
 from django.db import connection, transaction
 from django.db.models import Q
 
-from . import config, health, room, targets
+from . import config, health, reach, room, targets
 from .channels import HEALTH
 from .models import Client, Delivery, HealthEvent, Sensor, Site
 
 log = logging.getLogger(__name__)
 
-KINDS = ("sensor", "listener", "capture", "delivery", "room")
+KINDS = ("sensor", "listener", "capture", "delivery", "room", "reach")
 BAD = {"sensor": ("stale", "silent"), "listener": ("failed",), "capture": ("failed",), "delivery": ("failing",
                                                                                                   "backlog"),
-       "room": ("filling", "full")}
+       "room": ("filling", "full"), "reach": ("lost",)}
 SEVERE = {"silent", "failed", "failing", "full"}  # A notice about these is high severity; the rest medium.
 NOTICE_TYPES = ("webhook", "slack", "teams", "email")
 RECORD_TYPES = ("syslog", "splunk_hec", "sentinel")  # Destinations of notices that also take a health record.
@@ -56,6 +57,9 @@ def _text(kind: str, subject: str, state: str) -> str:
         return f"Site {subject} " + {"ok": "has room again", "filling": f"is over {room.FILLING}% full: raise its limit, "
                                      "or keep hits for fewer days", "full": "is full and forgets its least important, "
                                      "oldest hits to keep new ones"}[state]
+    if kind == "reach":
+        return f"{subject} " + ("reaches the decoys it did before" if state == "ok" else "no longer reaches some decoys "
+                                "it reached at the check before: Monitoring, Check reach")
     scope, _, name = subject.partition(":")
     return f"Destination {name} ({scope}) is " + {"ok": "delivering", "backlog": "falling behind",
                                                    "failing": "failing", "idle": "idle"}[state]
@@ -87,6 +91,9 @@ def observe(now) -> dict[tuple[str, str, str], tuple[str, str]]:
     sites = list(Site.objects.filter(client__archived=False).select_related("client"))
     for name, used in room.usage(sites, now).items():
         seen[next(s.client_id for s in sites if s.pk == name), "room", name] = (used["state"], name)
+    for client in clients:
+        for sensor, count in reach.lost(client).items():
+            seen[client.pk, "reach", sensor] = ("lost" if count else "ok", "")
     for client, rows in health.delivery_health(clients, now).items():
         for row in rows:
             seen[client, "delivery", f"{row['scope']}:{row['destination']}"] = (row["state"], "")

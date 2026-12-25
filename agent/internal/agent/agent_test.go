@@ -26,6 +26,7 @@ import (
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
+	"github.com/deceptionfield/deceptionfield/agent/internal/reach"
 	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
 	"github.com/deceptionfield/deceptionfield/agent/internal/state"
 	"github.com/deceptionfield/deceptionfield/agent/internal/update"
@@ -428,8 +429,8 @@ func TestRunServesPlanAndShipsEvent(t *testing.T) {
 	if rep["contract"] != float64(1) || agent["mode"] != "network" || agent["version"] != Version {
 		t.Errorf("report %v", rep)
 	}
-	want, _ := json.Marshal(capabilities())
-	if caps, _ := json.Marshal(agent["capabilities"]); string(caps) != string(want) || !strings.Contains(string(caps), `"http","tcp-banner","file-decoy","tarpit","identities","identity-os","smb"`) {
+	want, _ := json.Marshal(append(capabilities(), reach.Capability))
+	if caps, _ := json.Marshal(agent["capabilities"]); string(caps) != string(want) || !strings.Contains(string(caps), `"http","https","tcp-banner","file-decoy","tarpit","identities","identity-os","smb"`) {
 		t.Errorf("capabilities %s", caps)
 	}
 	if _, ok := rep["reached"].(map[string]any)["web"]; !ok {

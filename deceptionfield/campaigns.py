@@ -17,7 +17,7 @@ from django.db.models import Count, Max, Min
 from django.utils import timezone
 
 from . import config, credentials
-from .models import Incident, Observation
+from .models import NO_VISIT, Incident, Observation
 from .rules import SEVERITIES
 
 SOURCES_SHOWN = 50
@@ -47,7 +47,7 @@ class _Groups:
 def _rows(since):
     """[(kind, value, peer, client, hits, first, last)] of every indicator seen since `since`."""
     base = (Observation.objects.filter(observed__gte=since, sensor__site__client__archived=False)
-            .exclude(provenance="detection"))
+            .exclude(NO_VISIT))
     out = []
     for kind, field in FIELDS.items():
         rows = (base.filter(**{f"{field}__isnull": False}).exclude(**{field: ""})

@@ -16,7 +16,7 @@ const STATUS: SensorStatus = {
   clock_skew_s: 420,
   service: { limited: false, profiles: false },
   listeners: [{ id: "smb", state: "failed", reason: "Port in use", port: 445, reached: null }],
-  files: [{ id: "payroll", state: "ok", reason: "" }], watch: { state: "watching", reason: "" },
+  files: [{ id: "payroll", state: "ok", reason: "", reached: null }], watch: { state: "watching", reason: "" },
   backlog: 0, oldest_pending: null, loss: null,
   problems: [
     { level: "fail", code: "listener-failed", text: "Decoy smb is not serving: Port in use" },

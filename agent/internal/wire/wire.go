@@ -290,6 +290,8 @@ type Report struct {
 	// Identities is who the plan's identities say they are. Sent only to a
 	// manager that takes it (Desired.Identities), and only while there are any.
 	Identities []IdentityState `json:"identities,omitempty"`
+	// Reach is what a check found; sent only when the manager asked for one.
+	Reach *ReachReport `json:"reach,omitempty"`
 }
 
 // Service is whether the agent's Linux service is limited to what its decoys
@@ -307,6 +309,30 @@ type UpdateStatus struct {
 	To     string    `json:"to_version"`
 	Reason string    `json:"reason,omitempty"`
 	At     time.Time `json:"at"`
+}
+
+// ReachAsk is the client's other decoys the manager wants tried
+// (internal/reach). It says N of each back.
+type ReachAsk struct {
+	ID      int           `json:"id"`
+	Targets []ReachTarget `json:"targets"`
+}
+
+type ReachTarget struct {
+	N       int    `json:"n"`
+	Address string `json:"address"`
+	Port    int    `json:"port"`
+}
+
+// ReachReport is how each of them went.
+type ReachReport struct {
+	ID      int          `json:"id"`
+	Results []ReachFound `json:"results"`
+}
+
+type ReachFound struct {
+	N       int    `json:"n"`
+	Outcome string `json:"outcome"`
 }
 
 // AgentUpdate is the manager's offer of a newer agent binary for this OS and
@@ -386,6 +412,8 @@ type Desired struct {
 	// AgentUpdate is set when the manager bundles a newer agent and updates
 	// are not paused for this client; nil otherwise.
 	AgentUpdate *AgentUpdate `json:"agent_update,omitempty"`
+	// Reach is set while the manager wants the client's other decoys tried.
+	Reach *ReachAsk `json:"reach,omitempty"`
 	// Persona seeds who this agent's decoys say they are; nil from a manager
 	// older than personas, when the agent seeds one from its credential.
 	Persona *PersonaSeed `json:"persona,omitempty"`

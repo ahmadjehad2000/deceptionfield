@@ -354,6 +354,8 @@ def ingest(sensor, events):
                                             for rev in (event.revision, event.transport_revision) if rev})
     exceptions = {}
     expected = None
+    from . import reach
+    checks = reach.Touches(sensor)
     provider, peers = peer_list(sensor.site_id)
     candidates = {}
     for event in events:
@@ -379,6 +381,8 @@ def ingest(sensor, events):
             if expected is None:
                 expected = expected_rows(sensor.site)
             exception = expected_exception(sensor.site, peer, event.observed, expected) if expected else ""
+        if not exception and topology in (None, "direct"):
+            exception = checks.exception(event)
         enrichment = ("match" if peer in peers else "no match") if provider == "enabled" else provider
         candidates[event.id] = Observation(
             sensor=sensor, event_id=event.id, revision=revision, transport_revision=transport, observed=event.observed,
@@ -420,6 +424,9 @@ def admit(sensor, candidates, checks=None, finding=finding_for):
             Commission.objects.filter(digest=checks[obs.event_id], revision_id=obs.revision_id,
                                       placement=obs.placement, issued__lte=obs.observed, expires__gt=obs.observed,
                                       evidence__isnull=True).update(evidence=obs)
+    if not sensor.credential.startswith("!"):  # Not a token's stand-in sensor: a token keeps its own last hit.
+        from . import touches
+        touches.note(sensor, saved)
     record_findings(site, [found for obs in saved if (found := finding(obs))])
     from .fetcher import enqueue
     enqueue(saved)  # The URLs a research session asked for, when [fetch] enabled.

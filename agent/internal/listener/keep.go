@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -58,6 +59,7 @@ func KeepKeys(dir string) {
 		return
 	}
 	entries, _ := os.ReadDir(dir)
+	entries = slices.DeleteFunc(entries, os.DirEntry.IsDir) // An owner's own certificates (https.go).
 	if len(entries) <= keepMax {
 		return
 	}
@@ -184,7 +186,17 @@ func (p *Persona) owner(use string) string { return use + "|" + strconv.FormatUi
 // for a while would be; Windows renews an RDP certificate every six months, so
 // it is valid for 180 days, and then replaced.
 func serverTLS(host string, p *Persona) (*tls.Config, error) {
-	k, err := keep(p.owner("self|"+host), func() ([][]byte, crypto.Signer, error) {
+	k, err := selfSigned("self|"+host, host, 180, p)
+	if err != nil {
+		return nil, err
+	}
+	return &tls.Config{Certificates: []tls.Certificate{certOf(k)}, MinVersion: tls.VersionTLS10}, nil // #nosec G402 -- a decoy answers the old clients intruders use
+}
+
+// selfSigned is the persona's own certificate for host, kept under use and
+// made to last that many days.
+func selfSigned(use, host string, days int, p *Persona) (*kept, error) {
+	return keep(p.owner(use), func() ([][]byte, crypto.Signer, error) {
 		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 		if err != nil {
 			return nil, nil, err
@@ -193,14 +205,10 @@ func serverTLS(host string, p *Persona) (*tls.Config, error) {
 		age, _ := rand.Int(rand.Reader, big.NewInt(150*24))
 		from := time.Now().Add(-time.Duration(age.Int64()+24) * time.Hour).Truncate(time.Second)
 		template := x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: host},
-			NotBefore: from, NotAfter: from.Add(180 * 24 * time.Hour),
+			NotBefore: from, NotAfter: from.Add(time.Duration(days) * 24 * time.Hour),
 			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 			DNSNames: []string{host}}
 		der, err := x509.CreateCertificate(rand.Reader, &template, &template, &key.PublicKey, key)
 		return [][]byte{der}, key, err
 	})
-	if err != nil {
-		return nil, err
-	}
-	return &tls.Config{Certificates: []tls.Certificate{certOf(k)}, MinVersion: tls.VersionTLS10}, nil // #nosec G402 -- a decoy answers the old clients intruders use
 }

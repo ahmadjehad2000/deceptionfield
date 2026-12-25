@@ -16,7 +16,7 @@ from django.db.models.functions import ExtractHour, ExtractIsoWeekDay, TruncDay,
 from django.utils import timezone
 
 from . import access, sources
-from .models import Finding, Incident, Observation, SourceProfile
+from .models import NO_VISIT, Finding, Incident, Observation, SourceProfile
 from .rules import SEVERITIES, lookup, title
 
 CACHE_SECONDS = 60
@@ -72,7 +72,7 @@ def _build(user, sites, range_, client, now):
     span = sources.RANGES[range_]
     since, before = now - span, now - span * 2
     unit = sources._bucket(range_)
-    seen = Observation.objects.filter(sensor__site_id__in=sites).exclude(provenance="detection")
+    seen = Observation.objects.filter(sensor__site_id__in=sites).exclude(NO_VISIT)
     current, previous = seen.filter(observed__gte=since), seen.filter(observed__gte=before, observed__lt=since)
     incidents = Incident.objects.filter(site_id__in=sites)
     opened_now = incidents.filter(opened__gte=since)
@@ -186,7 +186,7 @@ def _build(user, sites, range_, client, now):
 
 def campaigns(sites, since):
     """What reached two or more clients in the range: sources, and passwords (by keyed digest, never shown)."""
-    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since).exclude(provenance="detection")
+    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since).exclude(NO_VISIT)
     shared = (rows.values("peer").annotate(clients=Count("sensor__site__client_id", distinct=True), hits=Count("pk"))
               .filter(clients__gte=2).order_by("-clients", "-hits")[:TOP])
     found = sources.profiles(row["peer"] for row in shared)

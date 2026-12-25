@@ -48,6 +48,10 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - Every change of settings, roles, destinations, tokens and incidents is in the audit log.
 - An API token works without a second factor, so making one needs a second factor given in the last 15 minutes: a session somebody else got hold of is not enough to make lasting access.
 
+**Agents that connect to other machines.**
+- A [reach check](monitoring.md#check-reach) makes agents open connections inside your network, so a manager in the wrong hands must not become a port scanner there. The limits are in the agent, not in the manager: private addresses only, never itself, nothing sent, at most 256 connections in nine minutes, and the answer is only open or not. `"reach": false` in `agent.json` refuses it. What remains: a manager in the wrong hands can learn which of those ports answer.
+- An intruder who watches a machine during a check sees connections to the decoys' addresses. Run it when you change the network, not every hour.
+
 **Outbound connections (7).**
 - Only the worker processes (and the `tor` and `tunnel` services) have a route out. On Docker Compose the manager makes no outbound call at all: [decoy replies](llm-replies.md) go to the ai-worker over the internal `ai` network, with a key derived from the manager's secret key, and the ai-worker calls the self-hosted model. Without Compose, that call is the one the manager makes itself. Destination, AI and cloud URLs are checked against private and link-local ranges unless a profile allows them (`allow_private`), and HTTP only when `allow_http` says so; redirects are not followed.
 - Decoy replies use only a self-hosted model: what an intruder typed never goes to a hosted provider.

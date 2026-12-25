@@ -255,6 +255,11 @@ func (e *Engine) Reconcile(m *wire.Manifest, revision int) map[string]wire.State
 				states[id] = st
 			}
 		}
+		if st := states[id]; st.Ready && l.Protocol == HTTPSProtocol {
+			// It serves, but not with the certificate its owner meant.
+			_, st.Reason = ownCertificate(id)
+			states[id] = st
+		}
 	}
 	return states
 }
@@ -338,7 +343,7 @@ func intPtr(v int) *int { return &v }
 func (e *Engine) start(address string, p *plan) (*server, string) {
 	l := p.listener
 	proto, isProto := protocols[l.Protocol]
-	if l.Protocol != "http" && l.Protocol != "tcp" && !isProto {
+	if !isWeb(l.Protocol) && l.Protocol != "tcp" && !isProto {
 		return nil, reasonUnsupported
 	}
 	if l.Port == nil || *l.Port < 0 || *l.Port > 65535 || (*l.Port == 0 && !e.anyPort) {
@@ -511,6 +516,8 @@ func (e *Engine) handle(s *server, c net.Conn) {
 	switch p.listener.Protocol {
 	case "http":
 		serveHTTP(c, h)
+	case HTTPSProtocol:
+		serveHTTPS(c, h)
 	case "tcp":
 		if p.listener.Tarpit && tarpitTCP(c, h) {
 			return

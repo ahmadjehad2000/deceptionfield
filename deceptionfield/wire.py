@@ -13,9 +13,9 @@ from ipaddress import IPv4Address, IPv6Address
 from pydantic import AwareDatetime, Field, ValidationError, model_validator
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
-from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, IDENTITIES, IDENTITY_OS, LISTENERS_MAX, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
+from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, IDENTITIES, IDENTITY_OS, LISTENERS_MAX, REACH, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
                         SERVICE_PROTOCOLS, TARPIT, Batch, Contract, Name, RuntimeProfile, Short)
-from . import agentupdate, capture, config, deploykit, enrollment, persona, uploads
+from . import agentupdate, capture, config, deploykit, enrollment, persona, reach, uploads
 from . import packets as pcap
 from .models import Sensor, RuntimeRevision
 from .services import digest, ingest
@@ -147,6 +147,17 @@ class IdentityState(Contract):
     linux_host: str = Field(max_length=63)
 
 
+class ReachFound(Contract):
+    n: int = Field(ge=1)
+    outcome: Literal[reach.OUTCOMES]
+
+
+class ReachReport(Contract):
+    """How the connections a sync answer's `reach` asked for went; sent only when it asked."""
+    id: int = Field(ge=1)
+    results: list[ReachFound] = Field(max_length=reach.TARGETS_MAX)
+
+
 class Report(Contract):
     agent: AgentInfo | None = None
     runtime: RuntimeStatus | None = None
@@ -167,6 +178,7 @@ class Report(Contract):
     update: UpdateStatus | None = None
     # Who the manifest's identities, and with `per_address` the host's addresses, say they are.
     identities: list[IdentityState] | None = Field(default=None, max_length=64)
+    reach: ReachReport | None = None
     service: ServiceLimits | None = None  # How the agent's Linux service is confined; sent once the answer said so.
     # What the decoys drew from the persona seed (persona.py), for the console.
     persona: dict[Annotated[str, Field(pattern=r"^[a-z_]{1,16}$")], Annotated[str, Field(max_length=120)]] | None = Field(
@@ -270,7 +282,7 @@ def for_capabilities(manifest, capabilities):
     poison-watch listener goes only to an agent that names it too. HTTP and TCP listeners are left to the agent to
     refuse, as before; an SSH one never gets here for an agent that does not serve it (`compatible`)."""
     def served(row):
-        if row["protocol"] in (*SERVICE_PROTOCOLS, *HOST_PROTOCOLS) and row["protocol"] not in capabilities:
+        if row["protocol"] in ("https", *SERVICE_PROTOCOLS, *HOST_PROTOCOLS) and row["protocol"] not in capabilities:
             return False
         port = row.get("port")
         return port is None or port >= PRIVILEGED_PORT or PRIVILEGED_PORTS in capabilities
@@ -341,7 +353,9 @@ def wire(request, operation):
             return JsonResponse({"accepted": ingest(sensor, events)})
         if operation == "sync":
             report = Report.model_validate_json(request.body)
-            Sensor.objects.filter(pk=sensor.pk).update(report=report.model_dump(mode="json"),seen=timezone.now())
+            Sensor.objects.filter(pk=sensor.pk).update(report=report.model_dump(mode="json", exclude={"reach"}),seen=timezone.now())
+            if report.reach:
+                reach.take(sensor, report.reach, timezone.now())
             # A sensor whose endpoint items were placed once (or that serves nothing) skips this on the row it has.
             # Until then each file-decoy sync reads the client's plan, under no lock while there is nothing to add.
             if report.file_decoy and deploykit.endpoint_pending(sensor):
@@ -387,6 +401,9 @@ def wire(request, operation):
                                  "identities": True,  # The report may carry IdentityState.
                                  "uploads": True,  # Files written to the SMB decoy go to /wire/uploads/.
                                  "persona": persona.seed_for(sensor),  # Who its decoys say they are.
+                                 # The client's other decoys to try, while a check runs (reach.py).
+                                 **({"reach": asked} if report.agent and REACH in report.agent.capabilities
+                                    and (asked := reach.ask(sensor, timezone.now())) else {}),
                                  # Decoys may ask the self-hosted model for replies (replies.py).
                                  **({"replies": True} if _replies_on(sensor) else {}),
                                  # A newer bundled agent for this OS and architecture (agentupdate.py).

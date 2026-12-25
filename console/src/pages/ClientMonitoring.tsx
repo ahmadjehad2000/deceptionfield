@@ -3,6 +3,7 @@ import { useEffect, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import type { Client, ClientMonitoring as Monitoring, DecoyHealth, DeliveryHealth, SensorHealth, SurfaceHealth } from "../api/types";
 import { useSession } from "../session";
+import { ReachSection } from "./client/ReachSection";
 import { useLoad } from "../useLoad";
 import { ReportsSection } from "./client/Reports";
 import { Insights } from "./insights/Insights";
@@ -24,6 +25,9 @@ const dash = (value: string | null | undefined) => value || <span className="mut
 /** Rows in a state that counts towards attention are marked; the state badge still says which. */
 const mark = <S extends string>(state: S, attention: S[]) => (attention.includes(state) ? "attention" : undefined);
 
+/** When someone last touched a decoy. "Never" is the usual answer, and says nothing about whether anybody could. */
+const Touched = ({ at }: { at: string | null }) => (at ? <Time at={at} /> : <span className="muted">Never</span>);
+
 function Surfaces({ coverage, rows }: { coverage: number | null; rows: SurfaceHealth[] }) {
   return (
     <section>
@@ -35,13 +39,13 @@ function Surfaces({ coverage, rows }: { coverage: number | null; rows: SurfaceHe
           <span className="bar" aria-hidden="true">
             <span style={{ width: `${Math.max(0, Math.min(100, coverage))}%` }} />
           </span>
-          <span>{coverage}% of surfaces protected</span>
+          <span>{coverage}% of surfaces have working decoys</span>
         </p>
       )}
       {rows.length > 0 && (
         <Table label="Coverage">
           <thead>
-            <tr><th>Surface</th><th>State</th><th>Detail</th></tr>
+            <tr><th>Surface</th><th>State</th><th>Detail</th><th>Last touched</th></tr>
           </thead>
           <tbody>
             {rows.map((s) => (
@@ -49,6 +53,7 @@ function Surfaces({ coverage, rows }: { coverage: number | null; rows: SurfaceHe
                 <td>{surface(s.surface)}</td>
                 <td><StateBadge state={s.state} labels={SURFACE_LABEL} tones={SURFACE_TONE} /></td>
                 <td>{s.detail}</td>
+                <td className="fit">{s.state === "planned" ? "" : <Touched at={s.touched} />}</td>
               </tr>
             ))}
           </tbody>
@@ -94,7 +99,7 @@ function Decoys({ rows }: { rows: DecoyHealth[] }) {
       {rows.length ? (
         <Table label="Decoys">
           <thead>
-            <tr><th>Decoy</th><th>Kind</th><th>Sensor</th><th>State</th><th>Reason</th></tr>
+            <tr><th>Decoy</th><th>Kind</th><th>Sensor</th><th>State</th><th>Last touched</th><th>Reason</th></tr>
           </thead>
           <tbody>
             {rows.map((d) => (
@@ -103,6 +108,7 @@ function Decoys({ rows }: { rows: DecoyHealth[] }) {
                 <td>{KIND[d.kind]}</td>
                 <td>{d.sensor}</td>
                 <td><StateBadge state={d.state} labels={DECOY_LABEL} tones={DECOY_TONE} /></td>
+                <td className="fit"><Touched at={d.touched} /></td>
                 <td>{dash(d.reason)}</td>
               </tr>
             ))}
@@ -172,6 +178,7 @@ export function MonitoringView({ slug }: { slug: string }) {
         <Insights client={slug} />
       </section>
       <Surfaces coverage={m.coverage} rows={m.surfaces} />
+      <ReachSection slug={slug} />
       <Sensors rows={m.sensors} client={slug} />
       <Decoys rows={m.decoys} />
       <Deliveries rows={m.deliveries} />

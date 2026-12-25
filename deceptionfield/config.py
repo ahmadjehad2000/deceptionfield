@@ -175,6 +175,9 @@ KEYS: dict[str, Key] = {k.key: k for k in (
     Key("updates.url", "maintenance", "Where to look for new versions", "url", None, ("updates", "url"),
         help="For an install with no internet: a copy, on your own web server, of what "
              "api.github.com/repos/ahmadjehad2000/deceptionfield/releases answers. Empty asks GitHub", check=_url),
+    Key("reach.every_days", "maintenance", "Check reach every (days)", "int", 0, low=0, high=90,
+        help="Each client's agents try to open a connection to its other decoys, and send nothing, so you learn when "
+             "nobody can reach them any more; 0 never does. Your own firewall or IDS may notice"),
     Key("health.history_days", "maintenance", "Health history kept (days)", "int", 90, low=7, high=730),
     # Capture and research
     Key("capture.default", "capture", "What decoys keep", "choice", "research", ("capture", "default"),

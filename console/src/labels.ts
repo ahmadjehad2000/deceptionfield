@@ -36,7 +36,7 @@ export const DECOY_TONE: Record<DecoyState, Tone> = { ok: "ok", starting: "muted
 const SURFACE: Record<string, string> = { network: "Network", endpoint: "Endpoints", tokens: "Canary tokens", identity: "Identity", cloud: "Cloud", ai: "AI agents" };
 export const surface = (id: string) => SURFACE[id] ?? id;
 
-export const SURFACE_LABEL: Record<SurfaceState, string> = { protected: "Protected", degraded: "Degraded", unprotected: "Unprotected", planned: "Planned" };
+export const SURFACE_LABEL: Record<SurfaceState, string> = { protected: "Decoys up", degraded: "Decoys down", unprotected: "No decoys", planned: "Planned" };
 export const SURFACE_TONE: Record<SurfaceState, Tone> = { protected: "ok", degraded: "warn", unprotected: "fail", planned: "muted" };
 
 export const DELIVERY_LABEL: Record<DeliveryHealthState, string> = { ok: "OK", backlog: "Backlog", failing: "Failing", idle: "Idle" };

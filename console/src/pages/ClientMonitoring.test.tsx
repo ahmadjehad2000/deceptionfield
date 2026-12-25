@@ -52,7 +52,7 @@ test("each decoy shows the state the server gave it: drifted is drifted, unknown
   expect(rowOf("Decoys", "/payroll").getByText("OK")).toBeTruthy();
   expect(rowOf("Decoys", "vpn.txt").getByText(/sensor not reporting/)).toBeTruthy();
   expect(rowOf("Sensors", "laptop-7").getByText("Silent")).toBeTruthy();
-  expect(rowOf("Coverage", "Endpoints").getByText("Degraded")).toBeTruthy();
+  expect(rowOf("Coverage", "Endpoints").getByText("Decoys down")).toBeTruthy();
   const mail = rowOf("Delivery", "soc-mail");
   expect(mail.getByText("Failing")).toBeTruthy();
   expect(mail.getByText("refused")).toBeTruthy();

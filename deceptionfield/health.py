@@ -35,6 +35,7 @@ DELIVERY_ATTENTION = ("failing", "backlog")
 
 # wire.State (a listener): (ready, a reason given) -> decoy state.
 LISTENER_STATE = {(True, False): "ok", (True, True): "ok", (False, True): "failed", (False, False): "starting"}
+OWN_CERTIFICATE = "Own certificate: "  # A listener that serves, but not with its owner's files (listener/https.go).
 # wire.FileState.state (a decoy file) -> decoy state.
 FILE_STATE = {"present": "ok", "absent": "absent", "drifted": "drifted", "restoring": "restoring", "failed": "failed"}
 # Which decoys protect a surface that decoys can cover today.
@@ -221,7 +222,7 @@ def _fleet(clients):
                    .select_related("site").only("name", "retired", "seen", "report", "site__client").order_by("name")):
         sensors[sensor.site.client_id].append(sensor)
     for token in CanaryToken.objects.filter(site__client_id__in=slugs).annotate(
-            client_slug=F("site__client_id")).only("state", "kind"):
+            client_slug=F("site__client_id")).only("state", "kind", "last_hit"):
         tokens[token.client_slug].append(token)
     if any(tripwires.READER.get(token.kind) for rows in tokens.values() for token in rows):
         for connector in CloudConnector.objects.filter(client_id__in=slugs).only("client_id", "type", "state"):
@@ -340,21 +341,37 @@ def delivery_health(clients, now) -> dict:
     return result
 
 
+def _touched(surface, found, tokens):
+    """When anything that covers `surface` was last touched; None for never."""
+    if surface in SURFACE_DECOY:
+        times = [row["touched"] for row in found if row["kind"] == SURFACE_DECOY[surface]]
+    else:
+        kinds = {"tokens": tripwires.URL_KINDS, AI_SURFACE: tripwires.AI_KINDS}.get(
+            surface, [kind for kind, family in tripwires.FAMILY.items() if family == surface])
+        times = [token.last_hit for token in tokens if token.kind in kinds]
+    return max((at for at in times if at), default=None)
+
+
 def load(clients, now) -> dict:
     """{client slug: {coverage, surfaces, sensors, decoys, deliveries}}: everything derived for each client, in
-    seven queries for any number of clients."""
+    eight queries for any number of clients. Decoys and surfaces also say when they were last touched (touches.py)."""
+    from . import touches
     sensors, tokens, connectors = _fleet(clients)
     deliveries = delivery_health(clients, now)
+    touched = touches.latest([sensor for fleet in sensors.values() for sensor in fleet])
     result = {}
     for client in clients:
         fleet = sensors[client.slug]
         rows = surfaces(client, fleet, tokens[client.slug], now, connectors[client.slug])
+        found = [{**row, "touched": touched.get((row["sensor"], row["decoy"]))} for s in fleet for row in decoys(s, now)]
+        for row in rows:
+            row["touched"] = _touched(row["surface"], found, tokens[client.slug])
         result[client.slug] = {
             "coverage": coverage_score(client, rows),
             "surfaces": rows,
             "sensors": [{"name": s.name, "site": s.site_id, "mode": sensor_mode(s), "state": sensor_state(s, now),
                          "seen": s.seen, "version": _part(s.report, "agent").get("version")} for s in fleet],
-            "decoys": [row for s in fleet for row in decoys(s, now)],
+            "decoys": found,
             "deliveries": deliveries[client.slug],
         }
     return result
@@ -473,6 +490,8 @@ def agent_problems(sensor, now) -> list[dict]:
         listener_state, reason = _reported("listener", row)
         if listener_state == "failed":
             add("fail", "listener-failed", f"Decoy {name} is not serving: {reason}")
+        elif listener_state == "ok" and isinstance(row.get("reason"), str) and row["reason"].startswith(OWN_CERTIFICATE):
+            add("warn", "listener-certificate", f"Decoy {name} serves with a certificate the agent made. {row['reason'][:120]}")
     for name, row in sorted(_part(report, "files").items()):
         file_state, reason = _reported("file", row)
         if file_state == "failed":
@@ -521,14 +540,16 @@ def agent_problems(sensor, now) -> list[dict]:
 def status(sensor, now) -> dict:
     """Everything the Status tab shows of one sensor, from its last report."""
     report = sensor.report if isinstance(sensor.report, dict) else {}
-    reached = _part(report, "reached")
+    from . import touches
+    touched = touches.latest([sensor])  # The manager's own memory: the agent's ends with its process.
     listeners = []
     for name, row in sorted(_part(report, "listeners").items()):
         state, reason = _reported("listener", row)
         listeners.append({"id": name, "state": state, "reason": reason,
                           "port": row.get("port") if isinstance(row, dict) else None,
-                          "reached": _when(reached.get(name))})
-    files = [{"id": name, "state": _reported("file", row)[0], "reason": _reported("file", row)[1]}
+                          "reached": touched.get((sensor.name, name))})
+    files = [{"id": name, "state": _reported("file", row)[0], "reason": _reported("file", row)[1],
+              "reached": touched.get((sensor.name, name))}
              for name, row in sorted(_part(report, "files").items())]
     health = _part(report, "health")
     watch = _part(report, "watch")

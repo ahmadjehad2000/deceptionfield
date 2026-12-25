@@ -25,6 +25,7 @@ import (
 	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
+	"github.com/deceptionfield/deceptionfield/agent/internal/reach"
 	"github.com/deceptionfield/deceptionfield/agent/internal/spool"
 	"github.com/deceptionfield/deceptionfield/agent/internal/state"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -219,6 +220,15 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, started: time.Now(),
 		capture: slices.health, updates: updates, crumbs: crumbs.New(cfg.Dir, nil, crumbs.SystemRegistry())}
 	defer s.watcher.Close()
+	if cfg.Reach == nil || *cfg.Reach {
+		reachCtx, stopReach := context.WithCancel(ctx)
+		s.reach = reach.New()
+		defer func() {
+			stopReach()
+			s.reach.Wait()
+		}()
+		ctx = reachCtx
+	}
 	s.applyPersona(nil, credential) // until the manager sends its own
 	// The drift check runs on its own clock, so a failing manager does not
 	// delay it; it has stopped before run returns and the caller closes sp.
@@ -256,7 +266,8 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	failures := 0
 	for {
 		wait := l.interval
-		d, err := client.Sync(ctx, credential, s.report(sp))
+		report := s.report(sp)
+		d, err := client.Sync(ctx, credential, report)
 		switch {
 		case ctx.Err() != nil:
 			return nil
@@ -274,6 +285,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			// Not transient, but retrying is the only way to recover once the
 			// manager is upgraded; back off rather than exit and crash-loop.
 			log.Printf("agent: manager refused the report as outside its contract (%v); check agent and manager versions", err)
+			s.reach.Sent(report.Reach) // Not again: the rest of the report matters more.
 			s.plain()
 			failures++
 			wait = l.backoff(failures)
@@ -289,6 +301,9 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			}
 		default:
 			updates.synced()
+			s.reach.Sent(report.Reach)
+			s.reach.Ask(ctx, d.Reach)
+			d.Reach = nil // Not part of the plan that is kept.
 			s.reportUpdate = d.Updates
 			engine.SetDetail(d.Detail >= 1)
 			engine.SetCapture(d.Detail, d.Capture)
@@ -352,6 +367,7 @@ type surfaces struct {
 	engine  *listener.Engine
 	files   *filedecoy.Manager
 	watcher filedecoy.Watcher
+	reach   *reach.Checker // nil when agent.json switches it off
 
 	states map[string]wire.State
 	watch  wire.WatchState
@@ -479,6 +495,10 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	}
 	if s.reportPersona {
 		r.Persona = s.engine.Persona().Summary()
+	}
+	if s.reach != nil {
+		info.Capabilities = append(info.Capabilities, reach.Capability)
+		r.Reach = s.reach.Report()
 	}
 	if s.reportIdentities {
 		r.Identities = s.engine.Identities()

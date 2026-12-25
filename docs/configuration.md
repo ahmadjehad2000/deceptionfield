@@ -221,7 +221,7 @@ deceptionfield --config manager.toml plan workspace.yaml
 deceptionfield --config manager.toml apply workspace.yaml
 ```
 
-Listeners support `http`, `https`, `tcp`, `ssh` and the [protocol decoys](protocol-decoys.md). `compare-scenarios` and `test-exceptions` preview changes without applying them.
+Listeners support `http`, `https` (see [A web decoy over HTTPS](protocol-decoys.md#a-web-decoy-over-https)), `tcp`, `ssh` and the [protocol decoys](protocol-decoys.md). `compare-scenarios` and `test-exceptions` preview changes without applying them.
 
 ## First-run setup
 

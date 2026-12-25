@@ -247,8 +247,8 @@ def activity(client, start: datetime, end: datetime) -> dict:
     from django.db.models.functions import TruncDay
 
     from . import sources
-    from .models import Observation
-    rows = Observation.objects.filter(sensor__site__client=client, observed__gte=start, observed__lt=end).exclude(provenance="detection")
+    from .models import NO_VISIT, Observation
+    rows = Observation.objects.filter(sensor__site__client=client, observed__gte=start, observed__lt=end).exclude(NO_VISIT)
     days = dict(rows.annotate(day=TruncDay("observed")).values("day").annotate(n=Count("pk")).values_list("day", "n"))
     daily, at = [], start
     while at < end:

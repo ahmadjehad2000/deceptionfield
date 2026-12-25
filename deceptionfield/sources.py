@@ -16,7 +16,7 @@ from django.utils import timezone
 from . import access
 from . import credentials as credentials_module
 from .enrich.data import ATTRIBUTION
-from .models import Fetch, Finding, Incident, Observation, Sensor, Site, SourceProfile
+from .models import NO_VISIT, Fetch, Finding, Incident, Observation, Sensor, Site, SourceProfile
 from .health import owners
 from .rules import lookup, rank, title
 from . import config
@@ -132,7 +132,7 @@ def listing(user, range_="7d", client=None, country=None, asn=None, listed=None,
     now = now or timezone.now()
     since = _since(range_, now)
     sites = visible_sites(user, client)
-    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since).exclude(provenance="detection")
+    rows = Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since).exclude(NO_VISIT)
     rows = _profiled(rows, country, asn, listed, category)
     if q:
         rows = rows.annotate(address=_host(F("peer"))).filter(address__startswith=q.strip())
@@ -154,7 +154,7 @@ def listing(user, range_="7d", client=None, country=None, asn=None, listed=None,
             severities[source] = severity
     unit = _bucket(range_)
     sparks = {}
-    for peer, at, n in (Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since, peer__in=peers).exclude(provenance="detection")
+    for peer, at, n in (Observation.objects.filter(sensor__site_id__in=sites, observed__gte=since, peer__in=peers).exclude(NO_VISIT)
                         .annotate(at=_trunc(range_)).values("peer", "at").annotate(n=Count("pk"))
                         .values_list("peer", "at", "n")):
         sparks.setdefault(peer, []).append((at, n))
@@ -171,7 +171,7 @@ def detail(user, address, range_="30d", now=None):
     if ip is None:
         return None
     sites = visible_sites(user)
-    seen = Observation.objects.filter(sensor__site_id__in=sites, peer=ip).exclude(provenance="detection")
+    seen = Observation.objects.filter(sensor__site_id__in=sites, peer=ip).exclude(NO_VISIT)
     incidents = list(Incident.objects.filter(site_id__in=sites, source_kind="peer", source=ip)
                      .select_related("client").order_by("-last_seen")[:LIST_MAX])
     totals = seen.aggregate(hits=Count("pk"), first_seen=Min("observed"), last_seen=Max("observed"))
@@ -257,7 +257,7 @@ def _protocols(sensors):
 def related(sites, ip, digests, tool_fps, asn):
     """Other sources that share something with `ip` at the same sites: a password (by keyed digest), a client
     tool fingerprint, a /24 (IPv4) or /48 (IPv6) network, or an autonomous system."""
-    others = Observation.objects.filter(sensor__site_id__in=sites).exclude(peer=ip).exclude(provenance="detection")
+    others = Observation.objects.filter(sensor__site_id__in=sites).exclude(peer=ip).exclude(NO_VISIT)
 
     def top(rows, why):
         return [{"ip": peer, "why": why, "hits": n} for peer, n in

@@ -63,6 +63,14 @@ def test_problems_from_a_report_worst_first(tenants):
     assert health.clock_skew(sensor) == 420
 
 
+def test_a_certificate_that_cannot_be_used_is_told_and_the_decoy_stays_up(tenants):
+    sensor = sensor_with(tenants.sensors["a1"], report(health=block(), listeners={"web": {
+        "ready": True, "actual": 1, "port": 443, "reason": "Own certificate: it has expired"}}))
+    assert health.agent_problems(sensor, NOW) == [{"level": "warn", "code": "listener-certificate", "text":
+                                                   "Decoy web serves with a certificate the agent made. Own certificate: it has expired"}]
+    assert health.decoys(sensor, NOW)[0]["state"] == "ok"
+
+
 def test_a_silent_agent_reports_only_its_silence(tenants):
     sensor = sensor_with(tenants.sensors["a1"], report(health=block(disk_free_bytes=1)), seen=NOW - timedelta(hours=1))
     assert [p["code"] for p in health.agent_problems(sensor, NOW)] == ["silent"]

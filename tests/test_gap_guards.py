@@ -609,3 +609,25 @@ def test_mssp_030_a_bait_secret_and_bucket_are_found_by_what_was_read():
     entry = {"serviceName": "secretmanager.googleapis.com", "methodName": "x.AccessSecretVersion",
              "resourceName": "projects/1/secrets/db-2/versions/1"}
     assert gcp._bait(entry, "acme-1") == ("gcp_secret", "acme-1/db-2")
+
+
+def test_mssp_029_reach_is_known_and_an_agent_is_no_port_scanner():
+    from ipaddress import ip_address
+    from pathlib import Path
+    from deceptionfield import reach
+    from deceptionfield.models import DecoyTouch
+    root = Path(__file__).parents[1]
+    assert DecoyTouch._meta.get_field("last") and "Protected" not in (root / "console/src/labels.ts").read_text(encoding="utf-8")
+    for address in ("8.8.8.8", "127.0.0.1", "169.254.169.254", "fe80::1", "100.64.0.1"):
+        assert not reach._private(ip_address(address))
+    agent = (root / "agent/internal/reach/reach.go").read_text(encoding="utf-8")
+    assert "IsPrivate()" in agent and "maxTargets = 256" in agent
+
+
+def test_mssp_031_the_agent_serves_https_and_an_older_one_is_not_sent_it():
+    from deceptionfield import health
+    from deceptionfield.wire import for_capabilities
+    manifest = {"listeners": [{"id": "web", "protocol": "https", "port": 8443, "tarpit": True}], "placements": []}
+    assert for_capabilities(manifest, {"http", "tarpit"})["listeners"] == []
+    assert for_capabilities(manifest, {"https", "tarpit"}) == manifest
+    assert health.LISTENER_STATE[True, True] == "ok"  # A certificate that cannot be used never takes the decoy down.

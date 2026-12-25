@@ -12,7 +12,7 @@ from django.db import transaction
 
 from . import audit, breadcrumbs, onboarding, services, tenancy
 from . import config as install
-from .models import Finding, Observation, Organization, Sensor, Site
+from .models import NO_VISIT, Finding, Observation, Organization, Sensor, Site
 
 PORT = 18721
 IMAGE = "ghcr.io/ahmadjehad2000/deceptionfield:0.2.4"
@@ -309,7 +309,8 @@ def trip_test(client, since):
 
     Retired sensors never count: the synthetic canary-token sensors and legacy-import sensors are retired, and a
     canary hit or an imported record is not a trip of the deployed sensor."""
-    seen = Observation.objects.filter(sensor__site__client=client, sensor__retired=False, ingested__gte=since).order_by("ingested", "pk").first()
+    seen = Observation.objects.filter(sensor__site__client=client, sensor__retired=False, ingested__gte=since).exclude(
+        NO_VISIT).order_by("ingested", "pk").first()
     if seen is None:
         return {"status": "waiting", "sensor": None, "observed": None, "finding_id": None}
     return {"status": "passed", "sensor": seen.sensor_id, "observed": seen.observed,

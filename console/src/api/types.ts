@@ -86,6 +86,23 @@ export type AgentUpdates = { on: boolean; everywhere: boolean; bundled: string |
 /** GET and PUT /clients/{slug}/reports/email: who gets the monthly report, and the destination it goes through. */
 export type ReportMail = { recipients: string[]; destination: string | null };
 
+export type ReachOutcome = "refused" | "timeout" | "unreachable" | "blocked" | "error" | "no answer";
+/** Whether a client's machines can reach its decoys: GET and POST /clients/{slug}/reach. */
+export interface Reach {
+  /** There is an agent that can try, and a decoy elsewhere to be tried. */
+  ready: boolean;
+  agents: number;
+  /** Agents that cannot try. */
+  without: string[];
+  decoys: number;
+  unchecked: { sensor: string; decoy: string; why: string }[];
+  again: string | null;
+  last: {
+    id: number; at: string; made_by: string; running: boolean;
+    sources: { sensor: string; asked: number; reached: number; waiting: number; failed: { sensor: string; decoy: string; address: string; port: number; outcome: ReachOutcome }[] }[];
+  } | null;
+}
+
 /** A client's site and how full it is: GET /clients/{slug}/sites. */
 export interface Site {
   name: string;
@@ -103,7 +120,7 @@ export interface Site {
 
 /** One change of a health subject's state: GET /clients/{slug}/health-history. */
 export type HealthEvent = {
-  kind: "sensor" | "listener" | "capture" | "delivery" | "room";
+  kind: "sensor" | "listener" | "capture" | "delivery" | "room" | "reach";
   subject: string; site: string; state: string; previous: string; text: string; at: string;
   notified: string | null; bad: boolean;
 };
@@ -838,6 +855,7 @@ export interface SurfaceHealth {
   surface: string;
   state: SurfaceState;
   detail: string;
+  touched: string | null;
 }
 
 export interface SensorHealth {
@@ -855,6 +873,7 @@ export interface DecoyHealth {
   kind: "listener" | "file";
   state: DecoyState;
   reason: string;
+  touched: string | null;
 }
 
 export interface DeliveryHealth {
@@ -973,7 +992,7 @@ export type SensorStatus = {
   sensor: SensorOut; state: "healthy" | "stale" | "silent" | "never" | "retired"; seen: string | null; agent: AgentInfo | null;
   health: AgentHealth | null; clock_skew_s: number | null;
   listeners: { id: string; state: string; reason: string; port: number | null; reached: string | null }[];
-  files: { id: string; state: string; reason: string }[]; watch: { state: string | null; reason: string } | null;
+  files: { id: string; state: string; reason: string; reached: string | null }[]; watch: { state: string | null; reason: string } | null;
   backlog: number | null; oldest_pending: string | null; loss: { count: number; first: string; last: string } | null;
   problems: AgentProblem[];
   update?: UpdateStatus | null;

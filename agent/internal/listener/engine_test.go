@@ -572,7 +572,7 @@ func TestUnsupportedProtocolNotServed(t *testing.T) {
 	t.Cleanup(e.Close)
 	m := manifest()
 	m.Listeners = append(m.Listeners,
-		wire.Listener{ID: "tls", Protocol: "https", Port: intPtr(0)},
+		wire.Listener{ID: "tls", Protocol: "gemini", Port: intPtr(0)},
 		wire.Listener{ID: "odd", Protocol: "gopher", Port: intPtr(0)})
 	states := e.Reconcile(m, 1)
 	for _, id := range []string{"tls", "odd"} {

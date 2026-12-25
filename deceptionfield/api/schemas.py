@@ -505,6 +505,7 @@ class StatusFileOut(Schema):
     id: str
     state: str
     reason: str
+    reached: datetime | None  # When it was last opened or changed.
 
 
 class StatusWatchOut(Schema):
@@ -1143,6 +1144,7 @@ class SurfaceHealth(Schema):
     surface: str  # network, endpoint, tokens, or a surface of the profile that decoys cannot cover yet.
     state: Literal[SURFACE_STATES]
     detail: str
+    touched: datetime | None  # When anything that covers it was last touched; null for never.
 
 
 class SensorHealth(Schema):
@@ -1160,6 +1162,7 @@ class DecoyHealth(Schema):
     kind: Literal["listener", "file"]
     state: Literal[DECOY_STATES]
     reason: str  # Why it failed; "" in every other state.
+    touched: datetime | None  # When someone last touched it; null for never.
 
 
 class DeliveryHealth(Schema):
@@ -1173,6 +1176,46 @@ class DeliveryHealth(Schema):
     rejected_24h: int
     oldest_pending: datetime | None
     last_probe: str | None  # The fixed sentence of the last completed test; null when never tested.
+
+
+class ReachFailed(Schema):
+    sensor: str
+    decoy: str
+    address: str
+    port: int
+    outcome: Literal["refused", "timeout", "unreachable", "blocked", "error", "no answer"]
+
+
+class ReachSource(Schema):
+    sensor: str  # The agent that tried.
+    asked: int
+    reached: int
+    waiting: int  # Still to come; 0 once the check is over.
+    failed: list[ReachFailed]
+
+
+class ReachLast(Schema):
+    id: int
+    at: datetime
+    made_by: str  # An account, or `schedule`.
+    running: bool
+    sources: list[ReachSource]
+
+
+class ReachUnchecked(Schema):
+    sensor: str
+    decoy: str
+    why: str
+
+
+class ReachOut(Schema):
+    ready: bool  # Whether there is an agent that can try and a decoy elsewhere to be tried.
+    agents: int  # Agents that can try.
+    without: list[str]  # Agents that cannot: older than 0.2.5, or switched off on their machine.
+    decoys: int  # Decoys that can be tried.
+    unchecked: list[ReachUnchecked]  # Those that cannot, and why.
+    again: datetime | None  # When the next check may start; null for now.
+    last: ReachLast | None
 
 
 class ClientMonitoringOut(Schema):
@@ -1247,7 +1290,7 @@ class ReportMailOut(Schema):
 
 
 class HealthEventOut(Schema):
-    kind: Literal["sensor", "listener", "capture", "delivery", "room"]
+    kind: Literal["sensor", "listener", "capture", "delivery", "room", "reach"]
     subject: str  # A sensor; sensor/listener; scope:destination; a site.
     site: str
     state: str

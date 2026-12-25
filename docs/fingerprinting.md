@@ -72,7 +72,7 @@ An install from before 0.2.4 has no `cowrie.env` until you write it: `sh "$DF_HO
 
 ## Tarpits
 
-A `tcp` or `http` listener with `tarpit: true` holds a connection instead of answering it, to cost a scanner time:
+A `tcp`, `http` or `https` listener with `tarpit: true` holds a connection instead of answering it, to cost a scanner time:
 
 ```yaml
 listeners:

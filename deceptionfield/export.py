@@ -283,10 +283,11 @@ def work():
 def minute(now):
     """What the delivery worker does once a minute beside delivering. None of it calls a provider: reports that
     may have an AI narrative are left to the AI worker (reports.tick)."""
-    from . import packets, reports, research, room, usage
+    from . import packets, reach, reports, research, room, usage
     from .sampling import sample
     sample()
     research.purge(now)  # Research cleartext and sessions past their retention.
+    reach.tick(now)  # Agents try each other's decoys, where that is asked for.
     room.daily(now)  # What sites keep for a number of days only.
     packets.purge(now)  # Packet captures past [capture] pcap_retention_days.
     usage.roll(now)  # Before the reports, so last month's last day is closed on the 1st.

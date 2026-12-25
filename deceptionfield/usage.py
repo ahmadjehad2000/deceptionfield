@@ -82,14 +82,14 @@ def measure(days) -> dict:
     from django.db.models.functions import TruncDate
 
     from .health import _part
-    from .models import CanaryToken, Observation, Sensor
+    from .models import NO_VISIT, CanaryToken, Observation, Sensor
 
     counts = {(row.client_id, row.day): dict.fromkeys(MEASURES, 0) for row in days}
     if not counts:
         return counts
     slugs = sorted({slug for slug, _ in counts})
     start, end = _span(min(day for _, day in counts))[0], _span(max(day for _, day in counts))[1]
-    accepted = (Observation.objects.filter(sensor__site__client_id__in=slugs, ingested__gte=start, ingested__lt=end).exclude(provenance="detection")
+    accepted = (Observation.objects.filter(sensor__site__client_id__in=slugs, ingested__gte=start, ingested__lt=end).exclude(NO_VISIT)
                 .annotate(day=TruncDate("ingested", tzinfo=tz.utc)).order_by()
                 .values_list("sensor__site__client_id", "day").annotate(n=Count("pk")))
     for slug, day, n in accepted:

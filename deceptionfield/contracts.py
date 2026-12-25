@@ -57,6 +57,7 @@ REGISTRY_EDITS = ("putty", "winscp")
 PROFILE_EDIT, PROFILE_REGISTRY = "profile-edit", "profile-registry"
 # What one agent may serve: a deception server can stand in for a whole subnet. The agent's report has one entry each.
 LISTENERS_MAX, IDENTITIES_MAX = 128, 64
+REACH = "reach-check"  # The agent tries the decoys a sync answer's `reach` names (reach.py).
 IDENTITY_OS = "identity-os"  # The agent honours an identity's `os`.
 # The systems an identity can be, as the agent knows them (persona.go: distros, windowsServers).
 SYSTEMS = ("ubuntu-22.04", "ubuntu-24.04", "debian-12", "rocky-9", "windows-2016", "windows-2019", "windows-2022")
@@ -128,7 +129,7 @@ class Contract(BaseModel):
 
 
 TARPIT = "tarpit"  # The capability of an agent that holds tarpit connections.
-TARPIT_PROTOCOLS = ("tcp", "http")
+TARPIT_PROTOCOLS = ("tcp", "http", "https")
 
 
 class Listener(Contract):
@@ -156,7 +157,7 @@ class Listener(Contract):
                 or len({name.casefold() for name in self.names}) != len(self.names):
             raise ValueError("a poison-watch listener, and only it, lists its bait names, each once")
         if self.tarpit and self.protocol not in TARPIT_PROTOCOLS:
-            raise ValueError("only a tcp or http listener can be a tarpit")
+            raise ValueError("only a tcp, http or https listener can be a tarpit")
         if self.listen_on and self.protocol in PORTLESS or len(set(self.listen_on)) != len(self.listen_on):
             raise ValueError("only a listener with a port names the addresses it is served on, each once")
         return self

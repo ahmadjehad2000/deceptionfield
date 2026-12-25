@@ -67,6 +67,26 @@ From 0.2.4 an agent serves an SSH decoy itself (`{"id": "ssh", "protocol": "ssh"
 - **What a specialist can tell:** three things that recent OpenSSH offers by default are missing: the post-quantum exchange, the ChaCha20 cipher and the UMAC codes. It reads as an sshd whose administrator limited its algorithms. `nmap`, `hydra` and OpenSSH itself take it for the real one.
 - **The host's own sshd** has port 22 on most Linux hosts. Serve the decoy on addresses the real one does not use (`listen_on`, with `ListenAddress` in `sshd_config`), on a [decoy host's address](decoy-hosts.md), or on another port that the breadcrumb names.
 
+### A web decoy over HTTPS
+
+From 0.2.5 an agent serves the web decoy over HTTPS too: `{"id": "portal", "protocol": "https", "port": 443}` in the plan, with the same pages, evidence and alerts as `http`. An older agent is not sent it. A page belongs to one listener; to have it on both ports, place it twice, once for each.
+
+- **The certificate** is the agent's own, made once for each persona: it carries the server's name (`host.domain.local`), looks some months old, lasts two years and stays the same after a restart. It is self-signed, as on many internal servers, so a browser warns as it would there. It speaks TLS 1.2 and 1.3.
+- **Your own certificate**, for a decoy with a real name: put `LISTENER.crt` (the certificate, then its chain) and `LISTENER.key`, both PEM, in `tls/own/` in the agent's state folder (`/etc/deceptionfield-agent/tls/own/portal.crt` on Linux), readable by its owner only. The private key never goes through the manager. The agent looks at the files every ten seconds, so a renewal needs no restart. For certbot, a deploy hook does it:
+
+  ```sh
+  #!/bin/sh
+  # /etc/letsencrypt/renewal-hooks/deploy/decoy.sh
+  install -d -m 700 /etc/deceptionfield-agent/tls/own
+  install -m 600 "$RENEWED_LINEAGE/fullchain.pem" /etc/deceptionfield-agent/tls/own/portal.crt
+  install -m 600 "$RENEWED_LINEAGE/privkey.pem" /etc/deceptionfield-agent/tls/own/portal.key
+  ```
+
+- **Files that don't work** (one missing, expired, not a pair) never take the decoy down: it serves with the agent's certificate, and the agent's Status tab says what is wrong.
+- A public certificate is listed in the public Certificate Transparency logs within minutes, and robots read those: the name gets visits at once. That is useful for an internet decoy, and a reason not to use a name that says what it is.
+- **What is no hit**: a connection without a request, a TLS handshake that nothing follows, or plain HTTP on this port, as with `http`.
+- **What a specialist can tell**: the TLS answers are Go's, not nginx's or IIS's. A scanner that fingerprints TLS servers (JARM) sees the difference; a browser does not. The web decoy's answers name no product, so `nmap -sV` shows the certificate and calls the service `ssl/unknown`.
+
 ## Ports
 
 A plan may use any port from 1. A port below 1024 goes only to an agent that says it can bind one (`privileged-ports`: the agent as root on Linux, and on Windows and macOS any agent). An older agent is sent only the decoys it says it serves; the manager leaves the others out of its plan, and its health shows the listener as not supported.
@@ -105,4 +125,4 @@ Each decoy writes a fingerprint of how the client spoke (`tool_fingerprint`: 16 
 
 `nmap -sV` identifies the decoys as the services they claim to be: the SMB decoy negotiates SMB 3.0.2, the LDAP decoy answers a rootDSE as a domain controller, the MySQL decoy greets with its persona's MySQL version, the Redis decoy refuses as Redis does. A scan that only connects raises nothing; a probe that sends data raises `decoy-service-data`.
 
-Each sensor's decoys claim their own OS, versions and names (their persona), so no two deployments answer alike, and `tarpit: true` holds a tcp or http listener's connections instead: see [Fingerprint resistance](fingerprinting.md).
+Each sensor's decoys claim their own OS, versions and names (their persona), so no two deployments answer alike, and `tarpit: true` holds a tcp, http or https listener's connections instead: see [Fingerprint resistance](fingerprinting.md).

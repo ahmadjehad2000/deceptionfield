@@ -226,3 +226,7 @@ header nav a.group::before { content: ""; position: absolute; inset-inline-start
 .page .check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0 1rem; }
 .page .keep { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; }
 .page .keep input { width: 7rem; }
+.page .reach { margin: 0.5rem 0 0; }
+.page ul.reach { padding-left: 1.1rem; }
+.page .reach p { margin: 0; }
+.page .reach li { margin: 0.15rem 0; overflow-wrap: anywhere; }

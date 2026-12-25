@@ -329,6 +329,46 @@ class SensorUsage(models.Model):
     retained = models.PositiveBigIntegerField()
 
 
+# Observations that are nobody's visit: a detection's own record of others, and an agent's reach check (reach.py). What
+# counts hits, sources or the first hit leaves them out.
+REACH_CHECK = "reach check "
+NO_VISIT = models.Q(provenance="detection") | models.Q(exception__startswith=REACH_CHECK)
+
+
+class ReachCheck(models.Model):
+    """One time a client's agents tried each other's decoys (reach.py)."""
+    client = models.ForeignKey(Client, on_delete=models.CASCADE)
+    made_by = models.CharField(max_length=150)
+    created = models.DateTimeField()
+    expires = models.DateTimeField()
+
+
+class ReachResult(models.Model):
+    """One connection one agent was asked for: "" until it says how it went, then one of reach.OUTCOMES."""
+    check_run = models.ForeignKey(ReachCheck, on_delete=models.CASCADE, related_name="results")
+    source = models.ForeignKey(Sensor, on_delete=models.CASCADE, related_name="+")
+    target = models.ForeignKey(Sensor, on_delete=models.CASCADE, related_name="+")
+    decoy = models.SlugField()
+    address = models.GenericIPAddressField()
+    port = models.PositiveIntegerField()
+    outcome = models.CharField(max_length=11, blank=True, default="")
+    at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["target", "decoy"], name="df_reach_target")]
+
+
+class DecoyTouch(models.Model):
+    """When a sensor's decoy was last touched, and from where (touches.py). It outlives the observations."""
+    sensor = models.ForeignKey(Sensor, on_delete=models.CASCADE)
+    decoy = models.SlugField()  # A listener's id, or a decoy file's placement.
+    last = models.DateTimeField()
+    peer = models.GenericIPAddressField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["sensor", "decoy"], name="decoytouch_one_per_decoy")]
+
+
 class Forgotten(models.Model):
     """How many observations of one severity a full site forgot on one day to make room for new ones (room.make); ""
     is an observation that raised no finding."""
@@ -384,7 +424,7 @@ class HealthEvent(models.Model):
         indexes = [models.Index(fields=["client", "kind", "subject", "-at"], name="healthevent_latest"),
                    models.Index(fields=["client", "-at"], name="healthevent_client_at")]
         constraints = [models.CheckConstraint(condition=models.Q(kind__in=("sensor", "listener", "capture",
-                                                                            "delivery", "room")), name="healthevent_kind")]
+                                                                            "delivery", "room", "reach")), name="healthevent_kind")]
 
 
 class ClientReport(models.Model):

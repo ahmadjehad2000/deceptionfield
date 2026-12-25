@@ -64,9 +64,10 @@ def test_archive_client(tenants):
 
 def test_sites(tenants):
     http = login(tenants.users["admin_a"])
-    assert http.get(f"{API}/clients/a/sites").json() == [{"name": "a1", "client": "a"}, {"name": "a2", "client": "a"}]
+    rows = http.get(f"{API}/clients/a/sites").json()
+    assert [(row["name"], row["client"], row["state"]) for row in rows] == [("a1", "a", "ok"), ("a2", "a", "ok")]
     r = post(http, f"{API}/clients/a/sites", {"slug": "a3"})
-    assert r.status_code == 201 and r.json() == {"name": "a3", "client": "a"}
+    assert r.status_code == 201 and (r.json()["name"], r.json()["client"]) == ("a3", "a")
     assert Site.objects.get(pk="a3").client_id == "a"
     assert AuditEvent.objects.filter(action="site.create", target_id="a3", actor="admin_a").count() == 1
 

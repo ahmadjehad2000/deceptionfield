@@ -122,7 +122,7 @@ function Status({ status }: { status: SensorStatus }) {
           <p className="muted">None in its last report.</p>
         ) : (
           <Table label="Decoys">
-            <thead><tr><th>Decoy</th><th>Kind</th><th className="num">Port</th><th>State</th><th>Last reached</th></tr></thead>
+            <thead><tr><th>Decoy</th><th>Kind</th><th className="num">Port</th><th>State</th><th>Last touched</th></tr></thead>
             <tbody>
               {status.listeners.map((l) => (
                 <tr key={`l-${l.id}`}>
@@ -135,7 +135,7 @@ function Status({ status }: { status: SensorStatus }) {
                 <tr key={`f-${f.id}`}>
                   <td className="mono">{f.id}</td><td>File</td><td />
                   <td><Badge tone={DECOY_TONE[f.state] ?? "muted"}>{f.state === "ok" ? "Placed" : f.state}</Badge>{f.reason && <span className="small fail"> {f.reason}</span>}</td>
-                  <td />
+                  <td>{f.reached ? <Time at={f.reached} /> : <span className="muted">Never</span>}</td>
                 </tr>
               ))}
             </tbody>
