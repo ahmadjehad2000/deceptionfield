@@ -7,11 +7,11 @@ from django.http import Http404
 from django.utils import timezone
 from ninja import Query, Router
 
-from .. import access, agentupdate, config, health, room, tenancy
+from .. import access, agentupdate, config, elsewhere, health, room, tenancy
 from ..ai import config as ai_config
 from ..models import Client, ClientMembership, Finding, Incident, Organization, Site
 from .common import forbid, service_errors
-from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, LlmRepliesIn, LlmRepliesOut, PersonaIn, PersonaOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteKeepIn, SiteOut
+from .schemas import AgentUpdatesIn, AgentUpdatesOut, AnyBaitIn, AnyBaitOut, ClientAi, LlmRepliesIn, LlmRepliesOut, PersonaIn, PersonaOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteKeepIn, SiteOut
 
 router = Router(tags=["clients"])
 PASSED = ("Test delivered", "Test written")  # channels.probe's sentences for a test that got through.
@@ -158,6 +158,27 @@ def set_client_ai(request, slug: str, body: ClientAi):
 def _agent_updates(client):
     return {"on": client.agent_updates, "everywhere": bool(config.value("agents.auto_update")),
             "bundled": agentupdate.bundled()}
+
+
+@router.get("/{slug}/any-bait", response=AnyBaitOut)
+def get_any_bait(request, slug: str):
+    """Whether this client's decoys recognise the passwords planted at every client. MSSP roles only: it speaks of
+    the others."""
+    client = _client(request.auth, slug)
+    if access.org_role(request.auth) is None:
+        forbid()
+    return elsewhere.status(client)
+
+
+@router.put("/{slug}/any-bait", response=AnyBaitOut)
+def set_any_bait(request, slug: str, body: AnyBaitIn):
+    """Turn that on or off. MSSP admin only. A password used here then opens an incident here, which says only that it
+    was planted at another client, and one at the client it was stolen from."""
+    _client(request.auth, slug)
+    if not access.is_org_admin(request.auth):
+        forbid()
+    with service_errors():
+        return elsewhere.status(elsewhere.switch(request.auth, slug, body.on))
 
 
 @router.get("/{slug}/llm-replies", response=LlmRepliesOut)

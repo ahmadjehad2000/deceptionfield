@@ -52,6 +52,8 @@ class Client(models.Model):
     # Whether this client's agents follow the manager's version (agentupdate.py); off pauses updates.
     agent_updates = models.BooleanField(default=True)
     llm_replies = models.BooleanField(default=True)  # Decoys may answer with the self-hosted model (replies.py).
+    # Its decoys recognise the passwords planted at every client, not only its own (elsewhere.py).
+    any_bait = models.BooleanField(default=False)
     # Seeds the persona of each of the client's sensors (persona.py); a reroll replaces it.
     persona_seed = models.CharField(max_length=16, default=_persona_seed)
     # The NetBIOS domain its decoys claim; empty derives one from the name.
@@ -327,6 +329,22 @@ class SensorUsage(models.Model):
     """PostgreSQL maintains the retained count for all observation writers."""
     sensor = models.OneToOneField(Sensor, primary_key=True, on_delete=models.CASCADE)
     retained = models.PositiveBigIntegerField()
+
+
+class Elsewhere(models.Model):
+    """A password planted at `owner` that was used at another client (elsewhere.py): the sign-in there, and the
+    observation raised for the owner once it was told."""
+    used = models.OneToOneField("Observation", null=True, on_delete=models.SET_NULL, related_name="+")
+    planted = models.ForeignKey("Observation", null=True, on_delete=models.SET_NULL, related_name="+")
+    owner = models.ForeignKey(Client, on_delete=models.CASCADE, related_name="+")
+    label = models.CharField(max_length=160)
+    source = models.GenericIPAddressField()
+    at = models.DateTimeField()
+    told = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["id"], condition=models.Q(told__isnull=True), name="df_elsewhere_owed"),
+                   models.Index(fields=["owner", "label", "source"], name="df_elsewhere_fold")]
 
 
 # Observations that are nobody's visit: a detection's own record of others, and an agent's reach check (reach.py). What

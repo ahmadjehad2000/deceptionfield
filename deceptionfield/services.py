@@ -257,29 +257,47 @@ def capture_cipher():
 def honey_passwords(client_id):
     """(password, label) of the passwords planted for a client: honey identities' and breadcrumbs'. A sign-in
     with one of them is matched (credentials.store)."""
+    client = Client.objects.filter(pk=client_id).first()
+    return [(secret, label) for secret, label, _ in (planted_passwords(client) if client else ())]
+
+
+def planted_passwords(client):
+    """(password, label, the user name planted with it or "") of every password planted for a client."""
     from . import breadcrumbs, onboarding
     from .models import CanaryToken
     out = []
-    for token in CanaryToken.objects.filter(site__client_id=client_id, kind__in=("entra_user", "ad_user", "gcp_secret")).only(
-            "pk", "kind", "lure"):
+    for token in CanaryToken.objects.filter(site__client=client, kind__in=("entra_user", "ad_user", "gcp_secret")).only(
+            "pk", "kind", "lure", "match"):
         if (token.lure or {}).get("password"):
-            out.append((token.lure["password"], f"honey:{token.kind}:{token.pk}"))
-    client = Client.objects.filter(pk=client_id).first()
-    items = [row for row in (onboarding.plan_for(client) if client else []) if breadcrumbs.is_breadcrumb(row)]
+            out.append((token.lure["password"], f"honey:{token.kind}:{token.pk}",
+                        "" if token.kind == "gcp_secret" else token.match))
+    items = [row for row in onboarding.plan_for(client) if breadcrumbs.is_breadcrumb(row)]
     if items:  # Every host a breadcrumb may be on: the client's agents that place the plan's files.
-        hosts = Sensor.objects.filter(site__client_id=client_id, endpoint_placement="placed").values_list("pk", flat=True)
-        out += breadcrumbs.honey(client_id, items, list(hosts))
+        hosts = Sensor.objects.filter(site__client=client, endpoint_placement="placed").values_list("pk", flat=True)
+        users = {row["id"]: row["breadcrumb"].get("user", "") for row in items}
+        out += [(secret, label, users[breadcrumbs.located(label)[0]])
+                for secret, label in breadcrumbs.honey(client.pk, items, list(hosts))]
     return out
 
 
-def stored_detail(sensor, detail):
+def stored_detail(sensor, detail, elsewhere=None):
     """An event's detail as the observation keeps it: the credential handled by credentials.store under the
-    sensor's capture level, the rest scrubbed."""
+    sensor's capture level, the rest scrubbed. `elsewhere` is called with the owner of a password planted at another
+    client, where this one's decoys look for those (elsewhere.py)."""
     if detail is None:
         return None
     stored = detail.stored()
     honey = honey_passwords(sensor.site.client_id) if stored.get("credential") else ()
-    return credentials.store(stored, digest_key(), capture_cipher(), sensor.capture_level, honey)
+    found = None
+    if elsewhere and stored.get("credential") and sensor.site.client.any_bait:
+        from . import elsewhere as other
+        # Before store, which takes the password away; a password of its own client's goes first.
+        found = None if credentials._matches(stored["credential"], honey) else other.find(sensor.site.client_id, stored["credential"])
+    stored = credentials.store(stored, digest_key(), capture_cipher(), sensor.capture_level, honey)
+    if found:
+        stored["credential"]["match"] = other.MATCH
+        elsewhere(found)
+    return stored
 
 
 SPRAY_USERS, SPRAY_CLIENTS, SPRAY_WINDOW_HOURS = 5, 3, 24
@@ -325,11 +343,13 @@ def titled(rule, obs) -> str:
     """The finding's title: the rule's, and what an analyst asks next. Of a planted password, the host it was read on;
     of a canary token or honey account, its label; of a decoy file, its name. All are names this install gave, never
     text the source sent."""
-    from . import breadcrumbs, canaries, evidence
+    from . import breadcrumbs, canaries, elsewhere, evidence
     credential = obs.detail.get("credential") if isinstance(obs.detail, dict) else None
     found = breadcrumbs.located(credential.get("match")) if isinstance(credential, dict) else None
     if found:
         note = f"stolen from {found[1]}"
+    elif isinstance(credential, dict) and credential.get("match") == elsewhere.MATCH:
+        note = "planted at another client"
     else:
         note = (canaries.token_of(obs) or {}).get("label", "")
         if not note:
@@ -338,6 +358,8 @@ def titled(rule, obs) -> str:
         note = "".join(c for c in note if c.isprintable()).strip()
     if not note:
         return rule.title
+    if obs.provenance == elsewhere.PROVENANCE:
+        note += ", used at another client"
     room = Finding._meta.get_field("title").max_length - len(rule.title) - 3
     return f"{rule.title} ({note if len(note) <= room else note[:room - 1] + '…'})"
 
@@ -348,13 +370,23 @@ def record_findings(site, findings):
     return Finding.objects.bulk_create(findings)
 
 
-@transaction.atomic
 def ingest(sensor, events):
+    """Store a sensor's events, with the findings they raise; the ids of all of them."""
+    from . import elsewhere
+    taken, owed = _ingest(sensor, events)
+    if owed:  # Another client's site has its own lock: after this one's is let go.
+        elsewhere.tell()
+    return taken
+
+
+@transaction.atomic
+def _ingest(sensor, events):
     revisions = sensor.revision_set.in_bulk({rev for event in events
                                             for rev in (event.revision, event.transport_revision) if rev})
     exceptions = {}
     expected = None
-    from . import reach
+    from . import elsewhere, reach
+    owners = {}  # {event id: whose planted password it used}, when it is another client's.
     checks = reach.Touches(sensor)
     provider, peers = peer_list(sensor.site_id)
     candidates = {}
@@ -391,10 +423,10 @@ def ingest(sensor, events):
             exception=exception, enrichment=enrichment, peer_topology=topology or "unknown",
             lineage=event.lineage, lineage_until=event.lineage_until,
             actor=event.actor.model_dump(exclude_none=True) if event.actor else None,
-            detail=stored_detail(sensor, event.detail),
+            detail=stored_detail(sensor, event.detail, lambda owner, event=event: owners.__setitem__(event.id, owner)),
         )
-    admit(sensor, candidates, {event.id: event.check_digest for event in events if event.check_digest})
-    return [str(event.id) for event in events]
+    saved = admit(sensor, candidates, {event.id: event.check_digest for event in events if event.check_digest})
+    return [str(event.id) for event in events], bool(owners) and elsewhere.note(saved, owners)
 
 
 def admit(sensor, candidates, checks=None, finding=finding_for):

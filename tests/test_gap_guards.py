@@ -631,3 +631,10 @@ def test_mssp_031_the_agent_serves_https_and_an_older_one_is_not_sent_it():
     assert for_capabilities(manifest, {"http", "tarpit"})["listeners"] == []
     assert for_capabilities(manifest, {"https", "tarpit"}) == manifest
     assert health.LISTENER_STATE[True, True] == "ok"  # A certificate that cannot be used never takes the decoy down.
+
+
+def test_mssp_032_a_password_planted_at_one_client_is_known_at_another_when_asked():
+    from deceptionfield import elsewhere, policy
+    from deceptionfield.models import Client
+    assert Client._meta.get_field("any_bait").default is False
+    assert policy.detail_rule("ftp", {"credential": {"match": elsewhere.MATCH}}) == "breadcrumb-followed"

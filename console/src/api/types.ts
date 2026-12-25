@@ -661,6 +661,8 @@ export interface FindingEvidence {
     principal_type: string | null; principal: string | null; principal_id: string | null; account: string | null; issuer: string | null;
     location: string | null; os: string | null; browser: string | null;
   } | null;
+  /** The other half of a planted password that crossed clients; only for the provider's own people. */
+  elsewhere?: { client: string; name: string; incident: number | null; side: "planted" | "used" } | null;
   agent: {
     request: string | null; tool: string | null; arguments: NamedValue[]; argument_count: number | null; client: string | null;
     key: "matched" | "other" | "absent" | null; api_family: "messages" | "openai" | null; form: string | null; reader: string | null;
@@ -1034,6 +1036,17 @@ export interface Persona {
   /** A placeholder such as DEFAULT, which no real network is called. */
   domain_generic?: boolean;
   sensors: { sensor: string; persona: Record<string, string> | null }[];
+}
+
+/** Whether a client's decoys recognise the passwords planted at every client: GET and PUT /clients/{slug}/any-bait. */
+export interface AnyBait {
+  on: boolean;
+  /** How many passwords that is; null while off. */
+  passwords: number | null;
+  /** Of one user name's planted passwords, how many are tried against a sign-in that hides its password. */
+  limit: number;
+  /** Whether that is all of them. */
+  complete: boolean;
 }
 
 export interface LlmReplies {

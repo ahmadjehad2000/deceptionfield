@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { techniqueLabel } from "./Workflow";
 import { useState, type ReactNode } from "react";
 import { api, ApiError } from "../../api/client";
@@ -19,6 +20,7 @@ const FILE_KIND: Record<string, string> = { elf: "Linux executable (ELF)", pe: "
 const OUTCOME: Record<string, string> = {
   served: "Served", "headers sent": "Headers sent", expired: "Declined: the placement had expired", missing: "Nothing at that path",
   interrupted: "Interrupted", accepted: "Connection accepted", written: "Banner sent", inactive: "Declined: the placement is not active",
+  elsewhere: "The planted password was tried on a decoy at another client",
   opened: "The file was opened", drifted: "The file was changed", triggered: "The token was triggered", "key-used": "The honey credential was used",
   "signed-in": "A sign-in was attempted", "ticket-requested": "A Kerberos service ticket was requested", "tools-listed": "The tools were listed",
   "tool-called": "A tool was called", "llm-key-used": "A request reached the honey key's endpoint", "canary-followed": "The planted instruction was followed",
@@ -156,6 +158,8 @@ export function factsOf(e: FindingEvidence): Fact[] {
       if (credential.common) add("Common password", "Yes: one of the 10,000 most common");
       if (credential.breadcrumb) {
         add("Planted credential", `Yes: the breadcrumb ${credential.breadcrumb.file ?? credential.breadcrumb.item} planted on ${credential.breadcrumb.host}. That host's copy was read: investigate it as compromised`);
+      } else if (credential.match === "elsewhere") {
+        add("Planted credential", "Yes: it was planted at another client, and stolen there");
       } else if (credential.match) add("Planted credential", `Yes: ${credential.match}`, true);
       if (credential.ntlm) {
         add("NTLM", `${credential.ntlm.version}${credential.ntlm.version === "v1" ? " (a weakness: NTLMv1 should be disabled)" : ""}`);
@@ -348,6 +352,14 @@ export function EvidencePanel({ finding, incident, packet, canReveal = false }: 
     body = (
       <>
         <p>{e.explanation}</p>
+        {e.elsewhere && (
+          <p className="note">
+            {e.elsewhere.side === "planted" ? "The password was stolen at " : "It was used at "}
+            <Link to={`/clients/${encodeURIComponent(e.elsewhere.client)}`}>{e.elsewhere.name}</Link>
+            {e.elsewhere.incident !== null && <>: <Link to={`/incidents/${e.elsewhere.incident}`}>open its incident</Link></>}.
+            {" "}Neither client sees the other's name.
+          </p>
+        )}
         <dl className="facts">
           {factsOf(e).map((f, n) => (
             <div key={n}>

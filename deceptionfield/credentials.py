@@ -20,7 +20,7 @@ import hashlib
 import hmac
 import json
 import struct
-from functools import cache
+from functools import cache, lru_cache
 from pathlib import Path
 
 from cryptography.fernet import Fernet, InvalidToken
@@ -93,6 +93,7 @@ def _md4(data):
     return struct.pack("<4I", a, b, c, d)
 
 
+@lru_cache(maxsize=20_000)  # The slow half of comparing a proof; the planted passwords are compared again and again.
 def nt_hash(password):
     return _md4(password.encode("utf-16-le"))
 

@@ -84,6 +84,17 @@ class AgentUpdatesIn(Schema):
     on: bool
 
 
+class AnyBaitIn(Schema):
+    on: bool
+
+
+class AnyBaitOut(Schema):
+    on: bool  # Its decoys recognise the passwords planted at every client.
+    passwords: int | None  # How many there are; null while off.
+    limit: int  # Planted passwords of one user name that are tried against a sign-in that hides its password.
+    complete: bool  # Whether that is all of them.
+
+
 class LlmRepliesIn(Schema):
     on: bool
 
@@ -302,7 +313,7 @@ class EvidenceCredential(Schema):
     client_name: str | None  # The application the client named (SQL Server, MySQL).
     shape: EvidencePasswordShape | None
     common: bool  # The password is one of the 10,000 most common.
-    match: str | None  # The planted password it is: breadcrumb:<item>:<host> or honey:<kind>:<id>.
+    match: str | None  # The planted password it is: breadcrumb:<item>:<host>, honey:<kind>:<id>, or elsewhere.
     # The breadcrumb it came from: {item, host (the agent it was planted on, which was read), file, title}.
     breadcrumb: dict[str, str | None] | None = None
     ntlm: EvidenceNtlm | None
@@ -392,6 +403,14 @@ class EvidenceAgent(Schema):
     part_bytes: int | None
 
 
+class EvidenceElsewhere(Schema):
+    """The other half of a planted password that crossed clients; only for the provider's own people."""
+    client: str
+    name: str
+    incident: int | None
+    side: Literal["planted", "used"]  # What happened there.
+
+
 class FindingEvidence(Schema):
     """What a finding was raised on. `family` says which of the blocks below are filled; the rest are null."""
     finding: int
@@ -423,6 +442,7 @@ class FindingEvidence(Schema):
     lookup: EvidenceLookup | None
     log: EvidenceLog | None
     agent: EvidenceAgent | None
+    elsewhere: EvidenceElsewhere | None = None
 
 
 class ProblemOut(Schema):

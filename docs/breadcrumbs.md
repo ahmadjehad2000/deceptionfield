@@ -73,6 +73,27 @@ A sign-in on a decoy is checked against every breadcrumb password of the client'
 
 The evidence names the breadcrumb, its file, and the host whose copy was used.
 
+## Used at another client
+
+A decoy knows the passwords planted for its own client. A thief does not care whose decoy they try a password on: a decoy on the internet, which belongs to none of your clients or to one of its own, may see a password read at any of them. From 0.2.5 an MSSP admin can turn on **Recognise passwords planted at any client** on that client's **Settings** tab. It is off by default.
+
+A planted password used there then opens **two critical incidents** (`breadcrumb-followed`):
+
+| Where | What it says |
+|---|---|
+| The client whose decoy was tried | *Planted at another client*, the source, and what the decoy saw |
+| The client it was stolen from | *Stolen from HOST, used at another client*, the file and user name it was planted with, and the source |
+
+Neither client sees the other's name, site, host or decoy, in the console, in records or in notices. Your own people see both: each incident links to the other. Tried again and again from one address, the same password opens one incident an hour for its owner, at most.
+
+- **What the source typed is evidence.** If a thief types your client's Windows domain or a person's name at the other client's decoy, that client reads it there, as it always did.
+- **A password sent in clear** (FTP, Telnet, a web form) is recognised whatever user name comes with it, if the manager made it up. A password you chose yourself for a honey account counts only with that account's name, and one of the 10,000 most common never counts.
+- **A password that is not sent in clear** (SMB, RDP, MySQL, or any on a sensor with standard capture) is recognised with the user name it was planted with. That keeps a robot's thousands of guesses cheap, and a chance match from raising an alarm.
+- Up to 5,000 passwords planted with the same user name are compared; the Settings tab says so when there are more. VNC has no user name and is not compared.
+- A new breadcrumb is known there within a minute.
+
+`GET` and `PUT /api/v1/clients/{slug}/any-bait` (`{"on": true}`) do the same.
+
 ## Limits
 
 - The file kinds go in the agent's decoy file folders (`documents`: `C:\Users\Public\Documents`, `/srv/share`, `/Users/Shared`; or the configured shared folder). Only the profile edits above go in users' profiles.

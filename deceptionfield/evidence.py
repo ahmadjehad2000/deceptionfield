@@ -312,9 +312,10 @@ def detail_rows(detail):
     return [row for row in rows if row[1]][:ITEMS_MAX * 2]
 
 
-def of(finding, labels):
+def of(finding, labels, staff=False):
     """The evidence of `finding` (with `evidence__sensor` and `evidence__revision` loaded) for a reader who may
-    (`labels`) or may not know how a token is configured."""
+    (`labels`) or may not know how a token is configured. `staff`: one of the provider's own people, who may see across clients."""
+    from . import elsewhere
     obs = finding.evidence
     rule = lookup(finding.rule)  # A row from before rules were fixed may name one that no longer exists.
     hit = None
@@ -327,11 +328,11 @@ def of(finding, labels):
     else:
         family = "endpoint" if obs.actor or _decoy(obs)["protocol"] == "file" else "network"
     agent_side = family in ("network", "endpoint")
-    decoy = _decoy(obs) if agent_side else None
+    decoy = _decoy(obs) if agent_side and obs.provenance != elsewhere.PROVENANCE else None
     return {
         "finding": finding.pk, "incident": finding.incident_id, "rule": finding.rule, "family": family,
         "explanation": finding.reason, "event_id": obs.event_id, "observed": obs.observed, "received": obs.ingested,
-        "site": obs.sensor.site_id, "sensor": obs.sensor_id if agent_side else None,
+        "site": obs.sensor.site_id, "sensor": obs.sensor_id if agent_side and obs.provenance != elsewhere.PROVENANCE else None,
         "action": obs.action, "outcome": obs.outcome,
         "source": None if obs.peer == tripwires.UNKNOWN_SOURCE and family in ("cloud", "identity") else obs.peer,
         "source_topology": obs.peer_topology,
@@ -350,4 +351,5 @@ def of(finding, labels):
         "lookup": _lookup(detail) if kind == "dns" else None,
         "log": _log(kind, detail, labels) if family in ("cloud", "identity") else None,
         "agent": _agent(kind, detail) if family == "ai" else None,
+        "elsewhere": elsewhere.link(obs, staff) if family == "network" else None,
     }

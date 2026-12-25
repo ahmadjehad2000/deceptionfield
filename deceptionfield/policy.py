@@ -51,7 +51,7 @@ def detail_rule(protocol, detail, decoys=()):
     credential = detail.get("credential") if isinstance(detail.get("credential"), dict) else {}
     if (detail.get("session") or {}).get("exploit"):
         return "decoy-exploit-attempt"
-    if str(credential.get("match", "")).startswith(("breadcrumb:", "honey:")):
+    if str(credential.get("match", "")).startswith(("breadcrumb:", "honey:", "elsewhere")):
         return "breadcrumb-followed"
     if protocol == "kube-api" and (detail.get("stream") or {}).get("bytes_in"):
         return "kube-api-probed"

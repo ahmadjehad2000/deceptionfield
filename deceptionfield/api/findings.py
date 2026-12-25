@@ -99,4 +99,5 @@ def evidence_of(user, finding_id):
     finding = _findings(user, grants).select_related("evidence__revision").filter(pk=finding_id).first()
     if finding is None:
         raise Http404
-    return evidence.of(finding, evidence.sees_labels(grants[finding.evidence.sensor.site_id]))
+    return evidence.of(finding, evidence.sees_labels(grants[finding.evidence.sensor.site_id]),
+                       staff=access.org_role(user) is not None)
