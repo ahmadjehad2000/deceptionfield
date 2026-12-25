@@ -23,7 +23,7 @@ test("you answer another admin's request, and can only take back your own", asyn
   const mine = screen.getByText("Thing 2").closest("li")!;
   await waitFor(() => expect(within(mine).queryByRole("button", { name: "Approve" })).toBeNull());
   expect(within(mine).getByRole("button", { name: "Take it back" })).toBeTruthy();
-  expect(screen.getByRole("cell", { name: "Done by boss" })).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "Approved and done (boss)" })).toBeTruthy();
   fireEvent.click(within(theirs).getByRole("button", { name: "Approve" }));
   await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/approvals/3/approve")).toBe(true));
 });

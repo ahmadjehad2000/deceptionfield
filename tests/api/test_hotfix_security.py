@@ -133,7 +133,7 @@ def fleet(tenants, tmp_path):
     (tmp_path / "SHA256SUMS").write_text("".join(f"{'ab' * 32}  {n}\n" for n in sorted(agentdownload.BINARIES)))
     (tmp_path / "VERSION").write_text("0.2.6\n")
     names = [f"host-{n:02}" for n in range(40)]
-    Sensor.objects.bulk_create(Sensor(site_id="a1", name=n, credential=secrets.token_hex(32), group="agent", seen=timezone.now(),
+    Sensor.objects.bulk_create(Sensor(site_id="a1", name=n, credential=secrets.token_hex(32), group="agent" if n > "host-20" else "servers", seen=timezone.now(),
                                       report=told("0.2.5-hotfix", "windows" if n < "host-10" else "linux")) for n in names)
     with override_settings(AGENT_DIR=tmp_path):
         yield tenants, names
@@ -176,6 +176,13 @@ def test_an_update_that_one_of_the_first_put_back_stops_until_an_admin_says_othe
     assert boss.post(f"{API}/settings/agent-updates/everyone").json()["everyone"]
     assert offered(names) == set(names) and boss.post(f"{API}/settings/agent-updates/everyone").status_code == 409
     assert AuditEvent.objects.filter(action="agents.update-everyone", actor="boss").exists()
+
+
+@pytest.mark.django_db
+def test_agents_in_groups_of_their_own_wait_like_the_others(fleet):
+    _, names = fleet
+    Sensor.objects.filter(pk__in=names).update(group="servers")
+    assert len(offered(names)) == 2 and rollout.state()["total"] == 40
 
 
 @pytest.mark.django_db

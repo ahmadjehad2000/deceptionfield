@@ -8,7 +8,7 @@ export type Approval = {
   id: number; what: string; asked_by: string; asked: string; state: "waiting" | "approved" | "refused" | "used" | "expired";
   decided_by: string; decided: string | null;
 };
-const STATE: Record<Approval["state"], string> = { waiting: "Waiting", approved: "Approved, not used yet", refused: "Refused", used: "Done", expired: "Expired" };
+const STATE: Record<Approval["state"], string> = { waiting: "Waiting", approved: "Approved, not used yet", refused: "Refused", used: "Approved and done", expired: "Expired" };
 
 /** Settings, Approvals: what one MSSP admin asked for and another has to agree to. */
 export function Approvals() {
@@ -41,7 +41,7 @@ export function Approvals() {
           {open.map((r) => (
             <li key={r.id} className="panel">
               <p><strong>{r.what}</strong></p>
-              <p className="muted">Request {r.id}, asked by {r.asked_by}, <Time at={r.asked} />. Ask them about it before you agree: this is the check on a stolen account.</p>
+              <p className="muted"><Time at={r.asked} />: {r.asked_by === me?.username ? <>you asked (request {r.id}). Another MSSP admin has to answer.</> : <>{r.asked_by} asked (request {r.id}). Talk to them before you agree: this is the check on a stolen account.</>}</p>
               <div className="actions">
                 {r.asked_by === me?.username
                   ? <button type="button" disabled={busy} onClick={() => void answer(r.id, "refuse")}>Take it back</button>
@@ -59,7 +59,7 @@ export function Approvals() {
             <tbody>
               {past.map((r) => (
                 <tr key={r.id}><td>{r.what}</td><td>{r.asked_by}, <Time at={r.asked} /></td>
-                  <td>{STATE[r.state]}{r.decided_by && <> by {r.decided_by}</>}</td></tr>
+                  <td>{STATE[r.state]}{r.decided_by && <> ({r.decided_by})</>}</td></tr>
               ))}
             </tbody>
           </table>

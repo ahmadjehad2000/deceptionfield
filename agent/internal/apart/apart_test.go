@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"os"
@@ -236,7 +237,7 @@ func TestTheDecoysEndWithTheirAgent(t *testing.T) {
 	rw.Close() // All that is left of an agent that was killed.
 	select {
 	case err := <-ended:
-		if took := time.Since(begin); err != nil || took > time.Second {
+		if took := time.Since(begin); err != nil || took > 3*time.Second { // The race detector alone waits one.
 			t.Fatalf("%v after %v", err, took)
 		}
 	case <-time.After(5 * time.Second):
@@ -341,6 +342,8 @@ func TestAStuckOrLyingProcessIsCutOff(t *testing.T) {
 }
 
 func TestAFloodingProcessCannotFillTheLog(t *testing.T) {
+	log.SetOutput(io.Discard)
+	defer log.SetOutput(os.Stderr)
 	l := &lines{}
 	for range 10 * linesPerMinute {
 		l.Write([]byte("x\x1b[2J\n"))

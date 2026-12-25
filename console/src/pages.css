@@ -234,5 +234,7 @@ header nav a.group::before { content: ""; position: absolute; inset-inline-start
 .page #canary-address form label { flex-basis: 100%; }
 .page #canary-address form input { flex: 1 1 16rem; min-width: 0; max-width: 30rem; }
 .page .approvals { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-.page .inline-field.certificate { align-items: flex-start; }
-.page .inline-field.certificate textarea { flex: 1 1 24rem; min-width: 0; font-size: 0.8125rem; }
+.page .approvals .panel { margin: 0; }
+.page .inline-field.certificate { align-items: flex-start; flex-wrap: wrap; width: 100%; }
+.page .inline-field.certificate textarea { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; font-size: 0.8125rem; }
+.page .setting dd > p { overflow-wrap: anywhere; }

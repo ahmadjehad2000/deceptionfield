@@ -24,8 +24,9 @@ _lock = threading.Lock()
 
 
 def _agents():
-    """[(name, version key, os, update block, seen)] of the agents that take updates."""
-    rows = Sensor.objects.filter(group="agent", retired=False, site__client__archived=False,
+    """[(name, version key, os, update block, seen)] of the agents that take updates, whatever group they
+    were put in; a Docker sensor reports no agent."""
+    rows = Sensor.objects.filter(retired=False, site__client__archived=False,
                                  site__client__agent_updates=True, report__isnull=False).values_list("name", "report", "seen")
     out = []
     for name, report, seen in rows:
