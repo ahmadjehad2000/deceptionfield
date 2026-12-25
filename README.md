@@ -163,7 +163,7 @@ Only where you send it. Once a day a worker asks GitHub whether a newer version 
 
 ### How mature is it?
 
-Young, and tested hard. Real use has sent back 38 gaps, and all are closed. Every release is signed, and CI attacks the decoys' parsers with random input and looks for known honeypot giveaways. There has been no third-party audit, and [some checks still need real systems we do not have](docs/verification.md#on-your-own-systems-what-is-not-verified-yet), such as a Mac, Microsoft Sentinel in Azure and the bait secret on Google Cloud.
+Every release is signed, and CI attacks the decoys' parsers with random input and looks for known honeypot giveaways. There has been no third-party audit, and [some checks still need real systems we do not have](docs/verification.md#on-your-own-systems-what-is-not-verified-yet), such as a Mac, Microsoft Sentinel in Azure and the bait secret on Google Cloud.
 
 ### Is it really free?
 
