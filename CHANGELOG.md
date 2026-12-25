@@ -2,7 +2,7 @@
 
 ## 0.2.5
 
-Closes seven gaps an MSSP reported from running 0.2.4 on real clients. Read [Upgrading from 0.2.4](#upgrading-from-024): **a full site now forgets old hits by itself**.
+Closes seven new gaps. Read [Upgrading from 0.2.4](#upgrading-from-024): **a full site now forgets old hits by itself**.
 
 ### Nobody can blind a site by filling it
 
