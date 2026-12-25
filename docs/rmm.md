@@ -31,6 +31,7 @@ Over the API: `POST /api/v1/clients/{slug}/enrollment-tokens` with `{"site": "..
 - States: `unused` until its first use, then `active`, then `exhausted` when every use is taken; `revoked` at any time before that. `expired` is worked out when the tokens are listed, for an unused or active token past its expiry.
 - Each enrolment takes one use under a row lock, so two machines racing for the last use cannot both enrol: one gets a sensor and the other is refused.
 - The client page's token table shows each token's kind and uses (`3 / 100`). Revoke an unused or active token there when the rollout is done, or as soon as a script may have leaked. Machines already enrolled keep their own credentials; revoking the token only stops new enrolments.
+- A script can make one on the manager's host with [`enroll-token CLIENT SITE --fleet N --out FILE`](agent.md#install-from-the-console), without a console account.
 - Only the token's SHA-256 digest is stored. The audit log records the token's id and its use count, never the token.
 
 ## How the token reaches the script

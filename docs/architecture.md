@@ -137,13 +137,20 @@ Incident notices go to organization and client destinations, edited in the conso
 
 Grants, revokes, client and site creation, archiving and unarchiving, client quota changes, mode changes, token issue and revoke, incident moves (`incident.acknowledge`, `incident.resolve`, `incident.reopen`) and notice destination changes (`destination.save`, `destination.disable`, `destination.probe`, `routing.set`, `delivery.replay`; never a profile's contents) each write an audit event: time, actor, action, client, target and detail. The table is append-only; a PostgreSQL trigger rejects UPDATE and DELETE. Events are readable at `GET /api/v1/audit`.
 
-## Retention quota
+## How much is kept
 
-Each client has a retention quota (default 1,000,000 observations) on top of the per-site quota. The client quota covers all of the client's sites together. Ingest is refused with "Client retention quota reached" when a batch would exceed it.
+Each client has a retention quota (default 1,000,000 observations) on top of the per-site quota. The client quota covers all of the client's sites together. **A new hit is never refused for lack of room** (0.2.5): whoever could fill a site would otherwise be unseen from then on. A full site, or client, makes room by forgetting old hits, the least important first:
+
+1. hits that raised no finding, oldest first;
+2. then those with a low, medium, high and, last of all, critical finding. An incident's repeats go before its first finding, so an incident keeps the hit that opened it for as long as possible.
+
+Hits that were already sent to a SIEM or an archive stay there. The client's **Settings** tab and `GET /api/v1/clients/{slug}/sites` show how full each site is. At 80 percent (`filling`), and when a site starts to forget (`full`), a [health event and notice](monitoring.md#health-history) go out; once a day the audit log says how many hits were forgotten and of what severity (`retention.forget`).
+
+**Keep for a number of days.** A site can also drop hits older than 1 to 3650 days, whether it is full or not: **How long hits are kept** on the client's Settings tab, `deceptionfield site keep SITE DAYS` (`all` turns it off), or `PUT /api/v1/clients/{slug}/sites/{name}/keep`. MSSP admin only and off by default; the worker sees to it all the time (`retention.expire` in the audit log). Age alone decides: hits of an incident that is still open go too, so choose the days with your contracts in mind.
 
 Raise or lower it with `deceptionfield client quota SLUG N` (N is 0 or more). Like the other administration commands it runs as a system actor and writes a `client.quota` audit event that records the old and new values. `deceptionfield quota SITE N` still sets the per-site quota.
 
-On a database that predates clients, `migrate` sets the quota of client `default` to 1,000,000 or the sum of the existing site quotas, whichever is larger. Five existing sites at the 250,000 default therefore give `default` a quota of 1,250,000, and ingest does not stop at upgrade.
+On a database that predates clients, `migrate` sets the quota of client `default` to 1,000,000 or the sum of the existing site quotas, whichever is larger. Five existing sites at the 250,000 default therefore give `default` a quota of 1,250,000, and nothing is forgotten because of the upgrade.
 
 ## Agent
 

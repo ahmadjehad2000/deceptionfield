@@ -101,7 +101,7 @@ def test_a_title_never_outgrows_its_column_nor_carries_control_characters(monkey
     from deceptionfield.rules import RULES
     monkeypatch.setattr(canaries, "token_of", lambda obs: {"label": "A\u202eB\n" + "L" * 110, "kind": "url"})
     for rule in RULES.values():
-        title = services.titled(rule, SimpleNamespace(detail=None))
+        title = services.titled(rule, SimpleNamespace(detail=None, provenance="sensor"))
         assert len(title) == 120 and title.endswith("…)") and "\u202e" not in title and "\n" not in title
         assert title.startswith(rule.title + " (AB")
 

@@ -128,7 +128,8 @@ Client and site slugs follow the manifest name rule: 1 to 50 characters, lowerca
 | `PUT /api/v1/clients/{slug}/ai` | Client admin or MSSP admin. Body `{state}`, `on` or `off`: the client's AI opt-in (see [AI](#ai)). Returns `{state}`. Audited as `client.ai.enable` or `client.ai.disable`; setting the state it already has changes nothing |
 | `POST /api/v1/clients/{slug}/archive` | MSSP admin |
 | `POST /api/v1/clients/{slug}/unarchive` | MSSP admin. 400 if the client is not archived, or in single mode when it would leave two live clients besides `default`. Others get 403 for a client they can see, otherwise 404 |
-| `GET /api/v1/clients/{slug}/sites` | Sites of the client |
+| `GET /api/v1/clients/{slug}/sites` | Sites of the client, each with `retained`, `quota`, `percent`, `state` (`ok`, `filling` from 80 percent, `full` while it forgets), `keep_days` and `forgotten` (hits it dropped in the last seven days for want of room) |
+| `PUT /api/v1/clients/{slug}/sites/{name}/keep` | MSSP admin. Body `{keep_days}`: 1 to 3650, or `null` to keep hits until the site is full. See [How much is kept](architecture.md#how-much-is-kept) |
 | `POST /api/v1/clients/{slug}/sites` | Client admin or MSSP admin. Body `{slug}` (the site name). 201 |
 | `GET /api/v1/clients/{slug}/members` | Client admin or MSSP admin |
 | `DELETE /api/v1/clients/{slug}/members/{username}` | Client admin or MSSP admin. 204. An unknown user and a non-member are the same 404 |
@@ -346,7 +347,7 @@ key_file = "secrets/ai-key"
 - Evidence is sent as data, never as instructions, with no tools; an answer must match a closed schema or it is discarded. It is not asked for a second time.
 - Each client may make 200 calls per UTC day (the `ai_daily_calls` setting). Past that a call is refused with `AI budget reached`.
 - `GET /api/v1/clients/{slug}/persona` answers `{domain, domain_set, domain_generic, sensors: [{sensor, persona}]}`: the NetBIOS domain the client's decoys claim, whether an admin set it, and what each sensor reported its decoys drew ([Fingerprint resistance](fingerprinting.md#personas)). `PUT /api/v1/clients/{slug}/persona` with `{"domain": "CORP"}` (`""` goes back to one made from the name) and/or `{"reroll": true}`; the MSSP admin or the client's admin; audited as `client.persona`.
-- `GET /api/v1/clients/{slug}/any-bait` answers `{on, passwords, limit, complete}`: whether the client's decoys recognise [passwords planted at any client](breadcrumbs.md#used-at-another-client), for MSSP roles only. `PUT` with `{"on": true}` sets it; MSSP admin only; audited as `client.any_bait.on` or `.off`. A finding's evidence then has `elsewhere` (`{client, name, incident, side}`), `null` for a client's own people.
+- `GET /api/v1/clients/{slug}/any-bait` answers `{on, passwords, limit, complete}`: whether the client's decoys recognise [passwords planted at any client](breadcrumbs.md#used-at-another-client), for MSSP roles only. `PUT /api/v1/clients/{slug}/any-bait` with `{"on": true}` sets it; MSSP admin only; audited as `client.any_bait.on` or `.off`. A finding's evidence then has `elsewhere` (`{client, name, incident, side}`), `null` for a client's own people.
 - `GET /api/v1/clients/{slug}/llm-replies` answers `{on, active, provider, reason}` for [decoy replies](llm-replies.md): the client's switch, whether its decoys get replies now, from which self-hosted profile, and why not. `PUT /api/v1/clients/{slug}/llm-replies` with `{"on": false}` (or `true`) sets the switch; the MSSP admin or the client's admin; audited as `client.llm_replies.on` or `.off`.
 
 ### Settings

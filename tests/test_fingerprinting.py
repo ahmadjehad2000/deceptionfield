@@ -23,7 +23,7 @@ def manifest(*listeners):
 def test_only_a_tcp_or_http_listener_is_a_tarpit_and_false_is_never_stored():
     assert Listener(id="ssh", protocol="tcp", port=22, tarpit=True).tarpit
     assert Listener(id="web", protocol="http", port=80, tarpit=True).tarpit
-    with pytest.raises(ValidationError, match="tcp or http"):
+    with pytest.raises(ValidationError, match="tcp, http or https"):
         Listener(id="smb", protocol="smb", port=445, tarpit=True)
     stored = manifest({"id": "ssh", "protocol": "tcp", "port": 22, "tarpit": True}, {"id": "web", "protocol": "http",
                                                                                      "port": 80})

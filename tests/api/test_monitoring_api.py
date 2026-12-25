@@ -89,7 +89,7 @@ def test_overview_query_count_constant(tenants, quiet_heartbeat):
         canaries.create(SYSTEM, slug, f"{slug}-hq", "url", "planted")
         destination("mail", "email", scope="client", client=slug)
     assert count() == (clients + 4, before)
-    assert before <= 13  # 12, and one for the reader's organization role (the organization summary, UI-179).
+    assert before <= 14  # 12, one for the reader's organization role (UI-179), one for when decoys were last touched.
 
 
 def test_client_monitoring_scoped(tenants):
@@ -102,7 +102,7 @@ def test_client_monitoring_scoped(tenants):
     body = viewer.get(f"{API}/clients/a/monitoring").json()
     assert [(s["name"], s["site"], s["mode"], s["state"]) for s in body["sensors"]] == [
         ("sa1", "a1", "network", "healthy"), ("sa2", "a2", "network", "never")]
-    assert body["decoys"] == [{"sensor": "sa1", "decoy": "web", "kind": "listener", "state": "ok", "reason": ""}]
+    assert body["decoys"] == [{"sensor": "sa1", "decoy": "web", "kind": "listener", "state": "ok", "reason": "", "touched": None}]
     assert "sb1" not in json.dumps(body)
     assert [row["slug"] for row in viewer.get(f"{API}/monitoring/overview").json()["clients"]] == ["a"]
     # A site grant alone shows no client, so no monitoring either.

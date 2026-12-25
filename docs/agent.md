@@ -45,6 +45,14 @@ The onboarding wizard's Install step has the agent chosen already (an RMM script
 | `DF_AGENT_PROFILES=1` | Linux: let the agent write in users' home folders, for bait in shell histories and SSH configs ([below](#the-linux-service)) |
 | `DF_AGENT_UNCONFINED=1` | Linux: run the service as root without limits, as before 0.2.4 |
 
+**From a script, without a console account.** On the manager's host:
+
+```sh
+docker compose run --rm manager --config /config/manager.toml enroll-token acme acme-hq --out - > agent.token
+```
+
+makes an enrolment token for the site `acme-hq` of client `acme` and prints it on standard output only (`--out FILE` writes a new file that its owner alone can read). `--fleet N` allows N machines and `--days D` sets how long it lasts; `--starts-with nothing` or `--starts-with plan.yaml` says what its agents serve first; `--group G` puts them in a group. Hand the token to `deceptionfield-agent enroll` in `DF_ENROLL_TOKEN`, not on its command line. The console's token list and the audit log show who made it, for example `cli:root`.
+
 **Test-only overrides.** The commands also read `DF_AGENT_BIN_DIR`, `DF_AGENT_STATE_DIR` and `DF_AGENT_SKIP_SERVICE=1` from the environment of the shell that runs them. They exist so the end-to-end tests can install into a scratch directory without root and without a supervisor; do not use them in production. The test launcher also has `DF_E2E_PLAN_PORT` and `DF_E2E_AGENT_DIR` (`console/e2e/support/manager.py`), which exist nowhere in the product. A sample of the generated Windows script for linting: `uv run python -m deceptionfield.agentkit --sample windows`; `--samples DIR` writes every RMM script and the install commands' scripts.
 
 **What it starts with.** By default an agent serves the client's plan as soon as it enrols: its port opens and its files are written. On a production host you may want to decide that first. **Change** on the wizard's Install step (`start` in the [API](api.md)) offers *Nothing*: no port opens and no file is written until you aim something at that agent, or give it a manifest; items for every agent pass it by. *A manifest of its own* gives it the manifest you paste, checked when you create the token. **Group** puts the agents of a token in a group that bait can be aimed at.
@@ -132,7 +140,7 @@ Run `enroll` and `run` as the same account, normally `SYSTEM` for a service or a
 - Every 5 seconds the agent syncs with the manager (reporting its listeners, what was reached, spool statistics and an `agent` block), reconciles its listeners to the plan, caches the plan and ships up to 100 events. An acknowledgement is accepted only when the receipt equals the submitted ids, in order.
 - The cached plan is served at start, before the first sync, and keeps serving through manager outages. Transient errors back off from 5 s, doubling to 60 s with jitter.
 - If the manager answers 403 to a sync (the credential was revoked), the agent stops all listeners, cutting in-flight connections, deletes `desired.json` and retries every 60 s. Retiring a sensor makes the manager send a null manifest, which also stops serving.
-- A 422 on events means the manager refuses an event for its content. The agent then sends the first event alone; after 3 consecutive rejections it drops that event and reports it as loss in the next sync, logging only the event id. A full retention quota also answers 422, so under a full quota events drop slowly and visibly.
+- A 422 on events means the manager refuses an event for its content. The agent then sends the first event alone; after 3 consecutive rejections it drops that event and reports it as loss in the next sync, logging only the event id. Before 0.2.5 a full site answered 422 too, and events were lost; now it [makes room](architecture.md#how-much-is-kept).
 - The spool holds 20000 events. Beyond that, new events are dropped and reported as loss and gaps. Shipping sends batches of 100: after a full batch is acknowledged the next follows at once, up to 5 batches (500 events) per 5 second cycle, about 100 events per second, the same as the Python sensor's 100 per 1 second loop. An error, a receipt mismatch, a short batch or poison isolation ends the cycle.
 
 ## Capabilities

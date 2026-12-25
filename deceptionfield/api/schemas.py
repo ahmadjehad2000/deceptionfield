@@ -998,6 +998,7 @@ class IncidentFindingOut(Schema):
     observed: datetime
     sensor: str
     canary: bool  # A canary token saw it, not a sensor: `sensor` is then the site's stand-in for its tokens.
+    elsewhere: bool = False  # Its planted password was used at another client (elsewhere.py): no sensor of its own saw it.
     token: EvidenceToken | None  # That token; its label only for a reader who may know it (see FindingEvidence).
     evidence: str  # Where its evidence is read: /api/v1/findings/<id>/evidence.
     packet: str  # The handoff packet, a download: /findings/<id>/packet/.

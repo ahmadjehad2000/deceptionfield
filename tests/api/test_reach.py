@@ -146,10 +146,11 @@ def test_only_an_empty_touch_of_the_check_is_quiet(fleet):
     assert touch(decoys).exception == ""  # No check runs yet.
     check = reach.start(Client.objects.get(pk="a"), "boss", timezone.now())
     DecoyTouch.objects.all().delete()
+    since = timezone.now()
     quiet = touch(decoys)
     assert quiet.exception == f"reach check {check.pk}" and not DecoyTouch.objects.exists()
-    assert deploykit.trip_test(Client.objects.get(pk="a"), timezone.now() - timedelta(minutes=1))["status"] == "waiting"
-    assert Observation.objects.exclude(NO_VISIT).filter(sensor=decoys).count() == 1  # Insights, reports, sources and usage.
+    assert deploykit.trip_test(Client.objects.get(pk="a"), since)["status"] == "waiting"
+    assert Observation.objects.exclude(NO_VISIT).filter(sensor=decoys, ingested__gte=since).count() == 0  # Insights, reports, sources and usage.
     services.ingest(decoys, [Event.model_validate({  # A text decoy's own greeting is a second hit of one connection.
         "version": 1, "id": str(uuid.uuid4()), "observed": timezone.now().isoformat(), "revision": decoys.desired_id,
         "listener": "text", "action": "banner", "outcome": "written", "peer": "10.0.0.20"})])

@@ -128,7 +128,7 @@ def test_detail_timeline_attack_and_links(tenants):
     assert [row["id"] for row in body["timeline"]] == [late.pk, first.pk]  # Observed ascending.
     row = body["timeline"][1]
     assert row["canary"] is False
-    assert set(row) == {"id", "rule", "title", "severity", "disposition", "resolution", "observed", "sensor", "canary",
+    assert set(row) == {"id", "rule", "title", "severity", "disposition", "resolution", "observed", "sensor", "canary", "elsewhere",
                         "token", "evidence", "packet"}
     assert (row["rule"], row["severity"], row["disposition"], row["resolution"], row["sensor"]) == (
         "restricted-retrieval", "high", "open", "", "sa1")

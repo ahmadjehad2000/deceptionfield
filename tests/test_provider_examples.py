@@ -226,7 +226,7 @@ def gcp_entries() -> list[tuple[str, dict]]:
 @pytest.mark.parametrize(("name", "entry"), gcp_entries(), ids=[name for name, _ in gcp_entries()])
 def test_every_published_google_audit_entry_is_read_or_counted(name, entry):
     session = SimpleNamespace(skipped=0)
-    found = cloud.events(session, [entry], gcp._event)
+    found = cloud.events(session, [entry], lambda item: gcp._entry(item, "example-project", set()))
     if not (isinstance(entry.get("insertId"), str) and isinstance(entry.get("timestamp"), str)):
         # Printed as the audit payload alone, without the log entry around it: counted, not a hit.
         assert (found, session.skipped) == ([], 1)
@@ -250,6 +250,6 @@ def test_every_published_google_audit_entry_is_read_or_counted(name, entry):
 def test_a_denied_call_by_a_service_account_key_is_read_with_its_status():
     """Google's VPC Service Controls example: a service account's key is refused (status 7, PERMISSION_DENIED)
     from an address Google prints as `gce-internal-ip`."""
-    event = gcp._event(published(FIXTURES / "gcp" / "gcp-vpcsc-policy-denied-status7-sa-key.json"))
+    (event,) = gcp._entry(published(FIXTURES / "gcp" / "gcp-vpcsc-policy-denied-status7-sa-key.json"), "example-project", set())
     assert event.key == "my-user@example.iam.gserviceaccount.com" and event.detail["error"] == "7"
     assert event.source == tripwires.UNKNOWN_SOURCE and event.at.microsecond == 770681

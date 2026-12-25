@@ -131,7 +131,7 @@ function IncidentPage({ id }: { id: string }) {
               </div>
               <div className="meta">
                 <Time at={f.observed} />
-                <SeenBy sensor={f.sensor} canary={f.canary} token={f.token} />
+                <SeenBy sensor={f.sensor} canary={f.canary} token={f.token} elsewhere={f.elsewhere} />
                 <button type="button" className="disclosure" aria-expanded={open.has(f.id)} aria-controls={`evidence-${f.id}`} aria-label={`Evidence for finding ${f.id}`} onClick={() => toggle(f.id)}>Evidence</button>
               </div>
               {open.has(f.id) && <EvidencePanel finding={f.id} incident={i.id} packet={f.packet} canReveal={me?.org_role === "mssp_admin"} />}

@@ -501,3 +501,21 @@ test("a source under an expected mark shows it with Withdraw, not a second mark 
   await screen.findByRole("button", { name: "Mark source as expected" });
   expect(calls.some((c) => c.method === "DELETE" && c.path === "/expected-sources/5")).toBe(true);
 });
+
+test("a password used at another client: its owner reads what was stolen and where, and only the provider which client it was", async () => {
+  const stolen = { ...SIGN_IN, finding: 41, outcome: "elsewhere", decoy: null, sensor: null,
+    credential: { ...SIGN_IN.credential!, username: "svc-archive", match: "breadcrumb:bc-1:payroll-07", breadcrumb: { item: "bc-1", host: "payroll-07", file: "creds.txt", title: null } } } as FindingEvidence;
+  const told = { ...stolen, elsewhere: { client: "edge", name: "Internet decoys", incident: 7, side: "used" as const } };
+  for (const [evidence, named] of [[stolen, false], [told, true]] as const) {
+    const detail = { ...DETAIL, timeline: [{ ...DETAIL.timeline[0]!, canary: false, elsewhere: true }] };
+    stub(serve(() => detail, (c) => (c.path === "/findings/41/evidence" ? json(200, evidence) : undefined)));
+    renderPage();
+    expect(await screen.findByText("Seen at another client")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /evidence/i }));
+    expect(await screen.findByText("payroll-07")).toBeTruthy();
+    expect(screen.getByText("creds.txt")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Internet decoys" }) !== null).toBe(named);
+    expect(screen.queryByRole("link", { name: "open its incident" })?.getAttribute("href") ?? null).toBe(named ? "/incidents/7" : null);
+    cleanup();
+  }
+});

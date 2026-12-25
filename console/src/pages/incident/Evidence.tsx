@@ -201,6 +201,15 @@ export function factsOf(e: FindingEvidence): Fact[] {
     }
     add("Seen by sensor", e.sensor, true);
   }
+  if (e.outcome === "elsewhere" && credential) {
+    const { breadcrumb } = credential;
+    if (breadcrumb) {
+      add("Stolen from", breadcrumb.host, true);
+      add("The file it was in", breadcrumb.file ?? breadcrumb.title ?? breadcrumb.item, true);
+    } else add("Stolen from", "The honey account named in the title");
+    add("User name tried", credential.username, true);
+    add("Sent as", words(SIGN_IN, credential.method));
+  }
   if (decoy) {
     add("Audience", decoy.audience && words(AUDIENCE, decoy.audience));
     add("Decoy owner", decoy.owner);
@@ -415,7 +424,7 @@ export function EvidencePanel({ finding, incident, packet, canReveal = false }: 
 }
 
 /** The line under a finding's title that says what saw it. */
-export function SeenBy({ sensor, canary, token }: { sensor: string; canary: boolean; token: EvidenceToken | null }) {
+export function SeenBy({ sensor, canary, token, elsewhere = false }: { sensor: string; canary: boolean; token: EvidenceToken | null; elsewhere?: boolean }) {
   if (token) return <span>Canary token: {tokenName(token)}</span>;
-  return <span>{canary ? "Seen by a canary token" : `Seen by sensor ${sensor}`}</span>;
+  return <span>{elsewhere ? "Seen at another client" : canary ? "Seen by a canary token" : `Seen by sensor ${sensor}`}</span>;
 }

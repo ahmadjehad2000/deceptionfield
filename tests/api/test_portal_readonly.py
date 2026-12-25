@@ -58,6 +58,8 @@ BODIES = {
     ("PUT", "/clients/{slug}/ai"): {"state": "on"},
     ("PUT", "/clients/{slug}/agent-updates"): {"on": False},
     ("PUT", "/clients/{slug}/llm-replies"): {"on": False},
+    ("PUT", "/clients/{slug}/any-bait"): {"on": True},
+    ("PUT", "/clients/{slug}/sites/{name}/keep"): {"keep_days": 30},
     ("PUT", "/clients/{slug}/persona"): {"reroll": True},
     ("POST", "/feeds/settings/blocklists"): {"slug": "edge"},
     ("PUT", "/feeds/settings/blocklists/{slug}"): {"min_severity": "high"},

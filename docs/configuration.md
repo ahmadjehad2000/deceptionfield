@@ -53,7 +53,7 @@ password_file = "pg.pass"
 - `secret_file`: the signing secret. Keep it private and back it up with the database.
 - `secure_cookies`: set to `true` behind an HTTPS entry point.
 - `public_url`: optional, such as `"https://df.example.com"`. The manager address written into [deployment kits](api.md#deployment-and-trip-test). Remote sensors need the manager reachable at this address, and its host name must be listed in `hosts`. Without it, a kit uses the address of the request that made it. If the address is a loopback one (`localhost`, `127.0.0.0/8` or `::1`), as on a default install, the kit's command runs the sensor with `--network host`; that works only on Linux and only on the manager host.
-- `sensor_image`: optional. The container image named in a deployment kit's command; the default is `ghcr.io/ahmadjehad2000/deceptionfield:0.2.4`.
+- `sensor_image`: optional. The container image named in a deployment kit's command; the default is `ghcr.io/ahmadjehad2000/deceptionfield:0.2.5`.
 - `report_font`: optional. The path of a TrueType font file (`.ttf`), relative to the config file's directory, used for the text of [monthly reports](reports.md#fonts). Without it reports use the built-in Helvetica, which draws Latin-1 text only; set it when client or organization names use another script. A character the font lacks is printed as `?`. The worker (and the `report` command) reads it for each report, so a changed font applies to the next report without a restart. A path that cannot be loaded fails every report with `Render failed`.
 - `[organization]`: optional single sign-on. Set an HTTPS `issuer`, `client_id`, a local `secret_file`, a fixed HTTPS `redirect_uri` ending in `/organization/callback/`, and an `[organization.subjects]` map from provider subject to an existing local username.
 - `[peer_lists]`: optionally maps a site name to a local newline-delimited IP list used to enrich observations.
@@ -241,7 +241,9 @@ The code is printed once, expires after 24 hours and replaces any earlier code. 
 | Enroll a sensor | `enroll NAME SITE --group GROUP --out FILE` |
 | Rotate or revoke a key | `rotate NAME --out FILE`, `revoke NAME` |
 | Roll out a manifest to a group | `stage GROUP MANIFEST` |
-| Site observation ceiling | `quota SITE MAX_OBSERVATIONS` |
+| Make an enrolment token for agents | `enroll-token CLIENT SITE --out FILE [--fleet N] [--days D] [--starts-with plan\|nothing\|FILE] [--group G]` |
+| Site observation ceiling | `quota SITE MAX_OBSERVATIONS`; a full site [forgets the least important first](architecture.md#how-much-is-kept) |
+| Keep a site's hits for a number of days | `site keep SITE DAYS` (`all`: until it is full) |
 | Preview or run retention | `retention SITE DAYS [--execute]` |
 
 Roles: viewers read; analysts and operators dispose findings; engineers change placements and exceptions; operators also apply, reset, enroll and replay.
@@ -261,7 +263,7 @@ Archive the state directories as root, because they belong to uid 10001 (mode 07
 
 ```sh
 DF_HOME=$HOME/deceptionfield
-IMAGE=ghcr.io/ahmadjehad2000/deceptionfield:0.2.4
+IMAGE=ghcr.io/ahmadjehad2000/deceptionfield:0.2.5
 docker run --rm --user 0 --entrypoint sh -v "$DF_HOME:/data:ro" -v "$PWD:/backup" "$IMAGE" \
   -c 'umask 077 && tar -czf /backup/service-state.tar.gz -C /data manager sensor out && chown "$1" /backup/service-state.tar.gz' _ "$(id -u):$(id -g)"
 ```

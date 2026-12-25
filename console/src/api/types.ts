@@ -558,6 +558,8 @@ export interface IncidentFinding {
   sensor: string;
   /** A canary token saw it, not a sensor: `sensor` is then the site's stand-in for its tokens. */
   canary: boolean;
+  /** A password planted at this client was used at another: seen there, not by a sensor of this one. */
+  elsewhere?: boolean;
   /** That token; null when a sensor saw the finding. */
   token: EvidenceToken | null;
   evidence: string; // "/api/v1/findings/<id>/evidence"

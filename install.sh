@@ -5,7 +5,7 @@ set -eu
 # The GitHub repository that publishes deceptionfield: its deploy files, its image and the image's signature.
 REPO=ahmadjehad2000/deceptionfield
 PUBLISHED_IMAGE=ghcr.io/$REPO
-DF_VERSION=${DF_VERSION:-0.2.4}
+DF_VERSION=${DF_VERSION:-0.2.5}
 DF_IMAGE=${DF_IMAGE:-$PUBLISHED_IMAGE}
 DF_HOME=${DF_HOME:-$HOME/deceptionfield}
 case $DF_HOME in /*) ;; *) DF_HOME=$PWD/$DF_HOME ;; esac  # Commands below run from inside it.

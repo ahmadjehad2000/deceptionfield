@@ -137,7 +137,8 @@ def detail(user, incident_id):
     attack = sorted(techniques(f.rule for f in findings))
     timeline = [{"id": f.pk, "rule": f.rule, "title": f.title, "severity": f.severity, "disposition": f.disposition,
                  "resolution": f.resolution, "observed": f.evidence.observed, "sensor": f.evidence.sensor_id,
-                 "canary": f.evidence.sensor.group == canaries.SENSOR_GROUP,
+                 "canary": f.evidence.sensor.group == canaries.SENSOR_GROUP and f.evidence.provenance == canaries.PROVENANCE,
+                 "elsewhere": f.evidence.provenance == "elsewhere",
                  "token": evidence.token_block(hits[f.evidence_id], labels) if f.evidence_id in hits else None,
                  "evidence": f"/api/v1/findings/{f.pk}/evidence", "packet": f"/findings/{f.pk}/packet/"}
                 for f in findings]

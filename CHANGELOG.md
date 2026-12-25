@@ -1,5 +1,47 @@
 # Changelog
 
+## 0.2.5
+
+Closes seven gaps an MSSP reported from running 0.2.4 on real clients. Read [Upgrading from 0.2.4](#upgrading-from-024): **a full site now forgets old hits by itself**.
+
+### Nobody can blind a site by filling it
+
+- **A full site never refuses a hit.** At its limit a site turned every new hit away and the agent gave it up after three tries, so whoever flooded the decoys could then use a stolen password unseen. It now forgets old hits instead, the least important first: those that raised nothing, then low, medium, high and, last of all, critical ones ([How much is kept](docs/architecture.md#how-much-is-kept)).
+- **It says so**: a health event and notice at 80 percent and when it starts to forget, how full each site is in the console, and one audit entry a day with what was forgotten.
+- **Keep hits for a number of days**, for each site, in the console, by API or with `site keep`. Off by default. It replaces a clean-up job of your own.
+
+### Know that somebody could touch a decoy
+
+- **Check reach**: a client's agents try each other's decoys and send nothing, and the Monitoring page says *media-1 reaches 3 of 31 decoys*, which it does not, and why ([Check reach](docs/monitoring.md#check-reach)). At the press of a button, or every so many days with a notice when a machine loses its way. The limits are in the agent: private addresses only, never itself or a metadata address, 256 connections in nine minutes. An intruder who signs in meanwhile raises what they always would.
+- **Last touched**, for every decoy, bait file and surface, kept by the manager. The agent's Status tab said *Never* again after each restart.
+- **Honest words**: a surface with a working decoy is now *Decoys up*, not *Protected*. The API's values are the same.
+
+### New bait, new decoys
+
+- **A bait secret and a bait bucket on Google Cloud** ([docs](docs/cloud-tripwires.md#a-bait-secret-and-a-bait-bucket)): whoever reads one raises `cloud-bait-read`, critical, and the alert names the account that did. It catches an intruder who already has an account that works, which a honey key cannot. Tested against a stand-in for Google's log, not yet on Google Cloud.
+- **The agent serves the web decoy over HTTPS** ([docs](docs/protocol-decoys.md#a-web-decoy-over-https)), with a certificate of its own that survives restarts, or yours, which certbot can renew. The private key never goes through the manager.
+- **A password planted at one client is recognised at another** where you ask for it, for a decoy on the internet ([docs](docs/breadcrumbs.md#used-at-another-client)). Two incidents: one where it was used, one where it was stolen. Neither client sees the other's name.
+
+### Running it
+
+- **`enroll-token`** makes an agent's enrolment token from a script, without a console account ([docs](docs/agent.md#install-from-the-console)).
+- **A version is one build.** The release workflow is started by hand, refuses a version that was published before or whose CI is not green, and publishes last, with every file attached. 0.2.4 was published twice; both builds take this update by themselves.
+- Clearing old hits is up to ten times faster on a large site.
+- Documentation said the agent has no SSH decoy. It has had one since 0.2.4.
+
+### Upgrading from 0.2.4
+
+Your decoys go on as they are. Either build of 0.2.4 upgrades the same way, and agents update themselves unless you turned that off.
+
+1. **Decide about old hits first.** A site or client at its limit forgets the least important hits by itself from the first new one on. If you must keep everything, raise the limit (`quota SITE N`, `client quota SLUG N`), or send the hits to a SIEM or an archive, before you upgrade.
+2. **Back up**: `docker compose run --rm backup now`.
+3. Run the new `install.sh` again for the deploy files, as for [0.2.4](#upgrading-from-024rc2). Set `DF_VERSION=0.2.5` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d`. Migration 0061 adds tables and columns, 0062 fills *Last touched* from the hits you have. Both can be undone.
+4. **A clean-up job of your own** (`retention SITE DAYS --execute` from cron) can go: set the same days as **How long hits are kept**, wait a day, compare, then remove it.
+5. **Off until you turn it on**: reach checks by schedule, passwords planted at other clients, keeping hits for a number of days. Nothing connects to another machine until somebody presses **Check reach**.
+6. **In a SIEM**: `cloud-bait-read` is a new rule, `deceptionfield.health/1` has two new kinds (`room`, `reach`), and a planted password's title may end in *planted at another client* or *used at another client*. The [Wazuh rules](docs/wazuh.md) have one more: 110814.
+
+**Rolling back**: first disable bait secrets and buckets and take `https` listeners out of agents' plans, which 0.2.4 does not know. Then `docker compose down`, restore the backup, set `DF_VERSION=0.2.4`, `docker compose up -d`. Agents can stay at 0.2.5.
+
 ## 0.2.4
 
 The first final release of 0.2.4. It closes 21 gaps an MSSP reported from running 0.2.4rc2, and the defects found while fixing them. Read [Upgrading from 0.2.4rc2](#upgrading-from-024rc2).
