@@ -226,8 +226,8 @@ Needs Windows 10 or 11 with an administrator account, on the same LAN as a spare
 2. A bad download: **Settings, Agents, Download mirror** pointed at a folder that serves any other program under the
    agent's name, then pin rc1 again. The hash comes from the manager, so the agent must refuse the file before it swaps
    anything. **Paste back:** **Last update** and `Get-Content $env:ProgramData\Deceptionfield\agent.log -Tail 20`. Clear the
-   mirror afterwards. (Rolling back a binary that runs but never syncs is covered by `internal/update`'s tests on all
-   three systems in CI; it cannot be provoked from the console.)
+   mirror afterwards. (Rolling back a binary that runs but never syncs is covered by `internal/update`'s tests on
+   Linux and Windows in CI; it cannot be provoked from the console.)
 3. Decoy hosts: in the client's plan, add a decoy host on a free LAN address, apply, then from another machine on the LAN
    `ping` it and `nmap -sS -p 22,445,3389 <address>`. **Paste back:** both outputs, and the incident's evidence.
 4. Persona TTL: from the other machine, `ping -c 3 <decoy host>` (Linux) or `ping -n 3` (Windows). **Paste back:** the TTL.
@@ -242,6 +242,9 @@ Needs Windows 10 or 11 with an administrator account, on the same LAN as a spare
 ### Mac (VER-004, VER-005, VER-006, VER-015)
 
 Needs macOS 14 or later with an administrator account.
+
+From 0.2.5 CI no longer runs on a Mac: it builds the macOS agent and checks that its code and tests compile. Before a
+release that changes the agent, run its tests on one: `cd agent && go vet ./... && go test ./...`.
 
 1. Install the agent from **Agents, Add**, macOS, then pin the rc1 binary as for Windows (step 1).
    **Paste back:** **Last update** and `sudo launchctl print system/com.deceptionfield.agent | head -20`.

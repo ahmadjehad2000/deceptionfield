@@ -26,6 +26,7 @@ Closes seven gaps an MSSP reported from running 0.2.4 on real clients. Read [Upg
 
 - **`enroll-token`** makes an agent's enrolment token from a script, without a console account ([docs](docs/agent.md#install-from-the-console)).
 - **A version is one build.** The release workflow is started by hand, refuses a version that was published before or whose CI is not green, and publishes last, with every file attached. 0.2.4 was published twice; both builds take this update by themselves.
+- CI no longer runs on macOS, whose machines often never came. The macOS agent is built and released as before, and its code is checked for compiling only; [its tests are run by hand](docs/verification.md#mac-ver-004-ver-005-ver-006-ver-015).
 - Clearing old hits is up to ten times faster on a large site.
 - Documentation said the agent has no SSH decoy. It has had one since 0.2.4.
 

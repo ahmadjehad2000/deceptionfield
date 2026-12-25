@@ -638,3 +638,9 @@ def test_mssp_032_a_password_planted_at_one_client_is_known_at_another_when_aske
     from deceptionfield.models import Client
     assert Client._meta.get_field("any_bait").default is False
     assert policy.detail_rule("ftp", {"credential": {"match": elsewhere.MATCH}}) == "breadcrumb-followed"
+
+
+def test_ci_waits_for_no_mac_and_still_checks_the_macos_code():
+    from pathlib import Path
+    ci = (Path(__file__).parents[1] / ".github/workflows/ci.yml").read_text("utf-8")
+    assert "macos-latest" not in ci and "GOOS=darwin GOARCH=$arch go vet" in ci and "darwin/arm64" in ci

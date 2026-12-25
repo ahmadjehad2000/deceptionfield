@@ -147,7 +147,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -210,6 +210,14 @@ jobs:
       - name: Race detector
         if: runner.os == 'Linux'
         run: go test -race ./...
+      # No job runs on a Mac. This checks the macOS code, its tests included, as far as compiling goes; what it does
+      # there is tried by hand (docs/verification.md, "Mac").
+      - name: Vet the macOS code
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -eu
+          for arch in arm64 amd64; do GOOS=darwin GOARCH=$arch go vet ./...; done
       - name: Cross-build the five targets
         if: runner.os == 'Linux'
         shell: bash
@@ -327,11 +335,11 @@ jobs:
           $found | Format-Table -AutoSize | Out-String | Write-Host
           if ($found) { exit 1 }
 
-  # The trip test, end to end, on Linux, Windows and macOS (the three jobs named "trip e2e"): a real manager on a
+  # The trip test, end to end, on Linux and Windows (the two jobs named "trip e2e"): a real manager on a
   # real PostgreSQL, the agent built for the runner and run natively, a decoy planted through the client's plan,
   # the decoy touched, and the finding and its incident read back from the manager's API
   # (tests/test_agent_e2e.py). Each runner uses the PostgreSQL it can run natively: a service container on Linux,
-  # the preinstalled service on Windows, Homebrew's on macOS (those two cannot run Linux containers).
+  # the preinstalled service on Windows (which cannot run Linux containers).
   #
   # None of them waits for the agent unit-test job: a failure there used to skip these.
   agent-e2e:
@@ -445,48 +453,6 @@ jobs:
       - name: Service install and RMM scripts
         if: ${{ !cancelled() }}
         run: uv run pytest -q -rs tests/test_agent_service_e2e.py tests/test_rmm_e2e.py
-
-  # macOS has no Docker on hosted runners, so PostgreSQL comes from Homebrew and runs for this job only, with
-  # trust authentication on 127.0.0.1. The agent has no open detection on macOS; placing, drift and restore run.
-  trip-e2e-macos:
-    name: trip e2e (macos)
-    timeout-minutes: 20
-    runs-on: macos-latest
-    env:
-      DF_TEST_PG_HOST: 127.0.0.1
-      DF_TEST_PG_PORT: "5432"
-      DF_TEST_PG_USER: postgres
-      DF_TEST_PG_PASSWORD: postgres
-      DF_TEST_PG_NAME: deceptionfield_test
-      HOMEBREW_NO_AUTO_UPDATE: "1"
-      HOMEBREW_NO_INSTALL_CLEANUP: "1"
-      HOMEBREW_NO_ENV_HINTS: "1"
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
-        with:
-          enable-cache: true
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: agent/go.mod
-          cache: true
-          cache-dependency-path: agent/go.mod
-      - name: Start a local PostgreSQL
-        run: |
-          set -eu
-          brew install postgresql@16
-          bin="$(brew --prefix postgresql@16)/bin"
-          "$bin/initdb" -D "$RUNNER_TEMP/pg" -U postgres --auth=trust -E UTF8 > /dev/null
-          "$bin/pg_ctl" -D "$RUNNER_TEMP/pg" -l "$RUNNER_TEMP/pg.log" -o "-p 5432 -c listen_addresses=127.0.0.1" -w start
-          "$bin/pg_isready" -h 127.0.0.1 -p 5432
-      - run: uv sync --locked
-      - name: Trip test (agent serves the decoy, the touch raises a finding and an incident)
-        run: uv run pytest -q -rs tests/test_agent_e2e.py
-      - name: Decoy file placed, deleted, reported and restored
-        if: ${{ !cancelled() }}
-        run: uv run pytest -q -rs tests/test_endpoint_e2e.py
-      - if: failure()
-        run: tail -n 50 "$RUNNER_TEMP/pg.log" || true
 
   # The image the release workflow publishes, built here for the runner's platform only and handed to install-e2e.
   image:
