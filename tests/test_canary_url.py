@@ -310,16 +310,14 @@ def test_token_sensor_is_inert(site):
                                  "provenance": "canary-token"}
 
 
-def test_over_quota_hit_dropped(client, site):
+def test_a_hit_on_a_full_site_is_kept(client, site):
     row = token()
-    Site.objects.filter(pk="a1").update(quota=0)
-    assert canaries.record(row.ident, "url", "203.0.113.9", {}) is None
-    response = client.get(f"/c/{row.ident}")
-    assert response.content == canaryhttp.GIF
-    drain()
+    Site.objects.filter(pk="a1").update(quota=1)
+    for source in ("203.0.113.9", "203.0.113.10", "203.0.113.11"):
+        assert canaries.record(row.ident, "url", source, {}) is not None
     row.refresh_from_db()
-    assert row.hits == 0 and not CanaryHit.objects.exists() and not Observation.objects.exists()
-    assert CanaryToken.objects.get(pk=row.pk).last_hit is None
+    assert row.hits == 3 and [hit.source for hit in CanaryHit.objects.all()] == ["203.0.113.11"]
+    assert Observation.objects.count() == 1
 
 
 def test_queue_full_drops_and_counts(site, caplog):
@@ -340,15 +338,6 @@ def test_failed_recording_logs_no_request_data(site, caplog):
     manual.submit(failing)
     manual.drain()
     assert "Recording a canary hit failed: ValueError" in caplog.text and "SECRET" not in caplog.text
-
-
-def test_over_quota_warning_once_a_minute(site, caplog, monkeypatch):
-    monkeypatch.setattr(canaries, "_quota_logged", {})
-    row = token()
-    Site.objects.filter(pk="a1").update(quota=0)
-    for _ in range(3):
-        assert canaries.record(row.ident, "url", "203.0.113.9", {}) is None
-    assert caplog.text.count("retention quota reached") == 1
 
 
 @pytest.mark.django_db(transaction=True)

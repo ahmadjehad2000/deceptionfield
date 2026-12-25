@@ -7,11 +7,11 @@ from django.http import Http404
 from django.utils import timezone
 from ninja import Query, Router
 
-from .. import access, agentupdate, config, health, tenancy
+from .. import access, agentupdate, config, health, room, tenancy
 from ..ai import config as ai_config
 from ..models import Client, ClientMembership, Finding, Incident, Organization, Site
 from .common import forbid, service_errors
-from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, LlmRepliesIn, LlmRepliesOut, PersonaIn, PersonaOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteOut
+from .schemas import AgentUpdatesIn, AgentUpdatesOut, ClientAi, LlmRepliesIn, LlmRepliesOut, PersonaIn, PersonaOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteKeepIn, SiteOut
 
 router = Router(tags=["clients"])
 PASSED = ("Test delivered", "Test written")  # channels.probe's sentences for a test that got through.
@@ -225,8 +225,7 @@ def health_history(request, slug: str, days: int = Query(7, ge=1, le=90), subjec
 
 @router.get("/{slug}/sites", response=list[SiteOut])
 def list_sites(request, slug: str):
-    client = _client(request.auth, slug)
-    return [{"name": site.name, "client": site.client_id} for site in Site.objects.filter(client=client).order_by("name")]
+    return room.of_client(_client(request.auth, slug), timezone.now())
 
 
 @router.post("/{slug}/sites", response={201: SiteOut})
@@ -234,7 +233,19 @@ def create_site(request, slug: str, body: SiteIn):
     _client(request.auth, slug)
     with service_errors():
         site = tenancy.create_site(request.auth, slug, body.slug)
-    return {"name": site.name, "client": site.client_id}
+    return next(row for row in room.of_client(site.client, timezone.now()) if row["name"] == site.name)
+
+
+@router.put("/{slug}/sites/{name}/keep", response=SiteOut)
+def keep_site(request, slug: str, name: str, body: SiteKeepIn):
+    """Keep the site's hits for `keep_days` days (1 to 3650), or, with null, until the site is full. MSSP admin;
+    audited. The worker drops older ones within a minute."""
+    client = _client(request.auth, slug)
+    if not Site.objects.filter(pk=name, client=client).exists():
+        raise Http404
+    with service_errors():
+        room.set_keep(request.auth, name, body.keep_days)
+    return next(row for row in room.of_client(client, timezone.now()) if row["name"] == name)
 
 
 @router.get("/{slug}/members", response=list[MemberOut])

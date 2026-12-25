@@ -2,7 +2,7 @@ import { ExpectedSection } from "./client/ExpectedSection";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, ApiError } from "../api/client";
-import type { Client, ClientRole, Connector, Org, IncidentPage, Invitation, InvitationCreated, SensorOut } from "../api/types";
+import type { Client, ClientRole, Connector, Org, IncidentPage, Invitation, InvitationCreated, SensorOut, Site } from "../api/types";
 import { ClientFrame, clientPath, type ClientTab } from "../components/ClientFrame";
 import { CopyBox } from "../components/CopyBox";
 import { CoverageBar } from "../components/CoverageBar";
@@ -15,6 +15,7 @@ import { BreadcrumbsSection } from "./client/BreadcrumbsSection";
 import { CaptureSection } from "./client/CaptureSection";
 import { AiSection } from "./client/AiSection";
 import { LlmReplies } from "./client/LlmReplies";
+import { KeepSection } from "./client/KeepSection";
 import { PersonaSection } from "./client/Persona";
 import { CanariesSection } from "./client/CanariesSection";
 import { Checklist } from "./client/Checklist";
@@ -28,7 +29,6 @@ import { Time } from "../time";
 import { usePageTitle } from "../title";
 import { NotFound } from "../components/NotFound";
 
-interface Site { name: string; client: string }
 interface Member { username: string; role: string }
 
 const words = (e: unknown, fallback: string) => (e instanceof ApiError && typeof e.detail === "string" ? e.detail : fallback);
@@ -231,6 +231,7 @@ function ClientPage({ slug }: { slug: string }) {
           <Invites key={c.slug} slug={c.slug} members={members.result.data} initial={invites.result.data} />
         )}
       </section>
+          {sites.result.state === "ready" && <KeepSection slug={c.slug} sites={sites.result.data} canSet={isOrgAdmin && !c.archived} onSaved={sites.reload} />}
           <PersonaSection slug={c.slug} canAct={canAct && !c.archived} />
           <AiSection slug={c.slug} state={c.ai ?? "off"} offered={aiOffered} canEdit={canAct && !c.archived} />
           <LlmReplies slug={c.slug} canAct={canAct && !c.archived} />

@@ -12,8 +12,6 @@ import base64
 import json
 import logging
 import secrets
-import threading
-import time
 import uuid
 from datetime import timedelta
 
@@ -27,8 +25,6 @@ from .models import CanaryEvent, CanaryHit, CanaryToken, Client, Finding, Observ
 from . import config
 
 log = logging.getLogger(__name__)
-QUOTA_LOG_EVERY = 60  # Seconds between over-quota warnings for one site.
-_quota_logged, _quota_lock = {}, threading.Lock()
 
 KINDS = tripwires.KINDS
 RESPONSES = ("gif", "notfound")  # URL tokens only; DNS tokens have none ("").
@@ -371,20 +367,10 @@ def token_sensor(site):
     return sensor, revision
 
 
-def _quota_reached(site):
-    """Log a dropped over-quota hit at most once a QUOTA_LOG_EVERY per site."""
-    now = time.monotonic()
-    with _quota_lock:
-        if now - _quota_logged.get(site.pk, -QUOTA_LOG_EVERY) < QUOTA_LOG_EVERY:
-            return
-        _quota_logged[site.pk] = now
-    log.warning("Canary hits on site %s dropped: retention quota reached", site.pk)
-
-
 def record(ident, kind, source, detail, preview=None, at=None, event_id=None, outcome=None):
     """Record one trigger of the `kind` token `ident` from `source`; the hit it was recorded or folded into.
 
-    None, with nothing written, for an unknown ident, another kind, a disabled token or a hit over a quota.
+    None, with nothing written, for an unknown ident, another kind, or a disabled token.
     The first hit from a source in a WINDOW becomes an observation (through services.admit, so findings and
     deliveries follow) and a CanaryHit; later ones from that source only add to that hit's `folded`. Every hit counts in the token's `hits`.
     `at` defaults to the clock read under the token lock, so recorded times follow the lock order.
@@ -392,8 +378,7 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
 
     An AI-agent hit (tripwires.AI_KINDS) names its `outcome` and, like a URL hit, has no event id.
     A log hit carries `event_id`, the provider's id of the event: an id already counted for the token returns None
-    and writes nothing, however often the event is read or posted again (an event dropped over a quota stays
-    counted, as a dropped URL hit stays dropped). `outcome` is what happened, one of the kind's
+    and writes nothing, however often the event is read or posted again. `outcome` is what happened, one of the kind's
     tripwires.OUTCOMES (default: the first); hits fold only into a hit of the same outcome.
     """
     outcomes = tripwires.OUTCOMES.get(kind, ())
@@ -407,7 +392,7 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
         preview = (preview_service(detail.get("user_agent")) if kind == "url" else None) or ""
     via = kind
     with transaction.atomic():
-        # Lock order: the token row, then its site, then the site's client (admit takes the same two again).
+        # Lock order: the token row, then its site, then the site's client (both in admit).
         # move() takes only the token row, and ingest() and retention take site then client: no cycle.
         # The state is read from the row as locked: a hit racing a disable lands before it or not at all.
         row = CanaryToken.objects.select_for_update(of=("self",)).filter(ident=ident).first()
@@ -431,11 +416,6 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
             hit.save(update_fields=["folded"])
         else:
             site = Site.objects.select_for_update().get(pk=row.site_id)
-            client = Client.objects.select_for_update(no_key=True).get(pk=site.client_id)  # As in services.admit.
-            if (services.retained_count(site) + 1 > site.quota
-                    or services.client_retained_count(client) + 1 > client.quota):
-                _quota_reached(site)
-                return None
             sensor, revision = token_sensor(site)
             event = uuid.uuid4()
             action = (detail.get("method", "GET") if kind == "url" else "query" if kind == "dns"

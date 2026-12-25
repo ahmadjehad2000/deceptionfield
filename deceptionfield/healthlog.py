@@ -1,8 +1,9 @@
 """Health history and health notices (docs/monitoring.md, "Health history").
 
 Once a minute the delivery worker compares what it sees now with the last recorded state of every subject:
-a sensor (healthy, stale or silent), each of its decoys' listeners (ok or failed), its packet capture (ok or failed)
-and each destination that carries a client's records or notices (ok, backlog, failing or idle). A change is one
+a sensor (healthy, stale or silent), each of its decoys' listeners (ok or failed), its packet capture (ok or failed),
+each destination that carries a client's records or notices (ok, backlog, failing or idle) and how full each site is
+(ok, filling or full). A change is one
 HealthEvent row. A change to a bad state that holds for `health.hold_minutes` sends a notice; the return to a good
 state after a notice sends a second one. Notices go only to chat, email and webhook destinations: to the
 organization's (`health.notify` "org", the default), to the client's own as well ("all"), or nowhere ("off"). They
@@ -24,16 +25,17 @@ from datetime import timedelta
 from django.db import connection, transaction
 from django.db.models import Q
 
-from . import config, health, targets
+from . import config, health, room, targets
 from .channels import HEALTH
 from .models import Client, Delivery, HealthEvent, Sensor, Site
 
 log = logging.getLogger(__name__)
 
-KINDS = ("sensor", "listener", "capture", "delivery")
+KINDS = ("sensor", "listener", "capture", "delivery", "room")
 BAD = {"sensor": ("stale", "silent"), "listener": ("failed",), "capture": ("failed",), "delivery": ("failing",
-                                                                                                  "backlog")}
-SEVERE = {"silent", "failed", "failing"}  # A notice about these is high severity; the rest medium.
+                                                                                                  "backlog"),
+       "room": ("filling", "full")}
+SEVERE = {"silent", "failed", "failing", "full"}  # A notice about these is high severity; the rest medium.
 NOTICE_TYPES = ("webhook", "slack", "teams", "email")
 RECORD_TYPES = ("syslog", "splunk_hec", "sentinel")  # Destinations of notices that also take a health record.
 HEARTBEAT_KEPT = timedelta(days=1)
@@ -50,6 +52,10 @@ def _text(kind: str, subject: str, state: str) -> str:
         return f"Decoy {name} on {sensor} is " + ("serving" if state == "ok" else "not serving")
     if kind == "capture":
         return f"Packet capture on {subject} is " + ("capturing" if state == "ok" else "failing")
+    if kind == "room":
+        return f"Site {subject} " + {"ok": "has room again", "filling": f"is over {room.FILLING}% full: raise its limit, "
+                                     "or keep hits for fewer days", "full": "is full and forgets its least important, "
+                                     "oldest hits to keep new ones"}[state]
     scope, _, name = subject.partition(":")
     return f"Destination {name} ({scope}) is " + {"ok": "delivering", "backlog": "falling behind",
                                                    "failing": "failing", "idle": "idle"}[state]
@@ -78,6 +84,9 @@ def observe(now) -> dict[tuple[str, str, str], tuple[str, str]]:
         if capture.get("enabled"):
             failing = capture.get("state") in ("failed", "unavailable")
             seen[client, "capture", sensor.name] = ("failed" if failing else "ok", site)
+    sites = list(Site.objects.filter(client__archived=False).select_related("client"))
+    for name, used in room.usage(sites, now).items():
+        seen[next(s.client_id for s in sites if s.pk == name), "room", name] = (used["state"], name)
     for client, rows in health.delivery_health(clients, now).items():
         for row in rows:
             seen[client, "delivery", f"{row['scope']}:{row['destination']}"] = (row["state"], "")
@@ -155,7 +164,7 @@ def record_body(row: HealthEvent) -> dict:
     """The change as a health record: the outer fields a record has (`id`, `site`, `sensor`, `observed`), so a parser
     of the archive reads it, and a `schema` that tells it from an observation."""
     return {"schema": HEALTH, "id": f"health-{row.pk}", "client": row.client_id, "site": row.site,
-            "sensor": row.subject.partition("/")[0] if row.kind != "delivery" else "", "observed": row.at.isoformat(),
+            "sensor": row.subject.partition("/")[0] if row.kind not in ("delivery", "room") else "", "observed": row.at.isoformat(),
             "action": "health", "outcome": row.state, "severity": severity(row), "title": row.text,
             "health": {"kind": row.kind, "subject": row.subject, "state": row.state, "previous": row.previous,
                        "bad": row.state in BAD[row.kind]}}

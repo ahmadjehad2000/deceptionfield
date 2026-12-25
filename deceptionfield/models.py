@@ -140,6 +140,7 @@ class Site(models.Model):
     name = models.SlugField(primary_key=True)
     client = models.ForeignKey(Client, on_delete=models.PROTECT)
     quota = models.PositiveIntegerField(default=250000)
+    keep_days = models.PositiveSmallIntegerField(null=True)  # Drop what is older (room.expire); null: until it is full.
 
 
 class EnrollmentToken(models.Model):
@@ -326,6 +327,20 @@ class SensorUsage(models.Model):
     retained = models.PositiveBigIntegerField()
 
 
+class Forgotten(models.Model):
+    """How many observations of one severity a full site forgot on one day to make room for new ones (room.make); ""
+    is an observation that raised no finding."""
+    site = models.ForeignKey(Site, on_delete=models.CASCADE)
+    day = models.DateField()
+    severity = models.CharField(max_length=8, blank=True, default="")
+    count = models.PositiveBigIntegerField(default=0)
+    last = models.DateTimeField()
+    audited = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["site", "day", "severity"], name="forgotten_once_a_day")]
+
+
 class UsageDay(models.Model):
     """What one client used on one UTC day (usage.roll): the billing record, kept after retention removes the rows
     it counted. Its states and moves are usage.USAGE_TRANSITIONS, moved only by usage.move_day; a closed day is
@@ -367,7 +382,7 @@ class HealthEvent(models.Model):
         indexes = [models.Index(fields=["client", "kind", "subject", "-at"], name="healthevent_latest"),
                    models.Index(fields=["client", "-at"], name="healthevent_client_at")]
         constraints = [models.CheckConstraint(condition=models.Q(kind__in=("sensor", "listener", "capture",
-                                                                            "delivery")), name="healthevent_kind")]
+                                                                            "delivery", "room")), name="healthevent_kind")]
 
 
 class ClientReport(models.Model):

@@ -86,9 +86,24 @@ export type AgentUpdates = { on: boolean; everywhere: boolean; bundled: string |
 /** GET and PUT /clients/{slug}/reports/email: who gets the monthly report, and the destination it goes through. */
 export type ReportMail = { recipients: string[]; destination: string | null };
 
+/** A client's site and how full it is: GET /clients/{slug}/sites. */
+export interface Site {
+  name: string;
+  client: string;
+  retained: number;
+  quota: number;
+  /** Older hits are dropped; null: they stay until the site is full. */
+  keep_days: number | null;
+  /** Of the nearer limit: the site's own, or its client's. */
+  percent: number;
+  state: "ok" | "filling" | "full";
+  /** In the last seven days, to make room for new ones. */
+  forgotten: number;
+}
+
 /** One change of a health subject's state: GET /clients/{slug}/health-history. */
 export type HealthEvent = {
-  kind: "sensor" | "listener" | "capture" | "delivery";
+  kind: "sensor" | "listener" | "capture" | "delivery" | "room";
   subject: string; site: string; state: string; previous: string; text: string; at: string;
   notified: string | null; bad: boolean;
 };

@@ -18,7 +18,7 @@ function base(over: (c: Call) => Response | undefined = () => undefined, client:
     const r = over(c);
     if (r) return r;
     if (c.path === "/clients/acme") return json(200, client);
-    if (c.path === "/clients/acme/sites") return json(200, [{ name: "hq", client: "acme" }]);
+    if (c.path === "/clients/acme/sites") return json(200, [{ name: "hq", client: "acme", retained: 12, quota: 250000, keep_days: null, percent: 0, state: "ok", forgotten: 0 }]);
     if (c.path === "/clients/acme/members") return json(200, [{ username: "pat", role: "client_admin" }]);
     if (c.path === "/clients/acme/invitations" && c.method === "GET") return json(200, INVITES);
     if (c.path === "/clients/acme/enrollment-tokens") return json(200, []);

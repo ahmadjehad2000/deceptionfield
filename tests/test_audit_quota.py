@@ -8,7 +8,7 @@ from django.test.utils import CaptureQueriesContext
 
 from deceptionfield import audit, incidents, services
 from deceptionfield.contracts import Event
-from deceptionfield.models import AuditEvent, Client, Finding, Membership, Organization, Site
+from deceptionfield.models import AuditEvent, Client, Finding, Membership, Organization, Site, Observation
 
 pytestmark = pytest.mark.django_db
 
@@ -90,14 +90,16 @@ def test_incident_moves_are_audited():
     ]  # One event per incident move; the finding moves leave Review rows only.
 
 
-def test_client_quota_isolated():
+def test_a_full_client_forgets_its_own_hits_and_nobody_elses():
     a, b = make_client("a", quota=1), make_client("b")
     sa = deployed_sensor(a, "a1", "sa")
     sb = deployed_sensor(b, "b1", "sb")
-    services.ingest(sa, [restricted_event(sa.desired_id)])
-    with pytest.raises(ValueError, match="Client retention quota reached"):
-        services.ingest(sa, [restricted_event(sa.desired_id)])
     services.ingest(sb, [restricted_event(sb.desired_id)])
+    services.ingest(sa, [restricted_event(sa.desired_id)])
+    newer = restricted_event(sa.desired_id)
+    services.ingest(sa, [newer])
+    assert [str(o.event_id) for o in Observation.objects.filter(sensor=sa)] == [str(newer.id)]
+    assert Observation.objects.filter(sensor=sb).count() == 1
 
 
 def test_client_quota_spans_sites():
@@ -105,8 +107,9 @@ def test_client_quota_spans_sites():
     s1 = deployed_sensor(a, "a1", "s1")
     s2 = deployed_sensor(a, "a2", "s2")
     services.ingest(s1, [restricted_event(s1.desired_id)])
-    with pytest.raises(ValueError, match="Client retention quota reached"):
+    for _ in range(3):  # Full through another site: this one keeps the newest, and the other is left alone.
         services.ingest(s2, [restricted_event(s2.desired_id)])
+    assert [Observation.objects.filter(sensor=s).count() for s in (s1, s2)] == [1, 1]
 
 
 def _locked_tables(queries):

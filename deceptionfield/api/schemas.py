@@ -126,6 +126,16 @@ class SiteIn(Schema):
 class SiteOut(Schema):
     name: str
     client: str
+    retained: int  # Observations it keeps now.
+    quota: int
+    keep_days: int | None  # Older ones are dropped; null: they stay until the site is full.
+    percent: int  # Of the nearer limit: the site's own, or its client's.
+    state: Literal["ok", "filling", "full"]  # `full` while it forgets old hits to keep new ones.
+    forgotten: int  # In the last seven days, to make room.
+
+
+class SiteKeepIn(Schema):
+    keep_days: int | None
 
 
 class MemberOut(Schema):
@@ -1236,8 +1246,8 @@ class ReportMailOut(Schema):
 
 
 class HealthEventOut(Schema):
-    kind: Literal["sensor", "listener", "capture", "delivery"]
-    subject: str  # A sensor; sensor/listener; scope:destination.
+    kind: Literal["sensor", "listener", "capture", "delivery", "room"]
+    subject: str  # A sensor; sensor/listener; scope:destination; a site.
     site: str
     state: str
     previous: str  # "" for the first state seen.

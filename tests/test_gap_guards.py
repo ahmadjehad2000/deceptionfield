@@ -581,3 +581,16 @@ def test_a_released_image_says_which_build_it_is():
     root = Path(__file__).resolve().parents[1]
     assert "DF_BUILD=${{ github.sha }}" in (root / ".github/workflows/release.yml").read_text("utf-8")
     assert "DF_BUILD=$DF_BUILD" in (root / "Dockerfile").read_text("utf-8")
+
+
+def test_mssp_033_a_full_site_never_refuses_a_hit():
+    from deceptionfield import canaries, room, services
+    source = __import__("inspect").getsource
+    assert "room.make(" in source(services.admit) and "quota reached" not in source(services) + source(canaries)
+    assert "raise" not in source(room.make)  # It makes room or keeps the hit all the same.
+
+
+def test_mssp_028_a_version_is_built_once_and_published_last():
+    from pathlib import Path
+    flow = (Path(__file__).resolve().parents[1] / ".github/workflows/release.yml").read_text("utf-8")
+    assert "scripts/release_guard.py" in flow and "types: [published]" not in flow

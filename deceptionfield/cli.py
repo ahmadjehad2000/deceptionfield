@@ -63,8 +63,14 @@ def run_tenancy(args):
                     print("warning: default is the client the install was created with; its sites grant nothing "
                           "and its sensors are refused until it is unarchived", file=sys.stderr)
         elif args.action == "site":
-            site = tenancy.create_site(actor, args.client, args.slug)
-            print(f"Created site {site.name} for client {args.client}")
+            if args.sub == "keep":
+                from . import room
+                days = None if args.days == "all" else int(args.days) if args.days.isdigit() else 0
+                room.set_keep(actor, args.slug, days)
+                print(f"Site {args.slug}: keeps hits " + (f"for {days} days" if days else "until it is full"))
+            else:
+                site = tenancy.create_site(actor, args.client, args.slug)
+                print(f"Created site {site.name} for client {args.client}")
         elif args.action == "org":
             tenancy.set_mode(actor, args.mode)
             print(f"Organization mode: {args.mode}")
@@ -360,11 +366,14 @@ def _parser():
                                                                 " state, mode, last seen, version")
     sensors_list.add_argument("--client", help="Only this client's")
     sensors_list.add_argument("--json", action="store_true")
-    site_cmd = commands.add_parser("site", help="Create a client's sites").add_subparsers(dest="sub", required=True,
+    site_cmd = commands.add_parser("site", help="Create a client's sites, and say how long they keep hits").add_subparsers(dest="sub", required=True,
                                                                                        metavar="ACTION")
     site_create = site_cmd.add_parser("create", help="Create a site of a client")
     site_create.add_argument("client")
     site_create.add_argument("slug")
+    site_keep = site_cmd.add_parser("keep", help="Keep a site's hits for a number of days, or `all`")
+    site_keep.add_argument("slug", metavar="site")
+    site_keep.add_argument("days", help="1 to 3650, or `all`: until the site is full")
     grant = commands.add_parser("grant", help="Give an account an organization, client or site role")
     grant.add_argument("username")
     grant.add_argument("--org-role", choices=["mssp_admin", "mssp_analyst"])

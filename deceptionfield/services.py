@@ -7,6 +7,7 @@ import secrets
 import yaml
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 from django.db.models import Sum
 from . import capture, credentials
 from .contracts import CAPABILITIES, HOST_PROTOCOLS, IDENTITIES, IDENTITY_OS, LISTENERS_MAX, STREAM_PROTOCOLS, Manifest
@@ -242,11 +243,6 @@ def retained_count(site):
     return usage.aggregate(total=Sum("retained", default=0))["total"]
 
 
-def client_retained_count(client):
-    usage = SensorUsage.objects.filter(sensor__site__client_id=client.pk)
-    return usage.aggregate(total=Sum("retained", default=0))["total"]
-
-
 def digest_key():
     """The key a tried password's digest is stored under (capture.keyed): from the manager's secret, which is in
     no database row, export or backup of the database."""
@@ -400,7 +396,8 @@ def ingest(sensor, events):
 def admit(sensor, candidates, checks=None, finding=finding_for):
     """Store new observations of one sensor, keyed by event id, with their findings and deliveries; returns them.
 
-    Runs inside the caller's transaction. Already stored event ids are dropped; ValueError over a quota.
+    Runs inside the caller's transaction. Already stored event ids are dropped. A full site makes room (room.make):
+    a new hit is never refused for its number, so nobody can blind a site by filling it.
     `checks` maps an event id to the commissioning check digest it carried. `finding` gives a stored
     observation's finding or None: the built-in rules (finding_for), or a custom detection's (detections.fire)."""
     checks = checks or {}
@@ -410,15 +407,13 @@ def admit(sensor, candidates, checks=None, finding=finding_for):
     for event_id in existing:
         del candidates[event_id]
     if candidates:
-        if retained_count(site) + len(candidates) > site.quota:
-            raise ValueError("Site retention quota reached")
         # Sites of one client ingest concurrently under different site locks; the client row serializes them.
         # Lock order is always site, then client. Duplicate-only batches never take the client lock.
         # NO KEY: incidents.act writes an audit row naming the client (a key-share lock) while holding an incident
         # that attach may be waiting for; a plain FOR UPDATE here would deadlock with it.
         client = Client.objects.select_for_update(no_key=True).get(pk=site.client_id)
-        if client_retained_count(client) + len(candidates) > client.quota:
-            raise ValueError("Client retention quota reached")
+        from . import room
+        room.make(site, client, len(candidates), timezone.now())
     saved = Observation.objects.bulk_create(list(candidates.values()))
     for obs in saved:
         if obs.event_id in checks and obs.action == "GET" and obs.outcome == "served":

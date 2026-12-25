@@ -281,11 +281,16 @@ def prune(site: Site, incident_ids: set[int]) -> None:
     `opened` from the findings left. `last_seen` stays (it never moves back).
 
     The caller holds the site lock and, from `lock_incidents`, these incidents' locks."""
-    for incident in Incident.objects.select_for_update().filter(site=site, pk__in=incident_ids).order_by("pk"):
-        left = incident.findings.aggregate(opened=Min("evidence__observed"))
-        severities = list(incident.findings.values_list("severity", flat=True))
-        if not severities:
-            incident.delete()
-            continue
-        incident.severity, incident.opened = highest(severities), left["opened"]
-        incident.save(update_fields=["severity", "opened"])
+    left = {}
+    for pk, severity, opened in (Finding.objects.filter(incident__site=site, incident__in=incident_ids)
+                                 .values("incident", "severity").annotate(first=Min("evidence__observed"))
+                                 .values_list("incident", "severity", "first")):
+        before = left.get(pk)
+        left[pk] = (highest((before[0], severity)), min(before[1], opened)) if before else (severity, opened)
+    Incident.objects.filter(site=site, pk__in=set(incident_ids) - set(left)).delete()
+    changed = []
+    for incident in Incident.objects.select_for_update().filter(site=site, pk__in=left).order_by("pk"):
+        if (incident.severity, incident.opened) != left[incident.pk]:
+            incident.severity, incident.opened = left[incident.pk]
+            changed.append(incident)
+    Incident.objects.bulk_update(changed, ["severity", "opened"], batch_size=500)
