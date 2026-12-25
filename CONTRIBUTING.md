@@ -73,6 +73,18 @@ docker compose --project-directory . -f deploy/compose.yaml -f compose.yaml up -
 
 Set `COMPOSE_PROJECT_NAME` to keep a dev stack apart from a real install (the default is `deceptionfield`).
 
+## Release a version
+
+A version is one build. Never move or reuse a version tag: agents update only to a higher number, and nobody could tell two builds of one version apart (0.2.4 was published twice, and this is what it cost). A fix, however small, is a new number.
+
+1. Raise the version in `pyproject.toml`, `install.sh` and `deploy/`, write the changelog, and push to `main`.
+2. Tag that commit and push the tag: `git tag v0.2.5 && git push origin v0.2.5`.
+3. Wait until CI is green for the tag. If only a missing machine stopped a job, repeat that job.
+4. On GitHub: **Actions**, **Release**, **Run workflow**, choose the tag under *Use workflow from*, and run it. It refuses a published version, a commit without green CI and one that is not on `main`. It publishes the release itself; do not publish one by hand. To write the text yourself, save a draft release for the tag first.
+5. If it fails, nothing is published: repeat it. If it failed after publishing, use **Re-run failed jobs**.
+
+Two settings of the repository keep this true, set once: a ruleset for tags `v*` that restricts updates and deletions (**Settings, Rules, Rulesets**), and **Settings, Releases, Enable release immutability**.
+
 ## Pull requests
 
 - Add or update tests with the change. Write the failing test first.

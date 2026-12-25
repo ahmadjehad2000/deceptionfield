@@ -1,20 +1,22 @@
 name: Release
 
-# Publishes a release without any secret the maintainers have to hold. It runs when a GitHub release is published
-# for a version tag, or by hand on a version tag (Actions, Run workflow, choose the tag under "Use workflow from").
+# Publishes a release without any secret the maintainers have to hold. It runs by hand on a version tag (Actions,
+# Release, Run workflow, choose the tag under "Use workflow from") and publishes the GitHub release itself, as its last
+# step but one, so a release can be locked (Settings, Releases, immutable releases) with all its files in it. Do not
+# publish a release by hand. See "Release a version" in CONTRIBUTING.md.
 #
+#   guard    refuses a version that is published already, a commit without a green CI run or one that is not on main
 #   build    the console, the wheel and the source archive, after checking the tag against the package version
 #   image    the manager image for linux/amd64 and linux/arm64, pushed to GHCR as :<version>, signed with keyless
 #            cosign (the certificate names this workflow and the tag), with an SBOM and build provenance attached
 #   smoke    install.sh against the image just pushed, with the signature check required
 #   agent    the five agent binaries, taken out of that image so a release hands out what every manager hands out
-#   publish  checksums, their cosign bundles, the release assets, and :latest for a final release
+#   publish  checksums and their cosign bundles, a draft release with every file, then publishes it, and :latest for a
+#            final release
 #
 # Everything is signed through GitHub's OIDC token (id-token: write) and pushed with GITHUB_TOKEN. The Ed25519
 # signature of SHA256SUMS, Authenticode and notarization are optional and skipped until their secrets exist.
 on:
-  release:
-    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -28,7 +30,21 @@ env:
   IMAGE: ghcr.io/ahmadjehad2000/deceptionfield
 
 jobs:
+  guard:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: One version, one build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: python3 scripts/release_guard.py "$TAG" "$GITHUB_SHA"
+
   build:
+    needs: guard
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -472,20 +488,27 @@ jobs:
           uv run --no-sync deceptionfield-verify-update release --trusted-key keys/release.pub --version "$VERSION"
           openssl pkeyutl -sign -inkey "$keyfile" -rawin -in release/agent-SHA256SUMS -out release/agent-SHA256SUMS.sig
           openssl pkeyutl -verify -pubin -inkey keys/release.pub -rawin -in release/agent-SHA256SUMS -sigfile release/agent-SHA256SUMS.sig
-      # The release exists already when this run was started by publishing it; a manual run creates it.
-      - name: Attach the files to the GitHub release
+      # A draft that is there already (written by hand, or left by a run that failed) keeps its text. Publishing comes
+      # after the last file: a published release may be locked, and then takes no more.
+      - name: Attach the files to a draft release, then publish it
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
           set -eu
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            flags=""
-            if [ "$PRERELEASE" = "true" ]; then flags="--prerelease"; fi
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "deceptionfield ${TAG#v}" $flags
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes --title "deceptionfield ${TAG#v}"
           fi
           ls -l release
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber release/*
+          want=$(find release -type f | wc -l)
+          have=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets | length')
+          test "$want" -eq "$have"
+          if [ "$PRERELEASE" = "true" ]; then
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease
+          else
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
