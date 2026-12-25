@@ -12,3 +12,4 @@ agent/internal/update/release.keys text eol=lf
 keys/agent-SHA256SUMS text eol=lf
 keys/agent-VERSION text eol=lf
 keys/agent-SHA256SUMS.sig binary
+agent/internal/crumbs/testdata/** text eol=lf

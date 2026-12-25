@@ -260,7 +260,7 @@ func (m *Manager) apply(e Edit) wire.FileState {
 		case "history":
 			err = m.history(p, e.Content, record)
 		case "putty", "winscp":
-			err = m.session(p, e.Content, record)
+			err = m.session(p, e.Kind, e.Content, record)
 		}
 		if err != nil {
 			errs = append(errs, err.Error())
@@ -276,6 +276,9 @@ func (m *Manager) apply(e Edit) wire.FileState {
 // user's registry hive is not loaded while they are signed out, or the agent
 // may not write in home folders at the moment (a service limited since).
 var errLater = errors.New("not now")
+
+// errNotAllowed: the edit is none that a breadcrumb makes (limits.go).
+var errNotAllowed = errors.New("refused by this agent: not one of the edits it makes")
 
 // pending is the ledger prefix of edits left to undo once that is possible.
 const pending = "removing:"
@@ -401,9 +404,16 @@ func (m *Manager) sshConfig(p Profile, content string, record func(Change) error
 	if err := json.Unmarshal([]byte(content), &c); err != nil || c.Block == "" {
 		return errors.New("malformed edit")
 	}
+	name, ok := sshAlias(c.Block)
+	if !ok {
+		return errNotAllowed
+	}
 	dir := filepath.Join(p.Home, ".ssh")
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 		return nil // This user does not use SSH.
+	}
+	if usesHost(dir, name) {
+		return nil // The name is theirs, or the entry is there already.
 	}
 	block := c.Block
 	if !strings.HasSuffix(block, "\n") {
@@ -455,6 +465,9 @@ func (m *Manager) history(p Profile, content string, record func(Change) error) 
 	if err := json.Unmarshal([]byte(content), &c); err != nil || (len(c.Unix) == 0 && len(c.PowerShell) == 0) {
 		return errors.New("malformed edit")
 	}
+	if !allowedLines(c.Unix, unixLines) || !allowedLines(c.PowerShell, powershellLines) {
+		return errNotAllowed
+	}
 	var errs []string
 	for _, f := range historyFiles(p.Home) {
 		path, kind := f[0], f[1]
@@ -501,7 +514,7 @@ type sessionValue struct {
 	Dword  *int64 `json:"dword,omitempty"`
 }
 
-func (m *Manager) session(p Profile, content string, record func(Change) error) error {
+func (m *Manager) session(p Profile, kind, content string, record func(Change) error) error {
 	if m.reg == nil || p.SID == "" || !m.reg.Loaded(p.SID) {
 		return nil // No registry here, or the user is not signed in: their hive is not loaded.
 	}
@@ -509,6 +522,9 @@ func (m *Manager) session(p Profile, content string, record func(Change) error) 
 	if err := json.Unmarshal([]byte(content), &c); err != nil || c.Root == "" || c.Name == "" ||
 		strings.ContainsAny(c.Name, `\/`) || len(c.Values) == 0 {
 		return errors.New("malformed edit")
+	}
+	if !allowedSession(kind, c) {
+		return errNotAllowed
 	}
 	key := c.Root + `\` + c.Name
 	if ok, err := m.reg.Exists(p.SID, key); err != nil || ok {

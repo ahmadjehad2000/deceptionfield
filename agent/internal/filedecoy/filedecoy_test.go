@@ -1100,3 +1100,35 @@ func TestDocumentsFolderIsMadeWhenItsParentExists(t *testing.T) {
 	}
 	r.wantPresent(t, filepath.Join(r.docs, "share", "a.txt"))
 }
+
+// A manager cannot have a program placed. A decoy that stood before the agent
+// had this limit stays as it was, and only as it was.
+func TestAProgramIsNotPlacedAndAnEarlierDecoyStays(t *testing.T) {
+	r := newRig(t)
+	r.place(t, placement("p1", "Payroll.exe", "documents"))
+	if st := r.state(t, "p1"); st != (wire.FileState{State: "failed", Reason: reasonNotAllowed}) {
+		t.Fatalf("%+v", st)
+	}
+	if entries, _ := os.ReadDir(r.docs); len(entries) != 0 {
+		t.Fatalf("written: %v", entries)
+	}
+	bat := []string{".bat"}
+	for _, e := range bat {
+		delete(programs, e) // The agent of before.
+	}
+	r.place(t, placement("p2", "restore.bat", "documents"))
+	path := r.m.Paths()["p2"]
+	r.wantPresent(t, path)
+	for _, e := range bat {
+		programs[e] = true
+	}
+	r.restart()
+	r.place(t, placement("p2", "restore.bat", "documents"))
+	if st := r.state(t, "p2"); st.State != "present" {
+		t.Fatalf("an earlier decoy: %+v", st)
+	}
+	r.m.Reconcile([]wire.Placement{placement("p2", "restore.bat", "documents")}, map[string]string{"a1": "format c:"}, 8)
+	if raw, _ := os.ReadFile(path); string(raw) != body {
+		t.Fatalf("its content became %q", raw)
+	}
+}

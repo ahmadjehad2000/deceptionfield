@@ -1,0 +1,478 @@
+{
+ "edits": [
+  {
+   "kind": "ssh-config",
+   "content": "{\"block\": \"Host files\\n    HostName files.corp.example.com\\n    User svc-backup\\n    ServerAliveInterval 60\\n\"}"
+  },
+  {
+   "kind": "ssh-config",
+   "content": "{\"block\": \"Host files\\n    HostName files.corp.example.com\\n    Port 2222\\n    User svc-backup\\n    ServerAliveInterval 60\\n\"}"
+  },
+  {
+   "kind": "ssh-config",
+   "content": "{\"block\": \"Host build-7\\n    HostName 10.20.30.7\\n    User CORP\\\\j.doe\\n    ServerAliveInterval 60\\n\"}"
+  },
+  {
+   "kind": "ssh-config",
+   "content": "{\"block\": \"Host build-7\\n    HostName 10.20.30.7\\n    Port 2222\\n    User CORP\\\\j.doe\\n    ServerAliveInterval 60\\n\"}"
+  },
+  {
+   "kind": "ssh-config",
+   "content": "{\"block\": \"Host a\\n    HostName a\\n    User a@b.example\\n    ServerAliveInterval 60\\n\"}"
+  },
+  {
+   "kind": "ssh-config",
+   "content": "{\"block\": \"Host a\\n    HostName a\\n    Port 2222\\n    User a@b.example\\n    ServerAliveInterval 60\\n\"}"
+  },
+  {
+   "kind": "ssh-config",
+   "content": "{\"block\": \"Host nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\\n    HostName nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\\n    User xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n    ServerAliveInterval 60\\n\"}"
+  },
+  {
+   "kind": "ssh-config",
+   "content": "{\"block\": \"Host nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\\n    HostName nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\\n    Port 2222\\n    User xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\\n    ServerAliveInterval 60\\n\"}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"ssh svc-backup@files.corp.example.com\", \"sshpass -p '8cdt4JywjkaAaz!7' ssh svc-backup@files.corp.example.com 'df -h /srv/backups'\"], \"powershell\": [\"plink.exe -ssh -P 22 -l svc-backup -pw 8cdt4JywjkaAaz!7 files.corp.example.com \\\"df -h /srv/backups\\\"\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"mysql -h files.corp.example.com -P 3306 -u svc-backup -p'8cdt4JywjkaAaz!7' reporting\"], \"powershell\": [\"mysql.exe -h files.corp.example.com -P 3306 -u svc-backup -p8cdt4JywjkaAaz!7 reporting\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"smbclient //files.corp.example.com/backups -U 'svc-backup%8cdt4JywjkaAaz!7' -c ls\"], \"powershell\": [\"net use \\\\\\\\files.corp.example.com\\\\backups /user:CORP\\\\svc-backup 8cdt4JywjkaAaz!7\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"curl -u 'svc-backup:8cdt4JywjkaAaz!7' ftp://files.corp.example.com:21/backups/\"], \"powershell\": [\"curl.exe -u svc-backup:8cdt4JywjkaAaz!7 ftp://files.corp.example.com:21/backups/\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"redis-cli -h files.corp.example.com -p 6379 -a '8cdt4JywjkaAaz!7' info keyspace\"], \"powershell\": [\"redis-cli.exe -h files.corp.example.com -p 6379 -a 8cdt4JywjkaAaz!7 info keyspace\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"ssh -p 2222 svc-backup@files.corp.example.com\", \"sshpass -p '8cdt4JywjkaAaz!7' ssh -p 2222 svc-backup@files.corp.example.com 'df -h /srv/backups'\"], \"powershell\": [\"plink.exe -ssh -P 2222 -l svc-backup -pw 8cdt4JywjkaAaz!7 files.corp.example.com \\\"df -h /srv/backups\\\"\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"mysql -h files.corp.example.com -P 2222 -u svc-backup -p'8cdt4JywjkaAaz!7' reporting\"], \"powershell\": [\"mysql.exe -h files.corp.example.com -P 2222 -u svc-backup -p8cdt4JywjkaAaz!7 reporting\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"smbclient //files.corp.example.com/backups -U 'svc-backup%8cdt4JywjkaAaz!7' -c ls\"], \"powershell\": [\"net use \\\\\\\\files.corp.example.com\\\\backups /user:CORP\\\\svc-backup 8cdt4JywjkaAaz!7\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"curl -u 'svc-backup:8cdt4JywjkaAaz!7' ftp://files.corp.example.com:2222/backups/\"], \"powershell\": [\"curl.exe -u svc-backup:8cdt4JywjkaAaz!7 ftp://files.corp.example.com:2222/backups/\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"redis-cli -h files.corp.example.com -p 2222 -a '8cdt4JywjkaAaz!7' info keyspace\"], \"powershell\": [\"redis-cli.exe -h files.corp.example.com -p 2222 -a 8cdt4JywjkaAaz!7 info keyspace\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"ssh CORP\\\\j.doe@10.20.30.7\", \"sshpass -p '8cdt4JywjkaAaz!7' ssh CORP\\\\j.doe@10.20.30.7 'df -h /srv/backups'\"], \"powershell\": [\"plink.exe -ssh -P 22 -l CORP\\\\j.doe -pw 8cdt4JywjkaAaz!7 10.20.30.7 \\\"df -h /srv/backups\\\"\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"mysql -h 10.20.30.7 -P 3306 -u CORP\\\\j.doe -p'8cdt4JywjkaAaz!7' reporting\"], \"powershell\": [\"mysql.exe -h 10.20.30.7 -P 3306 -u CORP\\\\j.doe -p8cdt4JywjkaAaz!7 reporting\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"smbclient //10.20.30.7/backups -U 'CORP\\\\j.doe%8cdt4JywjkaAaz!7' -c ls\"], \"powershell\": [\"net use \\\\\\\\10.20.30.7\\\\backups /user:CORP\\\\CORP\\\\j.doe 8cdt4JywjkaAaz!7\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"curl -u 'CORP\\\\j.doe:8cdt4JywjkaAaz!7' ftp://10.20.30.7:21/backups/\"], \"powershell\": [\"curl.exe -u CORP\\\\j.doe:8cdt4JywjkaAaz!7 ftp://10.20.30.7:21/backups/\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"redis-cli -h 10.20.30.7 -p 6379 -a '8cdt4JywjkaAaz!7' info keyspace\"], \"powershell\": [\"redis-cli.exe -h 10.20.30.7 -p 6379 -a 8cdt4JywjkaAaz!7 info keyspace\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"ssh -p 2222 CORP\\\\j.doe@10.20.30.7\", \"sshpass -p '8cdt4JywjkaAaz!7' ssh -p 2222 CORP\\\\j.doe@10.20.30.7 'df -h /srv/backups'\"], \"powershell\": [\"plink.exe -ssh -P 2222 -l CORP\\\\j.doe -pw 8cdt4JywjkaAaz!7 10.20.30.7 \\\"df -h /srv/backups\\\"\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"mysql -h 10.20.30.7 -P 2222 -u CORP\\\\j.doe -p'8cdt4JywjkaAaz!7' reporting\"], \"powershell\": [\"mysql.exe -h 10.20.30.7 -P 2222 -u CORP\\\\j.doe -p8cdt4JywjkaAaz!7 reporting\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"smbclient //10.20.30.7/backups -U 'CORP\\\\j.doe%8cdt4JywjkaAaz!7' -c ls\"], \"powershell\": [\"net use \\\\\\\\10.20.30.7\\\\backups /user:CORP\\\\CORP\\\\j.doe 8cdt4JywjkaAaz!7\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"curl -u 'CORP\\\\j.doe:8cdt4JywjkaAaz!7' ftp://10.20.30.7:2222/backups/\"], \"powershell\": [\"curl.exe -u CORP\\\\j.doe:8cdt4JywjkaAaz!7 ftp://10.20.30.7:2222/backups/\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"redis-cli -h 10.20.30.7 -p 2222 -a '8cdt4JywjkaAaz!7' info keyspace\"], \"powershell\": [\"redis-cli.exe -h 10.20.30.7 -p 2222 -a 8cdt4JywjkaAaz!7 info keyspace\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"ssh a@b.example@a\", \"sshpass -p '8cdt4JywjkaAaz!7' ssh a@b.example@a 'df -h /srv/backups'\"], \"powershell\": [\"plink.exe -ssh -P 22 -l a@b.example -pw 8cdt4JywjkaAaz!7 a \\\"df -h /srv/backups\\\"\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"mysql -h a -P 3306 -u a@b.example -p'8cdt4JywjkaAaz!7' reporting\"], \"powershell\": [\"mysql.exe -h a -P 3306 -u a@b.example -p8cdt4JywjkaAaz!7 reporting\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"smbclient //a/backups -U 'a@b.example%8cdt4JywjkaAaz!7' -c ls\"], \"powershell\": [\"net use \\\\\\\\a\\\\backups /user:CORP\\\\a@b.example 8cdt4JywjkaAaz!7\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"curl -u 'a@b.example:8cdt4JywjkaAaz!7' ftp://a:21/backups/\"], \"powershell\": [\"curl.exe -u a@b.example:8cdt4JywjkaAaz!7 ftp://a:21/backups/\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"redis-cli -h a -p 6379 -a '8cdt4JywjkaAaz!7' info keyspace\"], \"powershell\": [\"redis-cli.exe -h a -p 6379 -a 8cdt4JywjkaAaz!7 info keyspace\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"ssh -p 2222 a@b.example@a\", \"sshpass -p '8cdt4JywjkaAaz!7' ssh -p 2222 a@b.example@a 'df -h /srv/backups'\"], \"powershell\": [\"plink.exe -ssh -P 2222 -l a@b.example -pw 8cdt4JywjkaAaz!7 a \\\"df -h /srv/backups\\\"\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"mysql -h a -P 2222 -u a@b.example -p'8cdt4JywjkaAaz!7' reporting\"], \"powershell\": [\"mysql.exe -h a -P 2222 -u a@b.example -p8cdt4JywjkaAaz!7 reporting\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"smbclient //a/backups -U 'a@b.example%8cdt4JywjkaAaz!7' -c ls\"], \"powershell\": [\"net use \\\\\\\\a\\\\backups /user:CORP\\\\a@b.example 8cdt4JywjkaAaz!7\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"curl -u 'a@b.example:8cdt4JywjkaAaz!7' ftp://a:2222/backups/\"], \"powershell\": [\"curl.exe -u a@b.example:8cdt4JywjkaAaz!7 ftp://a:2222/backups/\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"redis-cli -h a -p 2222 -a '8cdt4JywjkaAaz!7' info keyspace\"], \"powershell\": [\"redis-cli.exe -h a -p 2222 -a 8cdt4JywjkaAaz!7 info keyspace\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"ssh xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\", \"sshpass -p '8cdt4JywjkaAaz!7' ssh xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com 'df -h /srv/backups'\"], \"powershell\": [\"plink.exe -ssh -P 22 -l xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -pw 8cdt4JywjkaAaz!7 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com \\\"df -h /srv/backups\\\"\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"mysql -h nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com -P 3306 -u xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -p'8cdt4JywjkaAaz!7' reporting\"], \"powershell\": [\"mysql.exe -h nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com -P 3306 -u xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -p8cdt4JywjkaAaz!7 reporting\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"smbclient //nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com/backups -U 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%8cdt4JywjkaAaz!7' -c ls\"], \"powershell\": [\"net use \\\\\\\\nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\\\\backups /user:CORP\\\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 8cdt4JywjkaAaz!7\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"curl -u 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:8cdt4JywjkaAaz!7' ftp://nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com:21/backups/\"], \"powershell\": [\"curl.exe -u xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:8cdt4JywjkaAaz!7 ftp://nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com:21/backups/\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"redis-cli -h nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com -p 6379 -a '8cdt4JywjkaAaz!7' info keyspace\"], \"powershell\": [\"redis-cli.exe -h nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com -p 6379 -a 8cdt4JywjkaAaz!7 info keyspace\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"ssh -p 2222 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\", \"sshpass -p '8cdt4JywjkaAaz!7' ssh -p 2222 xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com 'df -h /srv/backups'\"], \"powershell\": [\"plink.exe -ssh -P 2222 -l xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -pw 8cdt4JywjkaAaz!7 nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com \\\"df -h /srv/backups\\\"\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"mysql -h nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com -P 2222 -u xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -p'8cdt4JywjkaAaz!7' reporting\"], \"powershell\": [\"mysql.exe -h nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com -P 2222 -u xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -p8cdt4JywjkaAaz!7 reporting\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"smbclient //nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com/backups -U 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx%8cdt4JywjkaAaz!7' -c ls\"], \"powershell\": [\"net use \\\\\\\\nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\\\\backups /user:CORP\\\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx 8cdt4JywjkaAaz!7\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"curl -u 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:8cdt4JywjkaAaz!7' ftp://nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com:2222/backups/\"], \"powershell\": [\"curl.exe -u xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:8cdt4JywjkaAaz!7 ftp://nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com:2222/backups/\"]}"
+  },
+  {
+   "kind": "history",
+   "content": "{\"unix\": [\"redis-cli -h nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com -p 2222 -a '8cdt4JywjkaAaz!7' info keyspace\"], \"powershell\": [\"redis-cli.exe -h nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com -p 2222 -a 8cdt4JywjkaAaz!7 info keyspace\"]}"
+  },
+  {
+   "kind": "putty",
+   "content": "{\"root\": \"Software\\\\SimonTatham\\\\PuTTY\\\\Sessions\", \"name\": \"files\", \"values\": [{\"name\": \"HostName\", \"string\": \"files.corp.example.com\"}, {\"name\": \"PortNumber\", \"dword\": 22}, {\"name\": \"UserName\", \"string\": \"svc-backup\"}, {\"name\": \"Protocol\", \"string\": \"ssh\"}]}"
+  },
+  {
+   "kind": "putty",
+   "content": "{\"root\": \"Software\\\\SimonTatham\\\\PuTTY\\\\Sessions\", \"name\": \"files\", \"values\": [{\"name\": \"HostName\", \"string\": \"files.corp.example.com\"}, {\"name\": \"PortNumber\", \"dword\": 2222}, {\"name\": \"UserName\", \"string\": \"svc-backup\"}, {\"name\": \"Protocol\", \"string\": \"ssh\"}]}"
+  },
+  {
+   "kind": "putty",
+   "content": "{\"root\": \"Software\\\\SimonTatham\\\\PuTTY\\\\Sessions\", \"name\": \"build-7\", \"values\": [{\"name\": \"HostName\", \"string\": \"10.20.30.7\"}, {\"name\": \"PortNumber\", \"dword\": 22}, {\"name\": \"UserName\", \"string\": \"CORP\\\\j.doe\"}, {\"name\": \"Protocol\", \"string\": \"ssh\"}]}"
+  },
+  {
+   "kind": "putty",
+   "content": "{\"root\": \"Software\\\\SimonTatham\\\\PuTTY\\\\Sessions\", \"name\": \"build-7\", \"values\": [{\"name\": \"HostName\", \"string\": \"10.20.30.7\"}, {\"name\": \"PortNumber\", \"dword\": 2222}, {\"name\": \"UserName\", \"string\": \"CORP\\\\j.doe\"}, {\"name\": \"Protocol\", \"string\": \"ssh\"}]}"
+  },
+  {
+   "kind": "putty",
+   "content": "{\"root\": \"Software\\\\SimonTatham\\\\PuTTY\\\\Sessions\", \"name\": \"a\", \"values\": [{\"name\": \"HostName\", \"string\": \"a\"}, {\"name\": \"PortNumber\", \"dword\": 22}, {\"name\": \"UserName\", \"string\": \"a@b.example\"}, {\"name\": \"Protocol\", \"string\": \"ssh\"}]}"
+  },
+  {
+   "kind": "putty",
+   "content": "{\"root\": \"Software\\\\SimonTatham\\\\PuTTY\\\\Sessions\", \"name\": \"a\", \"values\": [{\"name\": \"HostName\", \"string\": \"a\"}, {\"name\": \"PortNumber\", \"dword\": 2222}, {\"name\": \"UserName\", \"string\": \"a@b.example\"}, {\"name\": \"Protocol\", \"string\": \"ssh\"}]}"
+  },
+  {
+   "kind": "putty",
+   "content": "{\"root\": \"Software\\\\SimonTatham\\\\PuTTY\\\\Sessions\", \"name\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"values\": [{\"name\": \"HostName\", \"string\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\"}, {\"name\": \"PortNumber\", \"dword\": 22}, {\"name\": \"UserName\", \"string\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}, {\"name\": \"Protocol\", \"string\": \"ssh\"}]}"
+  },
+  {
+   "kind": "putty",
+   "content": "{\"root\": \"Software\\\\SimonTatham\\\\PuTTY\\\\Sessions\", \"name\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"values\": [{\"name\": \"HostName\", \"string\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\"}, {\"name\": \"PortNumber\", \"dword\": 2222}, {\"name\": \"UserName\", \"string\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}, {\"name\": \"Protocol\", \"string\": \"ssh\"}]}"
+  },
+  {
+   "kind": "winscp",
+   "content": "{\"root\": \"Software\\\\Martin Prikryl\\\\WinSCP 2\\\\Sessions\", \"name\": \"files\", \"values\": [{\"name\": \"HostName\", \"string\": \"files.corp.example.com\"}, {\"name\": \"PortNumber\", \"dword\": 22}, {\"name\": \"UserName\", \"string\": \"svc-backup\"}, {\"name\": \"Password\", \"string\": \"A35C6C5DF62F2A3F713E3D3F37292C3A3530392F723F332E2C7239243D312C3039723F3331643F38286816252B36373D1D3D267D6B\"}, {\"name\": \"FSProtocol\", \"dword\": 2}]}"
+  },
+  {
+   "kind": "winscp",
+   "content": "{\"root\": \"Software\\\\Martin Prikryl\\\\WinSCP 2\\\\Sessions\", \"name\": \"files\", \"values\": [{\"name\": \"HostName\", \"string\": \"files.corp.example.com\"}, {\"name\": \"PortNumber\", \"dword\": 2222}, {\"name\": \"UserName\", \"string\": \"svc-backup\"}, {\"name\": \"Password\", \"string\": \"A35C6C5DF62F2A3F713E3D3F37292C3A3530392F723F332E2C7239243D312C3039723F3331643F38286816252B36373D1D3D267D6B\"}, {\"name\": \"FSProtocol\", \"dword\": 2}]}"
+  },
+  {
+   "kind": "winscp",
+   "content": "{\"root\": \"Software\\\\Martin Prikryl\\\\WinSCP 2\\\\Sessions\", \"name\": \"build-7\", \"values\": [{\"name\": \"HostName\", \"string\": \"10.20.30.7\"}, {\"name\": \"PortNumber\", \"dword\": 22}, {\"name\": \"UserName\", \"string\": \"CORP\\\\j.doe\"}, {\"name\": \"Password\", \"string\": \"A35C7854A1F6A6CB64B9D99B1F130E0C0036723833396D6C726E6C726F6C726B643F38286816252B36373D1D3D267D6B1DB6\"}, {\"name\": \"FSProtocol\", \"dword\": 2}]}"
+  },
+  {
+   "kind": "winscp",
+   "content": "{\"root\": \"Software\\\\Martin Prikryl\\\\WinSCP 2\\\\Sessions\", \"name\": \"build-7\", \"values\": [{\"name\": \"HostName\", \"string\": \"10.20.30.7\"}, {\"name\": \"PortNumber\", \"dword\": 2222}, {\"name\": \"UserName\", \"string\": \"CORP\\\\j.doe\"}, {\"name\": \"Password\", \"string\": \"A35C7854A1F6A6CB64B9D99B1F130E0C0036723833396D6C726E6C726F6C726B643F38286816252B36373D1D3D267D6B1DB6\"}, {\"name\": \"FSProtocol\", \"dword\": 2}]}"
+  },
+  {
+   "kind": "winscp",
+   "content": "{\"root\": \"Software\\\\Martin Prikryl\\\\WinSCP 2\\\\Sessions\", \"name\": \"a\", \"values\": [{\"name\": \"HostName\", \"string\": \"a\"}, {\"name\": \"PortNumber\", \"dword\": 22}, {\"name\": \"UserName\", \"string\": \"a@b.example\"}, {\"name\": \"Password\", \"string\": \"A35C404CA1F6A6CB64B9D99B1DB6DA202FBF48113D1C3E7239243D312C30393D643F38286816252B36373D1D3D267D6BFE84\"}, {\"name\": \"FSProtocol\", \"dword\": 2}]}"
+  },
+  {
+   "kind": "winscp",
+   "content": "{\"root\": \"Software\\\\Martin Prikryl\\\\WinSCP 2\\\\Sessions\", \"name\": \"a\", \"values\": [{\"name\": \"HostName\", \"string\": \"a\"}, {\"name\": \"PortNumber\", \"dword\": 2222}, {\"name\": \"UserName\", \"string\": \"a@b.example\"}, {\"name\": \"Password\", \"string\": \"A35C404CA1F6A6CB64B9D99B1DB6DA202FBF48113D1C3E7239243D312C30393D643F38286816252B36373D1D3D267D6BFE84\"}, {\"name\": \"FSProtocol\", \"dword\": 2}]}"
+  },
+  {
+   "kind": "winscp",
+   "content": "{\"root\": \"Software\\\\Martin Prikryl\\\\WinSCP 2\\\\Sessions\", \"name\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"values\": [{\"name\": \"HostName\", \"string\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\"}, {\"name\": \"PortNumber\", \"dword\": 22}, {\"name\": \"UserName\", \"string\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}, {\"name\": \"Password\", \"string\": \"A35CC45C242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424243232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232327239243D312C3039723F3331643F38286816252B36373D1D3D267D6B\"}, {\"name\": \"FSProtocol\", \"dword\": 2}]}"
+  },
+  {
+   "kind": "winscp",
+   "content": "{\"root\": \"Software\\\\Martin Prikryl\\\\WinSCP 2\\\\Sessions\", \"name\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn\", \"values\": [{\"name\": \"HostName\", \"string\": \"nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\"}, {\"name\": \"PortNumber\", \"dword\": 2222}, {\"name\": \"UserName\", \"string\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"}, {\"name\": \"Password\", \"string\": \"A35CC45C242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424242424243232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232323232327239243D312C3039723F3331643F38286816252B36373D1D3D267D6B\"}, {\"name\": \"FSProtocol\", \"dword\": 2}]}"
+  }
+ ],
+ "files": [
+  {
+   "name": "sitemanager.xml",
+   "content": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>\n<FileZilla3 version=\"3.67.1\" platform=\"windows\">\n\t<Servers>\n\t\t<Server>\n\t\t\t<Host>files.corp.example.com</Host>\n\t\t\t<Port>21</Port>\n\t\t\t<Protocol>0</Protocol>\n\t\t\t<Type>0</Type>\n\t\t\t<User>svc-backup</User>\n\t\t\t<Pass encoding=\"base64\">OGNkdDRKeXdqa2FBYXohNw==</Pass>\n\t\t\t<Logontype>1</Logontype>\n\t\t\t<PasvMode>MODE_DEFAULT</PasvMode>\n\t\t\t<Name>Nightly backups</Name>\n\t\t\t<RemoteDir>1 0 7 backups</RemoteDir>\n\t\t</Server>\n\t</Servers>\n</FileZilla3>"
+  },
+  {
+   "name": "sitemanager.xml",
+   "content": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>\n<FileZilla3 version=\"3.67.1\" platform=\"windows\">\n\t<Servers>\n\t\t<Server>\n\t\t\t<Host>files.corp.example.com</Host>\n\t\t\t<Port>2222</Port>\n\t\t\t<Protocol>0</Protocol>\n\t\t\t<Type>0</Type>\n\t\t\t<User>svc-backup</User>\n\t\t\t<Pass encoding=\"base64\">OGNkdDRKeXdqa2FBYXohNw==</Pass>\n\t\t\t<Logontype>1</Logontype>\n\t\t\t<PasvMode>MODE_DEFAULT</PasvMode>\n\t\t\t<Name>Nightly backups</Name>\n\t\t\t<RemoteDir>1 0 7 backups</RemoteDir>\n\t\t</Server>\n\t</Servers>\n</FileZilla3>"
+  },
+  {
+   "name": "sitemanager.xml",
+   "content": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>\n<FileZilla3 version=\"3.67.1\" platform=\"windows\">\n\t<Servers>\n\t\t<Server>\n\t\t\t<Host>10.20.30.7</Host>\n\t\t\t<Port>21</Port>\n\t\t\t<Protocol>0</Protocol>\n\t\t\t<Type>0</Type>\n\t\t\t<User>CORP\\j.doe</User>\n\t\t\t<Pass encoding=\"base64\">OGNkdDRKeXdqa2FBYXohNw==</Pass>\n\t\t\t<Logontype>1</Logontype>\n\t\t\t<PasvMode>MODE_DEFAULT</PasvMode>\n\t\t\t<Name>Nightly backups</Name>\n\t\t\t<RemoteDir>1 0 7 backups</RemoteDir>\n\t\t</Server>\n\t</Servers>\n</FileZilla3>"
+  },
+  {
+   "name": "sitemanager.xml",
+   "content": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>\n<FileZilla3 version=\"3.67.1\" platform=\"windows\">\n\t<Servers>\n\t\t<Server>\n\t\t\t<Host>10.20.30.7</Host>\n\t\t\t<Port>2222</Port>\n\t\t\t<Protocol>0</Protocol>\n\t\t\t<Type>0</Type>\n\t\t\t<User>CORP\\j.doe</User>\n\t\t\t<Pass encoding=\"base64\">OGNkdDRKeXdqa2FBYXohNw==</Pass>\n\t\t\t<Logontype>1</Logontype>\n\t\t\t<PasvMode>MODE_DEFAULT</PasvMode>\n\t\t\t<Name>Nightly backups</Name>\n\t\t\t<RemoteDir>1 0 7 backups</RemoteDir>\n\t\t</Server>\n\t</Servers>\n</FileZilla3>"
+  },
+  {
+   "name": "sitemanager.xml",
+   "content": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>\n<FileZilla3 version=\"3.67.1\" platform=\"windows\">\n\t<Servers>\n\t\t<Server>\n\t\t\t<Host>a</Host>\n\t\t\t<Port>21</Port>\n\t\t\t<Protocol>0</Protocol>\n\t\t\t<Type>0</Type>\n\t\t\t<User>a@b.example</User>\n\t\t\t<Pass encoding=\"base64\">OGNkdDRKeXdqa2FBYXohNw==</Pass>\n\t\t\t<Logontype>1</Logontype>\n\t\t\t<PasvMode>MODE_DEFAULT</PasvMode>\n\t\t\t<Name>Nightly backups</Name>\n\t\t\t<RemoteDir>1 0 7 backups</RemoteDir>\n\t\t</Server>\n\t</Servers>\n</FileZilla3>"
+  },
+  {
+   "name": "sitemanager.xml",
+   "content": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>\n<FileZilla3 version=\"3.67.1\" platform=\"windows\">\n\t<Servers>\n\t\t<Server>\n\t\t\t<Host>a</Host>\n\t\t\t<Port>2222</Port>\n\t\t\t<Protocol>0</Protocol>\n\t\t\t<Type>0</Type>\n\t\t\t<User>a@b.example</User>\n\t\t\t<Pass encoding=\"base64\">OGNkdDRKeXdqa2FBYXohNw==</Pass>\n\t\t\t<Logontype>1</Logontype>\n\t\t\t<PasvMode>MODE_DEFAULT</PasvMode>\n\t\t\t<Name>Nightly backups</Name>\n\t\t\t<RemoteDir>1 0 7 backups</RemoteDir>\n\t\t</Server>\n\t</Servers>\n</FileZilla3>"
+  },
+  {
+   "name": "sitemanager.xml",
+   "content": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>\n<FileZilla3 version=\"3.67.1\" platform=\"windows\">\n\t<Servers>\n\t\t<Server>\n\t\t\t<Host>nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com</Host>\n\t\t\t<Port>21</Port>\n\t\t\t<Protocol>0</Protocol>\n\t\t\t<Type>0</Type>\n\t\t\t<User>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</User>\n\t\t\t<Pass encoding=\"base64\">OGNkdDRKeXdqa2FBYXohNw==</Pass>\n\t\t\t<Logontype>1</Logontype>\n\t\t\t<PasvMode>MODE_DEFAULT</PasvMode>\n\t\t\t<Name>Nightly backups</Name>\n\t\t\t<RemoteDir>1 0 7 backups</RemoteDir>\n\t\t</Server>\n\t</Servers>\n</FileZilla3>"
+  },
+  {
+   "name": "sitemanager.xml",
+   "content": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\" ?>\n<FileZilla3 version=\"3.67.1\" platform=\"windows\">\n\t<Servers>\n\t\t<Server>\n\t\t\t<Host>nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com</Host>\n\t\t\t<Port>2222</Port>\n\t\t\t<Protocol>0</Protocol>\n\t\t\t<Type>0</Type>\n\t\t\t<User>xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx</User>\n\t\t\t<Pass encoding=\"base64\">OGNkdDRKeXdqa2FBYXohNw==</Pass>\n\t\t\t<Logontype>1</Logontype>\n\t\t\t<PasvMode>MODE_DEFAULT</PasvMode>\n\t\t\t<Name>Nightly backups</Name>\n\t\t\t<RemoteDir>1 0 7 backups</RemoteDir>\n\t\t</Server>\n\t</Servers>\n</FileZilla3>"
+  },
+  {
+   "name": "my.cnf",
+   "content": "# Reporting replica: read-only account for the finance dashboards.\n[client]\nhost=files.corp.example.com\nport=3306\nuser=svc-backup\npassword=8cdt4JywjkaAaz!7\ndatabase=reporting"
+  },
+  {
+   "name": "my.cnf",
+   "content": "# Reporting replica: read-only account for the finance dashboards.\n[client]\nhost=files.corp.example.com\nport=2222\nuser=svc-backup\npassword=8cdt4JywjkaAaz!7\ndatabase=reporting"
+  },
+  {
+   "name": "my.cnf",
+   "content": "# Reporting replica: read-only account for the finance dashboards.\n[client]\nhost=10.20.30.7\nport=3306\nuser=CORP\\j.doe\npassword=8cdt4JywjkaAaz!7\ndatabase=reporting"
+  },
+  {
+   "name": "my.cnf",
+   "content": "# Reporting replica: read-only account for the finance dashboards.\n[client]\nhost=10.20.30.7\nport=2222\nuser=CORP\\j.doe\npassword=8cdt4JywjkaAaz!7\ndatabase=reporting"
+  },
+  {
+   "name": "my.cnf",
+   "content": "# Reporting replica: read-only account for the finance dashboards.\n[client]\nhost=a\nport=3306\nuser=a@b.example\npassword=8cdt4JywjkaAaz!7\ndatabase=reporting"
+  },
+  {
+   "name": "my.cnf",
+   "content": "# Reporting replica: read-only account for the finance dashboards.\n[client]\nhost=a\nport=2222\nuser=a@b.example\npassword=8cdt4JywjkaAaz!7\ndatabase=reporting"
+  },
+  {
+   "name": "my.cnf",
+   "content": "# Reporting replica: read-only account for the finance dashboards.\n[client]\nhost=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\nport=3306\nuser=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\npassword=8cdt4JywjkaAaz!7\ndatabase=reporting"
+  },
+  {
+   "name": "my.cnf",
+   "content": "# Reporting replica: read-only account for the finance dashboards.\n[client]\nhost=nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\nport=2222\nuser=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\npassword=8cdt4JywjkaAaz!7\ndatabase=reporting"
+  },
+  {
+   "name": "backup-share.cred",
+   "content": "# mount -t cifs //files.corp.example.com/backups /mnt/backups -o credentials=/root/backup-share.cred,vers=3.0\nusername=svc-backup\npassword=8cdt4JywjkaAaz!7\ndomain=CORP"
+  },
+  {
+   "name": "backup-share.cred",
+   "content": "# mount -t cifs //files.corp.example.com/backups /mnt/backups -o credentials=/root/backup-share.cred,vers=3.0\nusername=svc-backup\npassword=8cdt4JywjkaAaz!7\ndomain=CORP"
+  },
+  {
+   "name": "backup-share.cred",
+   "content": "# mount -t cifs //10.20.30.7/backups /mnt/backups -o credentials=/root/backup-share.cred,vers=3.0\nusername=CORP\\j.doe\npassword=8cdt4JywjkaAaz!7\ndomain=CORP"
+  },
+  {
+   "name": "backup-share.cred",
+   "content": "# mount -t cifs //10.20.30.7/backups /mnt/backups -o credentials=/root/backup-share.cred,vers=3.0\nusername=CORP\\j.doe\npassword=8cdt4JywjkaAaz!7\ndomain=CORP"
+  },
+  {
+   "name": "backup-share.cred",
+   "content": "# mount -t cifs //a/backups /mnt/backups -o credentials=/root/backup-share.cred,vers=3.0\nusername=a@b.example\npassword=8cdt4JywjkaAaz!7\ndomain=CORP"
+  },
+  {
+   "name": "backup-share.cred",
+   "content": "# mount -t cifs //a/backups /mnt/backups -o credentials=/root/backup-share.cred,vers=3.0\nusername=a@b.example\npassword=8cdt4JywjkaAaz!7\ndomain=CORP"
+  },
+  {
+   "name": "backup-share.cred",
+   "content": "# mount -t cifs //nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com/backups /mnt/backups -o credentials=/root/backup-share.cred,vers=3.0\nusername=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\npassword=8cdt4JywjkaAaz!7\ndomain=CORP"
+  },
+  {
+   "name": "backup-share.cred",
+   "content": "# mount -t cifs //nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com/backups /mnt/backups -o credentials=/root/backup-share.cred,vers=3.0\nusername=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\npassword=8cdt4JywjkaAaz!7\ndomain=CORP"
+  },
+  {
+   "name": "git-credentials",
+   "content": "http://svc-backup:8cdt4JywjkaAaz!7@files.corp.example.com"
+  },
+  {
+   "name": "git-credentials",
+   "content": "http://svc-backup:8cdt4JywjkaAaz!7@files.corp.example.com:2222"
+  },
+  {
+   "name": "git-credentials",
+   "content": "http://CORP\\j.doe:8cdt4JywjkaAaz!7@10.20.30.7"
+  },
+  {
+   "name": "git-credentials",
+   "content": "http://CORP\\j.doe:8cdt4JywjkaAaz!7@10.20.30.7:2222"
+  },
+  {
+   "name": "git-credentials",
+   "content": "http://a@b.example:8cdt4JywjkaAaz!7@a"
+  },
+  {
+   "name": "git-credentials",
+   "content": "http://a@b.example:8cdt4JywjkaAaz!7@a:2222"
+  },
+  {
+   "name": "git-credentials",
+   "content": "http://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:8cdt4JywjkaAaz!7@nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com"
+  },
+  {
+   "name": "git-credentials",
+   "content": "http://xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx:8cdt4JywjkaAaz!7@nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com:2222"
+  },
+  {
+   "name": "app.env",
+   "content": "APP_ENV=production\nDATABASE_POOL=10\nREDIS_URL=redis://:8cdt4JywjkaAaz!7@files.corp.example.com:6379/0\nSESSION_TTL=3600"
+  },
+  {
+   "name": "app.env",
+   "content": "APP_ENV=production\nDATABASE_POOL=10\nREDIS_URL=redis://:8cdt4JywjkaAaz!7@files.corp.example.com:2222/0\nSESSION_TTL=3600"
+  },
+  {
+   "name": "app.env",
+   "content": "APP_ENV=production\nDATABASE_POOL=10\nREDIS_URL=redis://:8cdt4JywjkaAaz!7@10.20.30.7:6379/0\nSESSION_TTL=3600"
+  },
+  {
+   "name": "app.env",
+   "content": "APP_ENV=production\nDATABASE_POOL=10\nREDIS_URL=redis://:8cdt4JywjkaAaz!7@10.20.30.7:2222/0\nSESSION_TTL=3600"
+  },
+  {
+   "name": "app.env",
+   "content": "APP_ENV=production\nDATABASE_POOL=10\nREDIS_URL=redis://:8cdt4JywjkaAaz!7@a:6379/0\nSESSION_TTL=3600"
+  },
+  {
+   "name": "app.env",
+   "content": "APP_ENV=production\nDATABASE_POOL=10\nREDIS_URL=redis://:8cdt4JywjkaAaz!7@a:2222/0\nSESSION_TTL=3600"
+  },
+  {
+   "name": "app.env",
+   "content": "APP_ENV=production\nDATABASE_POOL=10\nREDIS_URL=redis://:8cdt4JywjkaAaz!7@nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com:6379/0\nSESSION_TTL=3600"
+  },
+  {
+   "name": "app.env",
+   "content": "APP_ENV=production\nDATABASE_POOL=10\nREDIS_URL=redis://:8cdt4JywjkaAaz!7@nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com:2222/0\nSESSION_TTL=3600"
+  },
+  {
+   "name": "jump-host.rdp",
+   "content": "screen mode id:i:2\r\nuse multimon:i:0\r\ndesktopwidth:i:1920\r\ndesktopheight:i:1080\r\nsession bpp:i:32\r\nfull address:s:files.corp.example.com\r\nprompt for credentials:i:0\r\nauthentication level:i:2\r\nnegotiate security layer:i:1\r\nusername:s:CORP\\svc-backup\r\n"
+  },
+  {
+   "name": "jump-host.rdp",
+   "content": "screen mode id:i:2\r\nuse multimon:i:0\r\ndesktopwidth:i:1920\r\ndesktopheight:i:1080\r\nsession bpp:i:32\r\nfull address:s:files.corp.example.com:2222\r\nprompt for credentials:i:0\r\nauthentication level:i:2\r\nnegotiate security layer:i:1\r\nusername:s:CORP\\svc-backup\r\n"
+  },
+  {
+   "name": "jump-host.rdp",
+   "content": "screen mode id:i:2\r\nuse multimon:i:0\r\ndesktopwidth:i:1920\r\ndesktopheight:i:1080\r\nsession bpp:i:32\r\nfull address:s:10.20.30.7\r\nprompt for credentials:i:0\r\nauthentication level:i:2\r\nnegotiate security layer:i:1\r\nusername:s:CORP\\CORP\\j.doe\r\n"
+  },
+  {
+   "name": "jump-host.rdp",
+   "content": "screen mode id:i:2\r\nuse multimon:i:0\r\ndesktopwidth:i:1920\r\ndesktopheight:i:1080\r\nsession bpp:i:32\r\nfull address:s:10.20.30.7:2222\r\nprompt for credentials:i:0\r\nauthentication level:i:2\r\nnegotiate security layer:i:1\r\nusername:s:CORP\\CORP\\j.doe\r\n"
+  },
+  {
+   "name": "jump-host.rdp",
+   "content": "screen mode id:i:2\r\nuse multimon:i:0\r\ndesktopwidth:i:1920\r\ndesktopheight:i:1080\r\nsession bpp:i:32\r\nfull address:s:a\r\nprompt for credentials:i:0\r\nauthentication level:i:2\r\nnegotiate security layer:i:1\r\nusername:s:CORP\\a@b.example\r\n"
+  },
+  {
+   "name": "jump-host.rdp",
+   "content": "screen mode id:i:2\r\nuse multimon:i:0\r\ndesktopwidth:i:1920\r\ndesktopheight:i:1080\r\nsession bpp:i:32\r\nfull address:s:a:2222\r\nprompt for credentials:i:0\r\nauthentication level:i:2\r\nnegotiate security layer:i:1\r\nusername:s:CORP\\a@b.example\r\n"
+  },
+  {
+   "name": "jump-host.rdp",
+   "content": "screen mode id:i:2\r\nuse multimon:i:0\r\ndesktopwidth:i:1920\r\ndesktopheight:i:1080\r\nsession bpp:i:32\r\nfull address:s:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com\r\nprompt for credentials:i:0\r\nauthentication level:i:2\r\nnegotiate security layer:i:1\r\nusername:s:CORP\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n"
+  },
+  {
+   "name": "jump-host.rdp",
+   "content": "screen mode id:i:2\r\nuse multimon:i:0\r\ndesktopwidth:i:1920\r\ndesktopheight:i:1080\r\nsession bpp:i:32\r\nfull address:s:nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.example.com:2222\r\nprompt for credentials:i:0\r\nauthentication level:i:2\r\nnegotiate security layer:i:1\r\nusername:s:CORP\\xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\n"
+  },
+  {
+   "name": "Server inventory.txt",
+   "content": "Production servers and their owners. Keep this list current.\nFS01   file server          infra team    https://fs01.corp.internal\nSQL02  finance database     data team     sql02.corp.internal:1433\nBKP01  backup appliance     infra team    https://backup.corp.internal"
+  },
+  {
+   "name": "Service accounts.txt",
+   "content": "Service accounts by system. Passwords are held in the vault, not here.\nsvc-backup     backup jobs           vault entry INF-114\nsvc-reporting  finance reporting     vault entry FIN-208\nRequests: helpdesk@corp.internal"
+  },
+  {
+   "name": "prod.env",
+   "content": "text"
+  },
+  {
+   "name": "mcp.json",
+   "content": "text"
+  },
+  {
+   "name": "Credential rotation runbook.md",
+   "content": "text"
+  },
+  {
+   "name": "SKILL.md",
+   "content": "text"
+  }
+ ]
+}

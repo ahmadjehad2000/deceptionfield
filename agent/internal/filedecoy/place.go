@@ -58,6 +58,7 @@ const (
 	reasonMissing     = "location folder missing"
 	reasonNotWritable = "location folder not writable"
 	reasonWrite       = "write failed"
+	reasonNotAllowed  = "refused by this agent: a file that can run a program"
 )
 
 // fileName is the manager's file-name rule; ".." is refused separately.
@@ -495,6 +496,9 @@ func (m *Manager) write(f *file, ok trigger, failReason string) {
 	if ok == placed {
 		err = m.claim(pathKey(f.path), f.path)
 	}
+	if err == nil && !m.allowed(f) {
+		err = errNotAllowed
+	}
 	var mode fs.FileMode
 	if err == nil {
 		mode, err = m.put(f)
@@ -775,6 +779,8 @@ func writeReason(err error) string {
 	switch {
 	case errors.Is(err, errInUse):
 		return reasonInUse
+	case errors.Is(err, errNotAllowed):
+		return reasonNotAllowed
 	case errors.Is(err, errLedger):
 		return reasonLedger
 	case errors.Is(err, fs.ErrNotExist):

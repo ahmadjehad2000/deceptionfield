@@ -53,7 +53,7 @@ func manager(t *testing.T, homes ...string) (*Manager, string) {
 	return m, state
 }
 
-var sshBlock = "Host build-01\n    HostName 10.20.0.5\n    User deploy\n"
+var sshBlock = "Host build-5\n    HostName 10.20.0.5\n    User deploy\n"
 
 func TestSSHConfigIsAppendedAndCutOutByteForByte(t *testing.T) {
 	alice, bob, carol := t.TempDir(), t.TempDir(), t.TempDir()
@@ -82,7 +82,7 @@ func TestSSHConfigIsAppendedAndCutOutByteForByte(t *testing.T) {
 	}
 	// The same plan again changes nothing.
 	m.Reconcile([]Edit{edit})
-	if got := read(t, filepath.Join(alice, ".ssh", "config")); strings.Count(got, "build-01") != 1 {
+	if got := read(t, filepath.Join(alice, ".ssh", "config")); strings.Count(got, "build-5") != 1 {
 		t.Fatal("appended twice")
 	}
 	m.Reconcile(nil)
@@ -99,8 +99,8 @@ func TestLinesTheUserAddedAfterOursStay(t *testing.T) {
 	path := filepath.Join(home, ".bash_history")
 	write(t, path, "ls\ncd /srv\n")
 	m, _ := manager(t, home)
-	lines := []string{"mysql -h 10.20.0.5 -u app_reporting -pX1 reporting"}
-	m.Reconcile([]Edit{{ID: "bc-2", Kind: "history", Content: jsonOf(t, historyContent{Unix: lines, PowerShell: lines})}})
+	lines := []string{"mysql -h 10.20.0.5 -P 3306 -u app_reporting -p'Xy1!7' reporting"}
+	m.Reconcile([]Edit{{ID: "bc-2", Kind: "history", Content: jsonOf(t, historyContent{Unix: lines})}})
 	f, _ := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
 	f.WriteString("vim notes.txt\n")
 	f.Close()
@@ -116,16 +116,16 @@ func TestHistoryGoesOnlyToFilesThatExistInTheirOwnFormat(t *testing.T) {
 	ps := filepath.Join(home, "AppData", "Roaming", "Microsoft", "Windows", "PowerShell", "PSReadLine", "ConsoleHost_history.txt")
 	write(t, ps, "Get-Process\r\n")
 	m, _ := manager(t, home)
-	c := historyContent{Unix: []string{"redis-cli -h 10.0.0.9 -a P1"}, PowerShell: []string{"redis-cli.exe -h 10.0.0.9 -a P1"}}
+	c := historyContent{Unix: []string{"redis-cli -h 10.0.0.9 -p 6379 -a 'P1!7' info keyspace"}, PowerShell: []string{"redis-cli.exe -h 10.0.0.9 -p 6379 -a P1!7 info keyspace"}}
 	st := m.Reconcile([]Edit{{ID: "bc-3", Kind: "history", Content: jsonOf(t, c)}})
 	if st["bc-3"].State != "present" {
 		t.Fatalf("%+v", st)
 	}
 	zsh := read(t, filepath.Join(home, ".zsh_history"))
-	if !strings.HasPrefix(zsh, ": 1764990000:0;git status\n: ") || !strings.HasSuffix(zsh, ":0;redis-cli -h 10.0.0.9 -a P1\n") {
+	if !strings.HasPrefix(zsh, ": 1764990000:0;git status\n: ") || !strings.HasSuffix(zsh, ":0;redis-cli -h 10.0.0.9 -p 6379 -a 'P1!7' info keyspace\n") {
 		t.Fatalf("zsh:\n%q", zsh)
 	}
-	if got := read(t, ps); got != "Get-Process\r\nredis-cli.exe -h 10.0.0.9 -a P1\r\n" {
+	if got := read(t, ps); got != "Get-Process\r\nredis-cli.exe -h 10.0.0.9 -p 6379 -a P1!7 info keyspace\r\n" {
 		t.Fatalf("PSReadLine:\n%q", got)
 	}
 	if _, err := os.Stat(filepath.Join(home, ".bash_history")); !os.IsNotExist(err) {
@@ -139,7 +139,7 @@ func TestHistoryGoesOnlyToFilesThatExistInTheirOwnFormat(t *testing.T) {
 
 func TestNoProfileUsesItIsAbsent(t *testing.T) {
 	m, _ := manager(t, t.TempDir())
-	st := m.Reconcile([]Edit{{ID: "bc-4", Kind: "history", Content: jsonOf(t, historyContent{Unix: []string{"x"}})}})
+	st := m.Reconcile([]Edit{{ID: "bc-4", Kind: "history", Content: jsonOf(t, historyContent{Unix: []string{"ssh deploy@10.0.0.9"}})}})
 	if st["bc-4"].State != "absent" || st["bc-4"].Reason != "" {
 		t.Fatalf("%+v", st)
 	}
@@ -167,7 +167,7 @@ func TestTheLedgerOutlivesTheAgentAndAChangedEditIsRedone(t *testing.T) {
 	m, state := manager(t, home)
 	m.Reconcile([]Edit{{ID: "bc-7", Kind: "ssh-config", Content: jsonOf(t, sshContent{Block: sshBlock})}})
 	again := New(state, m.profiles, nil)
-	changed := strings.Replace(sshBlock, "10.20.0.5", "10.20.0.6", 1)
+	changed := strings.Replace(sshBlock, "User deploy", "User svc-ci", 1)
 	again.Reconcile([]Edit{{ID: "bc-7", Kind: "ssh-config", Content: jsonOf(t, sshContent{Block: changed})}})
 	if got := read(t, filepath.Join(home, ".ssh", "config")); got != "\n"+changed {
 		t.Fatalf("%q", got)
@@ -294,7 +294,7 @@ func TestBaitThatCannotBeRemovedStaysOnRecord(t *testing.T) {
 	os.WriteFile(history, []byte("ls\n"), 0o600)
 	profiles := func() []Profile { return []Profile{{Name: "a", Home: home, UID: -1, GID: -1}} }
 	m := New(dir, profiles, nil)
-	m.Reconcile([]Edit{{ID: "h", Kind: "history", Content: `{"unix":["ssh deploy@10.0.0.9"],"powershell":["x"]}`}})
+	m.Reconcile([]Edit{{ID: "h", Kind: "history", Content: `{"unix":["ssh deploy@10.0.0.9"],"powershell":[]}`}})
 	if !Placed(dir) {
 		t.Fatal("nothing on record")
 	}
@@ -331,7 +331,7 @@ func TestEditsGoToTheAccountsNamed(t *testing.T) {
 		profiles = append(profiles, Profile{Name: n, Home: homes[n], UID: -1, GID: -1})
 	}
 	m := New(t.TempDir(), func() []Profile { return profiles }, nil)
-	content := `{"unix":["ssh deploy@10.0.0.9"],"powershell":["x"]}`
+	content := `{"unix":["ssh deploy@10.0.0.9"],"powershell":[]}`
 	has := func() string {
 		out := ""
 		for _, n := range names {
