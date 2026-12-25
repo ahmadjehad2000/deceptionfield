@@ -98,7 +98,7 @@ restore() {
   alive=$(sql "SELECT string_agg(service, ', ') FROM deceptionfield_heartbeat WHERE at > now() - interval '2 minutes'" 2>/dev/null) || alive=
   if [ "${others:-1}" != 0 ] || [ -n "$alive" ]; then
     echo "restore: the stack is running (${alive:-$others connections}). Stop everything but postgres, wait two minutes, then run this again:" >&2
-    echo "  docker compose stop manager worker sensor ingress enrich-worker fetch-worker intel-worker ai-worker cloud-worker caddy tunnel" >&2
+    echo "  docker compose stop manager public worker sensor ingress enrich-worker fetch-worker intel-worker ai-worker cloud-worker caddy tunnel" >&2
     exit 1
   fi
   out="$DIR/restore-$(date -u +%Y%m%dT%H%M%SZ)"

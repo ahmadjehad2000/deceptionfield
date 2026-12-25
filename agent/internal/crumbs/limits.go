@@ -40,14 +40,14 @@ var (
 		whole(`sshpass -p 'WORD' ssh (?:-p PORT )?USER@HOST 'df -h /srv/backups'`),
 		whole(`mysql -h HOST -P PORT -u USER -p'WORD' reporting`),
 		whole(`smbclient //HOST/backups -U 'USER%WORD' -c ls`),
-		whole(`curl -u 'USER:WORD' ftp://HOST:PORT/backups/`),
+		whole(`curl -u 'USER:WORD' ftp://HOST:PORT/backups/`), // gitleaks:allow (a pattern)
 		whole(`redis-cli -h HOST -p PORT -a 'WORD' info keyspace`),
 	}
 	powershellLines = []*regexp.Regexp{
 		whole(`plink\.exe -ssh -P PORT -l USER -pw WORD HOST "df -h /srv/backups"`),
 		whole(`mysql\.exe -h HOST -P PORT -u USER -pWORD reporting`),
 		whole(`net use \\\\HOST\\backups /user:CORP\\USER WORD`),
-		whole(`curl\.exe -u USER:WORD ftp://HOST:PORT/backups/`),
+		whole(`curl\.exe -u USER:WORD ftp://HOST:PORT/backups/`), // gitleaks:allow (a pattern)
 		whole(`redis-cli\.exe -h HOST -p PORT -a WORD info keyspace`),
 	}
 	sshSettings = map[string]*regexp.Regexp{

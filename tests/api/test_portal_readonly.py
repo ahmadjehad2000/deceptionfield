@@ -138,7 +138,7 @@ def world(tenants, monkeypatch):
         CloudConnector.objects.create(name=f"{client}-trail", client_id=client, type="aws")
         targets[client] = {
             "slug": client, "site": site, "name": sensor, "username": member,
-            "finding_id": finding.pk, "incident_id": finding.incident_id,
+            "approval_id": 1, "finding_id": finding.pk, "incident_id": finding.incident_id,
             "invitation_id": invitations.create(tenants.users["boss"], client, "client_viewer")[0].pk,
             "canary": canaries.create(SYSTEM, client, site, "url", "planted").pk,
             "enrollment": EnrollmentToken.objects.get(site__client_id=client).pk,

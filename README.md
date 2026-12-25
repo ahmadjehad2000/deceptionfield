@@ -192,8 +192,8 @@ New here: [Install](docs/install.md), [Protocol decoys](docs/protocol-decoys.md)
 
 - [Everything it does](docs/features.md) · [Tour in pictures](docs/tour.md) · [Roadmap](docs/roadmap.md)
 - [Install](docs/install.md) · [Configuration](docs/configuration.md) · [Architecture](docs/architecture.md) · [Verification](docs/verification.md) · [Changelog](CHANGELOG.md)
-- [Signing in and second factors](docs/sign-in.md) · [Reachable tokens](docs/reachability.md) · [Backups, health and diagnostics](docs/backups.md)
-- [High availability](docs/high-availability.md) · [Scale](docs/scale.md) · [Threat model](docs/threat-model.md) · [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) · [Support](SUPPORT.md)
+- [Signing in and second factors](docs/sign-in.md) · [A second admin approves](docs/approvals.md) · [Reachable tokens](docs/reachability.md) · [Backups, health and diagnostics](docs/backups.md)
+- [High availability](docs/high-availability.md) · [Scale](docs/scale.md) · [Threat model](docs/threat-model.md) · [If the manager is taken over](docs/compromise.md) · [AGPL-3.0 for MSSPs](docs/agpl-for-mssps.md) · [Support](SUPPORT.md)
 
 **Deploy decoys**
 

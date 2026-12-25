@@ -4,7 +4,7 @@
 
 The `backup` service (on the `postgres:16` image, `deploy/backup.sh`) writes one archive a day to `DF_HOME/backups`:
 
-- `df-YYYYMMDDTHHMMSSZ.tar.gz`, holding `database.dump` (`pg_dump -Fc`), `manager/` (the manager's configuration and its secrets: `manager.key`, the database password, any key files) and `sensor/` (the bundled sensor's `sensor.key` and `sensor.toml`, whose credential the database holds; not its event queue). Each archive is mode 0600. Anyone with one can read everything the install holds: copy them off the host, encrypted.
+- `df-YYYYMMDDTHHMMSSZ.tar.gz`, holding `database.dump` (`pg_dump -Fc`), `manager/` (the manager's configuration and its secrets: `manager.key`, the database password, any key files) and `sensor/` (the bundled sensor's `sensor.key` and `sensor.toml`, whose credential the database holds; not its event queue). Each archive is mode 0600. Anyone with one can read everything the install holds: [encrypt them](#encrypt-them), and copy them off the host.
 - `status.json`: when the last backup ran, whether it worked, its file and size, or its error.
 
 **Settings, Health and backups** sets how many to keep (14 by default; older ones are deleted after each new one) and the hour, in UTC, at which the daily one runs (02:00 by default), shows the last backup and its error, lists the archives, and has **Back up now**: the service takes one within a minute.
@@ -17,11 +17,27 @@ docker compose run --rm backup now          # one backup now
 docker compose logs backup                  # what it did
 ```
 
+### Encrypt them
+
+A backup holds everything the install knows, so whoever takes one has it all. Give the manager a certificate and each new backup can be opened only with that certificate's private key: not by the manager, nor by whoever takes the manager over.
+
+1. On your own computer, not on the manager (`openssl` comes with Linux, macOS and Git for Windows):
+
+   ```sh
+   openssl req -x509 -newkey rsa:4096 -sha256 -days 7300 -subj "/CN=deceptionfield backups" -keyout backup.key -out backup.pem
+   ```
+
+   It asks for a passphrase. Keep `backup.key` offline, in two places: **without it no encrypted backup can ever be opened**.
+2. Paste the content of `backup.pem` into **Settings, Health and backups, Encrypt backups to this certificate**, and press **Back up now**. The new file ends in `.tar.gz.enc`.
+3. Try a restore on another host. Then delete the older, readable `df-*.tar.gz` files, there and wherever you copied them: they are not encrypted afterwards.
+
+A backup that cannot be encrypted is not written at all, and health says why. While one is being made, its content is readable for a moment in the backups folder on this host.
+
 ### Restore
 
-1. Stop everything but the database: `docker compose stop manager worker sensor ingress enrich-worker fetch-worker intel-worker ai-worker cloud-worker caddy tunnel` (the services you do not run are skipped).
+1. Stop everything but the database: `docker compose stop manager public worker sensor ingress enrich-worker fetch-worker intel-worker ai-worker cloud-worker caddy tunnel` (the services you do not run are skipped).
 2. Wait two minutes: the restore refuses while a service has reported in that time or holds a connection.
-3. `docker compose run --rm backup restore df-20300101T020000Z.tar.gz`. The database is replaced by the backup's (`pg_restore --clean`), and its password becomes the one in the backup's `manager/pg.pass`. The backup's `manager/` and `sensor/` are unpacked next to it in `backups/restore-.../`.
+3. `docker compose run --rm backup restore df-20300101T020000Z.tar.gz`; for an encrypted one, with its key: `docker compose run --rm -v "$PWD/backup.key:/key:ro" backup restore df-20300101T020000Z.tar.gz.enc /key`. The database is replaced by the backup's (`pg_restore --clean`), and its password becomes the one in the backup's `manager/pg.pass`. The backup's `manager/` and `sensor/` are unpacked next to it in `backups/restore-.../`.
 4. On the same host, these files have not changed and nothing else is needed. On a new host, install first, then copy that `manager/` over `DF_HOME/manager` and that `sensor/` over `DF_HOME/sensor` (as root; both belong to uid 10001) before starting anything: the services read the database password from `manager/`, and the bundled sensor's key must be the one the restored database knows. Agents on other hosts keep their own keys and need nothing.
 5. `docker compose up -d`, then run `migrate` if the backup is from an older version.
 

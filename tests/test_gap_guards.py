@@ -176,7 +176,7 @@ def test_decoys_resist_fingerprinting():
     assert "func TestNoDecoyGivesItselfAwayUnderAnyPersona" in suite
     listed = set(re.findall(r'"([a-z0-9-]+)":\s', suite.split("func fingerprintProbes", 1)[1].split("func probeOnce", 1)[0]))
     assert set(SERVICE_PROTOCOLS) <= listed, f"neither probed nor excused: {set(SERVICE_PROTOCOLS) - listed}"
-    assert "lc.SetMultipathTCP(false)" in source["engine.go"]
+    assert "lc.SetMultipathTCP(false)" in source["apart.go"]
     assert "persona" in __import__("inspect").getsource(wire.wire) and "persona" in wire.Report.model_fields
     summary = re.search(r"func \(p \*Persona\) Summary\(\)[^{]*\{(.*?)\n\}", source["persona.go"], re.S).group(1)
     assert set(re.findall(r'"([a-z_]+)":', summary)) == set(persona.SUMMARY_KEYS)
@@ -404,7 +404,7 @@ def _agent(name):
 def test_mssp_001_udp_decoys_answer_from_the_address_asked():
     """On a host with several addresses the SIP decoy answered from another one, so it looked dead."""
     engine, udp = _agent("listener/engine.go"), _agent("listener/udp.go")
-    assert "askWhere(fd)" in engine and "WriteMsgUDP(b, sourceControl(dst), peer)" in udp
+    assert "want.Where = true" in engine and "askWhere(fd)" in _agent("listener/apart.go") and "WriteMsgUDP(b, sourceControl(dst), peer)" in udp
     for system in ("linux", "darwin", "windows"):
         assert "func askWhere(" in _agent(f"listener/udp_{system}.go")
 

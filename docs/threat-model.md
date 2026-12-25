@@ -33,9 +33,14 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - Decoys never execute input. The fake shell answers from tables; "downloads" are recorded, then fetched (if you turned fetching on) by a separate worker through Tor, never on the agent.
 - The agent uses only Go's standard library (CI fails on any `golang.org/x` import), runs no interpreter, and sends only what the contract allows: the manager validates every event (`contracts.py`, `extra="forbid"`, size caps) and refuses the rest.
 - An agent's credential can post events only for its own sensor and site. A compromised agent can lie about its own decoys (fake hits, noise); it cannot read the manager, other clients or other sensors' data.
+- The network decoys run in a process with no user, capability or file of the host ([The decoys' own process](agent.md#the-decoys-own-process)). A flaw in one gives that process: it can invent hits on its own decoys and listen in on them, and reach the network from the host as any program there can. What it does not give is root, the agent's credential or a file.
+- A flaw in the kernel, in the watch for name poisoning or in the packet capture's filter is not held by that.
 - Personas and timing jitter make decoys harder to fingerprint ([Fingerprint resistance](fingerprinting.md)); they do not make it impossible. Assume a careful intruder can tell, eventually.
 
+**The manager, for the agents.** Its hold on them is limited in the agent itself ([What a manager can make it do](agent.md#what-a-manager-can-make-it-do)): no program that is not signed with a key kept offline, no older release, no file that runs, nothing in a profile but breadcrumbs. What remains is in [If the manager is taken over](compromise.md).
+
 **The manager's public surface (3).**
+- What comes through Caddy or the tunnel meets a process without console, API or sign-in page. It shares the database and `manager.key` with the manager: this separates code and load, not secrets.
 - Only token paths, agent sync and downloads are published by the bundled Caddy unless you add the console (`DF_PUBLIC_CONSOLE=1`).
 - Token hits are recorded, never trusted for anything else. A hit through an untrusted proxy is credited to the proxy, not to a forged `X-Forwarded-For`.
 - The console needs a password and a second factor for every local account (TOTP or a passkey), or your SSO.
@@ -47,6 +52,9 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - Revealing a captured password, downloading a payload or a capture are MSSP-admin only and audited one by one.
 - Every change of settings, roles, destinations, tokens and incidents is in the audit log.
 - An API token works without a second factor, so making one needs a second factor given in the last 15 minutes: a session somebody else got hold of is not enough to make lasting access.
+
+- One MSSP admin account alone cannot show captured passwords, change where updates come from or push one to everybody, once [a second admin approves](approvals.md) is on. It is off by default, because it needs two.
+- The console can be limited to [your own addresses](reachability.md#only-your-own-addresses).
 
 **Agents that connect to other machines.**
 - A [reach check](monitoring.md#check-reach) makes agents open connections inside your network, so a manager in the wrong hands must not become a port scanner there. The limits are in the agent, not in the manager: private addresses only, never itself, nothing sent, at most 256 connections in nine minutes, and the answer is only open or not. `"reach": false` in `agent.json` refuses it. What remains: a manager in the wrong hands can learn which of those ports answer.
@@ -60,11 +68,12 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 
 **Secrets at rest.**
 - Secrets typed in the console, research cleartexts and connector keys are encrypted with keys derived from `manager.key`; API, feed and sensor tokens are stored as digests.
-- Backups hold `manager.key` and are therefore as sensitive as the whole install: they are mode 0600; copy them off the host encrypted.
+- Backups hold `manager.key` and are therefore as sensitive as the whole install: they are mode 0600. [Encrypt them](backups.md#encrypt-them) to a key that is not on the host.
 
 **Supply chain (6).**
 - Release images and files are signed with keyless cosign by the release workflow, with an SBOM attestation and build provenance; `install.sh` refuses an image whose signature does not verify.
 - CI runs govulncheck on the five agent binaries, gosec, pip-audit, npm audit, Trivy on the tree's configuration, and fuzzes every decoy parser; the release refuses an image with a fixable critical vulnerability (Trivy). OpenSSF Scorecard runs weekly.
+- The agents' checksums are signed offline, with a key no workflow has. Whoever takes over the repository or its workflows can publish a release, but no agent installs it. An image is not protected by that key: its signature is the workflow's.
 - Actions are pinned by commit; Python and npm dependencies by lock file.
 
 ## What is out of scope, or left to you
@@ -73,7 +82,7 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - **The network in front of the manager.** TLS for the console is yours unless you use the bundled Caddy or the tunnel; rate limiting of the public paths is coarse (nginx and Caddy defaults).
 - **Denial of service** of the public token paths by a determined attacker.
 - **Undetectable decoys.** See above.
-- **A malicious MSSP admin.** They can read every client's data by design; the audit log records what they do but cannot stop them.
+- **A malicious MSSP admin.** They can read every client's data by design; the audit log records what they do. A [second admin](approvals.md) stops the worst of it, not the reading.
 - **Personal data law.** Research capture keeps user names, passwords and commands for 30 days by default; whether you may is a question for your contracts and your lawyer ([Research capture](research.md)).
 
 ## Reporting

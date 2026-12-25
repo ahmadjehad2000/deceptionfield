@@ -601,6 +601,8 @@ def _run(parser, args):
     os.environ["DJANGO_SETTINGS_MODULE"] = "deceptionfield.settings"
     import django
     django.setup()
+    from django.conf import settings as django_settings
+    django_settings.AUDIT_LOG = args.action in SERVICES and os.environ.get("DF_AUDIT_LOG", "1") != "0"  # audit.py
     from django.core.management import call_command
     from django.db import transaction
     from .models import Sensor

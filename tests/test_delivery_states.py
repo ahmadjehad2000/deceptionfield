@@ -140,6 +140,8 @@ ROOT = Path(__file__).resolve().parent.parent / "deceptionfield"
 WRITERS = {"update", "create", "get_or_create", "update_or_create", "bulk_create"}
 # Functions that write the `state` of a model other than Delivery, by module path and function.
 OTHER_STATE_WRITERS = {
+    "approvals.py:decide", "approvals.py:need",  # Approval.state: a second admin.
+    "rollout.py:due",  # A dict of its own, not a row.
     "api/org.py:update_org",  # orgsettings.update(**fields): organization settings, no state.
     "canaries.py:move", "canarydns.py:__init__", "canarydns.py:_move", "canaryhttp.py:__init__",
     "canaryhttp.py:_move", "enrollment.py:_move", "incidents.py:move", "intelligence.py:dispatch",

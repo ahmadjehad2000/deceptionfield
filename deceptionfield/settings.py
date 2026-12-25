@@ -37,6 +37,7 @@ ALLOWED_HOSTS = AllowedHosts(CONFIG.get("hosts", ["127.0.0.1", "localhost"]))
 DEBUG = False
 INSTALLED_APPS = ["django.contrib.auth", "django.contrib.contenttypes", "django.contrib.sessions",
                   "django.contrib.staticfiles", "deceptionfield.apps.DeceptionfieldConfig"]
+AUDIT_LOG = False  # A service sets it (cli.py): each audit entry is a line of its log too. A command's output stays its own.
 SERVES = "manager"  # Which service this process is: `public` under `manager --only public`.
 MIDDLEWARE = ["deceptionfield.middleware.ConsoleNetworks", "django.middleware.security.SecurityMiddleware",
               "deceptionfield.middleware.NulGuard",

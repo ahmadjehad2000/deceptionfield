@@ -286,3 +286,15 @@ DeceptionfieldEvents_CL
 ## Not included yet
 
 SMS as its own channel, TAXII for notices (the `intel-worker` export is unchanged), and reading ticket changes back from a PSA.
+
+## The audit log in your SIEM
+
+Every service also writes each audit entry to its own log, as one JSON line: `{"audit": "setting.change", "at": ..., "id": ..., "actor": ..., "client": ..., "target": ..., "detail": ...}`. Whoever takes the manager over can change its database, but not what has left the host. Send the container logs of `manager`, `public` and `worker` to your SIEM with whatever ships logs from that host, or let Docker do it, for example in a `compose.override.yaml` beside `compose.yaml`:
+
+```yaml
+services:
+  manager:
+    logging: {driver: syslog, options: {syslog-address: "tcp+tls://siem.example.com:6514", tag: deceptionfield-manager}}
+```
+
+`docker compose logs manager | grep '"audit"'` shows what is there. Worth an alert: `approval.ask`, `agents.update-everyone`, `setting.change` of `agent_download_base`, `finding.reveal-password`, `user.activate`, and any change outside working hours. `DF_AUDIT_LOG=0` turns the lines off.

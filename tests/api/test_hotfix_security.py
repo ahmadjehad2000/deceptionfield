@@ -264,3 +264,22 @@ def test_a_planted_password_that_looks_real_is_said_to(tenants):
     assert token("entra_user", "k.doe@example.com", secret=samples["made"][0]) == ""
     assert token("entra_user", "l.doe@example.com") == "" == token("gcp_secret", "acme-prod-1/db-admin")
     assert token("aws_key", "AKIAIOSFODNN7EXAMPLE", secret="Summer2026Summer2026") == ""  # AWS made it, whatever it looks like.
+
+
+# --- The audit log leaves the host ------------------------------------------------------------------------------------------------
+
+@pytest.mark.django_db(transaction=True)
+def test_a_service_writes_each_audit_entry_to_its_log_and_a_command_does_not(tenants, capfd):
+    from django.db import transaction
+
+    from deceptionfield import audit
+    say = {"client": None, "target_type": "setting", "target_id": "x"}
+    audit.record("boss", "setting.change", **say)
+    assert capfd.readouterr().err == ""
+    with override_settings(AUDIT_LOG=True):
+        with pytest.raises(RuntimeError), transaction.atomic():
+            audit.record("boss", "never.happened", **say)
+            raise RuntimeError
+        audit.record("boss", "setting.change", detail={"value": "a\nb"}, **say)
+    lines = capfd.readouterr().err.splitlines()
+    assert len(lines) == 1 and json.loads(lines[0])["audit"] == "setting.change" and json.loads(lines[0])["target"] == "setting:x"

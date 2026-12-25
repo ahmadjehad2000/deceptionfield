@@ -56,6 +56,8 @@ Check the delegation from outside with `dig +trace <ident>.canary.example.com`: 
 
 All are environment variables. The manager reads `DF_CANARY_DNS_ZONE` and `DF_CANARY_BASE_URL`; `canary-dns` reads the `DF_CANARY_DNS_*` ones. The link base can also be set in **Settings, Reachability, Canary link base**, which the variable, when set, pins. See also [configuration](configuration.md#canary-tokens).
 
+**A password for bait.** The password of a planted account or secret is meant to be found, so it must be used nowhere else. The console says so when one looks chosen by a person (a word, a year, a pattern, or short), also of tokens made earlier, and **Make one up** gives one nobody uses. It judges the look only: it cannot know whether a password is in use, and about 3 in 100 random ones look chosen to it.
+
 **An address for one client.** A link fires only where its address can be reached. For a client whose network cannot reach the usual one, an MSSP admin sets **Address of canary links** on the client's **Settings** tab (or `PUT /api/v1/clients/{slug}/canary-address`): `http://` or `https://`, a port and a path if you need them. It must lead to this manager, through your proxy or a forwarded port; the manager answers to that name by itself. Links, files, QR codes, kubeconfigs and lures for AI agents of that client carry it from then on. **What is planted already keeps the old address**: download it and plant it again. Then open one link from where it is planted and see the hit arrive: nothing else proves that it can. DNS tokens and email addresses use the zone and are not affected.
 
 | Variable | Default | Meaning |

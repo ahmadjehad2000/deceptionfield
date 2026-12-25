@@ -2,7 +2,22 @@
 
 ## 0.2.5-hotfix
 
-Mends four things in 0.2.5. Nothing else changes, and your settings stay as they are.
+Closes the ways in which a manager, an admin account or a backup in the wrong hands could reach your machines, and mends four things in 0.2.5. Decoys stay as they are.
+
+### Security
+
+- **Agents take an update only when it is signed with a key kept offline**, and only a later release. Until now an agent compared a checksum that came from its manager, so whoever had the manager could run any program on every machine. The feature list said that agents check a signature; they did not ([Automatic updates](docs/agent.md#automatic-updates)).
+- **Limits in the agent on what a manager can write**: no file that can run a program, and in users' SSH settings, shell histories and saved sessions only the lines breadcrumbs consist of. Until now a manager could have added a setting that starts a program ([What a manager can make it do](docs/agent.md#what-a-manager-can-make-it-do)).
+- **The network decoys run in a process without rights**: no root, no capability, no view of the disk. A flaw in a decoy no longer gives the host ([The decoys' own process](docs/agent.md#the-decoys-own-process)).
+- **Agent updates go to a few machines first**, the others a day later, and stop when one of the first puts it back.
+- **A second admin approves** what one stolen account must not do alone: showing captured passwords, changing where updates come from, updating everyone. Off until you switch it on ([docs](docs/approvals.md)).
+- **Backups can be encrypted** to a certificate whose key is not on the manager ([docs](docs/backups.md#encrypt-them)).
+- **What comes from the internet meets a process without a console**, behind Caddy and the tunnel, and the console can be limited to your own addresses ([docs](docs/reachability.md#the-public-paths-without-the-console)).
+- **The audit log leaves the host**: each entry is also a line of the service's log, for your SIEM ([docs](docs/notifications.md#the-audit-log-in-your-siem)).
+- **A planted password that looks like a real one is said to**, and the form makes one up.
+- New: [If the manager is taken over](docs/compromise.md), what to do and what to prepare.
+
+### Mended
 
 - **Whoever opens a bait file is named, also the second person.** For a minute after the first opening the agent only counted the next ones. The count came without a name and opened an incident of its own, as if a stranger had been there; and a second person within that minute was never named at all. Now each person is counted separately: a repeat joins the first incident under its reader's name (*opened 2 more times by j.doe*, `finding.alert` `repeat`), and a second person gets an incident of their own at once.
 - **The map and the blocklist figure say when nothing was looked up, and why**, instead of *0% of 0 public sources* and an empty map ([When nothing is looked up](docs/enrichment.md#when-nothing-is-looked-up)). The service behind them no longer stops when it cannot use its folder: it says so.
@@ -12,11 +27,16 @@ Mends four things in 0.2.5. Nothing else changes, and your settings stay as they
 ### Upgrading from 0.2.5
 
 1. **0.2.5 does not tell you about this release**: it cannot read the name. Later releases are announced as before.
-2. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.5-hotfix` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` (0063, one column) and `docker compose up -d`. The deploy files are those of 0.2.5 but for the version.
-3. **Agents update themselves** within a minute, unless you turned that off. Until an agent has, its counts still come without a name; the manager adds them to the incident of whoever opened the file last, and names nobody.
-4. **In a SIEM**, a record with `repeats` may now have `actor` too, with the user only.
+2. Back up: `docker compose run --rm backup now`. Take `compose.yaml`, `ingress.conf`, `backup.sh` and the `caddy/` folder from this release's `deploy/`. Set `DF_VERSION=0.2.5-hotfix` in `.env`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` (0063 and 0064) and `docker compose up -d`.
+3. **With a Cloudflare tunnel**, change its service from `http://manager:18720` to `http://public:18720` in the dashboard. The old one works, but publishes the console too.
+4. **Agents update themselves**: a few within minutes, the others a day later (**Settings, Agents**). An agent of 0.2.5 still takes this update on its checksum alone; from then on the signature counts.
+5. **On every Linux host, once**: `sudo deceptionfield-agent service install`. The service of an earlier release does not let the agent give its decoys a process without rights; until then they run as before, and the agent's **Status** tab says so. Windows and macOS need nothing.
+6. Consider **a second admin**, **encrypted backups** and the audit log in your SIEM. They are off, or need you, by design.
+7. **In a SIEM**, a record with `repeats` may now have `actor` too, with the user only.
 
-From 0.2.4, follow [Upgrading from 0.2.4](#upgrading-from-024) with this version. **Rolling back** to 0.2.5: set `DF_VERSION=0.2.5` and `docker compose up -d`. It runs on the newer database; clients' own link addresses are then not used.
+An agent refuses decoy files that can run a program (`.bat`, `.exe`, `.lnk`, `.xlsm` and the like) from now on. Ones it placed before stay as they are; give new ones another name.
+
+From 0.2.4, follow [Upgrading from 0.2.4](#upgrading-from-024) with this version. **Rolling back** to 0.2.5: remove the backup certificate, put the four deploy files back, set `DF_VERSION=0.2.5` and run `docker compose up -d`. It runs on the newer database; the new settings are then not used. Agents stay on 0.2.5-hotfix, which works with a 0.2.5 manager.
 
 ## 0.2.5
 

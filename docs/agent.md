@@ -59,10 +59,11 @@ makes an enrolment token for the site `acme-hq` of client `acme` and prints it o
 
 ## The Linux service
 
-The agent is the program on the host that is meant to be attacked, so its systemd service may do what its decoys need and nothing else. `systemd-analyze security` rates it 2.9 (OK); a plain root service is 9.6 (UNSAFE).
+The agent is the program on the host that is meant to be attacked, so its systemd service may do what its decoys need and nothing else. `systemd-analyze security` rates it 3.1 (OK); a plain root service is 9.6 (UNSAFE).
 
 - **It writes** in its state folder, in its own program folder (`/usr/local/lib/deceptionfield-agent`, for updates; `/usr/local/bin/deceptionfield-agent` is a link to it), and where decoy files go (`/srv/share` and your `shared_dir`). The rest of the host is read-only to it.
-- **It keeps four capabilities**, and can gain none: `CAP_NET_BIND_SERVICE` (ports below 1024), `CAP_NET_RAW` and `CAP_NET_ADMIN` (packet capture, decoy hosts), and `CAP_SYS_ADMIN`, which Linux requires to see who opens a file.
+- **Its network decoys run in a process of their own, without any right.** See [below](#the-decoys-own-process).
+- **It keeps seven capabilities**, and can gain none: `CAP_NET_BIND_SERVICE` (ports below 1024), `CAP_NET_RAW` and `CAP_NET_ADMIN` (packet capture, decoy hosts), and `CAP_SYS_ADMIN`, which Linux requires to see who opens a file.
 - System calls, address families, memory (1 GB) and tasks (512) are bounded; kernel settings, modules, devices and namespaces are closed to it.
 - **Users' home folders are read-only.** Bait in shell histories, SSH configs and saved sessions needs to write there: install with `DF_AGENT_PROFILES=1`. Without it the agent does not offer to place such bait, and the console does not send it any.
 
@@ -71,7 +72,16 @@ deceptionfield-agent service install [--dir DIR] [--profiles] [--unconfined]
 deceptionfield-agent service start | stop | uninstall
 ```
 
-**An agent installed before 0.2.4** updates its program by itself, but not its service. Run `sudo deceptionfield-agent service install` once on the host: it keeps the enrolment, moves the program to a folder of its own, and restarts with the limits. If bait is in users' profiles already, it may go on writing there, so that the bait can be taken off again. The **Status** tab shows **Service**: *Limited to its decoys*, or *Root without limits*. Run it again after you change `shared_dir`.
+### The decoys' own process
+
+What an intruder talks to is a separate process (`deceptionfield-agent work`), which the agent starts and watches over. Before it reads a byte from the network it gives up root for a user number nobody has, every capability, and its view of the disk: it sees an empty folder. The agent opens the ports in the plan and hands them over; the process cannot ask for any other. It can send the agent what a decoy has to say, and is cut off when it says anything else. If it ends, the agent starts it again with the same plan and certificates.
+
+- On **Windows** it runs as LOCAL SERVICE with every privilege removed, at low integrity, and may start no other program. On **macOS** it is as on Linux.
+- Two things stay in the agent because they need its rights: the addresses of [decoy hosts](decoy-hosts.md), and the watch for [name poisoning](name-poisoning.md). Decoy files do too: they are the agent's own work.
+- The **Status** tab says **Decoys**: *In a process without rights on the host*, or why not. An agent whose Linux service was installed before 0.2.5-hotfix says that its service is from an earlier release: run `sudo deceptionfield-agent service install` once on the host. Until then its decoys run with the agent's rights, as before.
+- `"apart": false` in `agent.json` keeps the decoys in the agent, should a host need that.
+
+**An agent installed before 0.2.5-hotfix** updates its program by itself, but not its service. Run `sudo deceptionfield-agent service install` once on the host: it keeps the enrolment, moves the program to a folder of its own, and restarts with the limits. If bait is in users' profiles already, it may go on writing there, so that the bait can be taken off again. The **Status** tab shows **Service**: *Limited to its decoys*, or *Root without limits*. Run it again after you change `shared_dir`.
 
 `service uninstall` stops the service and removes its unit; the enrolment and the program stay.
 
@@ -110,6 +120,17 @@ The service's state moves only through one table: `stopped` to `start_pending` t
 5. A re-run on an enrolled host whose task file (`%windir%\System32\Tasks\Deceptionfield Agent`) still exists runs `service install` again, which updates the service in place and deletes the task, and then starts the service if it is stopped.
 
 `service install` finds the task by its file in `%SystemRoot%\System32\Tasks`, which does not depend on the system language; only if that file cannot be checked does it list every task with `schtasks`. If the task cannot be removed, install says the service is registered but the task remains.
+
+## What a manager can make it do
+
+An agent does what its manager says, so it matters what the manager can say when somebody else runs it. These limits are in the agent; no manager can lift them:
+
+- **Updates**: only a later release, signed with a key kept offline ([Automatic updates](#automatic-updates)).
+- **Decoy files**: only in the usual documents folder and in `shared_dir`, both set on the machine; never over a file it did not write; never a program, script, shortcut, installer, disk image or macro document, nor a saved remote desktop connection that hands over this machine's drives. A decoy of that kind placed by an earlier version stays as it is. Status: *refused by this agent*.
+- **Users' profiles**, where you allow them: only the lines that [breadcrumbs](breadcrumbs.md) consist of. In SSH settings a host's name, address, port, user and keep-alive, for a name that says where it leads and that the user does not have yet; in shell history the fixed sign-in lines; in PuTTY and WinSCP a session's address, port, user and password. Anything else refuses the whole edit.
+- **Other machines**: only the [reach check](monitoring.md#check-reach), within its limits.
+
+[If the manager is taken over](compromise.md) says what remains, and what to do.
 
 ## Files
 
@@ -268,7 +289,7 @@ Agents of this release update themselves (below). A rebuilt release of the same 
 
 The manager bundles an agent for each OS and architecture, built with it. When an agent reports an older version than the bundled one, the sync answer offers it `agent_update`: `{version, name, url, sha256}`, the SHA-256 taken from the manager's own `SHA256SUMS`. The agent then:
 
-1. downloads the binary from `url` (the manager's `/agent/download/`, or the download mirror in **Settings, Agents**), at most 64 MB, and checks its SHA-256. A build that embeds a release key (`-X .../internal/update.ReleaseKey=`, base64 of the raw Ed25519 key) also fetches `SHA256SUMS` and `SHA256SUMS.sig` next to it and refuses the binary unless the signature verifies and the signed list carries the same hash. Release builds do not embed a key yet ([keys/README.md](../keys/README.md)), so today the check is the hash from the authenticated manager, over the manager's TLS;
+1. downloads the binary from `url` (the manager's `/agent/download/`, or the download mirror in **Settings, Agents**), at most 64 MB, and checks its SHA-256. It then fetches the manager's `SHA256SUMS` and `SHA256SUMS.sig` and refuses the binary unless the list names it and is **signed with a release key built into the agent**. The private half of that key is kept offline ([keys/README.md](../keys/README.md)), so a manager in the wrong hands cannot sign anything. It refuses any version that is not later than its own, signed or not: an old release has holes that are known by now;
 2. runs the downloaded binary with `version` and refuses it unless it prints the offered version: a binary that cannot run here (the wrong architecture, a corrupt file, a crash at start) would never reach the code that rolls back;
 3. keeps its running binary as `<binary>.previous`, moves the new one into its place and writes `update.json` in its state directory;
 4. restarts into the new binary: on Linux and macOS it re-executes itself in place (same PID, so systemd and launchd see one service); on Windows the service exits with an error and the service manager starts it again after a minute (its failure actions).
@@ -276,6 +297,8 @@ The manager bundles an agent for each OS and architecture, built with it. When a
 On Linux the service has the *previous* binary look at a pending update before each start, so a new one that dies before it can count its own starts is put back as well (after 4 starts, about half a minute).
 
 The new binary must sync within 5 minutes and in at most 3 starts. Otherwise it puts `<binary>.previous` back (keeping the bad one as `<binary>.failed`), restarts into it and reports `rolled-back`; the manager does not offer that version to that agent again, and its Status tab shows the problem `update-rolled-back`. A failed download or hash is retried after an hour. Each report after the update carries `update: {state, from_version, to_version, reason, at}` (`updated`, `rolled-back` or `failed`), shown on the Status tab as **Last update**.
+
+**A few machines first.** A new version goes to a few agents first: one of each system, and one in twenty of all, at most ten. The others follow after **Hours between the first agents and the rest** (24; `agents.update_wait_hours`), if at least one of the first runs it and none put it back. Otherwise it is held: **Settings, Agents** says which agent and why, install health warns, and **Update everyone now** goes on regardless. 0 hours updates everyone at once.
 
 Updates are on by default. **Settings, Agents, Update agents automatically** turns them off for every client (`[agents] auto_update = false` pins it), and the switch in a client's **Agents** section pauses them for that client (`PUT /api/v1/clients/{slug}/agent-updates`, audited). A development build (`version dev`) neither offers nor takes an update. The Docker sensor is updated with its image, not this way.
 

@@ -58,7 +58,7 @@ def test_health_says_what_is_wrong(tmp_path):
     with override_settings(BACKUPS_DIR=str(tmp_path)):
         health = upkeep.status(now)
         states = {s["service"]: s["state"] for s in health["services"]}
-        assert states == {"manager": "ok", "worker": "ok", "enrich-worker": "stale", "fetch-worker": "off",
+        assert states == {"manager": "ok", "worker": "ok", "enrich-worker": "stale", "public": "off", "fetch-worker": "off",
                           "intel-worker": "off", "ai-worker": "off", "cloud-worker": "off"}
         texts = [p["text"] for p in health["problems"]]
         assert any("enrich-worker service has not reported" in t for t in texts)

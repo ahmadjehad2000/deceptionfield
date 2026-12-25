@@ -243,6 +243,7 @@ The code is printed once, expires after 24 hours and replaces any earlier code. 
 | Roll out a manifest to a group | `stage GROUP MANIFEST` |
 | Make an enrolment token for agents | `enroll-token CLIENT SITE --out FILE [--fleet N] [--days D] [--starts-with plan\|nothing\|FILE] [--group G]` |
 | Site observation ceiling | `quota SITE MAX_OBSERVATIONS`; a full site [forgets the least important first](architecture.md#how-much-is-kept) |
+| Serve the public paths without the console, or the reverse | `manager --only public`, `manager --only console`: see [Reachability](reachability.md#the-public-paths-without-the-console) |
 | Bring country data to a manager without internet | `enrich fetch FOLDER` where there is internet (no `--config`), `enrich load FOLDER` on the manager: see [Without internet](enrichment.md#without-internet) |
 | Keep a site's hits for a number of days | `site keep SITE DAYS` (`all`: until it is full) |
 | Preview or run retention | `retention SITE DAYS [--execute]` |

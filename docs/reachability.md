@@ -13,7 +13,7 @@ A URL token, a canary document, an AI-agent tripwire or an agent on a client net
 
 On a Compose install the bundled Caddy and tunnel are trusted already (`DF_TRUSTED_PROXIES` in `compose.yaml`). Addresses you add under **Trusted proxies** are added to those, and the setting shows the whole list **In effect**.
 
-Both bundled entry points serve only what the internet needs: the token paths (`/c/`, `/d/`, `/k/`, `/l/`, `/m/`, `/a/`, `/t/`, `/w/`), agent sync (`/wire/`) and agent downloads (`/agent/download/`). The console stays on the loopback port (`http://127.0.0.1:19720/app/`) unless you choose otherwise.
+Both bundled entry points serve only what the internet needs: the token paths (`/c/`, `/d/`, `/k/`, `/l/`, `/m/`, `/a/`, `/t/`, `/w/`), agent sync (`/wire/`) and agent downloads (`/agent/download/`). Both lead to the `public` service, a process of its own that has no console, no API and no sign-in page. The console stays on the loopback port (`http://127.0.0.1:19720/app/`) unless you choose otherwise.
 
 ### Caddy
 
@@ -34,7 +34,7 @@ On an existing install, take `compose.yaml` and the `caddy/` folder from the rel
 ### Cloudflare Tunnel
 
 1. In the Cloudflare dashboard, create a tunnel (Zero Trust, Networks, Tunnels), and copy its token.
-2. Add a public hostname to the tunnel, for example `df.example.com`, with the service `http://manager:18720`. To keep the console private, add one public hostname per path prefix above instead of the whole host.
+2. Add a public hostname to the tunnel, for example `df.example.com`, with the service `http://public:18720`: that serves the paths above and nothing else. (`http://manager:18720`, which this page named before 0.2.5-hotfix, publishes the console too. It still works; change it.)
 3. Install with:
 
    ```bash
@@ -48,6 +48,20 @@ Every hit then passes through Cloudflare: the caller's address, headers and the 
 ### Your own proxy
 
 Set the public address in **Settings, Reachability** and forward the paths above to the manager. A hit is credited to the address that connected to the manager, which is your proxy's, unless you list the proxy's address under **Trusted proxies**: the manager then takes the right-most `X-Forwarded-For` address, the one your proxy appended. Anything to its left came from the caller and stays in the evidence only.
+
+### The public paths without the console
+
+`public` runs with Caddy or the tunnel. For a proxy of your own, add `apart` to `COMPOSE_PROFILES` and set `DF_PUBLIC_PUBLISH=127.0.0.1:19723` in `.env`, then point the proxy at that port: whatever it forwards, there is no console behind it. The manager itself (`127.0.0.1:19720`) goes on serving everything; without Compose, `manager --only public` and `manager --only console` are the two halves.
+
+This keeps a flood or a flaw in the public paths away from the console's process. Both still use one database and one `manager.key`, so it is not a second line behind a process that was taken over.
+
+### Only your own addresses
+
+If you do publish the console, list who may open it under **Settings, Reachability, Console only from these addresses** (`networks` under `[console]` in `manager.toml`), for example `198.51.100.0/24`. The console, the API, feeds, MCP and the sign-in page answer everybody else with 404. Canary links and agents are not affected.
+
+- It goes by the address the manager sees, or the one a [trusted proxy](#choose-an-entry-point) names. Behind a proxy that is not trusted, everyone has the proxy's address, and so has everyone who comes through the loopback port.
+- It refuses a list without the address you are using. If you are locked out all the same, set `networks = []` under `[console]` in `manager.toml` and restart.
+- A firewall that collects a [feed](feeds.md) needs its address in the list.
 
 ## One client that cannot reach it
 

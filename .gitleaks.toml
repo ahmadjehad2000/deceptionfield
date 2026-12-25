@@ -6,3 +6,8 @@ useDefault = true
 [[allowlists]]
 description = "Vendor documentation examples used as parser fixtures"
 paths = ['''tests/fixtures/providers/''']
+
+# Bait of the test client "acme", made under a key that is in the test itself (tests/test_agent_limits.py).
+[[allowlists]]
+description = "Breadcrumbs as the manager makes them, for the agent's tests"
+paths = ['''agent/internal/crumbs/testdata/''']

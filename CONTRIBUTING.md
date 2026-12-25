@@ -75,13 +75,14 @@ Set `COMPOSE_PROJECT_NAME` to keep a dev stack apart from a real install (the de
 
 ## Release a version
 
-A version is one build. Never move or reuse a version tag: agents update only to a higher number, and nobody could tell two builds of one version apart (0.2.4 was published twice, and this is what it cost). A fix, however small, is a new number.
+A version is one build. Never move or reuse a version tag: agents update only to a higher number, and nobody could tell two builds of one version apart (0.2.4 was published twice, and this is what it cost). A fix, however small, is a new number, or a hotfix of the last one: `0.2.5-hotfix`, then `0.2.5-hotfix.2` (`0.2.5.post1` and `.post2` in `pyproject.toml`).
 
 1. Raise the version in `pyproject.toml`, `install.sh` and `deploy/`, write the changelog, and push to `main`.
-2. Tag that commit and push the tag: `git tag v0.2.5 && git push origin v0.2.5`.
-3. Wait until CI is green for the tag. If only a missing machine stopped a job, repeat that job.
-4. On GitHub: **Actions**, **Release**, **Run workflow**, choose the tag under *Use workflow from*, and run it. It refuses a published version, a commit without green CI and one that is not on `main`. It publishes the release itself; do not publish one by hand. To write the text yourself, save a draft release for the tag first.
-5. If it fails, nothing is published: repeat it. If it failed after publishing, use **Re-run failed jobs**.
+2. Sign the agents, on your own computer: `scripts/release-key.sh sums 0.2.6`, then `scripts/release-key.sh sign KEY` ([keys/README.md](keys/README.md)). Commit the three files in `keys/` and push. A later change in `agent/` needs this again; the release refuses agents that are not the ones signed.
+3. Tag that commit and push the tag: `git tag v0.2.6 && git push origin v0.2.6`.
+4. Wait until CI is green for the tag. If only a missing machine stopped a job, repeat that job.
+5. On GitHub: **Actions**, **Release**, **Run workflow**, choose the tag under *Use workflow from*, and run it. It refuses a published version, a commit without green CI and one that is not on `main`. It publishes the release itself; do not publish one by hand. To write the text yourself, save a draft release for the tag first.
+6. If it fails, nothing is published: repeat it. If it failed after publishing, use **Re-run failed jobs**.
 
 Two settings of the repository keep this true, set once: a ruleset for tags `v*` that restricts updates and deletions (**Settings, Rules, Rulesets**), and **Settings, Releases, Enable release immutability**.
 
