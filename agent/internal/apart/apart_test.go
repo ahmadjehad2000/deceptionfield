@@ -10,7 +10,9 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -58,7 +60,7 @@ func (e *events) of(id string) (out []wire.Event) {
 func remote(t *testing.T) (*Remote, *events) {
 	t.Helper()
 	if err := able(); err != nil {
-		if os.Getenv("DF_REQUIRE_PRIVILEGED") == "1" {
+		if os.Getenv("DF_REQUIRE_PRIVILEGED") == "1" && runtime.GOOS != "windows" { // There the service's own test shows it (winsvc).
 			t.Fatal(err)
 		}
 		t.Skip(err)
@@ -196,6 +198,50 @@ func TestTheDecoysRunWithoutRightsAndServeThePlan(t *testing.T) {
 	case <-last.ended:
 	default:
 		t.Fatal("the process outlives Close")
+	}
+}
+
+// An agent that is killed takes its decoys along, at once and whoever is
+// connected: nothing they saw could be told any more.
+func TestTheDecoysEndWithTheirAgent(t *testing.T) {
+	first, _ := remote(t) // Skips where there is no such process.
+	first.Close()
+	exe, _ := os.Executable()
+	port := freePort(t)
+	m := &wire.Manifest{Listeners: []wire.Listener{{ID: "pit", Protocol: "telnet", Port: &port}}}
+	for _, p := range listener.Protocols() {
+		each := freePort(t)
+		m.Listeners = append(m.Listeners, wire.Listener{ID: p, Protocol: p, Port: &each})
+	}
+	r := &Remote{o: Options{Bind: "127.0.0.1", Files: listener.Folder(t.TempDir()), Sink: func(wire.Event) {}}}
+	c := &child{hello: make(chan hello, 1), allowed: []*wire.Manifest{m}, cmd: exec.Command(exe, Command)}
+	c.cmd.Dir, c.cmd.Env = rootDir, append(environment(), bindVar+"=127.0.0.1")
+	rw, passed, err := start(c.cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.passed = passed
+	c.link = newLink(rw, func(op string, body json.RawMessage) (any, error) { return r.serve(c, op, body) })
+	go c.link.run()
+	if err := c.link.call("plan", planned{Manifest: m, Revision: 1}, nil, planTime); err != nil {
+		t.Fatal(err)
+	}
+	conn, err := net.Dial("tcp", at(port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	begin, ended := time.Now(), make(chan error, 1)
+	go func() { ended <- c.cmd.Wait() }()
+	rw.Close() // All that is left of an agent that was killed.
+	select {
+	case err := <-ended:
+		if took := time.Since(begin); err != nil || took > time.Second {
+			t.Fatalf("%v after %v", err, took)
+		}
+	case <-time.After(5 * time.Second):
+		c.cmd.Process.Kill()
+		t.Fatal("they go on without it")
 	}
 }
 

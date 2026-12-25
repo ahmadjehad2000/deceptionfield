@@ -103,7 +103,8 @@ func Work(version string) error {
 	}
 	listener.KeepKeysIn(&remoteKeys{link: w.link})
 	w.link.run()
-	w.engine.Close()
+	// Nobody is left to tell anything: ending the process closes every decoy at
+	// once. An agent that stops in order has sent an empty plan before.
 	return nil
 }
 

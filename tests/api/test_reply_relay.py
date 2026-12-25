@@ -142,10 +142,12 @@ def test_compose_puts_the_manager_and_the_ai_worker_alone_on_an_internal_network
     import yaml
     compose = yaml.safe_load((pathlib.Path(__file__).resolve().parents[2] / "deploy" / "compose.yaml").read_text("utf-8"))
     on_ai = sorted(name for name, service in compose["services"].items() if "ai" in service.get("networks", []))
-    assert on_ai == ["ai-worker", "manager"] and compose["networks"]["ai"] == {"internal": True}
+    # `public` is the manager's other half, which the agents ask for replies.
+    assert on_ai == ["ai-worker", "manager", "public"] and compose["networks"]["ai"] == {"internal": True}
     port = compose["services"]["ai-worker"]["environment"]["DF_AI_RELAY_LISTEN"].rsplit(":", 1)[1]
     assert compose["services"]["manager"]["environment"]["DF_AI_RELAY"] == f"http://ai-worker:{port}{replyrelay.PATH}"
-    assert "egress" not in compose["services"]["manager"]["networks"]
+    assert all("egress" not in compose["services"][name]["networks"] for name in ("manager", "public"))
+    assert compose["services"]["public"]["environment"] == compose["services"]["manager"]["environment"]
 
 
 def test_a_real_self_hosted_model_answers_every_surface_through_the_relay(tenants, relay, monkeypatch):

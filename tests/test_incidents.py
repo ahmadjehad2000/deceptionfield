@@ -107,7 +107,7 @@ def test_other_peer_or_site_separate(hq):
 def test_file_findings_group_by_host_and_user(hq):
     h2 = make_sensor("hq", "laptop2")
     ingest(hq, file_read(hq, T0, "alice"), file_read(hq, T0 + timedelta(minutes=1), "alice"),
-           file_read(hq, T0, "bob"), file_read(hq, T0))
+           file_read(hq, T0, "bob"), file_read(hq, T0 + timedelta(minutes=10)))  # Nobody's, and no repeat of theirs.
     ingest(h2, file_read(h2, T0, "alice"))
     rows = sorted(Incident.objects.values_list("source_kind", "source", "source_user"))
     assert rows == [("host", "laptop2", "alice"), ("host", "web1", ""), ("host", "web1", "alice"),

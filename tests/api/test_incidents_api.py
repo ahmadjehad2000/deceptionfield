@@ -261,6 +261,7 @@ def _queries(http, path):
 def test_list_and_detail_query_counts_do_not_grow(tenants, quiet_heartbeat):
     http = login(tenants.users["boss"])
     incident = incident_of(tenants.findings["a1"])
+    _queries(http, f"{API}/incidents")  # The settings are read once, then kept for a while.
     list_before = _queries(http, f"{API}/incidents")
     detail_before = _queries(http, f"{API}/incidents/{incident.pk}")
     for hours in (1, 2, 3):  # Three more findings in the same incident...

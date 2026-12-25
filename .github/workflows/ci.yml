@@ -189,6 +189,10 @@ jobs:
       - name: Fanotify tests as root
         if: runner.os == 'Linux'
         run: sudo -E env "PATH=$PATH" DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/filedecoy/ -run Fanotify
+      # The decoys' process gives its rights up only when it has some.
+      - name: Decoys apart, as root
+        if: runner.os == 'Linux'
+        run: sudo -E env "PATH=$PATH" DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/apart/
       # The Security-log watcher needs an elevated token; the hosted Windows runner is an administrator.
       - name: Windows audit watcher, elevated
         if: runner.os == 'Windows'

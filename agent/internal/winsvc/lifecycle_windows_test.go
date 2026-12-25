@@ -209,6 +209,16 @@ func TestServiceLifecycle(t *testing.T) {
 	if err := Start(); err != nil {
 		t.Fatal(err)
 	}
+	// LocalSystem gives its network decoys a process without rights.
+	const apart = "the network decoys run apart, without rights on this host"
+	for end := time.Now().Add(20 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+		if logged, _ := os.ReadFile(filepath.Join(dir, "agent.log")); strings.Contains(string(logged), apart) {
+			break
+		} else if time.Now().After(end) {
+			t.Errorf("the decoys are not kept apart:\n%s", logged)
+			break
+		}
+	}
 	began := time.Now()
 	if err := Stop(); err != nil {
 		t.Fatal(err)

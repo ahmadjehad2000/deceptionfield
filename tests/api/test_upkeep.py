@@ -70,7 +70,7 @@ def test_health_says_what_is_wrong(tmp_path):
         (tmp_path / "status.json").write_text(json.dumps({"at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "ok": True,
                                                           "file": "df-20300101T020000Z.tar.gz", "bytes": 10, "error": "", "keep": 14}))
         backups = upkeep.status(now)["backups"]
-        assert backups["state"] == "ok" and backups["files"] == [{"name": "df-20300101T020000Z.tar.gz", "bytes": 10}]
+        assert backups["state"] == "ok" and backups["files"] == [{"name": "df-20300101T020000Z.tar.gz", "bytes": 10, "encrypted": False}]
         assert upkeep.status(now + timedelta(days=2))["backups"]["state"] == "stale"
         (tmp_path / "status.json").write_text(json.dumps({"at": now.isoformat(), "ok": False, "error": "disk full"}))
         assert upkeep.status(now)["backups"]["state"] == "failed"
