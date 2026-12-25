@@ -188,6 +188,13 @@ What a container or a hosted CI runner cannot do needs a real machine. Each list
 top to bottom and send back the lines marked **Paste back**. Use throwaway accounts and names: everything here can be
 deleted afterwards.
 
+### The decoys' own process on Windows and macOS (0.2.5-hotfix)
+
+CI starts the real Windows service and sees its decoys in a process without rights; it serves none in that run. On a Mac nothing of this has run.
+
+1. Install an agent from the console on a Windows machine, and on a Mac if you have one, with one protocol decoy in its plan.
+2. **Paste back:** what the agent's **Status** tab says under **Decoys**, and whether a sign-in on that decoy from another machine raises an incident.
+
 ### Linux server with a domain (VER-001, VER-002, VER-003, VER-011, VER-013, VER-017)
 
 Needs a VPS (2 vCPU, 4 GB) with ports 80 and 443 open, Docker with Compose, and a DNS name you control. For the
@@ -202,7 +209,7 @@ Cloudflare part, a Cloudflare account with the name on it.
 4. Backup and restore on a second, empty server (or a second folder): `sh scripts/verify-restore.sh . /tmp/df-restore` from a
    checkout of the tag, with `sshpass` installed and ports 19720 to 19722 free. **Paste back:** its whole output.
 5. Cloudflare Tunnel: make a named tunnel in the Cloudflare dashboard with the public hostname's service
-   `http://manager:18720`, then install a second stack with `DF_TUNNEL=1 DF_TUNNEL_TOKEN=... DF_PUBLIC_HOST=<that name>`.
+   `http://public:18720`, then install a second stack with `DF_TUNNEL=1 DF_TUNNEL_TOKEN=... DF_PUBLIC_HOST=<that name>`.
    Repeat steps 2 and 3 through the tunnel. **Paste back:** the self-test result and both addresses.
 6. MISP, if you run one: **Settings, Feeds**, make a feed token, add the feed in MISP (**Sync Actions, Feeds, Add Feed**, type
    MISP, URL `https://df.example.com/api/v1/feeds/misp/`, header `Authorization: Bearer <token>`), then **Fetch and

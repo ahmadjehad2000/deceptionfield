@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h1 align="center">Catch the intruder</h1>
+<h1 align="center">Catch the intruder while they are still looking around</h1>
 
 <p align="center">
   Plant fake servers, files and passwords that nobody has a reason to touch.<br>
@@ -13,17 +13,17 @@
 </p>
 
 <p align="center">
-  <strong>Open source. Self-hosted. Built for one team or for an MSSP with many clients.</strong>
+  <strong>Open source. Self-hosted. For one team, or for an MSSP with many clients.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/ahmadjehad2000/deceptionfield/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/ahmadjehad2000/deceptionfield?sort=semver"></a>
+  <a href="https://github.com/ahmadjehad2000/deceptionfield/releases"><img alt="Latest release" src="https://img.shields.io/github/v/release/ahmadjehad2000/deceptionfield"></a>
   <a href="LICENSE"><img alt="License: AGPL-3.0" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   <img alt="Runs on Docker Compose" src="https://img.shields.io/badge/runs%20on-Docker%20Compose-2496ED">
   <img alt="Agent for Windows, Linux and macOS" src="https://img.shields.io/badge/agent-Windows%20%7C%20Linux%20%7C%20macOS-00ADD8">
 </p>
 
-**Look around first, with demo data.** You need Linux with Docker and curl:
+**Try it with demo data.** You need Linux with Docker and curl:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh \
@@ -35,6 +35,7 @@ It takes about a minute on a fast connection and listens on your own machine onl
 <p align="center">
   <a href="#how-an-intruder-gives-themselves-away">See it work</a> ·
   <a href="docs/tour.md">Tour in pictures</a> ·
+  <a href="#what-if-someone-breaks-into-deceptionfield">Its own security</a> ·
   <a href="#install-it-for-real">Install</a> ·
   <a href="#questions-people-ask-first">Questions</a> ·
   <a href="#documentation">Docs</a>
@@ -50,16 +51,16 @@ It takes about a minute on a fast connection and listens on your own machine onl
 2. **The intruder finds it and tries it** on a file server that is a decoy as well.
 3. **You learn two things at once:** someone is inside, and `fin-ws-07` is the machine to look at first, because only its copy had that password.
 
-We played the intruder, and everything else is real: the agent, Samba's own `smbclient`, the output and the incident, which the console had within four seconds of the sign-in.
+We played the intruder. Everything else is real: the agent, Samba's own `smbclient`, the output and the incident, which the console had within four seconds of the sign-in.
 
 ## Why this works when other alerts do not
 
 Most detection has to pick an attacker out of thousands of people doing similar things. A decoy does not. Nobody signs in as a service account that no service uses, or opens the payroll export that is not on any list.
 
 - **Few alerts, each worth a look.** There is no baseline to learn and no threshold to tune.
-- **It comes early.** You hear about the intruder while they are still looking around.
+- **It comes early**, at the first search for passwords or the first try at another server.
 - **It explains itself.** Every incident says what happened, how bad it is and what to do, in plain words your night shift can act on.
-- **It stays yours.** No vendor cloud, no price per seat, no paid tier. The manager and its database have no route to the internet.
+- **It stays yours.** No vendor cloud, no price per seat, no paid tier.
 
 ## What you can plant
 
@@ -73,14 +74,6 @@ Most detection has to pick an attacker out of thousands of people doing similar 
 | **[Bait for AI agents](docs/ai-agent-tripwires.md)** | An assistant that was told to steal, or follows planted instructions |
 
 One agent can [look like a whole rack of servers](docs/fingerprinting.md#several-servers-on-one-agent), each with its own system, names and versions. It also spots [Responder and other name poisoners](docs/name-poisoning.md). [Everything it does](docs/features.md) has the full list.
-
-## Who it is for
-
-| | You get |
-|---|---|
-| **A security team** | Lateral movement caught at its first step, sent to Slack, Teams, email, PagerDuty, [Wazuh](docs/wazuh.md), Splunk, Sentinel, Elasticsearch or syslog |
-| **An MSSP** | All of it for every client from one console: isolation between clients, a password stolen at one [recognised at another](docs/breadcrumbs.md#used-at-another-client), roles, a read-only client portal, tickets in ConnectWise, Autotask or HaloPSA, monthly reports with your brand and usage metering |
-| **A researcher or a homelab** | A honeypot that keeps whole sessions: commands, [replays](docs/session-replay.md) and the malware they download, fetched through Tor and never run |
 
 <table>
   <tr>
@@ -97,6 +90,27 @@ One agent can [look like a whole rack of servers](docs/fingerprinting.md#several
 
 [See the rest of the console](docs/tour.md).
 
+## What if someone breaks into Deceptionfield?
+
+Ask that of anything you install on every machine. A decoy is built to be attacked, and the server behind it gives orders to every agent. So we assume that each part can fall, and limit what falls with it:
+
+| If they take over | They still cannot |
+|---|---|
+| **A network decoy** | Get administrator rights, or the agent's own credential. The decoys run in [a process without rights](docs/agent.md#the-decoys-own-process) |
+| **The manager** | Run a program on your machines. Agents take only a later release, [signed with a key kept offline](docs/agent.md#what-a-manager-can-make-it-do), and refuse files that can run |
+| **One admin account** | Show captured passwords or change where updates come from, once you require [a second admin](docs/approvals.md) |
+| **A backup** | Read it, once you [encrypt it](docs/backups.md#encrypt-them) to a key that is not on the server |
+
+New versions go to a few machines first and stop if one of them puts it back. You switch on the last two rows yourself, and a Linux agent installed before 0.2.5-hotfix needs [one command](docs/agent.md#the-decoys-own-process) for the first row. What an attacker could still do is written down too, with a plan for that day: [If the manager is taken over](docs/compromise.md) and the [threat model](docs/threat-model.md).
+
+## Who it is for
+
+| | You get |
+|---|---|
+| **A security team** | Lateral movement caught at its first step, sent to Slack, Teams, email, PagerDuty, [Wazuh](docs/wazuh.md), Splunk, Sentinel, Elasticsearch or syslog |
+| **An MSSP** | All of it for every client from one console: isolation between clients, a password stolen at one [recognised at another](docs/breadcrumbs.md#used-at-another-client), a read-only client portal, tickets in ConnectWise, Autotask or HaloPSA, monthly reports with your brand and usage metering |
+| **A researcher or a homelab** | A honeypot that keeps whole sessions: commands, [replays](docs/session-replay.md) and the malware they download, fetched through Tor and never run |
+
 ## Install it for real
 
 The same command without the demo. If you tried the demo, [remove it](#will-it-get-in-the-way) first.
@@ -109,13 +123,15 @@ curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.
 2. **Add a client** (or your own organization) and copy one command to a machine. The same screen shows its agent connect.
 3. **Touch a decoy yourself** and watch the incident arrive.
 
-Rather read a script before you run it? [Download, verify, then run](docs/install.md#read-the-installer-first). [Install](docs/install.md) has every option: a public address with HTTPS, a Cloudflare tunnel, an SSH honeypot, and a mode that keeps no passwords. Already running it? [Upgrade](docs/backups.md#upgrade).
+Rather read a script before you run it? [Download, verify, then run](docs/install.md#read-the-installer-first). [Install](docs/install.md) has every option: a public address with HTTPS, a Cloudflare tunnel, an SSH honeypot, and a mode that keeps no passwords.
+
+**Already running it?** [Upgrade](docs/backups.md#upgrade). Version 0.2.5 cannot announce 0.2.5-hotfix by itself, so read [what it asks of you](CHANGELOG.md#upgrading-from-025) first.
 
 ## Questions people ask first
 
 ### Will it get in the way?
 
-Decoys are added beside what you have. The one exception is bait you choose to put in people's SSH settings or shell history: each edit is recorded and taken out exactly. On Linux the agent [runs with only the rights its decoys need](docs/agent.md#the-linux-service). No playbook touches your systems. To remove the demo or the whole install, data included:
+Decoys are added beside what you have. The one exception is bait you choose to put in people's SSH settings or shell history: each edit is recorded and taken out exactly. No playbook touches your systems. To remove the demo or the whole install, data included:
 
 ```sh
 cd ~/deceptionfield && docker compose down -v && cd ~ && sudo rm -rf ~/deceptionfield
@@ -147,7 +163,7 @@ Only where you send it. Once a day a worker asks GitHub whether a newer version 
 
 ### How mature is it?
 
-Young, and tested hard. An MSSP runs it at a customer and has sent back 38 gaps; all are closed. Every release is signed, and CI fuzzes the decoys' parsers and probes the decoys for known honeypot giveaways. There has been no third-party audit, and [eleven checks still need real systems we do not have](docs/verification.md#on-your-own-systems-what-is-not-verified-yet), such as Microsoft Sentinel in Azure and the bait secret on Google Cloud.
+Young, and tested hard. Real use has sent back 38 gaps, and all are closed. Every release is signed, and CI attacks the decoys' parsers with random input and looks for known honeypot giveaways. There has been no third-party audit, and [some checks still need real systems we do not have](docs/verification.md#on-your-own-systems-what-is-not-verified-yet), such as a Mac, Microsoft Sentinel in Azure and the bait secret on Google Cloud.
 
 ### Is it really free?
 
@@ -164,9 +180,9 @@ flowchart LR
     WT[Web app middleware]
   end
   subgraph Your host
-    P[Caddy or a Cloudflare tunnel<br>optional] --> I[Ingress]
-    I --> M[Manager<br>API, console, rules]
-    M --- DB[(PostgreSQL)]
+    P[Caddy or a Cloudflare tunnel] --> E[Public service<br>takes events and hits,<br>has no console]
+    E --- DB[(PostgreSQL)]
+    M[Manager<br>API, console, rules] --- DB
     W[Workers<br>deliveries, reports, enrichment,<br>payloads, cloud logs, AI] --- DB
     B[Backup service] --- DB
   end
@@ -179,7 +195,7 @@ flowchart LR
   F[Firewalls, MISP, Suricata,<br>Prometheus] -- pull --> M
 ```
 
-The manager and the database have no route to the internet. Only the workers send outbound, to destinations you approve. See [Architecture](docs/architecture.md) and the [threat model](docs/threat-model.md).
+This is an install with a public address. Without one, agents and links reach the manager directly inside your network. The manager and the database have no route to the internet: only the workers send outbound, to destinations you approve. See [Architecture](docs/architecture.md).
 
 ## Documentation
 
@@ -223,4 +239,4 @@ New here: [Install](docs/install.md), [Protocol decoys](docs/protocol-decoys.md)
 - **Want to help?** [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the tests.
 - **Find it useful?** A star helps other defenders find it.
 
-[What is new in 0.2.5](CHANGELOG.md#025) and [its hotfix](CHANGELOG.md#025-hotfix) · [Threat model](docs/threat-model.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0](LICENSE)
+[What is new](CHANGELOG.md#025-hotfix) · [Threat model](docs/threat-model.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0](LICENSE)
