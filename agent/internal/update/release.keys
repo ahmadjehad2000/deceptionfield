@@ -1,3 +1,4 @@
 # The public keys an update must be signed with: any one of them will do. Each is the base64 of a raw 32-byte Ed25519
 # key, on a line of its own (scripts/release-key.sh new). Their private halves stay offline: never on GitHub, never on a
 # manager. While this file lists no key, an agent has only the checksum its manager sends.
+/+btLWwfMiXEOQOTKG9/oM3lQpmawXXElOjQ3sUDENU=
