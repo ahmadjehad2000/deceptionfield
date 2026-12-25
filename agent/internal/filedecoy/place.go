@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -116,8 +118,21 @@ type file struct {
 	// read when the plan changed; nil otherwise.
 	pending *pendingContent
 
-	opens *openWindowState // nil when no open window is running
+	opens readers // who opened it within the last minute
 }
+
+// readers is each user's open window on one file, by name; "" is whoever could
+// not be named. Each has a window of their own: a second person within the
+// first one's minute is the one that matters.
+type readers struct {
+	windows map[string]*openWindowState
+	asked   int // Opens whose reader was looked up since the oldest window began.
+}
+
+const (
+	readersMax = 32  // Windows a file has at once; further users share the unnamed one.
+	askedMax   = 500 // Past this a file is being hammered: its opens are only counted.
+)
 
 // openWindowState counts the opens suppressed since the window began.
 type openWindowState struct {
@@ -351,9 +366,9 @@ func (m *Manager) Paths() map[string]string {
 }
 
 // Opened reports that actor opened path. Watchers call it. A path that is no
-// decoy in place is ignored. Per file, the first open emits a read event;
-// further opens within openWindow are counted and summarised by Check when it
-// ends.
+// decoy in place is ignored. Per file and user, the first open emits a read
+// event; their further opens within openWindow are counted and summarised by
+// Check when it ends.
 func (m *Manager) Opened(path string, actor wire.Actor) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -364,7 +379,7 @@ func (m *Manager) Opened(path string, actor wire.Actor) {
 // OpenedFile is Opened for a watcher that knows the opened file by identity
 // (as handleID gives it) rather than by path: it matches the decoy the agent
 // recorded with that identity, however the file was reached. actor is called
-// only for an open that emits an event.
+// for every open but those of a file that is being hammered (askedMax).
 func (m *Manager) OpenedFile(id string, actor func() wire.Actor) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -403,33 +418,53 @@ func (m *Manager) opened(is func(*file) bool, actor func() wire.Actor) {
 		}
 		now := m.clock()
 		m.closeWindow(f, now)
-		if f.opens != nil {
-			f.opens.more++
+		if f.opens.asked >= askedMax {
+			// Counted for nobody: it need not be the same reader.
+			if f.opens.windows[""] == nil {
+				f.opens.windows[""] = &openWindowState{until: now.Add(openWindow)}
+			}
+			f.opens.windows[""].more++
 			return
 		}
+		f.opens.asked++
 		who := actor()
 		a := wire.Actor{User: short(who.User), Process: short(who.Process)}
+		name := a.User
+		if f.opens.windows[name] == nil && len(f.opens.windows) >= readersMax {
+			name = ""
+		}
+		if w := f.opens.windows[name]; w != nil {
+			w.more++
+			return
+		}
 		if who.Pid > 0 && who.Pid <= maxPid {
 			a.Pid = who.Pid
 		}
 		m.emit(f, "read", "opened", &a)
-		f.opens = &openWindowState{until: now.Add(openWindow)}
+		if f.opens.windows == nil {
+			f.opens.windows = map[string]*openWindowState{}
+		}
+		f.opens.windows[name] = &openWindowState{until: now.Add(openWindow)}
 		return
 	}
 }
 
-// closeWindow ends f's open window if it has run out. Suppressed opens are
-// summarised in one event, which starts the next window.
+// closeWindow ends the open windows of f that have run out. Suppressed opens
+// are summarised in one event for each user, which starts their next window.
 func (m *Manager) closeWindow(f *file, now time.Time) {
-	if f.opens == nil || now.Before(f.opens.until) {
-		return
+	for _, name := range slices.Sorted(maps.Keys(f.opens.windows)) {
+		w := f.opens.windows[name]
+		if now.Before(w.until) {
+			continue
+		}
+		f.opens.asked = 0
+		if w.more == 0 {
+			delete(f.opens.windows, name)
+			continue
+		}
+		m.emit(f, "read", "opened", &wire.Actor{User: name, Process: fmt.Sprintf("+%d more", w.more)})
+		f.opens.windows[name] = &openWindowState{until: now.Add(openWindow)}
 	}
-	if f.opens.more == 0 {
-		f.opens = nil
-		return
-	}
-	m.emit(f, "read", "opened", &wire.Actor{Process: fmt.Sprintf("+%d more", f.opens.more)})
-	f.opens = &openWindowState{until: now.Add(openWindow)}
 }
 
 // step moves f through the table. An illegal move is a bug: it is logged and

@@ -222,6 +222,26 @@ def expected_rows(site: Site) -> list[ExpectedSource]:
         Q(until__isnull=True) | Q(until__gt=now - timedelta(days=1))))  # A day back: events arrive late.
 
 
+NAMELESS = timedelta(minutes=5)  # An agent sums up a minute's openings within two minutes, and then every two.
+
+
+def _reader(obs: Observation, seen: dict) -> str | None:
+    """Whose incident an opening of a decoy file belongs to when nobody is named: that of whoever opened the same file
+    last, within NAMELESS. An agent before 0.2.5-hotfix sums up repeats without a name, and a program may end before it can be
+    looked at. It joins their incident; the finding itself goes on saying that nobody is known. None when there is no
+    such opening. `seen` is {(sensor, placement): (when, user)} of the openings in this very batch."""
+    if obs.action != "read" or not obs.placement or source_user(obs.actor):
+        return None
+    when, user = seen.get((obs.sensor_id, obs.placement), (None, None))
+    if when is not None and when > obs.observed - NAMELESS:
+        return user
+    before = (Finding.objects.filter(evidence__sensor=obs.sensor_id, evidence__placement=obs.placement, evidence__action="read",
+                                     evidence__observed__gt=obs.observed - NAMELESS, evidence__observed__lte=obs.observed,
+                                     incident__source_kind="host")
+              .order_by("-evidence__observed", "-pk").values_list("incident__source_user", flat=True).first())
+    return before
+
+
 def attach(site: Site, findings: list[Finding]) -> None:
     """Give each new (unsaved) finding of `site` its incident; the caller holds the site and client locks.
 
@@ -230,11 +250,15 @@ def attach(site: Site, findings: list[Finding]) -> None:
     and otherwise opens a new one. Then each incident it opened enqueues `opened`, and each earlier one whose
     severity rose `raised` (a reopen enqueued `reopened` in `move`)."""
     current = {}  # Source key -> its latest incident, locked.
+    readers = {}
     touched = {}
     before = {}  # Incident id -> its severity before this attach; absent for incidents this attach opened.
     for finding in sorted(findings, key=lambda f: (f.evidence.observed, str(f.evidence.event_id))):
         obs = finding.evidence
         key = source_of(obs, lookup(finding.rule))
+        if key[0] == "host" and obs.action == "read":
+            key = (*key[:2], _reader(obs, readers) or key[2])
+            readers[obs.sensor_id, obs.placement] = (obs.observed, key[2])
         if key not in current:
             kind, source, user = key
             current[key] = (Incident.objects.select_for_update()

@@ -242,7 +242,7 @@ func TestDispatchedOpensAreRateCapped(t *testing.T) {
 	}
 	r.advance(61 * time.Second)
 	r.m.Check()
-	if evs := r.events(); len(evs) != 2 || *evs[1].Actor != (wire.Actor{Process: "+99 more"}) {
+	if evs := r.events(); len(evs) != 2 || *evs[1].Actor != (wire.Actor{User: evs[0].Actor.User, Process: "+99 more"}) {
 		t.Fatalf("want one summary of 99: %+v", evs)
 	}
 }

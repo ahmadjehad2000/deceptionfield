@@ -15,7 +15,7 @@ from .incidents import attach, expected_exception, expected_rows
 from .policy import detail_rule, finding_rule, matched_exception
 from .rules import RULES
 from .models import Change, Client, Commission, Delivery, Finding, Observation, Revision, Sensor, SensorUsage, Site
-from . import config
+from . import config, states
 
 
 
@@ -356,6 +356,9 @@ def titled(rule, obs) -> str:
             decoy = evidence.decoy_file(obs) or {}
             note = decoy.get("file") or decoy.get("title") or ""
         note = "".join(c for c in note if c.isprintable()).strip()
+    if note and (again := states.repeats(obs.actor)):
+        user = states.source_user(obs.actor)
+        note += f", opened {again} more time{'s' * (again != 1)}" + (f" by {user}" if user else "")
     if not note:
         return rule.title
     if obs.provenance == elsewhere.PROVENANCE:

@@ -72,9 +72,11 @@ def _finding(obs) -> dict | None:
 
 
 def _actor(actor):
-    """`actor` as reported, or `repeats` when it is only the count of further openings."""
+    """`actor` as reported. Of an agent's count of further openings, `repeats`, and as `actor` only whose they were."""
     count = states.repeats(actor)
-    return {"repeats": count} if count else {"actor": actor} if actor else {}
+    if count:
+        return {"repeats": count, **({"actor": {"user": actor["user"]}} if actor.get("user") else {})}
+    return {"actor": actor} if actor else {}
 
 
 def record(job):

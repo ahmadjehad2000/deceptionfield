@@ -129,7 +129,9 @@ export function factsOf(e: FindingEvidence): Fact[] {
     add("Result", words(OUTCOME, e.outcome));
     if (actor) {
       add("Local user", actor.user ?? "Unknown", true);
-      add("Process", `${actor.process ?? "Unknown"}${actor.pid !== null ? ` (process id ${actor.pid})` : ""}`, true);
+      const again = /^\+(\d+) more$/.exec(actor.process ?? "");
+      if (again) add("Opened again", `${count(Number(again[1]), "more time")} within a minute or so of the last alert for this file${actor.user === null ? ". The agent could not tell by whom" : ", by the same user"}`);
+      else add("Process", `${actor.process ?? "Unknown"}${actor.pid !== null ? ` (process id ${actor.pid})` : ""}`, true);
     }
     add("On the host of sensor", e.sensor, true);
   } else if (decoy) {

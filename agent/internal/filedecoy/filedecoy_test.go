@@ -3,6 +3,7 @@ package filedecoy
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -543,7 +544,7 @@ func TestOpenedIsRateCappedPerFile(t *testing.T) {
 	r.m.Check()
 	evs = r.events()
 	if len(evs) != 3 || *evs[2].Placement != "p1" || evs[2].Action != "read" || evs[2].Actor == nil ||
-		*evs[2].Actor != (wire.Actor{Process: "+99 more"}) {
+		*evs[2].Actor != (wire.Actor{User: "1000", Process: "+99 more"}) {
 		t.Fatalf("want one summary of 99, got %+v", evs[2:])
 	}
 	// The summary holds the window: another open is counted, not emitted.
@@ -553,7 +554,7 @@ func TestOpenedIsRateCappedPerFile(t *testing.T) {
 	}
 	r.advance(61 * time.Second)
 	r.m.Check()
-	if evs := r.events(); len(evs) != 4 || *evs[3].Actor != (wire.Actor{Process: "+1 more"}) {
+	if evs := r.events(); len(evs) != 4 || *evs[3].Actor != (wire.Actor{User: "1000", Process: "+1 more"}) {
 		t.Fatalf("%+v", evs[3:])
 	}
 	r.advance(61 * time.Second)
@@ -561,6 +562,65 @@ func TestOpenedIsRateCappedPerFile(t *testing.T) {
 	r.m.Opened(path, actor) // a quiet minute passed: a new first open
 	if evs := r.events(); len(evs) != 5 || evs[4].Actor.Pid != 4242 {
 		t.Fatalf("%+v", evs[4:])
+	}
+}
+
+// A colleague opens the bait, and half a minute later somebody else does: the
+// second one was once "+1 more", without a name.
+func TestASecondReaderWithinTheMinuteIsNamedAndRepeatsKeepTheirName(t *testing.T) {
+	r := newRig(t)
+	r.place(t, placement("p1", "a.txt", "documents"))
+	path := r.m.Paths()["p1"]
+	colleague, other, gone := wire.Actor{User: "j.doe", Process: "cat", Pid: 1}, wire.Actor{User: "svc-web", Process: "sh", Pid: 2}, wire.Actor{Pid: 3}
+	r.m.Opened(path, colleague)
+	r.advance(30 * time.Second)
+	r.m.Opened(path, other)
+	r.m.Opened(path, colleague)
+	r.m.Opened(path, gone) // A program that ended before it could be looked at.
+	r.m.Opened(path, gone)
+	evs := r.events()
+	if len(evs) != 3 || *evs[0].Actor != colleague || *evs[1].Actor != other || *evs[2].Actor != gone {
+		t.Fatalf("want each reader once: %+v", evs)
+	}
+	r.advance(31 * time.Second)
+	r.m.Check()
+	r.advance(30 * time.Second)
+	r.m.Check()
+	evs = r.events()[3:]
+	if len(evs) != 2 || *evs[0].Actor != (wire.Actor{User: "j.doe", Process: "+1 more"}) || *evs[1].Actor != (wire.Actor{Process: "+1 more"}) {
+		t.Fatalf("want the repeats with their reader's name: %+v", evs)
+	}
+}
+
+// Whoever reads a file thousands of times a minute costs no more than a count,
+// which names nobody, and every open is accounted for.
+func TestAHammeredFileIsOnlyCounted(t *testing.T) {
+	r := newRig(t)
+	r.place(t, placement("p1", "a.txt", "documents"))
+	path, asked := r.m.Paths()["p1"], 0
+	id := r.m.ledger.records[pathKey(path)].ID
+	for i := range 5000 {
+		r.m.OpenedFile(id, func() wire.Actor { asked++; return wire.Actor{User: fmt.Sprintf("u%d", i%100), Process: "x"} })
+	}
+	if evs := r.events(); asked != askedMax || len(evs) != readersMax+1 {
+		t.Fatalf("asked %d times, %d events", asked, len(evs))
+	}
+	r.advance(61 * time.Second)
+	r.m.Check()
+	total := readersMax + 1
+	for _, ev := range r.events()[readersMax+1:] {
+		var n int
+		fmt.Sscanf(ev.Actor.Process, "+%d more", &n)
+		total += n
+	}
+	if total != 5000 {
+		t.Fatalf("%d of 5000 opens are accounted for", total)
+	}
+	r.advance(61 * time.Second)
+	r.m.Check()
+	r.m.Opened(path, wire.Actor{User: "late", Pid: 9})
+	if evs := r.events(); evs[len(evs)-1].Actor.User != "late" {
+		t.Fatalf("a new reader after a quiet minute is not named: %+v", evs[len(evs)-1].Actor)
 	}
 }
 
