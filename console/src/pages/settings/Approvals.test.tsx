@@ -49,3 +49,13 @@ test("nothing to update, nothing to see", async () => {
   await waitFor(() => expect(calls.some((c) => c.path === "/settings/agent-updates")).toBe(true));
   expect(screen.queryByRole("heading")).toBeNull();
 });
+test("one client's agents wait while the others go on, and an agent that put it back can be asked again", async () => {
+  const waiting = [{ client: "acme", why: "fin-2 did not keep it: no sync" }];
+  show(<AgentUpdates />, (c) => (c.path === "/settings/agent-updates" ? json(200, { ...ROLL, held: waiting[0].why, waiting, released: true, failed: 0 }) : undefined));
+  expect((await screen.findByText(/The agents of acme wait/)).closest("p")!.textContent).toContain("The agents of acme wait: fin-2 did not keep it: no sync. The other clients' agents follow as they report.");
+  cleanup();
+  show(<AgentUpdates />, (c) => (c.path === "/settings/agent-updates" ? json(200, { ...ROLL, everyone: true, waiting: [], released: true, failed: 2 }) : undefined));
+  expect(await screen.findByText("2 agents put it back and try again after a day, or when you update everyone now.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Update everyone now" })).toBeTruthy();
+});
+

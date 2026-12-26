@@ -3,7 +3,8 @@
 The sync answer offers an agent the binary this manager bundles for its OS and architecture whenever that binary is
 newer than the one reporting. The agent fetches it from /agent/download/ (or the download mirror), checks it against
 the SHA-256 from this manager's SHA256SUMS, swaps it in, and puts its previous binary back when the new one does not
-sync. A few agents get a new version first (rollout.py). Updates are on by default; the `agents.auto_update` setting turns them off for every client, and a client's
+sync. It tries that version again a day later, or at once when an admin presses "Update everyone now" (AGAIN).
+A few agents get a new version first (rollout.py). Updates are on by default; the `agents.auto_update` setting turns them off for every client, and a client's
 own switch pauses them for that client only.
 """
 import re
@@ -14,6 +15,9 @@ from . import agentdownload, config
 
 _VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-?(a|alpha|b|beta|rc)\.?(\d+)|-(hotfix)(?:\.(\d+))?|\.(post)(\d+))?")
 _PRE = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2}
+# The capability of an agent that tries a version again it put back. It decides when, by its own clock; `again` in the
+# offer changes each time an admin asks. An older agent refuses that version for good, so it is not offered it.
+AGAIN = "update-again"
 FINAL = 3
 HOTFIX = 4  # After the release it mends, before the next one. The package spells 0.2.5-hotfix as 0.2.5.post1.
 
@@ -60,10 +64,11 @@ def offer(sensor, report) -> dict | None:
     if current is None or target is None or parse(target) <= current or paused(sensor):
         return None
     from . import rollout
-    last = report.update
+    last, tries_again = report.update, AGAIN in agent.capabilities
     if last is not None and last.state != "updated" and last.to_version == target:
-        return None  # It was tried here and put back; the agent refuses it too.
-    if not rollout.due(sensor):
+        if not tries_again:
+            return None  # It was tried here and put back; the agent refuses it too.
+    elif not rollout.due(sensor):
         return None  # Its turn comes later.
     name = binary_name(agent.os, agent.arch)
     sums = agentdownload.checksums()
@@ -71,4 +76,5 @@ def offer(sensor, report) -> dict | None:
         return None
     base = config.value("agent_download_base")
     url = f"{base.rstrip('/')}/{name}" if base else f"/agent/download/{name}"
-    return {"version": target, "name": name, "url": url, "sha256": sums[name]}
+    asked = rollout.asked() if tries_again else ""
+    return {"version": target, "name": name, "url": url, "sha256": sums[name], **({"again": asked} if asked else {})}

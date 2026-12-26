@@ -14,7 +14,9 @@
 // The new binary must sync within RollbackAfter of its first start, and may
 // start at most MaxStarts times without a sync. Otherwise it puts
 // <exe>.previous back and exits again, and the manager is told so in the next
-// report, so it stops offering that version.
+// report. That version is tried again after RetryAfter, or once when the
+// manager says that an admin asked for it (Offer.Again): what stopped it may
+// have been a manager out of reach for five minutes.
 package update
 
 import (
@@ -79,9 +81,15 @@ const (
 	// GuardStarts is how many starts the previous binary allows the new one:
 	// one more than MaxStarts, so a new one that runs decides for itself.
 	GuardStarts = MaxStarts + 1
-	// RollbackAfter is how long the new binary gets to sync once.
+	// RollbackAfter is how long the new binary gets to sync once, from its
+	// first start: a service manager may take minutes to start it (Windows).
 	RollbackAfter = 5 * time.Minute
-	stateFile     = "update.json"
+	// MinRun is what a later start gets when that time is over: the machine may
+	// have been off meanwhile. MaxStarts still ends it.
+	MinRun = time.Minute
+	// RetryAfter is how long a version that was put back is left alone.
+	RetryAfter = 24 * time.Hour
+	stateFile  = "update.json"
 	// signedList is where the manager keeps the signed list. A download mirror
 	// may hold the binary alone: the signature counts, not where it came from.
 	signedList = "/agent/download/SHA256SUMS"
@@ -123,13 +131,19 @@ type Offer struct {
 	Name    string `json:"name"`
 	URL     string `json:"url"`
 	SHA256  string `json:"sha256"`
+	// Again is the manager's mark of the last time an admin asked for this
+	// version whatever happened before. A new mark is worth one more try.
+	Again string `json:"again,omitempty"`
 }
 
 // State is update.json: the update in flight, or how the last one ended.
 type State struct {
 	From    string    `json:"from"`
 	To      string    `json:"to"`
-	At      time.Time `json:"at"`
+	At      time.Time `json:"at"`              // when the binary was swapped
+	First   time.Time `json:"first,omitzero"`  // the new binary's first start
+	Ended   time.Time `json:"ended,omitzero"`  // when it was put back
+	Again   string    `json:"again,omitempty"` // Offer.Again of this try
 	Starts  int       `json:"starts"`
 	Guarded int       `json:"guarded,omitempty"` // starts the previous binary has seen (Guard)
 	Pending bool      `json:"pending"`
@@ -184,22 +198,31 @@ func Report(dir string) *Status {
 }
 
 // Started runs once at start. While an update is pending it counts the start;
-// past MaxStarts, or past RollbackAfter, it puts the previous binary back and
-// returns ErrRestart. It returns the deadline by which a sync must succeed
-// (zero when nothing is pending).
+// past MaxStarts it puts the previous binary back and returns ErrRestart. It
+// returns the deadline by which a sync must succeed (zero when nothing is
+// pending): RollbackAfter from the first start.
 func Started(dir, exe string, now time.Time) (time.Time, error) {
 	s, ok, err := Load(dir)
 	if err != nil || !ok || !s.Pending {
 		return time.Time{}, err
 	}
 	s.Starts++
-	if s.Starts > MaxStarts || now.Sub(s.At) > RollbackAfter {
-		return time.Time{}, rollback(dir, exe, s, fmt.Sprintf("no sync after %d starts", s.Starts-1))
+	if s.Starts > MaxStarts {
+		return time.Time{}, rollback(dir, exe, s, fmt.Sprintf("no sync after %d starts", s.Starts-1), now)
+	}
+	// Also when an older binary's Guard, which does not know First, wrote the
+	// file in between, and when the clock was set back.
+	if s.First.IsZero() || s.First.After(now) {
+		s.First = now
 	}
 	if err := save(dir, s); err != nil {
 		return time.Time{}, err
 	}
-	return s.At.Add(RollbackAfter), nil
+	deadline := s.First.Add(RollbackAfter)
+	if least := now.Add(MinRun); deadline.Before(least) {
+		deadline = least
+	}
+	return deadline, nil
 }
 
 // Overdue puts the previous binary back when the deadline from Started has
@@ -212,24 +235,24 @@ func Overdue(dir, exe string, deadline, now time.Time) error {
 	if err != nil || !ok || !s.Pending {
 		return err
 	}
-	return rollback(dir, exe, s, "no sync within 5 minutes")
+	return rollback(dir, exe, s, "no sync within 5 minutes", now)
 }
 
 // Guard is run by the previous binary before each start of the new one (the
 // systemd unit's ExecStartPre). Started counts starts too, but only a new
 // binary that gets that far: one that dies before it would be started forever.
-// Past GuardStarts, or RollbackAfter, the previous binary puts itself back; it
-// reports whether it did.
+// Past GuardStarts the previous binary puts itself back; it reports whether it
+// did. Starts count here, not time: the machine may have been off meanwhile.
 func Guard(dir, exe string, now time.Time) (bool, error) {
 	s, ok, err := Load(dir)
 	if err != nil || !ok || !s.Pending {
 		return false, err
 	}
 	s.Guarded++
-	if s.Guarded <= GuardStarts && now.Sub(s.At) <= RollbackAfter {
+	if s.Guarded <= GuardStarts {
 		return false, save(dir, s)
 	}
-	err = rollback(dir, exe, s, fmt.Sprintf("the new agent did not run after %d starts", s.Guarded-1))
+	err = rollback(dir, exe, s, fmt.Sprintf("the new agent did not run after %d starts", s.Guarded-1), now)
 	if errors.Is(err, ErrRestart) {
 		return true, nil
 	}
@@ -246,7 +269,8 @@ func Synced(dir string) error {
 	return save(dir, s)
 }
 
-func rollback(dir, exe string, s State, reason string) error {
+func rollback(dir, exe string, s State, reason string, now time.Time) error {
+	s.Ended = now
 	previous := exe + ".previous"
 	if _, err := os.Stat(previous); err != nil {
 		s.Pending, s.Result, s.Reason = false, "failed", "no previous binary to put back: "+reason
@@ -269,18 +293,30 @@ func rollback(dir, exe string, s State, reason string) error {
 	return ErrRestart
 }
 
-// Refused says whether the last update to version ended badly here, so the
-// agent does not fetch it again in a loop (the manager stops offering it too).
-func Refused(dir, version string) bool {
+// Refused says whether the last update to version ended badly here less than
+// RetryAfter ago, so the agent does not fetch it again in a loop. again is the
+// offer's mark: one that try did not have yet is worth another at once.
+func Refused(dir, version, again string, now time.Time) bool {
 	s, ok, err := Load(dir)
-	return err == nil && ok && !s.Pending && s.To == version && s.Result != "updated"
+	if err != nil || !ok || s.Pending || s.To != version || s.Result == "updated" {
+		return false
+	}
+	if again != "" && again != s.Again {
+		return false
+	}
+	ended := s.Ended
+	if ended.IsZero() { // Recorded by a version that did not know Ended.
+		ended = s.At
+	}
+	since := now.Sub(ended)
+	return since >= 0 && since < RetryAfter // Before it ended: the clock was set back.
 }
 
 // Apply fetches and checks the offered binary, swaps it in and records the
 // pending update. It returns ErrRestart on success. base resolves a relative
 // offer URL (the manager's address).
 func Apply(ctx context.Context, hc *http.Client, base, dir, exe, current string, offer Offer, now time.Time) error {
-	if offer.Version == "" || offer.Version == current || Refused(dir, offer.Version) {
+	if offer.Version == "" || offer.Version == current || Refused(dir, offer.Version, offer.Again, now) {
 		return nil
 	}
 	if !newer(offer.Version, current) {
@@ -329,7 +365,7 @@ func Apply(ctx context.Context, hc *http.Client, base, dir, exe, current string,
 		os.Rename(previous, exe)
 		return fmt.Errorf("update: swap: %w", err)
 	}
-	if err := save(dir, State{From: current, To: offer.Version, At: now, Pending: true}); err != nil {
+	if err := save(dir, State{From: current, To: offer.Version, At: now, Again: trim(offer.Again, 40), Pending: true}); err != nil {
 		os.Rename(exe, fresh)
 		os.Rename(previous, exe)
 		return fmt.Errorf("update: record: %w", err)

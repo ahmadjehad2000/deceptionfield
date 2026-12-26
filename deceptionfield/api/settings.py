@@ -37,14 +37,24 @@ class RolloutFirst(Schema):
     failed: bool
 
 
+class RolloutWaiting(Schema):
+    client: str
+    why: str
+
+
 class RolloutOut(Schema):
-    """An agent version on its way: a few machines first, the rest at `due` unless it is `held`."""
+    """An agent version on its way: a few machines first, the rest at `due` unless it is `held`. `waiting` names the
+    clients whose agents wait because some there put it back; the others go on. `failed` agents put it back and try it
+    again a day later, or when it is let go for everyone."""
     version: str
     started: datetime
     due: datetime
     everyone: bool
     by: str
     held: str
+    waiting: list[RolloutWaiting]
+    released: bool
+    failed: int
     first: list[RolloutFirst]
     total: int
     done: int
@@ -386,11 +396,12 @@ def get_agent_updates(request):
 
 @router.post("/settings/agent-updates/everyone", response=RolloutOut)
 def update_everyone(request):
-    """Do not wait: every agent may update now, also when the update is held. Audited (`agents.update-everyone`)."""
+    """Do not wait: every agent may update now, also when the update is held or the agent put it back. 409 when nobody
+    waits. Audited (`agents.update-everyone`)."""
     _change(request)
     from .. import rollout
     found = rollout.state()
-    if found is None or found["everyone"]:
+    if found is None or found["everyone"] and not found["failed"]:
         raise HttpError(409, "No update is waiting")
     approvals.need(request.auth, "agents.everyone", found["version"], f"Update every agent to {found['version']} now")
     rollout.everyone(request.auth.get_username())

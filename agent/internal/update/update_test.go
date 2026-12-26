@@ -274,7 +274,7 @@ func TestRollbackAfterTooManyStarts(t *testing.T) {
 	dir, exe := pending(t)
 	for i := 1; i <= MaxStarts; i++ {
 		deadline, err := Started(dir, exe, t0.Add(time.Duration(i)*time.Second))
-		if err != nil || !deadline.Equal(t0.Add(RollbackAfter)) {
+		if err != nil || !deadline.Equal(t0.Add(time.Second+RollbackAfter)) {
 			t.Fatalf("start %d: %v %v", i, deadline, err)
 		}
 	}
@@ -288,7 +288,7 @@ func TestRollbackAfterTooManyStarts(t *testing.T) {
 	if r == nil || r.State != "rolled-back" || r.To != "0.2.5" {
 		t.Fatalf("report = %+v", r)
 	}
-	if !Refused(dir, "0.2.5") || Refused(dir, "0.2.6") {
+	if !Refused(dir, "0.2.5", "", t0.Add(time.Hour)) || Refused(dir, "0.2.6", "", t0.Add(time.Hour)) {
 		t.Error("a rolled-back version is not refused, or another one is")
 	}
 }
@@ -302,16 +302,11 @@ func TestRollbackWhenOverdue(t *testing.T) {
 	if err := Overdue(dir, exe, deadline, t0.Add(time.Minute)); err != nil {
 		t.Fatalf("before the deadline: %v", err)
 	}
-	if err := Overdue(dir, exe, deadline, t0.Add(RollbackAfter+time.Second)); !errors.Is(err, ErrRestart) {
+	if err := Overdue(dir, exe, deadline, t0.Add(RollbackAfter+2*time.Second)); !errors.Is(err, ErrRestart) {
 		t.Fatalf("after the deadline: %v", err)
 	}
 	if read(t, exe) != "old binary" {
 		t.Fatal("not rolled back")
-	}
-	// A start long after the update also rolls back.
-	dir, exe = pending(t)
-	if _, err := Started(dir, exe, t0.Add(RollbackAfter+time.Second)); !errors.Is(err, ErrRestart) {
-		t.Fatalf("late start: %v", err)
 	}
 }
 
@@ -374,7 +369,7 @@ func TestGuardPutsBackAnUpdateThatNeverRuns(t *testing.T) {
 	if raw, _ := os.ReadFile(exe); string(raw) != "previous" {
 		t.Fatalf("the binary is %q", raw)
 	}
-	if r := Report(dir); r == nil || r.State != "rolled-back" || !Refused(dir, "0.2.5") {
+	if r := Report(dir); r == nil || r.State != "rolled-back" || !Refused(dir, "0.2.5", "", now.Add(time.Hour)) {
 		t.Fatalf("%+v", r)
 	}
 	setup(false)
@@ -382,10 +377,6 @@ func TestGuardPutsBackAnUpdateThatNeverRuns(t *testing.T) {
 		if back, err := Guard(dir, exe, now); back || err != nil {
 			t.Fatalf("a finished update: %v %v", back, err)
 		}
-	}
-	setup(true)
-	if back, _ := Guard(dir, exe, now.Add(RollbackAfter+time.Second)); !back {
-		t.Fatal("an update past its time was left")
 	}
 	if back, err := Guard(t.TempDir(), exe, now); back || err != nil {
 		t.Fatalf("with no update: %v %v", back, err)

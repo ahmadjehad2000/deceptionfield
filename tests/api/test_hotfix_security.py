@@ -156,7 +156,7 @@ def test_a_few_machines_get_an_update_first_and_the_rest_a_day_later(fleet):
     assert len(first) == 2 and {Sensor.objects.get(pk=n).report["agent"]["os"] for n in first} == {"windows", "linux"}
     assert offered(names) == first  # The same ones each time.
     AgentRollout.objects.update(started=timezone.now() - timedelta(hours=25))
-    assert offered(names) == set() and "None of the first" in rollout.state()["held"]  # Nobody runs it: no reason to go on.
+    assert offered(names) == first and "None of the first" in rollout.state()["held"]  # Nobody runs it: no reason to go on.
     Sensor.objects.filter(pk=min(first)).update(report=told("0.2.6"))
     assert offered(names) == set(names) and rollout.state()["everyone"]
 

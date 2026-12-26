@@ -1197,9 +1197,9 @@ func TestKeptCopiesNeverUpdateThemselves(t *testing.T) {
 // The first build of 0.2.4 refuses a report with more than 48 capabilities
 // (96 since). The most an agent can say stays within it: what it serves
 // (Capabilities, the host listeners included), and then three for profiles,
-// low ports, the open watcher and the reach check.
+// low ports, the open watcher, the reach check and a second try of an update.
 func TestCapabilitiesFitTheContract(t *testing.T) {
-	most := len(Capabilities) + 6
+	most := len(Capabilities) + 7
 	if most > 48 {
 		t.Fatalf("an agent may report %d capabilities", most)
 	}
@@ -1248,4 +1248,35 @@ func TestAManagerPutBackToAnOlderReleaseIsReportedToAgain(t *testing.T) {
 		})
 		return ok
 	})
+}
+
+// A failed download waits an hour, unless an admin asks for the version again.
+func TestAnAdminWhoAsksAgainIsNotKeptWaiting(t *testing.T) {
+	old := Version
+	Version = "0.2.4"
+	t.Cleanup(func() { Version = old })
+	fetched := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fetched++
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+	exe := filepath.Join(t.TempDir(), "deceptionfield-agent")
+	u, err := newUpdater(t.TempDir(), func() (string, error) { return exe, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	offer := &wire.AgentUpdate{Version: "0.2.5", Name: "a", URL: "/a", SHA256: strings.Repeat("ab", 32)}
+	for _, c := range []struct {
+		again string
+		want  int
+	}{{"", 1}, {"", 1}, {"1", 2}, {"1", 2}, {"2", 3}} {
+		offer.Again = c.again
+		if err := u.offered(context.Background(), wire.NewClient(srv.URL, srv.Client()), srv.URL, offer); err != nil {
+			t.Fatal(err)
+		}
+		if fetched != c.want {
+			t.Errorf("again %q: fetched %d times, want %d", c.again, fetched, c.want)
+		}
+	}
 }

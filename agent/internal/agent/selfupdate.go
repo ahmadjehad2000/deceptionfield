@@ -94,13 +94,14 @@ func (u *updater) offered(ctx context.Context, client *wire.Client, base string,
 	if offer == nil || u.exe == "" || Version == "dev" || !u.deadline.IsZero() {
 		return nil
 	}
-	if at, ok := u.tried[offer.Version]; ok && u.now().Sub(at) < retryUpdate {
+	try := offer.Version + " " + offer.Again // An admin who asks again does not wait for the hour.
+	if at, ok := u.tried[try]; ok && u.now().Sub(at) < retryUpdate {
 		return nil
 	}
-	u.tried[offer.Version] = u.now()
+	u.tried[try] = u.now()
 	u.refused = nil
 	err := update.Apply(ctx, client.Download(), base, u.dir, u.exe, Version, update.Offer{
-		Version: offer.Version, Name: offer.Name, URL: offer.URL, SHA256: offer.SHA256,
+		Version: offer.Version, Name: offer.Name, URL: offer.URL, SHA256: offer.SHA256, Again: offer.Again,
 	}, u.now())
 	if errors.Is(err, update.ErrRestart) {
 		log.Printf("agent: updated from %s to %s; restarting", Version, offer.Version)

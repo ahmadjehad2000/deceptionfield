@@ -351,6 +351,9 @@ type AgentUpdate struct {
 	Name    string `json:"name"`
 	URL     string `json:"url"`
 	SHA256  string `json:"sha256"`
+	// Again changes each time an admin asks for this version whatever happened
+	// before; sent only to an agent with the "update-again" capability.
+	Again string `json:"again,omitempty"`
 }
 
 // Health is how the agent itself is doing: shown on its Status tab and turned

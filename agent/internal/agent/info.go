@@ -32,6 +32,10 @@ func canBindPrivileged() bool {
 	return runtime.GOOS != "linux" || os.Geteuid() == 0
 }
 
+// updateAgain is the capability to try a version again that was put back here:
+// after a day, or when the offer says that an admin asked (update.Refused).
+const updateAgain = "update-again"
+
 // readCapability is added to the report while the open watcher of this OS is
 // watching.
 var readCapability = map[string]string{"linux": "file-read-linux", "windows": "file-read-windows", "darwin": "file-read-macos"}
@@ -55,7 +59,7 @@ func Info() wire.AgentInfo {
 }
 
 func capabilities() []string {
-	out := append([]string(nil), Capabilities...)
+	out := append(append([]string(nil), Capabilities...), updateAgain)
 	if crumbs.CanEdit() {
 		out = append(out, crumbs.Capability, crumbs.AccountsCapability)
 		if crumbs.SystemRegistry() != nil {
