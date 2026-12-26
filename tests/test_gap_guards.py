@@ -773,3 +773,76 @@ def test_026_health_notices_wait_in_the_queue():
 
     from deceptionfield import healthlog
     assert "_queue(" in getsource(healthlog.notify) and "_deliver" not in getsource(healthlog)
+
+
+def _source(thing):
+    return __import__("inspect").getsource(thing)
+
+
+def test_s1_profile_edits_stay_inside_the_home_folder():
+    """Every profile file is reached through an os.Root on the home folder. A plain os call on a path would follow a
+    link of the user's as root."""
+    import re
+    crumbs = _agent("crumbs/crumbs.go")
+    assert not re.search(r"os\.(Open|Create|Chown|Remove|Truncate|ReadDir|Stat|Lstat)", crumbs)
+    assert crumbs.count("os.ReadFile(") == 2 == len(re.findall(r'os\.ReadFile\((?:m\.path|filepath\.Join\(dir, "crumbs\.json"\))\)', crumbs))
+    assert crumbs.count("os.WriteFile(") == 1 and "os.WriteFile(tmp" in crumbs  # The ledger, in the agent's own folder.
+    home = _agent("crumbs/home.go")
+    assert "os.O_EXCL" in home and "f.Chown(" in home and not re.search(r"os\.(Open|OpenFile|Create|Chown|Remove|ReadFile|WriteFile)\(", home)
+
+
+def test_s2_every_change_of_a_factor_asks_for_a_recent_one():
+    import re
+
+    from deceptionfield.api import account, api
+    changing = {"begin_app", "confirm_app", "passkey_options", "add_passkey", "new_codes", "remove_factor", "reset_factors"}
+    routes = {op.view_func.__name__: op.view_func for prefix, router in api._routers for path, view in router.path_operations.items()
+              for op in view.operations if "GET" not in op.methods and "/mfa" in prefix + path}
+    assert set(routes) == changing | {"step_up_options", "step_up"}  # A new one has to be thought about here.
+    for name in changing:
+        assert re.search(r"_present\(request\)|mfa\.require_recent\(request\)", _source(routes[name])), name
+    assert "mfa.enrolled(request.auth)" in _source(account._present)
+
+
+def test_s3_and_s5_the_second_admin_sees_what_changes_and_where_the_manager_is_reached():
+    from deceptionfield import approvals
+    from deceptionfield.models import Approval
+    assert Approval._meta.get_field("changes") and {"public_url", "trusted_proxies", "hosts"} <= approvals.SETTINGS
+    assert approvals._section_changes({"secret_file": "db:x"}, {"secret_file": {"secret": "hush"}}) == [
+        {"field": "Client secret", "before": "set", "after": "changed"}]
+    assert "<Changes of={r} />" in (_root() / "console/src/pages/settings/Approvals.tsx").read_text("utf-8")
+
+
+def test_s4_and_s9_an_admin_that_is_off_is_still_one_and_nothing_lasting_comes_from_a_copied_session():
+    from deceptionfield.api import account, feeds, invitations
+    assert "is_org_admin(user)" not in _source(account) and "_runs_the_install(user)" in _source(account.reset_factors)
+    assert "_runs_the_install(user)" in _source(account._set_active) and '"deactivate"' in _source(account._set_active)
+    for view in (feeds.create_token, invitations.create_invitation, account._set_active):
+        assert "mfa.require_recent(request)" in _source(view)
+
+
+def test_s6_the_limits_of_uploads_hold_for_every_part():
+    from deceptionfield import uploads
+    assert "index == 0" not in _source(uploads.receive) and "_make_room(" in _source(uploads.receive)
+    assert uploads.UPLOAD_MAX < uploads.HELD_BYTES <= 64 << 20 and uploads.HELD_FILES < uploads.DAILY_FILES
+
+
+def test_s7_a_good_update_is_tried_again_and_one_client_holds_it_for_nobody_else():
+    from deceptionfield import agentupdate, rollout
+    update = _agent("update/update.go")
+    assert "s.First.Add(RollbackAfter)" in update and "since < RetryAfter" in update and "now.Sub(s.At) >" not in update
+    assert f'"{agentupdate.AGAIN}"' in _agent("agent/info.go") and 'json:"again,omitempty"' in _agent("wire/wire.go")
+    assert "sensor.site.client_id" in _source(rollout.due)
+
+
+def test_s8_the_walk_over_the_writing_routes_is_there():
+    walk = (_root() / "tests/api/test_audit_coverage.py").read_text("utf-8")
+    assert "def test_every_writing_route_leaves_an_audit_entry" in walk and "api._routers" in walk
+
+
+def test_s10_s11_s12_what_a_manager_or_a_decoy_in_the_wrong_hands_still_cannot_do():
+    limits = _agent("filedecoy/limits.go")
+    assert all(ending in limits.split() or f" {ending}`" in limits for ending in ("pyzw", "wsb", "mobileconfig"))
+    assert "r.newKeys >= newKeysMax" in _agent("apart/remote.go")
+    threat = (_root() / "docs/threat-model.md").read_text("utf-8")
+    assert "refuses an image whose signature does not verify" not in threat and "NOT VERIFIED" in threat
