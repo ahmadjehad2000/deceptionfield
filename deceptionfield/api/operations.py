@@ -18,7 +18,7 @@ from ninja import Query, Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import Field, TypeAdapter
 
-from .. import access, canaries, destconfig, evidence, intelligence
+from .. import access, audit, canaries, destconfig, evidence, intelligence
 from .. import config as install
 from ..contracts import Name, RuntimeProfile
 from ..deliveries import move_delivery
@@ -79,6 +79,13 @@ def _fresh(sensor, now=None):
 
 def _refuse(exc, limit=400):
     raise HttpError(422, str(exc)[:limit]) from exc
+
+
+def _record(request, action, site, target_type, target_id, **detail):
+    """The audit entry of a change here, in the transaction that makes it: the site's client sees it too."""
+    client = Site.objects.select_related("client").get(pk=site).client
+    audit.record(request.auth.get_username(), action, client=client, target_type=target_type, target_id=target_id,
+                 detail={"site": site, **detail})
 
 
 # --- Overview ----------------------------------------------------------------------------------------------------
@@ -340,7 +347,10 @@ def operate(request, name: str, operation: str, body: OperationIn):
                 raise ValueError("Preview expired or invalid. Check the manifest and preview again.") from exc
             if (subject, author, planned_role) != (s.pk, request.auth.pk, role):
                 raise ValueError("Preview belongs to another deployment")
-        change(s.pk, operation, request.auth.get_username(), manifest, body.revision, generation)
+        with transaction.atomic():
+            after = change(s.pk, operation, request.auth.get_username(), manifest, body.revision, generation)
+            if after.generation != generation:  # Applying what is there already changes nothing.
+                _record(request, f"deployment.{operation}", s.site_id, "sensor", s.pk, revision=after.desired_id)
     except (ValueError, KeyError, Revision.DoesNotExist) as exc:
         _refuse(exc)
     return deployment(request, name)
@@ -395,6 +405,8 @@ def issue_check(request, name: str, body: CheckIn):
         check = Commission.objects.create(revision=s.desired, placement=item["id"], destination=body.destination,
                                           digest=digest(token), actor=request.auth.get_username(), issued=now,
                                           expires=now + timedelta(minutes=10))
+        _record(request, "trip-test.issue", s.site_id, "sensor", s.pk, test=check.pk, placement=item["id"],
+                destination=body.destination)
     return Status(201, {"id": check.pk, "path": item["path"], "tokenized": bool(item.get("token_digest")),
                         "marker": token, "expires": check.expires})
 
@@ -442,8 +454,10 @@ def search_check(request, name: str, check_id: int):
         raise HttpError(422, "Search requires an acknowledged Elasticsearch record.")
     with transaction.atomic():
         Delivery.objects.select_for_update().get(pk=job.pk)
-        SearchRequest.objects.get_or_create(delivery=job, completed__isnull=True,
-                                            defaults={"actor": request.auth.get_username()})
+        _, asked = SearchRequest.objects.get_or_create(delivery=job, completed__isnull=True,
+                                                       defaults={"actor": request.auth.get_username()})
+        if asked:
+            _record(request, "trip-test.search", s.site_id, "sensor", s.pk, test=check.pk, destination=check.destination)
     return Status(202, None)
 
 
@@ -511,12 +525,16 @@ def set_runtime(request, name: str, body: RuntimeIn):
                 raise HttpError(409, "Group membership or desired revisions changed. Preview again.")
             RuntimeRevision.objects.bulk_create([RuntimeRevision(sensor_id=pk, profile=current.profile,
                                                                  actor=request.auth.get_username()) for pk, _ in members])
+            if members:
+                _record(request, "sensor.runtime", s.site_id, "sensor", s.pk, revision=current.pk, how="group",
+                        sensors=[pk for pk, _ in members][:100])
             return {"members": members, "ticket": ""}
         if body.op == "restore":
             old = revisions.filter(pk=body.revision).first()
             if old is None:
                 raise Http404
-            revisions.create(sensor=s, profile=old.profile, actor=request.auth.get_username())
+            made = revisions.create(sensor=s, profile=old.profile, actor=request.auth.get_username())
+            _record(request, "sensor.runtime", s.site_id, "sensor", s.pk, revision=made.pk, how="restore")
             return {"members": [], "ticket": ""}
         if body.op != "set":
             raise HttpError(422, "Unknown runtime operation")
@@ -529,7 +547,8 @@ def set_runtime(request, name: str, body: RuntimeIn):
         except (ValueError, TypeError) as exc:
             _refuse(exc)
         if not current or current.profile != profile:
-            revisions.create(sensor=s, profile=profile, actor=request.auth.get_username())
+            made = revisions.create(sensor=s, profile=profile, actor=request.auth.get_username())
+            _record(request, "sensor.runtime", s.site_id, "sensor", s.pk, revision=made.pk, how="set")
     return {"members": [], "ticket": ""}
 
 
@@ -549,7 +568,9 @@ def enrollment(request, body: EnrollIn):
     try:
         name = TypeAdapter(Name).validate_python(body.name)
         group = TypeAdapter(Name).validate_python(body.group or "default")
-        token = enroll(body.site, name, group)
+        with transaction.atomic():
+            token = enroll(body.site, name, group)
+            _record(request, "sensor.enroll", body.site, "sensor", name, group=group)
     except (ValueError, IntegrityError):
         raise HttpError(422, "Choose an unused sensor ID with lowercase letters, numbers and hyphens.") from None
     return Status(201, {"name": name, "token": token})
@@ -641,6 +662,7 @@ def replay(request, name: str, destination: str, body: ReplayIn):
             raise Http404
         Replay.objects.create(delivery=job, actor=request.auth.get_username(), previous_reason=job.reason)
         move_delivery(Delivery.objects.filter(pk=job.pk), "replay")
+        _record(request, "delivery.replay", s.site_id, "delivery", job.pk, destination=destination, kind=job.kind)
     return Status(202, None)
 
 
@@ -701,6 +723,7 @@ def change_site_destination(request, body: SiteDestinationIn):
             if body.op == "probe" and rev:
                 if not DestinationProbe.objects.filter(revision=rev, completed__isnull=True).exists():
                     DestinationProbe.objects.create(revision=rev, actor=request.auth.get_username())
+                    _record(request, "destination.probe", body.site, "destination", name, scope="site", revision=rev.pk)
             elif body.op in ("save", "disable"):
                 if name in install.section("destinations"):
                     raise ValueError("This name belongs to an installation-managed destination.")
@@ -714,9 +737,11 @@ def change_site_destination(request, body: SiteDestinationIn):
                     raise ValueError("Select an approved destination profile.")
                 config = cfg if body.op == "disable" and rev else destconfig.merge(cfg, {})
                 if not rev or (config, body.op == "save", profile) != (rev.config, rev.enabled, rev.profile):
-                    DestinationRevision.objects.create(site_id=body.site, name=name, profile=profile, config=config,
-                                                       options=config.get("options", {}),
-                                                       actor=request.auth.get_username(), enabled=body.op == "save")
+                    made = DestinationRevision.objects.create(
+                        site_id=body.site, name=name, profile=profile, config=config, options=config.get("options", {}),
+                        actor=request.auth.get_username(), enabled=body.op == "save")
+                    _record(request, f"destination.{body.op}", body.site, "destination", name, scope="site",
+                            profile=profile, revision=made.pk)
             else:
                 raise ValueError("Unknown destination action.")
     except ValueError as exc:
@@ -789,6 +814,9 @@ def approve_intelligence(request, finding_id: int, body: ApproveIn):
             raise ValueError
     except (ValueError, signing.BadSignature):
         raise HttpError(422, "Preview expired or changed. Refresh the approval page.") from None
-    IntelApproval.objects.get_or_create(finding=finding, defaults={"actor": request.auth.get_username(),
-                                                                   "receiver": url, "bundle": payload})
+    with transaction.atomic():
+        _, new = IntelApproval.objects.get_or_create(finding=finding, defaults={
+            "actor": request.auth.get_username(), "receiver": url, "bundle": payload})
+        if new:
+            _record(request, "intelligence.approve", site, "finding", finding.pk, receiver=url)
     return Status(201, intelligence_review(request, finding_id))

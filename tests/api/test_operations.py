@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from deceptionfield import services
 from deceptionfield.contracts import Event
-from deceptionfield.models import (Change, Commission, Delivery, DestinationRevision, Membership, Replay,
+from deceptionfield.models import (AuditEvent, Change, Commission, Delivery, DestinationRevision, Membership, Replay,
                                    RuntimeRevision, Sensor)
 from test_ingest import WORKSPACE
 
@@ -42,6 +42,13 @@ def post(http, path, body=None):
     return http.post(API + path, body or {}, content_type="application/json")
 
 
+def entries(actor="op"):
+    """What the audit log says `actor` did, oldest first; each entry belongs to the site's client."""
+    rows = AuditEvent.objects.filter(actor=actor).order_by("pk")
+    assert all(row.client_id for row in rows)
+    return [(row.action, row.target_id, row.detail) for row in rows]
+
+
 def test_deployment_preview_apply_rollback(deployed, django_user_model):
     site, sensor = deployed
     op = person(django_user_model, "op", "operator")
@@ -68,6 +75,10 @@ def test_deployment_preview_apply_rollback(deployed, django_user_model):
     rolled = post(op, "/deployments/build/actions/rollback", {"generation": applied.json()["generation"], "revision": first})
     assert rolled.status_code == 200 and "Build inventory 2" not in rolled.json()["source"]
     assert post(op, "/deployments/build/actions/destroy", {"generation": 0}).status_code == 403
+    assert post(op, "/deployments/build/actions/retire", {"generation": rolled.json()["generation"]}).status_code == 200
+    assert [(action, target) for action, target, _ in entries()] == [
+        ("deployment.apply", "build"), ("deployment.rollback", "build"), ("deployment.retire", "build")]
+    assert entries()[1][2] == {"site": "north", "revision": first}
 
 
 def test_engineer_changes_placements_only_and_simulations_run(deployed, django_user_model):
@@ -103,6 +114,9 @@ def test_trip_test_issue_and_trace(deployed, django_user_model, monkeypatch):
     trace = analyst.get(f"{API}/deployments/build/checks/{issued.json()['id']}").json()
     assert trace["observation"] is None and trace["expired"] is False and trace["operator"] is False
     assert Commission.objects.get().actor == "op"
+    assert entries() == [("trip-test.issue", "build", {"site": "north", "test": issued.json()["id"], "placement": "inventory",
+                                                       "destination": "archive"})]
+    assert issued.json()["marker"] not in str(entries())
     assert post(op, f"/deployments/build/checks/{issued.json()['id']}/search").status_code == 422
 
 
@@ -119,6 +133,7 @@ def test_runtime_settings_and_group_rollout(deployed, django_user_model):
     assert post(op, "/sensors/build/runtime", {"previous": 0, "profile": profile}).status_code == 200
     latest = RuntimeRevision.objects.get()
     assert latest.profile["interval"] == 2.5 and latest.actor == "op"
+    assert entries() == [("sensor.runtime", "build", {"site": "north", "revision": latest.pk, "how": "set"})]
     assert post(op, "/sensors/build/runtime", {"previous": 0, "profile": profile}).status_code == 409  # Stale.
     # A group rollout waits for the sensor to report the revision applied.
     assert post(op, "/sensors/build/runtime", {"previous": latest.pk, "op": "preview-group"}).status_code == 422
@@ -135,6 +150,7 @@ def test_enrolment_needs_an_operator(deployed, django_user_model):
     assert post(analyst, "/enrollment", {"site": "north", "name": "edge-2"}).status_code == 403
     made = post(op, "/enrollment", {"site": "north", "name": "edge-2"})
     assert made.status_code == 201 and made.json()["name"] == "edge-2" and len(made.json()["token"]) > 20
+    assert entries() == [("sensor.enroll", "edge-2", {"site": "north", "group": "default"})]
     assert post(op, "/enrollment", {"site": "north", "name": "edge-2"}).status_code == 422  # Taken.
     assert post(op, "/enrollment", {"site": "north", "name": "Bad Name"}).status_code == 422
 
@@ -178,8 +194,24 @@ def test_delivery_detail_and_replay(deployed, django_user_model, tmp_path):
     assert viewer.get(f"{API}/fleet/build/archive?cutoff=2999-01-01T00:00").status_code == 422
     assert post(viewer, "/fleet/build/archive/replay", {"record": job.pk}).status_code == 403
     assert post(op, "/fleet/build/archive/replay", {"record": job.pk}).status_code == 202
+    assert entries() == [("delivery.replay", str(job.pk), {"site": "north", "destination": "archive", "kind": "record"})]
     assert Replay.objects.get().actor == "op" and Delivery.objects.get(pk=job.pk).state == "queued"
     assert op.get(f"{API}/fleet/build/elsewhere").status_code == 404
+
+
+def test_switching_off_where_a_sites_records_go_is_in_the_audit_log(deployed, django_user_model):
+    site, _ = deployed
+    revision = DestinationRevision.objects.create(site=site, name="archive", profile="p", enabled=True, actor="t",
+                                                  config={"type": "ndjson", "path": "exports/x.ndjson"})
+    op = person(django_user_model, "op", "operator")
+    body = {"site": "north", "name": "archive", "previous": revision.pk}
+    assert post(op, "/destinations", {**body, "op": "probe"}).status_code == 200
+    assert post(op, "/destinations", {**body, "op": "disable"}).status_code == 200
+    latest = DestinationRevision.objects.latest("pk")
+    assert not latest.enabled and post(op, "/destinations", {**body, "previous": latest.pk, "op": "disable"}).status_code == 200
+    assert entries() == [  # Switching off what is off already changes nothing.
+        ("destination.probe", "archive", {"site": "north", "scope": "site", "revision": revision.pk}),
+        ("destination.disable", "archive", {"site": "north", "scope": "site", "profile": "p", "revision": latest.pk})]
 
 
 def test_another_sites_sensor_is_invisible(deployed, django_user_model):
