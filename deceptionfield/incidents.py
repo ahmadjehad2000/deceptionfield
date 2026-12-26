@@ -25,7 +25,7 @@ from __future__ import annotations
 from datetime import timedelta
 from ipaddress import ip_address
 
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Min, Q
 from django.utils import timezone
 
@@ -37,7 +37,7 @@ from .tripwires import UNKNOWN_SOURCE
 from .states import EVENTS, RESOLVE_REASONS, SOURCE_KINDS, STATES, source_user
 
 __all__ = ["STATES", "EVENTS", "RESOLVE_REASONS", "SOURCE_KINDS", "FINDING_TRANSITIONS", "INCIDENT_TRANSITIONS",
-           "move_finding", "source_of", "move", "act", "attach", "lock_incidents", "prune", "assign", "note", "expect",
+           "move_finding", "source_of", "move", "act", "attach", "lock_incidents", "prune", "assign", "note", "expect", "resolve_many", "AT_ONCE_MAX",
            "withdraw_expected", "expected_exception", "EXPECTED_FOR"]
 
 FINDING_TRANSITIONS = {
@@ -61,15 +61,32 @@ def _check_reason(event, reason):
         raise ValueError(f"A {event} takes no reason")
 
 
+def _move_findings(where: str, key: int, event: str, actor: str, reason: str, now) -> int:
+    """Move every finding whose column `where` is `key` and that FINDING_TRANSITIONS lets `event` move, and write one
+    Review of each, in one statement: an incident can hold thousands, and a statement per finding kept its lock, and
+    with it the client's intake, for seconds (C3). The rows are locked in id order. Returns how many moved."""
+    state = next(after for (_, name), after in FINDING_TRANSITIONS.items() if name == event)
+    movable = [before for before, name in FINDING_TRANSITIONS if name == event]
+    findings, reviews = Finding._meta.db_table, Review._meta.db_table
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"""WITH held AS (SELECT id FROM {findings} WHERE {where} = %s AND disposition = ANY(%s) ORDER BY id FOR UPDATE),
+                     moved AS (UPDATE {findings} f SET disposition = %s, resolution = %s FROM held WHERE f.id = held.id
+                               RETURNING f.id)
+                INSERT INTO {reviews} (finding_id, actor, event, reason, disposition, at)
+                SELECT id, %s, %s, %s, %s, %s FROM moved ORDER BY id""",
+            [key, movable, state, reason, actor, event, reason, state, now])
+        return cursor.rowcount
+
+
 def move_finding(finding: Finding, event: str, actor: str, reason: str = "") -> None:
     """Move a finding the caller has locked. A resolve needs a reason from RESOLVE_REASONS; no other move takes one."""
     state = FINDING_TRANSITIONS.get((finding.disposition, event))
     if state is None:
         raise ValueError(f"A {finding.disposition} finding cannot {event or 'move'}")
     _check_reason(event, reason)
+    _move_findings("id", finding.pk, event, actor, reason, timezone.now())
     finding.disposition, finding.resolution = state, reason
-    finding.save(update_fields=["disposition", "resolution"])
-    Review.objects.create(finding=finding, actor=actor, event=event, disposition=state, reason=reason)
 
 
 def source_of(obs: Observation, rule: Rule | None) -> tuple[str, str, str]:
@@ -82,9 +99,9 @@ def source_of(obs: Observation, rule: Rule | None) -> tuple[str, str, str]:
     return "host", obs.sensor_id, source_user(obs.actor)
 
 
-def move(incident: Incident, event: str, actor: str, reason: str = "") -> int:
+def move(incident: Incident, event: str, actor: str, reason: str = "", held: list | None = None) -> int:
     """The one incident move; the caller holds the incident's lock. Moves its findings, enqueues the move's notice
-    (notify.NOTICE_OF) and returns how many findings moved."""
+    (notify.NOTICE_OF) and returns how many findings moved. `held`: see notify.enqueue."""
     state = INCIDENT_TRANSITIONS.get((incident.state, event))
     if state is None:
         raise ValueError(f"A {incident.state} incident cannot {event or 'move'}")
@@ -100,15 +117,11 @@ def move(incident: Incident, event: str, actor: str, reason: str = "") -> int:
         incident.reopened += 1
     incident.state = state
     incident.save(update_fields=["state", "acknowledged_at", "resolved_at", "resolution", "reopened"])
-    moved = 0
-    for finding in incident.findings.select_for_update().order_by("pk"):
-        if (finding.disposition, event) in FINDING_TRANSITIONS:
-            move_finding(finding, event, actor, reason)
-            moved += 1
+    moved = _move_findings("incident_id", incident.pk, event, actor, reason, now)
     IncidentMove.objects.create(incident=incident, event=event, state=state, reason=reason, actor=actor, at=now)
     audit.record(actor, f"incident.{event}", client=incident.client, target_type="incident", target_id=incident.pk,
                  detail={"incident": incident.pk, "reason": reason, "findings": moved})
-    notify.enqueue(incident, notify.NOTICE_OF[event])
+    notify.enqueue(incident, notify.NOTICE_OF[event], held)
     summaries.outdate(incident, now)
     return moved
 
@@ -120,6 +133,42 @@ def act(actor: str, incident_id: int, event: str, reason: str = "") -> Incident:
         incident = Incident.objects.select_for_update().get(pk=incident_id)
         move(incident, event, actor, reason)
     return incident
+
+
+AT_ONCE_MAX = 50  # Incidents one call may resolve; the console repeats the call.
+
+
+def resolve_many(actor: str, wanted: list[tuple[int, int | None]], reason: str, text: str = "") -> tuple[list[int], dict[int, str]]:
+    """Resolve several incidents for one reason, with the same note on each: (the ids resolved, {id left open: why}).
+
+    Each is a move of its own, in its own transaction, with its own audit entries, so one that cannot be moved holds
+    up no other and no lock is held for longer than one incident takes. `wanted` is (id, how many findings the person
+    saw, or None): one that has gained a finding since is left open, because nobody has looked at it. The caller has
+    checked the role on each one's site.
+
+    Notices: whatever keeps a ticket, an alert or a record per incident gets each one, as from a single close, or the
+    tickets would stay open. Chat and email that asked for `resolved` get one message for the whole call instead of
+    one per incident (notify.enqueue `held`, notify.summarise)."""
+    _check_reason("resolve", reason)
+    text = (text or "").translate(BIDI_CONTROLS).strip()
+    done, left, held = [], {}, []
+    for pk, seen in wanted:
+        with transaction.atomic():
+            incident = Incident.objects.select_for_update().filter(pk=pk).first()
+            if incident is None:
+                left[pk] = "Not found"
+            elif incident.state == "resolved":
+                left[pk] = "Already resolved"
+            elif seen is not None and incident.findings.count() > seen:
+                left[pk] = "It has new findings since you looked"
+            else:
+                move(incident, "resolve", actor, reason, held)
+                if text:
+                    note(actor, incident, text)
+                done.append(pk)
+    if held:
+        notify.summarise(held, "resolved")
+    return done, left
 
 
 # Bidirectional overrides and isolates (U+202A-202E, U+2066-2069) make text display in another order than it is

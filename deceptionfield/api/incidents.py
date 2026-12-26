@@ -14,9 +14,9 @@ from ..ai import Unavailable, summaries
 from ..models import CanaryHit, ExpectedSource, Finding, Incident, IncidentSummary, Site
 from ..rules import SEVERITIES, rank, techniques
 from ..states import STATES
-from .common import decode_ranked_cursor, encode_ranked_cursor, forbid
-from .schemas import (AssignIn, ExpectedSourceOut, ExpectIn, ExplanationOut, IncidentDetail, IncidentNoteOut, IncidentOut,
-                      IncidentPage, NoteIn, ResolveIn)
+from .common import decode_cursor, decode_ranked_cursor, encode_cursor, encode_ranked_cursor, forbid
+from .schemas import (AssignIn, ResolvedOut, ResolveManyIn, ExpectedSourceOut, ExpectIn, ExplanationOut, IncidentDetail,
+                      IncidentFindingPage, IncidentNoteOut, IncidentOut, IncidentPage, MatchingOut, NoteIn, ResolveIn)
 
 router = Router(tags=["incidents"])
 _RANK = Case(*(When(severity=s, then=Value(i)) for i, s in enumerate(SEVERITIES)), output_field=IntegerField())
@@ -52,7 +52,7 @@ def _out(incident, profiles=None):
             "assignee": incident.assignee.get_username() if incident.assignee_id else None}
 
 
-def _page(rows, state, severity, cursor, limit, assignee=None, user=None):
+def _filtered(rows, state, severity, assignee=None, user=None):
     if assignee == "me":
         rows = rows.filter(assignee=user)
     elif assignee == "none":
@@ -63,6 +63,18 @@ def _page(rows, state, severity, cursor, limit, assignee=None, user=None):
         rows = rows.filter(state__in=state)
     if severity:
         rows = rows.filter(severity=severity)
+    return rows
+
+
+def _page(rows, state, severity, cursor, limit, assignee=None, user=None, sort="severity"):
+    rows = _filtered(rows, state, severity, assignee, user)
+    if sort == "latest":
+        if cursor:
+            at, pk = decode_cursor(cursor)
+            rows = rows.filter(Q(last_seen__lt=at) | Q(last_seen=at, pk__lt=pk))
+        page = list(rows.order_by("-last_seen", "-id")[:limit + 1])
+        more, page = len(page) > limit, page[:limit]
+        return _listed(page, encode_cursor(page[-1].last_seen, page[-1].pk) if more else None)
     rows = rows.annotate(rank=_RANK)
     if cursor:
         at_rank, at, pk = decode_ranked_cursor(cursor)
@@ -71,39 +83,84 @@ def _page(rows, state, severity, cursor, limit, assignee=None, user=None):
     page = list(rows.order_by("-rank", "-last_seen", "-id")[:limit + 1])
     more, page = len(page) > limit, page[:limit]
     last = page[-1] if more else None
+    return _listed(page, encode_ranked_cursor(rank(last.severity), last.last_seen, last.pk) if last else None)
+
+
+def _listed(page, cursor):
     profiles = sources.profiles([incident.source for incident in page if incident.source_kind == "peer"])
-    return {"items": [_out(incident, profiles) for incident in page],
-            "next_cursor": encode_ranked_cursor(rank(last.severity), last.last_seen, last.pk) if last else None}
+    return {"items": [_out(incident, profiles) for incident in page], "next_cursor": cursor}
 
 
 States = Query(None, description="Repeat to match any of several states; all states when absent.")
 Assignee = Query(None, max_length=150, description="`me`, `none` (unassigned) or a username.")
+Sort = Query("severity", description="`severity` (then the latest activity) or `latest` (activity only).")
 
 
 @router.get("/clients/{slug}/incidents", response=IncidentPage)
 def client_incidents(request, slug: str, state: list[Literal[STATES]] | None = States,
                      severity: Literal[SEVERITIES] | None = None, cursor: str | None = None,
-                     limit: int = Query(50, ge=1, le=100), assignee: str | None = Assignee):
+                     limit: int = Query(50, ge=1, le=100), assignee: str | None = Assignee,
+                     sort: Literal["severity", "latest"] = Sort):
     grants = access.site_roles(request.auth)
     rows = _visible(request.auth, grants).filter(client_id=slug)
     if not Site.objects.filter(client_id=slug, pk__in=list(grants)).exists():
         raise Http404  # No visible site of this client.
-    return _page(rows, state, severity, cursor, limit, assignee, request.auth)
+    return _page(rows, state, severity, cursor, limit, assignee, request.auth, sort)
 
 
 @router.get("/incidents", response=IncidentPage)
 def list_incidents(request, client: str | None = None, state: list[Literal[STATES]] | None = States,
                    severity: Literal[SEVERITIES] | None = None, cursor: str | None = None,
-                   limit: int = Query(50, ge=1, le=100), assignee: str | None = Assignee):
-    return listing(request.auth, client, state, severity, cursor, limit, assignee)
+                   limit: int = Query(50, ge=1, le=100), assignee: str | None = Assignee,
+                   sort: Literal["severity", "latest"] = Sort):
+    return listing(request.auth, client, state, severity, cursor, limit, assignee, sort)
 
 
-def listing(user, client=None, state=None, severity=None, cursor=None, limit=50, assignee=None):
+def listing(user, client=None, state=None, severity=None, cursor=None, limit=50, assignee=None, sort="severity"):
     """A page of the incidents `user` can see, across clients or of one; the REST list and the MCP tool."""
     rows = _visible(user)
     if client:
         rows = rows.filter(client_id=client)
-    return _page(rows, state, severity, cursor, limit, assignee, user)
+    return _page(rows, state, severity, cursor, limit, assignee, user, sort)
+
+
+MATCHING_MAX = 5000  # Incidents one "resolve all that match" can name.
+
+
+@router.get("/incidents/matching", response=MatchingOut)
+def matching_incidents(request, client: str | None = None, state: list[Literal[STATES]] | None = States,
+                       severity: Literal[SEVERITIES] | None = None, assignee: str | None = Assignee):
+    """The incidents a filter matches that the caller could resolve now, as `POST /incidents/resolve` takes them: so a
+    person sees how many before anything moves, and what arrives afterwards is not among them."""
+    roles = access.site_role_sets(request.auth)
+    rows = _filtered(Incident.objects.filter(site_id__in=list(roles)).exclude(state="resolved"), state, severity,
+                     assignee, request.auth)
+    if client:
+        rows = rows.filter(client_id=client)
+    acting = [site for site, held in roles.items() if access.acts_on(held)]
+    can = rows.filter(site_id__in=acting)
+    count = can.count()
+    return {"count": count, "read_only": rows.count() - count,
+            "incidents": [{"id": pk, "findings": n} for pk, n in
+                          can.annotate(n=_findings_of()).order_by("pk").values_list("pk", "n")[:MATCHING_MAX]]}
+
+
+@router.post("/incidents/resolve", response=ResolvedOut)
+def resolve_incidents(request, body: ResolveManyIn):
+    """Resolve several incidents for one reason, with one note on each (incidents.resolve_many). At most 50 a call. An
+    incident that cannot be resolved (not yours to act on, resolved already, or with findings you have not seen) is
+    answered in `left` with why, and the others are resolved."""
+    roles = access.site_role_sets(request.auth)
+    wanted = {row.id: row.findings for row in body.incidents}
+    sites = dict(Incident.objects.filter(pk__in=list(wanted), site_id__in=list(roles)).values_list("pk", "site_id"))
+    left = {pk: "Not found" for pk in wanted if pk not in sites}
+    left |= {pk: "Your role on its site cannot resolve it" for pk, site in sites.items() if not access.acts_on(roles[site])}
+    try:
+        done, more = incidents.resolve_many(request.auth.get_username(),
+                                            [(pk, seen) for pk, seen in wanted.items() if pk not in left], body.reason, body.note)
+    except ValueError as exc:
+        raise HttpError(422, str(exc)) from exc
+    return {"resolved": done, "left": [{"id": pk, "why": why} for pk, why in sorted((left | more).items())]}
 
 
 def _found(user, incident_id):
@@ -121,27 +178,56 @@ def find(user, incident_id):
     return incident, access.acts_on(roles)
 
 
+TIMELINE = 200  # Findings the incident itself carries; the rest come a page at a time.
+
+
 @router.get("/incidents/{incident_id}", response=IncidentDetail)
 def get_incident(request, incident_id: int):
     return detail(request.auth, incident_id)
 
 
+@router.get("/incidents/{incident_id}/findings", response=IncidentFindingPage)
+def incident_findings(request, incident_id: int, cursor: str | None = None,
+                      finding: int | None = Query(None, description="Start at this finding of the incident."),
+                      limit: int = Query(TIMELINE, ge=1, le=500)):
+    """The incident's findings, oldest first, a page at a time: after `cursor` (the incident's `timeline_next`, or the
+    last page's `next_cursor`), or from one finding on. 404 for a finding that is not one of the incident's."""
+    incident, roles = _found(request.auth, incident_id)
+    after = decode_cursor(cursor) if cursor else None
+    if finding is not None:
+        first = incident.findings.filter(pk=finding).values_list("evidence__observed", "pk").first()
+        if first is None:
+            raise Http404
+        after = (first[0], first[1] - 1)
+    items, following = _timeline(incident, roles, after, limit)
+    return {"items": items, "next_cursor": following}
+
+
+def _timeline(incident, roles, after=None, limit=TIMELINE):
+    """(findings, the cursor of what follows them or None): a page of the incident's findings, oldest first."""
+    labels = any(evidence.sees_labels(role) for role in roles)  # As the strongest role decides (access.site_roles).
+    rows = incident.findings.select_related("evidence__sensor")
+    if after:
+        rows = rows.filter(Q(evidence__observed__gt=after[0]) | Q(evidence__observed=after[0], pk__gt=after[1]))
+    found = list(rows.order_by("evidence__observed", "pk")[:limit + 1])
+    more, found = len(found) > limit, found[:limit]
+    hits = {hit.observation_id: hit for hit in CanaryHit.objects.select_related("token").filter(
+        observation_id__in=[f.evidence_id for f in found])}
+    items = [{"id": f.pk, "rule": f.rule, "title": f.title, "severity": f.severity, "disposition": f.disposition,
+              "resolution": f.resolution, "observed": f.evidence.observed, "sensor": f.evidence.sensor_id,
+              "canary": f.evidence.sensor.group == canaries.SENSOR_GROUP and f.evidence.provenance == canaries.PROVENANCE,
+              "elsewhere": f.evidence.provenance == "elsewhere",
+              "token": evidence.token_block(hits[f.evidence_id], labels) if f.evidence_id in hits else None,
+              "evidence": f"/api/v1/findings/{f.pk}/evidence", "packet": f"/findings/{f.pk}/packet/"} for f in found]
+    return items, encode_cursor(found[-1].evidence.observed, found[-1].pk) if more else None
+
+
 def detail(user, incident_id):
-    """One visible incident with its timeline and moves; 404 when invisible."""
+    """One visible incident with the first TIMELINE of its findings, and its moves; 404 when invisible."""
     incident, roles = _found(user, incident_id)
     can_act = access.acts_on(roles)
-    labels = any(evidence.sees_labels(role) for role in roles)  # As the strongest role decides (access.site_roles).
-    findings = list(incident.findings.select_related("evidence__sensor").order_by("evidence__observed", "pk"))
-    hits = {hit.observation_id: hit for hit in CanaryHit.objects.select_related("token").filter(
-        observation_id__in=[f.evidence_id for f in findings])}
-    attack = sorted(techniques(f.rule for f in findings))
-    timeline = [{"id": f.pk, "rule": f.rule, "title": f.title, "severity": f.severity, "disposition": f.disposition,
-                 "resolution": f.resolution, "observed": f.evidence.observed, "sensor": f.evidence.sensor_id,
-                 "canary": f.evidence.sensor.group == canaries.SENSOR_GROUP and f.evidence.provenance == canaries.PROVENANCE,
-                 "elsewhere": f.evidence.provenance == "elsewhere",
-                 "token": evidence.token_block(hits[f.evidence_id], labels) if f.evidence_id in hits else None,
-                 "evidence": f"/api/v1/findings/{f.pk}/evidence", "packet": f"/findings/{f.pk}/packet/"}
-                for f in findings]
+    timeline, following = _timeline(incident, roles)
+    attack = sorted(techniques(incident.findings.order_by().values_list("rule", flat=True).distinct()))
     moves = list(incident.moves.order_by("at", "pk").values("at", "actor", "event", "state", "reason"))
     notes = list(incident.notes.order_by("created", "pk").values("id", "kind", "author", "text", "created"))
     mark = None
@@ -151,7 +237,7 @@ def detail(user, incident_id):
             Q(site=incident.site_id) | Q(site=None), Q(until=None) | Q(until__gt=now), client=incident.client_id,
             address=incident.source, withdrawn=None).order_by("-created", "-pk").first()
     return {**_out(incident), "expected": mark and _expected_out(mark), "attack": attack, "attack_names": {t: insights.technique(t)[0] for t in attack},
-            "timeline": timeline, "moves": moves, "notes": notes, "can_act": can_act,
+            "timeline": timeline, "timeline_next": following, "moves": moves, "notes": notes, "can_act": can_act,
             "can_expect": can_act and _expects_for_client(user, incident.client_id)}
 
 

@@ -60,7 +60,7 @@ curl -s https://df.example.com/mcp -H 'Authorization: Bearer dft_XXXXXXXX...' \
 |---|---|---|---|
 | `list_clients` | none | anyone | The clients you can see: slug, name, sites, open incidents, open findings, coverage |
 | `list_incidents` | `client?`, `state?`, `severity?`, `limit?` (1 to 100, default 50) | anyone | Incidents on your sites, most severe and most recent first, and `more` when there are others. An unknown or invisible client gives an empty list |
-| `get_incident` | `id` | anyone who can see it | The incident, its findings in time order, its ATT&CK techniques, its moves and `can_act` |
+| `get_incident` | `id` | anyone who can see it | The incident, its findings in time order (the first 200; `more_findings` says when there are more, `findings` how many), its ATT&CK techniques, its moves and `can_act` |
 | `explain_incident` | `id` | anyone who can see it | What it means, how bad it is and what to do, from the fixed playbooks; the AI summary when one is `ready`. It never asks an AI provider |
 | `coverage_gaps` | `client` | anyone who can see the client | The client's surfaces that are not `protected`, and its coverage score; see [Monitoring](monitoring.md) |
 | `client_monitoring` | `client` | anyone who can see the client | Coverage, surfaces, sensors, decoys and deliveries, as the monitoring page shows them to that user |

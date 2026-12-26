@@ -159,9 +159,11 @@ def title(item: dict) -> str:
 
 
 def headline(item: dict) -> str:
-    """`HIGH · <title> (opened)`."""
+    """`HIGH · <title> (opened)`; for incidents closed together, `(resolved, and 49 other incidents with it)`."""
     severity = SEVERITY_TEXT.get(item["snapshot"]["severity"], "")
-    return f"{severity} · {title(item)} ({EVENT_TEXT.get(item['event'], item['event'])})"
+    others = item["snapshot"].get("others") or 0
+    more = f", and {others} other incident{'' if others == 1 else 's'} with it" if others else ""
+    return f"{severity} · {title(item)} ({EVENT_TEXT.get(item['event'], item['event'])}{more})"
 
 
 def source(item: dict) -> str:

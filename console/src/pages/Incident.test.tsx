@@ -519,3 +519,48 @@ test("a password used at another client: its owner reads what was stolen and whe
     cleanup();
   }
 });
+
+const row = (id: number, over: Partial<IncidentDetail["timeline"][number]> = {}): IncidentDetail["timeline"][number] => ({
+  id, rule: "r", title: `Try ${id}`, severity: "medium", disposition: "open", resolution: "", observed: new Date(Date.UTC(2030, 0, 1) + id * 1000).toISOString(),
+  sensor: "s1", canary: false, token: null, evidence: `/api/v1/findings/${id}/evidence`, packet: `/findings/${id}/packet/`, ...over,
+});
+
+test("a large incident loads its findings on request, and neither a note nor a move loads them again (C3)", async () => {
+  let current: IncidentDetail = { ...DETAIL, findings: 5, moves: [], timeline: [row(1), row(2)], timeline_next: "c1" };
+  const calls = stub(serve(() => current, (c) => {
+    if (c.path === "/incidents/12/findings?cursor=c1&limit=200") return json(200, { items: [row(3), row(4)], next_cursor: "c2" });
+    if (c.path === "/incidents/12/notes") return json(201, {});
+    if (c.path === "/incidents/12/resolve") {
+      current = { ...current, state: "resolved", resolution: "benign", timeline: current.timeline.map((f) => ({ ...f, disposition: "resolved", resolution: "benign" })),
+        moves: [{ at: "2030-01-01T02:00:00Z", actor: "boss", event: "resolve", state: "resolved", reason: "benign" }] };
+      return json(200, current);
+    }
+  }));
+  renderPage();
+  await screen.findByText("Try 2");
+  expect(screen.getByText("2 of 5 shown, oldest first")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Load more findings" }));
+  await screen.findByText("Try 4");
+  const timeline = () => within(screen.getByRole("list", { name: "Timeline" })).getAllByRole("listitem").map((li) => li.querySelector("strong")!.textContent);
+  expect(timeline()).toEqual(["Try 1", "Try 2", "Try 3", "Try 4"]);
+
+  fireEvent.change(screen.getByLabelText("Add a note"), { target: { value: "Seen." } });
+  fireEvent.click(screen.getByRole("button", { name: "Add note" }));
+  await waitFor(() => expect(calls.filter((c) => c.path === "/incidents/12")).toHaveLength(2));
+  fireEvent.click(screen.getByRole("button", { name: "Resolve" }));
+  fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "benign" } });
+  fireEvent.click(screen.getByRole("button", { name: "Resolve incident" }));
+  await within(titlebar()).findByText("Resolved: Benign");
+  // The findings of the second page are resolved as well, and were asked for once.
+  expect(timeline()).toHaveLength(4);
+  expect(within(screen.getByRole("list", { name: "Timeline" })).getAllByText("Resolved: Benign")).toHaveLength(4);
+  expect(calls.filter((c) => c.path.startsWith("/incidents/12/findings"))).toHaveLength(1);
+});
+
+test("a link to a finding beyond the first page brings that finding (C3)", async () => {
+  stub(serve(() => ({ ...DETAIL, findings: 900, timeline: [row(1)], timeline_next: "c1" }), (c) =>
+    c.path === "/incidents/12/findings?finding=700&limit=1" ? json(200, { items: [row(700)], next_cursor: "c9" }) : undefined));
+  renderPage("/incidents/12#finding-700");
+  expect(await screen.findByText("Try 700")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Evidence for finding 700" }).getAttribute("aria-expanded")).toBe("true");
+});

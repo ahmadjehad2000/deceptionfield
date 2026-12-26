@@ -122,7 +122,8 @@ def _get_incident(request, user, args):
     timeline = [{"id": row["id"], "rule": row["rule"], "severity": row["severity"],
                  "disposition": row["disposition"], "resolution": row["resolution"], "observed": row["observed"],
                  "untrusted": {"title": row["title"], "sensor": row["sensor"]}} for row in found.pop("timeline")]
-    return {**_incident_out(found), "timeline": timeline}, found["client"]
+    more = found.pop("timeline_next") is not None  # The oldest 200; `findings` says how many there are.
+    return {**_incident_out(found), "timeline": timeline, "more_findings": more}, found["client"]
 
 
 def _explain_incident(request, user, args):

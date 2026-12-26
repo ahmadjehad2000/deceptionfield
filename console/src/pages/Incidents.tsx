@@ -1,7 +1,6 @@
 import { ClientFrame } from "../components/ClientFrame";
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { api, ApiError } from "../api/client";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { Empty } from "../components/Empty";
 import { IncidentStateBadge, SeverityBadge } from "../components/Badge";
 import { Table } from "../components/Table";
@@ -12,64 +11,36 @@ import { sourcePath } from "./Sources";
 import { Time } from "../time";
 import { usePageTitle } from "../title";
 import { useLoad } from "../useLoad";
-import type { Client, Incident, IncidentPage, IncidentState, Severity } from "../api/types";
+import type { Client, IncidentState, Severity } from "../api/types";
 import { NotFound } from "../components/NotFound";
+import { actsSomewhere, listPath, mayAct, readFilters, SEVERITIES, STATES, writeFilters, type Filters } from "./incidents/filters";
+import { ResolveMany } from "./incidents/ResolveMany";
+import { useIncidentList, wasLeft } from "./incidents/useIncidentList";
 
-const STATES: IncidentState[] = ["open", "acknowledged", "resolved"];
-const SEVERITIES: Severity[] = ["low", "medium", "high", "critical"];
-
-
-type Mine = "" | "me" | "none";
-
-function query(client: string | undefined, states: IncidentState[], severity: Severity | "", cursor?: string, assignee: Mine = "") {
-  const q = new URLSearchParams();
-  for (const s of states) q.append("state", s);
-  if (severity) q.set("severity", severity);
-  if (assignee) q.set("assignee", assignee);
-  if (cursor) q.set("cursor", cursor);
-  const prefix = client ? `/clients/${encodeURIComponent(client)}/incidents` : "/incidents";
-  return `${prefix}?${q.toString()}`;
-}
-
-type Loaded = { state: "loading" } | { state: "error"; message: string } | { state: "ready"; items: Incident[]; next: string | null; more: "idle" | "loading" | "failed" };
-
-/** Incidents, most severe first and then latest activity first, as the server orders them. Without `client`, across every client. */
+/** Incidents, most severe first and then latest activity first, or by the latest activity alone. Without `client`,
+ * across every client. */
 export function IncidentList({ client }: { client?: string }) {
-  const [states, setStates] = useState<IncidentState[]>(["open", "acknowledged"]);
-  const [severity, setSeverity] = useState<Severity | "">("");
-  const [assignee, setAssignee] = useState<Mine>("");
-  const [result, setResult] = useState<Loaded>({ state: "loading" });
-  const path = query(client, states, severity, undefined, assignee);
-  const latest = useRef(path);
-  latest.current = path;
-
-  useEffect(() => {
-    setResult({ state: "loading" });
-    api<IncidentPage>("GET", path).then(
-      (page) => latest.current === path && setResult({ state: "ready", items: page.items, next: page.next_cursor, more: "idle" }),
-      (e) => {
-        if (latest.current !== path) return;
-        // For one client a 404 means it has no site you can see: either it is new and has no incidents, or it is not yours.
-        if (client && e instanceof ApiError && e.status === 404) setResult({ state: "ready", items: [], next: null, more: "idle" });
-        else setResult({ state: "error", message: e instanceof ApiError && typeof e.detail === "string" && e.status !== 404 ? e.detail : "Incidents could not be loaded." });
-      },
-    );
-  }, [path]);
-
-  async function loadMore() {
-    if (result.state !== "ready" || !result.next || result.more === "loading") return;
-    const { items, next } = result;
-    setResult({ ...result, more: "loading" });
-    try {
-      const page = await api<IncidentPage>("GET", query(client, states, severity, next, assignee));
-      if (latest.current === path) setResult({ state: "ready", items: [...items, ...page.items.filter((n) => !items.some((o) => o.id === n.id))], next: page.next_cursor, more: "idle" });
-    } catch {
-      if (latest.current === path) setResult({ state: "ready", items, next, more: "failed" });
-    }
-  }
-
-  const toggle = (s: IncidentState) => setStates((cur) => (cur.includes(s) ? cur.filter((x) => x !== s) : STATES.filter((x) => x === s || cur.includes(x))));
+  const { me } = useSession();
+  const [params, setParams] = useSearchParams();
+  const filters = readFilters(params);
+  const { result, fresh, loadMore, reload, opening } = useIncidentList(client, filters);
+  const path = listPath(client, filters);
+  const [ticked, setTicked] = useState<{ path: string; ids: ReadonlySet<number> }>({ path, ids: new Set() });
+  const chosen = ticked.path === path ? ticked.ids : new Set<number>();
   const showClient = !client;
+  const clients = useLoad<Client[]>(showClient && !me?.portal ? "/clients" : null);
+  const set = (change: Partial<Filters>) => setParams(writeFilters(params, { ...filters, ...change }), { replace: true });
+  const toggle = (s: IncidentState) => set({ states: STATES.filter((x) => (x === s ? !filters.states.includes(s) : filters.states.includes(x))) });
+  const { states, severity, assignee } = filters;
+
+  const items = result.state === "ready" ? result.items : [];
+  const open = items.filter((i) => i.state !== "resolved" && mayAct(me, i)); // Those that can be ticked.
+  const tick = (ids: number[], on: boolean) => {
+    const next = new Set(chosen);
+    for (const id of ids) if (on) next.add(id); else next.delete(id);
+    setTicked({ path, ids: next });
+  };
+  const picked = open.filter((i) => chosen.has(i.id));
 
   return (
     <div>
@@ -84,38 +55,69 @@ export function IncidentList({ client }: { client?: string }) {
         </fieldset>
         <div className="field">
           <label htmlFor="incident-severity">Severity</label>
-          <select id="incident-severity" value={severity} onChange={(e) => setSeverity(e.target.value as Severity | "")}>
+          <select id="incident-severity" value={severity} onChange={(e) => set({ severity: e.target.value as Severity | "" })}>
             <option value="">Any</option>
             {SEVERITIES.map((s) => <option key={s} value={s}>{SEVERITY[s]}</option>)}
           </select>
         </div>
         <div className="field">
           <label htmlFor="incident-assignee">Assigned</label>
-          <select id="incident-assignee" value={assignee} onChange={(e) => setAssignee(e.target.value as Mine)}>
+          <select id="incident-assignee" value={assignee} onChange={(e) => set({ assignee: e.target.value as Filters["assignee"] })}>
             <option value="">Anyone</option>
             <option value="me">To me</option>
             <option value="none">To nobody</option>
           </select>
         </div>
+        {showClient && clients.result.state === "ready" && Array.isArray(clients.result.data) && (clients.result.data.length > 1 || filters.client) && (
+          <div className="field">
+            <label htmlFor="incident-client">Client</label>
+            <select id="incident-client" value={filters.client} onChange={(e) => set({ client: e.target.value })}>
+              <option value="">All clients</option>
+              {clients.result.data.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+              {filters.client && !clients.result.data.some((c) => c.slug === filters.client) && <option value={filters.client}>{filters.client}</option>}
+            </select>
+          </div>
+        )}
+        <div className="field">
+          <label htmlFor="incident-sort">Order</label>
+          <select id="incident-sort" value={filters.sort} onChange={(e) => set({ sort: e.target.value as Filters["sort"] })}>
+            <option value="severity">Most severe first</option>
+            <option value="latest">Latest activity first</option>
+          </select>
+        </div>
       </div>
 
+      {actsSomewhere(me) && <ResolveMany client={client} filters={filters} path={path} ticked={picked} offered={open.length > 0} onDone={() => { setTicked({ path, ids: new Set() }); reload(); }} />}
+      {fresh.count > 0 && (
+        <p className="note fresh-rows" role="status">
+          {fresh.count}{fresh.more ? " or more" : ""} new <button type="button" className="link-button" onClick={reload}>Show {fresh.count === 1 && !fresh.more ? "it" : "them"}</button>
+        </p>
+      )}
       {result.state === "loading" && <p role="status">Loading</p>}
       {result.state === "error" && <p role="alert" className="fail">{result.message}</p>}
       {result.state === "ready" &&
-        (result.items.length ? (
+        (items.length ? (
           <>
             <Table label="Incidents">
               <thead>
                 <tr>
+                  {open.length > 0 && (
+                    <th className="fit"><input type="checkbox" aria-label="Tick every incident shown" checked={picked.length === open.length}
+                      ref={(el) => { if (el) el.indeterminate = picked.length > 0 && picked.length < open.length; }}
+                      onChange={(e) => tick(open.map((i) => i.id), e.target.checked)} /></th>
+                  )}
                   <th>Incident</th><th>Severity</th><th>State</th>
                   {showClient && <th>Client</th>}
                   <th>Site</th><th>Source</th><th className="num">Findings</th><th>Assigned to</th><th>Last seen</th>
                 </tr>
               </thead>
               <tbody>
-                {result.items.map((i) => (
+                {items.map((i) => (
                   <tr key={i.id}>
-                    <td className="fit"><Link to={`/incidents/${i.id}`}>INC-{i.id}</Link></td>
+                    {open.length > 0 && (
+                      <td className="fit">{open.includes(i) && <input type="checkbox" aria-label={`Tick INC-${i.id}`} checked={chosen.has(i.id)} onChange={(e) => tick([i.id], e.target.checked)} />}</td>
+                    )}
+                    <td className="fit"><Link id={`incident-${i.id}`} to={`/incidents/${i.id}`} onClick={() => opening(i.id)}>INC-{i.id}</Link></td>
                     <td className="fit"><SeverityBadge severity={i.severity} /></td>
                     <td className="fit"><IncidentStateBadge state={i.state} resolution={i.resolution} /></td>
                     {showClient && <td><Link to={`/clients/${encodeURIComponent(i.client)}`}>{i.client_name}</Link></td>}
@@ -132,7 +134,7 @@ export function IncidentList({ client }: { client?: string }) {
             {result.next && <button type="button" disabled={result.more === "loading"} onClick={loadMore}>{result.more === "loading" ? "Loading" : "Load more"}</button>}
           </>
         ) : (
-          <Empty>{states.length ? (states.includes("resolved") && !severity && !assignee ? "No incidents yet." : "No incidents match these filters.") : "Choose at least one state to see incidents."}</Empty>
+          <Empty>{states.length ? (states.includes("resolved") && !severity && !assignee && !filters.client ? "No incidents yet." : "No incidents match these filters.") : "Choose at least one state to see incidents."}</Empty>
         ))}
     </div>
   );
@@ -142,7 +144,12 @@ export function IncidentList({ client }: { client?: string }) {
 export function Incidents() {
   const { slug } = useParams();
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => heading.current?.focus(), []);
+  const { key } = useLocation();
+  // Not on the way back to a list that was left: it puts its own place back (useIncidentList).
+  const [returning] = useState(() => wasLeft(key));
+  useEffect(() => {
+    if (!returning) heading.current?.focus();
+  }, [returning]);
   // Only for the name in the heading; the slug stands in until it arrives or if it cannot be read.
   const client = useLoad<Client>(slug ? `/clients/${encodeURIComponent(slug)}` : null);
   const name = slug && client.result.state === "ready" ? client.result.data.name : slug;
@@ -159,7 +166,7 @@ export function Incidents() {
   return (
     <div>
       <h1 ref={heading} tabIndex={-1}>Incidents</h1>
-      <p className="lede">Ordered by severity, then by the latest activity.</p>
+      <p className="lede">Every incident you may see. A filtered list is an address: bookmark it, or send it on.</p>
       <IncidentList key="all" />
     </div>
   );

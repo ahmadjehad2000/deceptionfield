@@ -8,6 +8,7 @@ import { ACTIONS, actionReducer, REASONS, type ActionEvent, type ActionState, ty
 import { attackUrl, EvidencePanel, SeenBy } from "./incident/Evidence";
 import { ExplanationPanel } from "./incident/Explanation";
 import { PacksPanel } from "./incident/Packs";
+import { useFindings } from "./incident/useFindings";
 import { Assignee, MarkExpected, Notes, techniqueLabel } from "./incident/Workflow";
 import { IncidentStateBadge, SeverityBadge } from "../components/Badge";
 import { useHashScroll } from "../hash";
@@ -43,6 +44,7 @@ function IncidentPage({ id }: { id: string }) {
   // The findings whose evidence is open. A link to one finding (#finding-<id>) opens it.
   const { hash } = useLocation();
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set());
+  const findings = useFindings(current, findingIn(hash));
   useEffect(() => {
     const named = findingIn(hash);
     if (named !== null) setOpen((was) => (was.has(named) ? was : new Set(was).add(named)));
@@ -122,7 +124,7 @@ function IncidentPage({ id }: { id: string }) {
       <section>
         <h2>Timeline</h2>
         <ol aria-label="Timeline" className="timeline">
-          {i.timeline.map((f) => (
+          {findings.items.map((f) => (
             <li key={f.id} id={`finding-${f.id}`}>
               <div className="head">
                 <strong>{f.title}</strong>
@@ -138,6 +140,13 @@ function IncidentPage({ id }: { id: string }) {
             </li>
           ))}
         </ol>
+        {findings.left > 0 && (
+          <p className="actions">
+            <button type="button" disabled={findings.state === "loading"} onClick={() => void findings.more()}>{findings.state === "loading" ? "Loading" : "Load more findings"}</button>
+            <span role="status" className="muted">{findings.items.length.toLocaleString("en-US")} of {i.findings.toLocaleString("en-US")} shown, oldest first</span>
+          </p>
+        )}
+        {findings.state === "failed" && <p role="alert" className="fail">More findings could not be loaded.</p>}
       </section>
 
       <PacksPanel incident={i.id} stamp={`${i.state}/${i.findings}/${i.last_seen}/${i.severity}`} />

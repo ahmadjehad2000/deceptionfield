@@ -846,3 +846,50 @@ def test_s10_s11_s12_what_a_manager_or_a_decoy_in_the_wrong_hands_still_cannot_d
     assert "r.newKeys >= newKeysMax" in _agent("apart/remote.go")
     threat = (_root() / "docs/threat-model.md").read_text("utf-8")
     assert "refuses an image whose signature does not verify" not in threat and "NOT VERIFIED" in threat
+
+
+def _root():
+    from pathlib import Path
+    return Path(__file__).resolve().parents[1]
+
+
+def _console(*parts):
+    return _root().joinpath("console", "src", *parts).read_text("utf-8")
+
+
+def test_settings_keep_what_is_typed():
+    """0.2.6, C1, C8, C9: a list, a map, addresses or a certificate is read when it is saved and never at a key; a reload
+    with the same values keeps every draft; a certificate is checked; and no page leaves an empty window."""
+    from deceptionfield import config
+    page = _console("pages", "settings", "Settings.tsx")
+    assert "onChange={(e) => set(e.target.value.split(" not in page and "readFields(" in page and "new Typed(" in page
+    assert "JSON.stringify(a) === JSON.stringify(b)" in _console("useDraft.ts")
+    assert "type(subjects" in _console("pages", "settings", "Settings.test.tsx")  # Typed a character at a time.
+    with pytest.raises(ValueError, match="PEM"):
+        config._authority("-----BEGIN CERTIFICATE-----MIIB-----END CERTIFICATE-----")
+    assert "<ErrorBoundary at=" in _console("components", "Layout.tsx") and "<ErrorBoundary>" in _console("App.tsx")
+
+
+def test_a_large_incident_stays_workable():
+    """0.2.6, C3: findings come in pages, and a move writes them all in one statement."""
+    import inspect
+
+    from deceptionfield import incidents
+    from deceptionfield.api import incidents as api
+    move = inspect.getsource(incidents.move)
+    assert "_move_findings(" in move and "for finding in" not in move
+    assert "[:limit + 1]" in inspect.getsource(api._timeline) and "_timeline(" in inspect.getsource(api.detail)
+    assert "useFindings(" in _console("pages", "Incident.tsx")
+
+
+def test_a_day_of_incidents_can_be_worked_through():
+    """0.2.6, C7 and C13: filters in the address, a list that is as it was left, and resolving many at once, bounded,
+    one message for people."""
+    import inspect
+
+    from deceptionfield import incidents, notify
+    page = _console("pages", "Incidents.tsx")
+    assert "readFilters(params)" in page and "wasLeft(" in page and "<ResolveMany" in page
+    assert f"const PER_CALL = {incidents.AT_ONCE_MAX};" in _console("pages", "incidents", "ResolveMany.tsx")
+    assert "transaction.atomic()" in inspect.getsource(incidents.resolve_many)
+    assert not set(notify.PEOPLE_TYPES) & set(notify.MIRRORING_TYPES)

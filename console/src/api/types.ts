@@ -681,6 +681,22 @@ export interface FindingEvidence {
   } | null;
 }
 
+/** What a filter matches that the caller could resolve now (GET /incidents/matching). */
+export interface Matching {
+  count: number;
+  read_only: number;
+  incidents: { id: number; findings: number | null }[];
+}
+export interface ResolvedMany {
+  resolved: number[];
+  left: { id: number; why: string }[];
+}
+
+export interface IncidentFindingPage {
+  items: IncidentFinding[];
+  next_cursor: string | null;
+}
+
 export interface IncidentMove {
   at: string;
   actor: string;
@@ -719,7 +735,10 @@ export interface IncidentDetail extends Incident {
   can_expect: boolean;
   /** The active mark that covers its source at its site, if any. */
   expected?: ExpectedSource | null;
+  /** The first 200 findings, oldest first. */
   timeline: IncidentFinding[];
+  /** The cursor of the rest, at /incidents/{id}/findings; null when these are all. */
+  timeline_next?: string | null;
   moves: IncidentMove[];
   can_act: boolean;
 }

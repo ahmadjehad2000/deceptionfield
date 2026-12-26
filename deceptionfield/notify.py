@@ -42,6 +42,7 @@ RECORD_TYPES = ("elastic", "ndjson", "splunk_hec", "syslog", "sentinel")
 NOTICE_TYPES = ("webhook", "slack", "teams", "email", "pagerduty", "opsgenie", "syslog", "splunk_hec",
                 "connectwise", "autotask", "halopsa", "sentinel")
 MIRRORING_TYPES = ("pagerduty", "opsgenie", "connectwise", "autotask", "halopsa")  # Mirror the incident's moves.
+PEOPLE_TYPES = ("slack", "teams", "email")  # Read by people: one message, where a machine takes one per incident.
 MODES = ("inherit", "override", "off")
 ACTIVITY_OF = {"opened": "create", "raised": "update", "reopened": "update", "acknowledged": "update",
                "resolved": "close"}  # Notice event -> OCSF activity.
@@ -205,9 +206,12 @@ def notice_body(delivery: Delivery) -> dict:
     }
 
 
-def enqueue(incident: Incident, event: str) -> int:
+def enqueue(incident: Incident, event: str, held: list | None = None) -> int:
     """Queue `event` of the saved `incident` for each of its routes, inside the caller's transaction; returns how
-    many routes it has. A notice already queued (same destination, event and sequence) is left as it is."""
+    many routes it has. A notice already queued (same destination, event and sequence) is left as it is.
+
+    `held`: a list, when several incidents make the same move at once (incidents.resolve_many). The routes that people
+    read (PEOPLE_TYPES) are put in it with the incident instead of queued, for `summarise`."""
     from .models import Delivery
 
     if event in ("raised", "reopened"):
@@ -216,9 +220,28 @@ def enqueue(incident: Incident, event: str) -> int:
         if rank(incident.severity) < rank("high") and suppressed(incident):
             return 0
     chosen = routes_for(incident, event)
+    if held is not None:
+        held += [(route, incident) for route in chosen if route.type in PEOPLE_TYPES]
+        chosen = [route for route in chosen if route.type not in PEOPLE_TYPES]
     if chosen:
         number, seen = sequence(incident, event), snapshot(incident)
         Delivery.objects.bulk_create([Delivery(kind="notice", incident=incident, event=event, sequence=number,
                                                snapshot=seen, destination=route.name, target_id=route.revision_id)
                                       for route in chosen], ignore_conflicts=True)
     return len(chosen)
+
+
+def summarise(held: list, event: str) -> None:
+    """One notice per destination for the moves `enqueue` held back: that of its most severe incident, whose snapshot
+    says in `others` how many more made the same move with it (channels.headline)."""
+    from .models import Delivery
+
+    by_route: dict[int, list] = {}
+    for route, incident in held:
+        by_route.setdefault(route.revision_id, []).append((route, incident))
+    Delivery.objects.bulk_create([
+        Delivery(kind="notice", incident=first, event=event, sequence=sequence(first, event), destination=route.name,
+                 target_id=route.revision_id, snapshot={**snapshot(first), "others": len(rows) - 1})
+        for rows in by_route.values()
+        for route, first in [max(rows, key=lambda row: (rank(row[1].severity), row[1].last_seen, row[1].pk))]],
+        ignore_conflicts=True)

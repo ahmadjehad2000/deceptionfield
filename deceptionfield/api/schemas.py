@@ -13,6 +13,7 @@ from ..deliveries import STATES as DELIVERY_STATES
 from ..evidence import FAMILIES as EVIDENCE_FAMILIES
 from ..health import DECOY_STATES, SENSOR_STATES, SURFACE_STATES
 from ..health import DELIVERY_STATES as DELIVERY_HEALTH_STATES
+from ..incidents import AT_ONCE_MAX
 from ..notify import MODES, NOTICE_TYPES
 from ..onboarding import Profile
 from ..reports import REPORT_STATES
@@ -1025,6 +1026,38 @@ class IncidentFindingOut(Schema):
     packet: str  # The handoff packet, a download: /findings/<id>/packet/.
 
 
+class IncidentFindingPage(Schema):
+    items: list[IncidentFindingOut]
+    next_cursor: str | None
+
+
+class ResolvingIn(Schema):
+    id: int = Field(ge=1, le=2**63 - 1)
+    findings: int | None = Field(default=None, ge=0)  # How many the person saw; one with more by now stays open.
+
+
+class ResolveManyIn(Schema):
+    incidents: list[ResolvingIn] = Field(min_length=1, max_length=AT_ONCE_MAX)
+    reason: Literal[RESOLVE_REASONS]
+    note: str = Field(default="", max_length=4000)
+
+
+class LeftOpenOut(Schema):
+    id: int
+    why: str
+
+
+class ResolvedOut(Schema):
+    resolved: list[int]
+    left: list[LeftOpenOut]
+
+
+class MatchingOut(Schema):
+    count: int  # That the caller could resolve now.
+    read_only: int  # That match as well, on sites where the caller only reads.
+    incidents: list[ResolvingIn]  # As POST /incidents/resolve takes them; the first 5,000.
+
+
 class IncidentMoveOut(Schema):
     at: datetime
     actor: str
@@ -1044,7 +1077,8 @@ class IncidentNoteOut(Schema):
 class IncidentDetail(IncidentOut):
     attack: list[str]  # The sorted union of the findings' rules' ATT&CK techniques.
     attack_names: dict[str, str]  # Each technique's name, from the bundled ATT&CK data.
-    timeline: list[IncidentFindingOut]  # Observed ascending.
+    timeline: list[IncidentFindingOut]  # Observed ascending: the first 200.
+    timeline_next: str | None = None  # The cursor of the rest at /incidents/{id}/findings; None when these are all.
     moves: list[IncidentMoveOut]
     notes: list[IncidentNoteOut]  # Created ascending.
     can_act: bool  # The caller may acknowledge and resolve: site analyst or operator.

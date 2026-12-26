@@ -123,7 +123,7 @@ def test_detail_timeline_attack_and_links(tenants):
     incident = incident_of(first)
     assert incident_of(late) == incident and incident_of(drift) != incident
     body = login(tenants.users["viewer_a"]).get(f"{API}/incidents/{incident.pk}").json()
-    assert set(body) == OUT | {"attack", "attack_names", "timeline", "moves", "notes", "can_act", "can_expect", "expected"}
+    assert set(body) == OUT | {"attack", "attack_names", "timeline", "timeline_next", "moves", "notes", "can_act", "can_expect", "expected"}
     assert body["attack"] == ["T1083", "T1213"] and body["can_act"] is False and body["moves"] == []
     assert [row["id"] for row in body["timeline"]] == [late.pk, first.pk]  # Observed ascending.
     row = body["timeline"][1]
@@ -289,3 +289,141 @@ def test_move_answers_404_when_retention_removed_the_incident(tenants, monkeypat
     monkeypatch.setattr(incidents, "act", act_then_retention)
     response = post(login(tenants.users["boss"]), f"{API}/incidents/{incident.pk}/acknowledge")
     assert (response.status_code, response.json()) == (404, {"detail": "Not found"})
+
+
+def _many(tenants, count, site="a1", rule="restricted-retrieval"):
+    """`count` more findings in the site's incident, written straight to the tables."""
+    import uuid
+
+    from deceptionfield.models import Observation
+    incident, sensor = incident_of(tenants.findings[site]), tenants.sensors[site]
+    seen = Observation.objects.bulk_create([
+        Observation(event_id=uuid.uuid4(), sensor=sensor, revision=sensor.revision_set.get(), listener="ssh", peer="10.0.0.1",
+                    observed=BASE + timedelta(seconds=i + 1), action="deny", outcome="blocked") for i in range(count)])
+    Finding.objects.bulk_create([Finding(evidence=o, incident=incident, title=f"n{i}", reason="r", rule=rule, severity="high")
+                                 for i, o in enumerate(seen)])
+    incident.last_seen = seen[-1].observed
+    incident.save(update_fields=["last_seen"])
+    return incident
+
+
+def test_a_large_incident_comes_a_page_at_a_time(tenants):
+    """C3: the incident carries its first 200 findings and a cursor for the rest; every finding comes once, in order."""
+    incident = _many(tenants, 450)
+    http = login(tenants.users["viewer_a"])
+    body = http.get(f"{API}/incidents/{incident.pk}").json()
+    assert body["findings"] == 451 and len(body["timeline"]) == 200 and body["timeline_next"]
+    got, cursor = [f["id"] for f in body["timeline"]], body["timeline_next"]
+    while cursor:
+        page = http.get(f"{API}/incidents/{incident.pk}/findings?limit=200&cursor={cursor}").json()
+        assert set(page["items"][0]) == set(body["timeline"][0])
+        got += [f["id"] for f in page["items"]]
+        cursor = page["next_cursor"]
+    assert got == list(incident.findings.order_by("evidence__observed", "pk").values_list("pk", flat=True))
+    # A link to one finding starts there, wherever in the incident it is.
+    page = http.get(f"{API}/incidents/{incident.pk}/findings?finding={got[300]}&limit=1").json()
+    assert [f["id"] for f in page["items"]] == [got[300]] and page["next_cursor"]
+    other = tenants.findings["b1"].pk
+    assert http.get(f"{API}/incidents/{incident.pk}/findings?finding={other}").status_code == 404
+    assert http.get(f"{API}/incidents/{incident.pk}/findings?cursor=x").status_code == 400
+    assert login(tenants.users["viewer_a"]).get(f"{API}/incidents/{incident_of(tenants.findings['b1']).pk}/findings").status_code == 404
+
+
+def test_a_small_incident_answers_as_before(tenants):
+    body = login(tenants.users["viewer_a"]).get(f"{API}/incidents/{incident_of(tenants.findings['a1']).pk}").json()
+    assert len(body["timeline"]) == 1 and body["timeline_next"] is None
+
+
+def test_a_move_takes_as_many_statements_for_a_thousand_findings_as_for_one(tenants, quiet_heartbeat):
+    """C3: and still records of each finding what a move of that finding alone records."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from deceptionfield import incidents
+    from deceptionfield.models import Review
+    one, many = incident_of(tenants.findings["a2"]), _many(tenants, 1000)
+    alone = tenants.findings["b1"]
+    alone.refresh_from_db()
+    for event, reason in (("acknowledge", ""), ("resolve", "contained"), ("reopen", "")):
+        cost = []
+        for incident in (one, many):
+            with CaptureQueriesContext(connection) as ran:
+                incidents.act("ana", incident.pk, event, reason)
+            cost.append(len(ran))
+        assert cost[0] == cost[1] < 20, (event, cost)
+        incidents.move_finding(alone, event, "ana", reason)
+        same = Review.objects.filter(finding=alone).order_by("-pk").values("actor", "event", "reason", "disposition").first()
+        rows = Review.objects.filter(finding__incident=many, event=event)
+        assert rows.count() == 1001 and list(rows.order_by().values("actor", "event", "reason", "disposition").distinct()) == [same]
+        assert set(many.findings.values_list("disposition", "resolution")) == {(same["disposition"], reason)}
+        assert AuditEvent.objects.get(action=f"incident.{event}", target_id=str(many.pk)).detail["findings"] == 1001
+    for incident in (one, many):
+        incident.refresh_from_db()
+        assert_agrees(incident)
+
+
+def test_the_list_by_latest_activity(tenants):
+    a1, a2 = incident_of(tenants.findings["a1"]), incident_of(tenants.findings["a2"])
+    late = incident_of(make_finding(tenants.sensors["a1"], observed=BASE + timedelta(hours=9), rule="expired-reference", severity="low"))
+    http = login(tenants.users["viewer_a"])
+    want = [late.pk, *sorted([a1.pk, a2.pk], reverse=True)]
+    assert ids(http.get(f"{API}/incidents?sort=latest")) == want
+    first = http.get(f"{API}/clients/a/incidents?sort=latest&limit=1").json()
+    assert [i["id"] for i in first["items"]] == want[:1]
+    assert ids(http.get(f"{API}/clients/a/incidents?sort=latest&cursor={first['next_cursor']}")) == want[1:]
+    assert http.get(f"{API}/incidents?sort=age").status_code == 422
+
+
+def test_many_incidents_resolve_at_once_each_by_its_own_role(tenants):
+    """C13: one call, one reason and note; each incident is a move of its own with its audit, and what cannot be resolved is
+    named without holding up the rest."""
+    from deceptionfield.models import IncidentMove, IncidentNote
+    a1, a2, b1 = (incident_of(tenants.findings[site]) for site in ("a1", "a2", "b1"))
+    analyst = login(tenants.users["site_a1"])  # Analyst on a1 only.
+    found = analyst.get(f"{API}/incidents/matching?state=open").json()
+    assert found == {"count": 1, "read_only": 0, "incidents": [{"id": a1.pk, "findings": 1}]}
+    both = post(analyst, f"{API}/incidents/resolve", {"incidents": [{"id": a1.pk}, {"id": a2.pk}, {"id": 99999}], "reason": "benign"})
+    assert both.json() == {"resolved": [a1.pk], "left": [{"id": a2.pk, "why": "Not found"}, {"id": 99999, "why": "Not found"}]}
+    viewer = login(tenants.users["viewer_a"])
+    assert viewer.get(f"{API}/incidents/matching").json() == {"count": 0, "read_only": 1, "incidents": []}
+    refused = post(viewer, f"{API}/incidents/resolve", {"incidents": [{"id": a2.pk}], "reason": "benign"}).json()
+    assert refused["resolved"] == [] and "role" in refused["left"][0]["why"]
+    boss = login(tenants.users["boss"])
+    assert boss.get(f"{API}/incidents/matching?client=a&severity=high").json()["count"] == 1
+    listed = boss.get(f"{API}/incidents/matching?state=open").json()["incidents"]
+    make_finding(tenants.sensors["b1"], observed=BASE + timedelta(minutes=1))  # After the person looked.
+    answer = post(boss, f"{API}/incidents/resolve", {"incidents": listed + [{"id": a1.pk}], "reason": "expected", "note": " Scan. "}).json()
+    assert answer["resolved"] == [a2.pk]
+    assert {row["id"]: row["why"] for row in answer["left"]} == {a1.pk: "Already resolved", b1.pk: "It has new findings since you looked"}
+    assert IncidentMove.objects.get(incident=a2).reason == "expected" and IncidentNote.objects.get(incident=a2).text == "Scan."
+    assert {(e.action, e.actor) for e in AuditEvent.objects.filter(target_id=str(a2.pk), target_type="incident")} == {
+        ("incident.resolve", "boss"), ("incident.note", "boss")}
+    for bad in ({"incidents": [], "reason": "benign"}, {"incidents": [{"id": 1}] * 51, "reason": "benign"},
+                {"incidents": [{"id": 1}], "reason": "bored"}):
+        assert post(boss, f"{API}/incidents/resolve", bad).status_code == 422
+    a2.refresh_from_db()
+    assert_agrees(a2)
+
+
+def test_resolving_many_sends_each_ticket_its_notice_and_a_chat_one_message(tenants):
+    """C13: a pager keeps an alert per incident, so each one is resolved there. A chat that asked for `resolved` gets one
+    message that says how many, and a chat that did not ask gets nothing, as from a single close."""
+    from deceptionfield.channels import headline
+    from deceptionfield.models import Delivery, DestinationRevision
+    from deceptionfield.notify import notice_body
+    everything = {"filter": {"events": ["opened", "resolved"]}}
+    for name, kind, options in (("pager", "pagerduty", {}), ("chat", "slack", everything), ("quiet", "teams", {}), ("mail", "email", everything)):
+        DestinationRevision.objects.create(name=name, scope="org", enabled=True, options=options, actor="t",
+                                           config={"type": kind, "options": options})
+    all_three = [incident_of(tenants.findings[site]).pk for site in ("a1", "a2", "b1")]
+    boss = login(tenants.users["boss"])
+    answer = post(boss, f"{API}/incidents/resolve", {"incidents": [{"id": pk} for pk in all_three], "reason": "benign"})
+    assert answer.status_code == 200, answer.json()
+    sent = Delivery.objects.filter(kind="notice", event="resolved")
+    assert sorted(sent.values_list("destination", flat=True)) == ["chat", "mail", "pager", "pager", "pager"]
+    message = headline(notice_body(sent.get(destination="chat")))
+    assert message.endswith("(resolved, and 2 other incidents with it)")
+    # One alone reads as a single close does.
+    post(boss, f"{API}/incidents/{all_three[0]}/reopen")
+    post(boss, f"{API}/incidents/resolve", {"incidents": [{"id": all_three[0]}], "reason": "benign"})
+    assert headline(notice_body(sent.filter(destination="chat").latest("pk"))).endswith("(resolved)")
