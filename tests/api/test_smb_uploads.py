@@ -112,6 +112,49 @@ def test_a_sensors_files_per_day_are_bounded(tenants, settings, tmp_path, monkey
         send(sensor, source.event_id, b"second", name="b")
 
 
+def test_a_taken_over_agent_cannot_fill_the_database_with_files_it_never_finishes(tenants, settings, tmp_path, monkeypatch):
+    """S6: the limits hold for every part, whichever comes first."""
+    settings.SAMPLES_DIR = tmp_path / "samples"
+    sensor = research()
+    source = smb_session(sensor)
+
+    def begin(n, size=3 * uploads.PART_MAX, index=1):  # The second part first, of a file that never ends.
+        return uploads.receive(sensor, source.event_id, "s", f"f{n}", hashlib.sha256(str(n).encode()).hexdigest(), size, index,
+                               3, gzip.compress(bytes(uploads.PART_MAX)))
+
+    for n in range(3 * uploads.HELD_FILES):
+        begin(n)
+    held = set(UploadPart.objects.values_list("sha256", flat=True))
+    assert len(held) == uploads.HELD_FILES and hashlib.sha256(b"0").hexdigest() not in held  # The oldest made room.
+    monkeypatch.setattr(uploads, "HELD_BYTES", 3 * uploads.PART_MAX)
+    begin(100), begin(100, index=0)
+    begin(101)
+    assert UploadPart.objects.count() == 3
+    begin(102)
+    assert {hashlib.sha256(b"100").hexdigest()} & set(UploadPart.objects.values_list("sha256", flat=True)) == set()
+    # The files of the day count from any part, and those not finished count too.
+    monkeypatch.setattr(uploads, "DAILY_FILES", UploadPart.objects.values("sha256").distinct().count())
+    with pytest.raises(uploads.OverQuota):
+        begin(103)
+    begin(102, index=0)  # One that was begun may go on.
+
+
+def test_a_large_file_arrives_out_of_order_and_repeated_while_others_do_not_finish(tenants, settings, tmp_path):
+    settings.SAMPLES_DIR = tmp_path / "samples"
+    sensor = research()
+    source = smb_session(sensor)
+    data = bytes(range(256)) * (uploads.UPLOAD_MAX // 256)  # The largest there is: 40 parts.
+    sha, pieces = hashlib.sha256(data).hexdigest(), parts(data)
+    order = [*range(39, 0, -2), *range(0, 40, 2)]
+    for n, index in enumerate(order):
+        for _ in range(2 if n % 5 == 0 and n else 1):
+            state = uploads.receive(sensor, source.event_id, "s", "big", sha, len(data), index, 40, pieces[index])
+        uploads.receive(sensor, source.event_id, "s", f"x{n}", hashlib.sha256(str(n).encode()).hexdigest(), 2 * uploads.PART_MAX,
+                        1, 2, gzip.compress(bytes(uploads.PART_MAX)))
+    assert state == "stored" and Payload.objects.get().size == uploads.UPLOAD_MAX
+    assert uploads.receive(sensor, source.event_id, "s", "big", sha, len(data), 3, 40, pieces[3]) == "known"
+
+
 def test_parts_of_a_file_that_never_completed_are_purged(tenants, settings, tmp_path):
     from datetime import timedelta
     settings.SAMPLES_DIR = tmp_path / "samples"

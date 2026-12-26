@@ -17,16 +17,21 @@ import uuid
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Func, IntegerField, Max, Sum
 from django.utils import timezone
 
 from . import fetcher
-from .models import Observation, Payload, UploadPart
+from .models import Observation, Payload, Sensor, UploadPart
 
 UPLOAD_MAX = 10 << 20
 PART_MAX = 256 << 10
 PARTS_MAX = math.ceil(UPLOAD_MAX / PART_MAX)
 DAILY_FILES = 50  # Files per sensor per day.
 PARTS_KEPT = timedelta(days=1)  # Parts of a file that never completed.
+# What one sensor's files that are not whole yet may hold in the database. An agent sends one file after another, so it
+# never comes near either; one that was taken over must not fill the disk every client's data is on.
+HELD_FILES = 8
+HELD_BYTES = 32 << 20
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 NAMESPACE = uuid.UUID("6a1f4c55-1c1b-4d1e-9c7e-3c2b8f6d0a91")
 
@@ -40,7 +45,25 @@ class Missing(Exception):
 
 
 class OverQuota(Exception):
-    """The sensor sent DAILY_FILES files today."""
+    """The sensor sent DAILY_FILES files today, those it is still sending included."""
+
+
+def _make_room(sensor, observation, sha256, adding, now):
+    """Before a part is kept: a file that is new has to be within the day's files, and the sensor's unfinished files
+    that waited longest go until this part fits. The file it belongs to always fits: it is at most UPLOAD_MAX."""
+    held = list(UploadPart.objects.filter(sensor=sensor).values("observation", "sha256").annotate(
+        size=Sum(Func("data", function="octet_length", output_field=IntegerField())), last=Max("received")).order_by("last"))
+    others = [row for row in held if (row["observation"], row["sha256"]) != (observation.pk, sha256)]
+    if len(others) == len(held):
+        today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        done = Observation.objects.filter(sensor=sensor, provenance="upload", observed__gte=today).count()
+        if done + len(others) >= DAILY_FILES:
+            raise OverQuota
+    size = sum(row["size"] for row in held) + adding
+    while others and (len(others) >= HELD_FILES or size > HELD_BYTES):
+        oldest = others.pop(0)
+        size -= oldest["size"]
+        UploadPart.objects.filter(sensor=sensor, observation=oldest["observation"], sha256=oldest["sha256"]).delete()
 
 
 def receive(sensor, event, share, name, sha256, size, index, parts, data, now=None):
@@ -68,18 +91,17 @@ def receive(sensor, event, share, name, sha256, size, index, parts, data, now=No
     if len(chunk) != want:
         raise ValueError("A part is not the size its place says")
     with transaction.atomic():
-        if index == 0 and not UploadPart.objects.filter(sensor=sensor, sha256=sha256, observation=observation).exists():
-            today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            if Observation.objects.filter(sensor=sensor, provenance="upload", observed__gte=today).count() >= DAILY_FILES:
-                raise OverQuota
-        UploadPart.objects.get_or_create(sensor=sensor, observation=observation, sha256=sha256, index=index,
-                                         defaults={"parts": parts, "data": chunk, "received": now})
-        held = list(UploadPart.objects.select_for_update().filter(sensor=sensor, observation=observation,
-                                                                    sha256=sha256).order_by("index"))
-        if len(held) < parts:
+        # One part of a sensor at a time, so two at once cannot both find room.
+        Sensor.objects.select_for_update(no_key=True).get(pk=sensor.pk)
+        mine = UploadPart.objects.filter(sensor=sensor, observation=observation, sha256=sha256)
+        if not mine.filter(index=index).exists():
+            _make_room(sensor, observation, sha256, len(chunk), now)
+            UploadPart.objects.create(sensor=sensor, observation=observation, sha256=sha256, index=index, parts=parts,
+                                      data=chunk, received=now)
+        if mine.count() < parts:
             return "partial"
-        whole = b"".join(bytes(part.data) for part in held)
-        UploadPart.objects.filter(pk__in=[part.pk for part in held]).delete()
+        whole = b"".join(bytes(data) for data in mine.order_by("index").values_list("data", flat=True))
+        mine.delete()
     if len(whole) != size or hashlib.sha256(whole).hexdigest() != sha256:
         raise ValueError("The file put together does not match its SHA-256")
     facts = fetcher.analyse(whole)
