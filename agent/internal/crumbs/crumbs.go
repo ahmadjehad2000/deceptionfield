@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -241,14 +242,7 @@ func (m *Manager) apply(e Edit) wire.FileState {
 	ent := &entry{Kind: e.Kind, Digest: digest(e)}
 	m.ledger[e.ID] = ent
 	var errs []string
-	record := func(c Change) error {
-		ent.Changes = append(ent.Changes, c)
-		if err := m.save(); err != nil { // Recorded before it is made.
-			ent.Changes = ent.Changes[:len(ent.Changes)-1]
-			return errors.New("ledger not saved")
-		}
-		return nil
-	}
+	l := ledgerEntry{m, ent}
 	for _, p := range m.profiles() {
 		if !e.goesTo(p) {
 			continue
@@ -256,11 +250,11 @@ func (m *Manager) apply(e Edit) wire.FileState {
 		var err error
 		switch e.Kind {
 		case "ssh-config":
-			err = m.sshConfig(p, e.Content, record)
+			err = m.sshConfig(p, e.Content, l)
 		case "history":
-			err = m.history(p, e.Content, record)
+			err = m.history(p, e.Content, l)
 		case "putty", "winscp":
-			err = m.session(p, e.Kind, e.Content, record)
+			err = m.session(p, e.Kind, e.Content, l)
 		}
 		if err != nil {
 			errs = append(errs, err.Error())
@@ -269,8 +263,29 @@ func (m *Manager) apply(e Edit) wire.FileState {
 	if err := m.save(); err != nil {
 		errs = append(errs, "ledger not saved")
 	}
+	if len(ent.Changes) > 0 && len(errs) > 0 { // The status has no room for these beside "present".
+		log.Printf("crumbs: %s: %s", e.ID, strings.Join(errs, "; "))
+	}
 	return stateOf(len(ent.Changes), errs)
 }
+
+// ledgerEntry is where an edit's changes are recorded, each before it is made.
+type ledgerEntry struct {
+	m   *Manager
+	ent *entry
+}
+
+func (l ledgerEntry) add(c Change) error {
+	l.ent.Changes = append(l.ent.Changes, c)
+	if err := l.m.save(); err != nil {
+		l.drop()
+		return errors.New("ledger not saved")
+	}
+	return nil
+}
+
+// drop forgets the change added last: it was not made.
+func (l ledgerEntry) drop() { l.ent.Changes = l.ent.Changes[:len(l.ent.Changes)-1] }
 
 // errLater means a change could not be undone now but can be later: the
 // user's registry hive is not loaded while they are signed out, or the agent
@@ -283,6 +298,24 @@ var errNotAllowed = errors.New("refused by this agent: not one of the edits it m
 // pending is the ledger prefix of edits left to undo once that is possible.
 const pending = "removing:"
 
+// uid is the account whose home folder holds a changed file; -1 when that is
+// not known. An account that is gone still owns its folder.
+func (m *Manager) uid(changed string) int {
+	home, _, ok := splitPlace(changed)
+	if !ok {
+		return -1
+	}
+	for _, p := range m.profiles() {
+		if filepath.Clean(p.Home) == home {
+			return p.UID
+		}
+	}
+	if uid := owner(home); uid != 0 {
+		return uid
+	}
+	return -1
+}
+
 // revert undoes every change of the entry, then forgets it. Changes in a hive
 // that is not loaded stay in the ledger under pending+id and are tried again
 // at every Reconcile.
@@ -294,12 +327,15 @@ func (m *Manager) revert(id string) {
 		var err error
 		switch c.Kind {
 		case "append":
-			err = cut(c)
+			err = cut(c, m.uid(c.Path))
 		case "key":
 			err = m.deleteKeys(c)
 		}
 		if errors.Is(err, errLater) {
 			later = append([]Change{c}, later...)
+			if refused(err) {
+				log.Printf("crumbs: not taken back yet: %s: %v", c.Path, err)
+			}
 		} else if err != nil {
 			log.Printf("crumbs: %s: %v", c.Path, err)
 		}
@@ -318,18 +354,45 @@ func (m *Manager) revert(id string) {
 	}
 }
 
-// appendTo appends block (which ends in a newline) to path, creating the file
-// when create is set and it is missing; the change is recorded first.
-func appendTo(path string, block []byte, create bool, p Profile, record func(Change) error) error {
-	old, err := os.ReadFile(path)
-	exists := err == nil
-	switch {
-	case errors.Is(err, os.ErrNotExist) && !create:
+// appendTo appends block (which ends in a newline) to the file rel of the home
+// folder, creating the file when create is set and it is missing; the change
+// is recorded first. The file is read and written through one handle.
+func (h *folder) appendTo(rel string, block []byte, create bool, p Profile, l ledgerEntry) error {
+	name := filepath.Join(p.Home, filepath.FromSlash(rel))
+	f, err := h.openTheirs(rel, os.O_RDWR|os.O_APPEND)
+	if errors.Is(err, os.ErrNotExist) {
+		if !create {
+			return nil
+		}
+		if h.isLink(rel) {
+			return h.why(p, rel, nil, "is a link that leads nowhere")
+		}
+		if err := l.add(Change{Kind: "append", Path: name, Added: string(block), Created: true}); err != nil {
+			return err
+		}
+		made, err := h.create(rel)
+		if err != nil {
+			l.drop() // Nothing was written.
+			if errors.Is(err, errNotTheir) {
+				rel = path.Dir(rel) // It is the folder that is not theirs.
+			}
+			return h.why(p, rel, err, "not written")
+		}
+		defer made.Close()
+		if _, err := made.Write(block); err != nil {
+			return h.why(p, rel, err, "not written")
+		}
 		return nil
-	case err != nil && !errors.Is(err, os.ErrNotExist):
-		return fmt.Errorf("%s unreadable", filepath.Base(path))
 	}
-	if exists && bytes.Contains(old, bytes.TrimRight(block, "\r\n")) {
+	if err != nil {
+		return h.why(p, rel, err, "not writable")
+	}
+	defer f.Close()
+	old, err := f.all()
+	if err != nil {
+		return h.why(p, rel, err, "unreadable")
+	}
+	if bytes.Contains(old, bytes.TrimRight(block, "\r\n")) {
 		return nil // Already there (placed before the ledger was lost): leave it be.
 	}
 	added := block
@@ -340,57 +403,13 @@ func appendTo(path string, block []byte, create bool, p Profile, record func(Cha
 		}
 		added = append(nl, block...)
 	}
-	if err := record(Change{Kind: "append", Path: path, Added: string(added), Created: !exists}); err != nil {
+	if err := l.add(Change{Kind: "append", Path: name, Added: string(added)}); err != nil {
 		return err
 	}
-	if !exists {
-		if err := os.WriteFile(path, added, 0o600); err != nil {
-			return fmt.Errorf("%s not written", filepath.Base(path))
-		}
-		if p.UID >= 0 {
-			os.Chown(path, p.UID, p.GID)
-		}
-		return nil
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
-	if err != nil {
-		return fmt.Errorf("%s not writable", filepath.Base(path))
-	}
-	defer f.Close()
 	if _, err := f.Write(added); err != nil {
-		return fmt.Errorf("%s not written", filepath.Base(path))
+		return h.why(p, rel, err, "not written")
 	}
 	return nil
-}
-
-// cut removes the appended bytes again: the last copy of them in the file. A
-// file the agent created and that holds nothing else is deleted.
-func cut(c Change) error {
-	data, err := os.ReadFile(c.Path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("%w: %w", errLater, err)
-	}
-	at := bytes.LastIndex(data, []byte(c.Added))
-	if at < 0 {
-		return errors.New("the added lines are no longer there as written; left as is")
-	}
-	rest := append(append([]byte(nil), data[:at]...), data[at+len(c.Added):]...)
-	if c.Created && len(rest) == 0 {
-		if err := os.Remove(c.Path); err != nil {
-			return fmt.Errorf("%w: %w", errLater, err)
-		}
-		return nil
-	}
-	f, err := os.OpenFile(c.Path, os.O_WRONLY|os.O_TRUNC, 0) // Keeps the file's owner and mode.
-	if err != nil {
-		return fmt.Errorf("%w: %w", errLater, err)
-	}
-	defer f.Close()
-	_, err = f.Write(rest)
-	return err
 }
 
 // --- ~/.ssh/config ---------------------------------------------------------------------------------
@@ -399,7 +418,7 @@ type sshContent struct {
 	Block string `json:"block"`
 }
 
-func (m *Manager) sshConfig(p Profile, content string, record func(Change) error) error {
+func (m *Manager) sshConfig(p Profile, content string, l ledgerEntry) error {
 	var c sshContent
 	if err := json.Unmarshal([]byte(content), &c); err != nil || c.Block == "" {
 		return errors.New("malformed edit")
@@ -408,19 +427,36 @@ func (m *Manager) sshConfig(p Profile, content string, record func(Change) error
 	if !ok {
 		return errNotAllowed
 	}
-	dir := filepath.Join(p.Home, ".ssh")
-	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+	h, err := openHome(p)
+	if err != nil {
+		return nil // No home folder: nothing to edit.
+	}
+	defer h.Close()
+	dir, err := h.resolve(".ssh")
+	if errors.Is(err, os.ErrNotExist) {
 		return nil // This user does not use SSH.
 	}
-	if usesHost(dir, name) {
-		return nil // The name is theirs, or the entry is there already.
+	if err != nil {
+		return h.why(p, ".ssh", err, "unreadable")
+	}
+	if st, err := h.root.Stat(filepath.FromSlash(dir)); err != nil || !st.IsDir() {
+		return nil
+	}
+	for file, knows := range map[string]func([]byte, string) bool{"config": configured, "known_hosts": known} {
+		text, err := h.read(".ssh/" + file)
+		if err != nil {
+			return h.why(p, ".ssh/"+file, err, "unreadable")
+		}
+		if knows(text, name) {
+			return nil // The name is theirs, or the entry is there already.
+		}
 	}
 	block := c.Block
 	if !strings.HasSuffix(block, "\n") {
 		block += "\n"
 	}
 	// Separated from what is above it by a blank line, as people write it.
-	return appendTo(filepath.Join(dir, "config"), []byte("\n"+block), true, p, record)
+	return h.appendTo(".ssh/config", []byte("\n"+block), true, p, l)
 }
 
 // --- shell history ---------------------------------------------------------------------------------
@@ -430,37 +466,24 @@ type historyContent struct {
 	PowerShell []string `json:"powershell"`
 }
 
-// historyFiles are the history files of a profile that exist, with their
-// kind: bash, zsh or powershell.
-func historyFiles(home string) [][2]string {
-	var out [][2]string
-	for _, f := range [][2]string{
-		{filepath.Join(home, ".bash_history"), "bash"},
-		{filepath.Join(home, ".zsh_history"), "zsh"},
-		{filepath.Join(home, "AppData", "Roaming", "Microsoft", "Windows", "PowerShell", "PSReadLine",
-			"ConsoleHost_history.txt"), "powershell"},
-		{filepath.Join(home, ".local", "share", "powershell", "PSReadLine", "ConsoleHost_history.txt"), "powershell"},
-	} {
-		if st, err := os.Stat(f[0]); err == nil && st.Mode().IsRegular() {
-			out = append(out, f)
-		}
-	}
-	return out
+// historyFiles are the history files a profile may have, with their kind:
+// bash, zsh or powershell, and the line ending PowerShell uses there.
+var historyFiles = [][3]string{
+	{".bash_history", "bash", "\n"},
+	{".zsh_history", "zsh", "\n"},
+	{"AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt", "powershell", "\r\n"},
+	{".local/share/powershell/PSReadLine/ConsoleHost_history.txt", "powershell", "\n"}, // pwsh on Linux and macOS
 }
 
 // zshExtended says whether a zsh history file uses the extended format
 // (": <start>:<elapsed>;<command>"), judged by its last line.
-func zshExtended(path string) bool {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
+func zshExtended(data []byte) bool {
 	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
 	last := lines[len(lines)-1]
 	return strings.HasPrefix(last, ": ") && strings.Contains(last, ";")
 }
 
-func (m *Manager) history(p Profile, content string, record func(Change) error) error {
+func (m *Manager) history(p Profile, content string, l ledgerEntry) error {
 	var c historyContent
 	if err := json.Unmarshal([]byte(content), &c); err != nil || (len(c.Unix) == 0 && len(c.PowerShell) == 0) {
 		return errors.New("malformed edit")
@@ -468,20 +491,27 @@ func (m *Manager) history(p Profile, content string, record func(Change) error) 
 	if !allowedLines(c.Unix, unixLines) || !allowedLines(c.PowerShell, powershellLines) {
 		return errNotAllowed
 	}
+	h, err := openHome(p)
+	if err != nil {
+		return nil // No home folder: nothing to edit.
+	}
+	defer h.Close()
 	var errs []string
-	for _, f := range historyFiles(p.Home) {
-		path, kind := f[0], f[1]
-		lines, nl := c.Unix, "\n"
+	for _, f := range historyFiles {
+		rel, kind, nl := f[0], f[1], f[2]
+		lines := c.Unix
 		if kind == "powershell" {
-			lines, nl = c.PowerShell, "\r\n"
-			if strings.HasPrefix(path, p.Home+string(filepath.Separator)+".local") {
-				nl = "\n" // pwsh on Linux and macOS
-			}
+			lines = c.PowerShell
 		}
 		if len(lines) == 0 {
 			continue
 		}
-		if kind == "zsh" && zshExtended(path) {
+		text, err := h.read(rel)
+		if err != nil {
+			errs = append(errs, h.why(p, rel, err, "unreadable").Error())
+			continue
+		}
+		if kind == "zsh" && zshExtended(text) {
 			start := m.now().Add(-time.Duration(len(lines)) * 47 * time.Second).Unix()
 			out := make([]string, len(lines))
 			for i, l := range lines {
@@ -490,7 +520,7 @@ func (m *Manager) history(p Profile, content string, record func(Change) error) 
 			lines = out
 		}
 		block := strings.Join(lines, nl) + nl
-		if err := appendTo(path, []byte(block), false, p, record); err != nil {
+		if err := h.appendTo(rel, []byte(block), false, p, l); err != nil {
 			errs = append(errs, err.Error())
 		}
 	}
@@ -514,7 +544,7 @@ type sessionValue struct {
 	Dword  *int64 `json:"dword,omitempty"`
 }
 
-func (m *Manager) session(p Profile, kind, content string, record func(Change) error) error {
+func (m *Manager) session(p Profile, kind, content string, l ledgerEntry) error {
 	if m.reg == nil || p.SID == "" || !m.reg.Loaded(p.SID) {
 		return nil // No registry here, or the user is not signed in: their hive is not loaded.
 	}
@@ -543,7 +573,7 @@ func (m *Manager) session(p Profile, kind, content string, record func(Change) e
 			created = append(created, k)
 		}
 	}
-	if err := record(Change{Kind: "key", Path: key, SID: p.SID, Keys: created}); err != nil {
+	if err := l.add(Change{Kind: "key", Path: key, SID: p.SID, Keys: created}); err != nil {
 		return err
 	}
 	for _, k := range created {

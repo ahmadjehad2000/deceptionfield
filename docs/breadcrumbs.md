@@ -58,6 +58,14 @@ On Linux an agent's service may not write in home folders unless it was installe
 
 **Exactly reversible.** Before each change the agent records in its state folder what it is about to add: the bytes appended, whether it created the file, the registry keys it created. Withdrawing the breadcrumb, or uninstalling the agent, cuts exactly those bytes out again and deletes exactly those keys, so every file returns to what the user had, byte for byte, even if they wrote to it since. A file the agent created is deleted once it is empty again. A removal from a hive that is not loaded waits until that user signs in.
 
+**Never outside the home folder.** The agent runs as root and a home folder is its user's, who can put a link in the place of any file there. So the agent reads, writes and removes only inside that folder, whatever the user swaps meanwhile, and only plain files that belong to them. In particular:
+
+- **A link that stays in the same home folder is followed**, because many people keep their dotfiles in a folder of their own: `~/.ssh/config` that leads to `~/dotfiles/ssh/config` gets its entry there, and the link stays a link.
+- **A link that leads out of the home folder is refused**, also when an administrator made it (dotfiles on a network share, say), and so is a file in the home folder that belongs to somebody else, a file above 64 MB, and on Windows a junction or a file with a second name (a hard link).
+- **`~/.bash_history` that leads to `/dev/null`** is a shell without a history, and is left alone.
+
+When nothing else could be placed, the breadcrumb's status says whose file it was and why: *alice: .ssh/config leads out of the home folder*. When it was placed in other profiles its state is **OK**, and the refusal is in the agent's log. Versions up to 0.2.5-hotfix followed such links. What they wrote is still taken back when the breadcrumb is withdrawn, outside the home folder only in a file that belongs to the user.
+
 **No marker.** Nothing in a file or a key says where the entry came from: a comment would tell an intruder that the entry is bait. The agent's ledger is the record, and the console lists every breadcrumb of the plan.
 
 The `ssh-config`, `putty` and `.rdp` breadcrumbs carry no password (those files do not keep one), so a sign-in through them is the decoy's own finding (`decoy-credential-tried`) rather than `breadcrumb-followed`. The `history` and `winscp` ones carry the host's own password, as the other kinds do.

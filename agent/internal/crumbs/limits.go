@@ -2,8 +2,6 @@ package crumbs
 
 import (
 	"net/netip"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -97,18 +95,21 @@ func sshAlias(block string) (string, bool) {
 	return name, name == first[:min(len(first), 40)] && name != ""
 }
 
-// usesHost says whether this user's SSH knows a host by that name already:
-// their own settings and habits are never led elsewhere.
-func usesHost(dir, name string) bool {
-	config, _ := os.ReadFile(filepath.Join(dir, "config"))
+// configured and known say whether this user's SSH knows a host by that name
+// already, from their config and known_hosts: their own settings and habits
+// are never led elsewhere.
+func configured(config []byte, name string) bool {
 	for l := range strings.Lines(string(config)) {
 		f := strings.FieldsFunc(l, func(r rune) bool { return strings.ContainsRune(" \t\r\n=\"", r) })
 		if len(f) > 1 && strings.EqualFold(f[0], "Host") && slices.Contains(f[1:], name) {
 			return true
 		}
 	}
-	known, _ := os.ReadFile(filepath.Join(dir, "known_hosts"))
-	for l := range strings.Lines(string(known)) {
+	return false
+}
+
+func known(hosts []byte, name string) bool {
+	for l := range strings.Lines(string(hosts)) {
 		names, _, _ := strings.Cut(l, " ")
 		for n := range strings.SplitSeq(names, ",") {
 			n, _, _ = strings.Cut(strings.TrimPrefix(n, "["), "]")
