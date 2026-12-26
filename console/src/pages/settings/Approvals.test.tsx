@@ -34,6 +34,23 @@ test("a refusal from the manager is shown", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe("This request is no longer open");
 });
 
+test("a request shows what is there now and what it would be, a list whole with the new part first", async () => {
+  const changes = [
+    { field: "Console only from these addresses", before: ["10.0.0.0/8", "10.9.9.9/32"], after: ["10.0.0.0/8", "0.0.0.0/0"] },
+    { field: "Client secret", before: "set", after: "changed" },
+    { field: "Issuer", before: null, after: "https://login.example.com" },
+  ];
+  show(<Approvals />, (c) => (c.path === "/approvals" ? json(200, [{ ...row(3, "deputy"), changes }, row(2, "deputy")]) : undefined));
+  const request = (await screen.findByText("Thing 3")).closest("li")!;
+  const said = [...request.querySelectorAll("dl")].map((dl) => [...dl.querySelectorAll("dt, dd")].map((e) => e.textContent));
+  expect(said).toEqual([
+    ["Console only from these addresses now", "10.9.9.9/32 (goes)10.0.0.0/8", "After", "0.0.0.0/0 (new)10.0.0.0/8"],
+    ["Client secret now", "set", "After", "changed"],
+    ["Issuer now", "Not set", "After", "https://login.example.com"],
+  ]);
+  expect(screen.getByText("Thing 2").closest("li")!.querySelector("dl")).toBeNull(); // One asked before the upgrade.
+});
+
 const ROLL = { version: "0.2.6", started: at, due: at, everyone: false, by: "", held: "", first: [{ sensor: "fin-1", done: true, failed: false }, { sensor: "fin-2", done: false, failed: true }], total: 40, done: 1 };
 
 test("an update held says why, and an admin can let it go on", async () => {
@@ -44,11 +61,6 @@ test("an update held says why, and an admin can let it go on", async () => {
   await waitFor(() => expect(calls.some((c) => c.method === "POST" && c.path === "/settings/agent-updates/everyone")).toBe(true));
 });
 
-test("nothing to update, nothing to see", async () => {
-  const calls = show(<AgentUpdates />, (c) => (c.path === "/settings/agent-updates" ? json(200, null) : undefined));
-  await waitFor(() => expect(calls.some((c) => c.path === "/settings/agent-updates")).toBe(true));
-  expect(screen.queryByRole("heading")).toBeNull();
-});
 test("one client's agents wait while the others go on, and an agent that put it back can be asked again", async () => {
   const waiting = [{ client: "acme", why: "fin-2 did not keep it: no sync" }];
   show(<AgentUpdates />, (c) => (c.path === "/settings/agent-updates" ? json(200, { ...ROLL, held: waiting[0].why, waiting, released: true, failed: 0 }) : undefined));
@@ -59,3 +71,8 @@ test("one client's agents wait while the others go on, and an agent that put it 
   expect(screen.getByRole("button", { name: "Update everyone now" })).toBeTruthy();
 });
 
+test("nothing to update, nothing to see", async () => {
+  const calls = show(<AgentUpdates />, (c) => (c.path === "/settings/agent-updates" ? json(200, null) : undefined));
+  await waitFor(() => expect(calls.some((c) => c.path === "/settings/agent-updates")).toBe(true));
+  expect(screen.queryByRole("heading")).toBeNull();
+});

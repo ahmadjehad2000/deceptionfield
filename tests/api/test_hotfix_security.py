@@ -76,7 +76,9 @@ def test_the_rule_cannot_be_switched_off_alone_and_needs_two_admins(two):
     assert boss.delete(f"{API}/settings/keys/approvals.second_admin").status_code == 409
     assert put(boss, "agents.auto_update", False).status_code == 200  # Stopping updates needs nobody.
     assert put(boss, "agents.auto_update", True).status_code == 409
-    sso = boss.put(f"{API}/settings/sections/organization", json.dumps({"value": {}}), content_type="application/json")
+    sso = boss.put(f"{API}/settings/sections/organization", json.dumps({"value": {
+        "issuer": "https://login.example", "client_id": "c", "secret_file": {"secret": "x"},
+        "redirect_uri": "https://df.example/organization/callback/"}}), content_type="application/json")
     assert sso.status_code == 409 and sso.json()["code"] == "approval_required"
     Setting.objects.all().delete(), config.forget()
     get_user_model().objects.filter(username="deputy").update(is_active=False)
@@ -95,7 +97,8 @@ def test_captured_passwords_and_another_admins_account_need_it_too(two):
     assert boss.post(path).json() == {"password": "Winter-9x"} and boss.post(path).status_code == 409
     assert boss.post(f"{API}/users/deputy/mfa/reset").status_code == 409
     assert boss.post(f"{API}/users/admin_a/mfa/reset").status_code == 204  # A client's own user: as before.
-    assert boss.post(f"{API}/users/deputy/deactivate").status_code == 204
+    assert boss.post(f"{API}/users/deputy/deactivate").status_code == 409
+    get_user_model().objects.filter(username="deputy").update(is_active=False)
     assert boss.post(f"{API}/users/deputy/activate").status_code == 409
 
 

@@ -302,7 +302,8 @@ KEYS: dict[str, Key] = {k.key: k for k in (
     # Who may do what alone
     Key("approvals.second_admin", "approvals", "A second admin approves", "bool", False, ("approvals", "second_admin"),
         check=_enough_admins, help="One MSSP admin alone cannot show a captured password, change where updates come "
-             "from, switch updates on for everyone or change single sign-on: another one has to agree first"),
+             "from or where the manager is reached, switch updates on for everyone, change single sign-on or turn another "
+             "MSSP admin off: another one has to agree first"),
 )}
 
 # Sections: whole tables of manager.toml, edited as one value. A field named `*_file` holds a secret's (or a
@@ -379,13 +380,16 @@ def value(key: str):
             if spec.kind == "secret":
                 return SECRET_REF + key
             return row.value
+    return fallback(key)
+
+
+def fallback(key: str):
+    """What a key is once the console's value is dropped: its host value or its default."""
+    spec = KEYS[key]
     if spec.attr:
         return getattr(settings, spec.attr)
-    if spec.toml:
-        found, raw = _toml(spec.toml)
-        if found:
-            return raw
-    return spec.default
+    found, raw = _toml(spec.toml) if spec.toml else (False, None)
+    return raw if found else spec.default
 
 
 def secret(key_or_ref: str) -> str | None:
@@ -508,13 +512,9 @@ def _coerce(spec: Key, raw):
     raise ValueError("This setting is not set this way")
 
 
-def save(actor: str, key: str, raw) -> None:
-    """Set a scalar key from the console; audited (a secret's value never is). ValueError when the key is pinned,
-    read-only or the value is not valid."""
-    from django.utils import timezone
-
-    from . import audit, services
-    from .models import Setting
+def checked(key: str, raw):
+    """The value `save` would store; ValueError when the key is pinned, read-only or the value is not valid. Checked
+    before a second admin is asked too, so nobody is asked to agree to what cannot be saved."""
     spec = KEYS.get(key)
     if spec is None:
         raise ValueError("Unknown setting")
@@ -525,14 +525,27 @@ def save(actor: str, key: str, raw) -> None:
     if spec.kind == "secret":
         if not isinstance(raw, str) or not 0 < len(raw.strip()) <= 4000:
             raise ValueError("Enter the secret")
+        return raw.strip()
+    new = _coerce(spec, raw)
+    if spec.check:
+        spec.check(new, lambda other: value(other))
+    return new
+
+
+def save(actor: str, key: str, raw) -> None:
+    """Set a scalar key from the console; audited (a secret's value never is). ValueError as `checked` says."""
+    from django.utils import timezone
+
+    from . import audit, services
+    from .models import Setting
+    new = checked(key, raw)
+    spec = KEYS[key]
+    if spec.kind == "secret":
         Setting.objects.update_or_create(key=key, defaults={
-            "value": None, "secret_enc": services.capture_cipher().encrypt(raw.strip().encode()).decode(),
+            "value": None, "secret_enc": services.capture_cipher().encrypt(new.encode()).decode(),
             "updated_by": actor[:150], "updated": timezone.now()})
         detail = {"secret": "changed"}
     else:
-        new = _coerce(spec, raw)
-        if spec.check:
-            spec.check(new, lambda other: value(other))
         Setting.objects.update_or_create(key=key, defaults={"value": new, "secret_enc": "", "updated_by": actor[:150],
                                                             "updated": timezone.now()})
         detail = {"value": "(file)" if spec.kind == "file" else new}
@@ -554,16 +567,10 @@ def reset(actor: str, key: str) -> None:
         audit.record(actor, "setting.reset", client=None, target_type="setting", target_id=key)
 
 
-def save_section(actor: str, name: str, raw: dict, validate: Callable[[dict], None] | None = None) -> dict:
-    """Set a whole section from the console. A secret field may be given as {"secret": "..."} (stored encrypted,
-    the field becomes `db:<ref>`), or left as the `db:` ref it already holds. Returns the stored value (secrets as
-    refs). ValueError when pinned, read-only or invalid."""
+def checked_section(name: str, raw: dict, validate: Callable[[dict], None] | None = None) -> tuple[dict, dict, dict]:
+    """What `save_section` would store: the value, its new secrets by reference, and the references these replace.
+    ValueError when pinned, read-only or invalid. Nothing is stored."""
     import secrets as _secrets
-
-    from django.utils import timezone
-
-    from . import audit, services
-    from .models import Setting
     spec = SECTIONS.get(name)
     if spec is None or not spec.get("editable", True):
         raise ValueError("This section is not set here")
@@ -615,6 +622,19 @@ def save_section(actor: str, name: str, raw: dict, validate: Callable[[dict], No
     stored = walk(raw, [])
     if validate:
         validate(stored)
+    return stored, new_secrets, replaced
+
+
+def save_section(actor: str, name: str, raw: dict, validate: Callable[[dict], None] | None = None) -> dict:
+    """Set a whole section from the console. A secret field may be given as {"secret": "..."} (stored encrypted,
+    the field becomes `db:<ref>`), or left as the `db:` ref it already holds. Returns the stored value (secrets as
+    refs). ValueError as `checked_section` says."""
+    from django.utils import timezone
+
+    from . import audit, services
+    from .models import Setting
+    stored, new_secrets, replaced = checked_section(name, raw, validate)
+    spec = SECTIONS[name]
     now = timezone.now()
     cipher = services.capture_cipher()
     for ref, text in new_secrets.items():

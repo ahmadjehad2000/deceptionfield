@@ -46,8 +46,8 @@ def denied(request, exc):
 @api.exception_handler(mfa.StepUpRequired)
 def step_up_required(request, exc):
     token = getattr(request, "token_scope", None) is not None
-    detail = ("Install settings change only from a console session: an API token can read them" if token else
-              "Confirm with your second factor: install settings change only within 15 minutes of it")
+    detail = ("This works only from a console session with a recent second factor, not with an API token" if token else
+              "Confirm with your second factor: this change needs one given in the last 15 minutes")
     return api.create_response(request, {"detail": detail, "code": "step_up_required"}, status=403)
 
 

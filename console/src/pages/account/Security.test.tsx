@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, expect, test, vi } from "vitest";
+import { StepUp } from "../../components/StepUp";
 import { RequireSession } from "../../components/RequireSession";
 import { SessionProvider } from "../../session";
 import { json, noContent, stub, type Handler } from "../../test/stub";
@@ -54,6 +55,35 @@ test("the password is changed with the current one and the new one twice", async
   show(<Security />, (c) => (c.path === "/me/mfa" ? json(200, { factors: [], recovery_left: 0, session, password: false }) : undefined));
   await screen.findByText(/identity provider/);
   expect(screen.queryByLabelText("Current password")).toBeNull();
+});
+
+// A session signed in a while ago gives its second factor again before it changes any, and what was asked goes on.
+test("new recovery codes, a new app and a removal ask for the second factor when it is old", async () => {
+  let recent = false;
+  vi.stubGlobal("confirm", () => true);
+  const calls = show(<><Security /><StepUp /></>, (c) => {
+    if (c.path === "/me/mfa") return json(200, { factors: [APP_FACTOR, KEY_FACTOR], recovery_left: 7, session: "totp" });
+    if (c.path === "/me/mfa/step-up") return (recent = true) && json(200, { until: 0 });
+    if (!recent && c.method !== "GET") return json(403, { detail: "Confirm with your second factor", code: "step_up_required" });
+    if (c.path === "/me/mfa/recovery-codes") return json(200, { codes: ["abcde-fghij"] });
+    if (c.path === "/me/mfa/app") return json(200, { secret: "JBSWY3DPEHPK3PXP", uri: "otpauth://x", qr: "data:image/svg+xml;base64,AA" });
+    return c.method === "DELETE" ? noContent() : undefined;
+  });
+  const steps: [() => void, () => Promise<unknown>][] = [
+    [() => fireEvent.click(screen.getByRole("button", { name: "Make new recovery codes" })), () => screen.findByText("abcde-fghij")],
+    [() => fireEvent.click(screen.getByRole("button", { name: "Add an authenticator app" })), () => screen.findByText("JBSWY3DPEHPK3PXP")],
+    [() => fireEvent.click(screen.getAllByRole("button", { name: "Remove" })[0]), () => waitFor(() => expect(calls.filter((c) => c.method === "DELETE")).toHaveLength(2))],
+  ];
+  await screen.findByText("Phone");
+  for (const [ask, done] of steps) {
+    recent = false;
+    ask();
+    await screen.findByRole("dialog", { name: "Confirm it is you" });
+    fireEvent.change(screen.getByLabelText(/authenticator app, or a recovery code/), { target: { value: "123456" } });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await done();
+  }
+  expect(calls.filter((c) => c.path === "/me/mfa/step-up")).toHaveLength(3);
 });
 
 test("one factor cannot be removed; an authenticator app is added with its first code", async () => {

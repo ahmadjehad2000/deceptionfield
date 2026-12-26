@@ -78,6 +78,14 @@ class PersonOut(Schema):
     active: bool
 
 
+def _present(request):
+    """Before a change of the account's factors: a session somebody copied must not give itself one, so this needs a
+    second factor given in the last 15 minutes (403 `step_up_required`). Who has none yet has nothing to give, and adds
+    the first one without."""
+    if mfa.enrolled(request.auth):
+        mfa.require_recent(request)
+
+
 def _refused(error):
     raise HttpError(400, str(error))
 
@@ -102,12 +110,15 @@ def change_password(request, body: PasswordIn):
 
 @router.post("/me/mfa/app", response=AppOut, auth=[SessionAuth()])
 def begin_app(request):
-    """A new authenticator app secret and its QR code; confirmed by its first code."""
+    """A new authenticator app secret and its QR code; confirmed by its first code. Needs a second factor given in the
+    last 15 minutes (403 `step_up_required`), except for the first one, as every change of factors here."""
+    _present(request)
     return mfa.begin_totp(request, request.auth.get_username())
 
 
 @router.post("/me/mfa/app/confirm", response={201: FactorOut}, auth=[SessionAuth()])
 def confirm_app(request, body: AppConfirm):
+    _present(request)
     try:
         device = mfa.confirm_totp(request, request.auth, body.code, body.name)
     except mfa.MfaError as error:
@@ -118,11 +129,13 @@ def confirm_app(request, body: AppConfirm):
 @router.post("/me/mfa/passkey/options", auth=[SessionAuth()])
 def passkey_options(request):
     """The options for navigator.credentials.create(), for a further passkey."""
+    _present(request)
     return mfa.registration_options(request, request.auth)
 
 
 @router.post("/me/mfa/passkey", response={201: FactorOut}, auth=[SessionAuth()])
 def add_passkey(request, body: PasskeyIn):
+    _present(request)
     try:
         device = mfa.add_passkey(request, request.auth, body.credential, body.name)
     except mfa.MfaError as error:
@@ -132,7 +145,9 @@ def add_passkey(request, body: PasskeyIn):
 
 @router.post("/me/mfa/recovery-codes", response=CodesOut, auth=[SessionAuth()])
 def new_codes(request):
-    """Ten new recovery codes, shown once; the old ones stop working."""
+    """Ten new recovery codes, shown once; the old ones stop working. Needs a second factor given in the last 15 minutes
+    (403 `step_up_required`): each code is one."""
+    mfa.require_recent(request)
     return {"codes": mfa.new_recovery_codes(request.auth)}
 
 
@@ -172,6 +187,7 @@ def step_up(request, body: StepUpIn):
 # After the fixed /me/mfa/... paths, which its pattern would otherwise take.
 @router.delete("/me/mfa/{factor_id}", response={204: None}, auth=[SessionAuth()])
 def remove_factor(request, factor_id: int):
+    mfa.require_recent(request)
     try:
         mfa.remove(request.auth, factor_id)
     except LookupError:
@@ -184,6 +200,12 @@ def remove_factor(request, factor_id: int):
 def _admin(request):
     if not access.is_org_admin(request.auth):
         raise Http404
+
+
+def _runs_the_install(user):
+    """Whether `user` has the MSSP admin role, also while the account is off: access.is_org_admin says no then, and what
+    is done to a sleeping admin account counts once it is turned back on."""
+    return OrgMembership.objects.filter(user=user, role="mssp_admin").exists()
 
 
 @router.get("/users", response=list[PersonOut])
@@ -204,14 +226,16 @@ def people(request):
 @router.post("/users/{username}/mfa/reset", response={204: None}, auth=[SessionAuth()])
 def reset_factors(request, username: str):
     """Clear a person's second factors and recovery codes and end their sessions; their next sign-in enrols a new
-    one. Not for your own account: another MSSP admin, or `deceptionfield mfa-reset` on the host, does that."""
+    one. Not for your own account: another MSSP admin, or `deceptionfield mfa-reset` on the host, does that. Needs a
+    second factor given in the last 15 minutes (403 `step_up_required`)."""
     _admin(request)
+    mfa.require_recent(request)
     user = get_user_model().objects.filter(username=username).first()
     if user is None:
         raise Http404
     if user.pk == request.auth.pk:
         raise HttpError(400, "Another MSSP admin resets your own second factor")
-    if access.is_org_admin(user):
+    if _runs_the_install(user):
         approvals.need(request.auth, "mfa-reset", user.get_username(), f"Clear the second factor of the MSSP admin {user.get_username()}")
     mfa.reset(request.auth, user)
     return Status(204, None)
@@ -220,7 +244,9 @@ def reset_factors(request, username: str):
 def _set_active(request, username, active):
     """Turn an account off or back on (API-661). Off, it cannot sign in, its sessions end and its API tokens stop
     working (every check reads `is_active`); its roles stay, so turning it back on restores them. Audited as
-    `user.deactivate` or `user.activate`; no change, no audit. Not your own account."""
+    `user.deactivate` or `user.activate`; no change, no audit. Not your own account. For an MSSP admin's account it needs
+    a second factor given in the last 15 minutes, and a second admin while that is on: one stolen session must not leave
+    nobody to stop it."""
     from .. import audit
     _admin(request)
     user = get_user_model().objects.filter(username=username).first()
@@ -228,8 +254,11 @@ def _set_active(request, username, active):
         raise Http404
     if user.pk == request.auth.pk:
         raise HttpError(400, "Another MSSP admin turns your own account off or on")
-    if active and not user.is_active and OrgMembership.objects.filter(user=user, role="mssp_admin").exists():
-        approvals.need(request.auth, "activate", user.get_username(), f"Turn the MSSP admin account {user.get_username()} back on")
+    if user.is_active != active and _runs_the_install(user):
+        mfa.require_recent(request)
+        name = user.get_username()
+        approvals.need(request.auth, "activate" if active else "deactivate", name,
+                       f"Turn the MSSP admin account {name} {'back on' if active else 'off'}")
     if user.is_active != active:
         user.is_active = active
         user.save(update_fields=["is_active"])

@@ -4,7 +4,7 @@ import { getPasskey, passkeysAvailable } from "../passkey";
 
 type Pending = { reason: string; resolve: (confirmed: boolean) => void };
 
-/** Asks for the second factor again when an install-settings change needs one (403 `step_up_required`), then
+/** Asks for the second factor again when a change needs a recent one (403 `step_up_required`), then
  * lets api/client.ts retry the change. Cancelling leaves the change refused with the manager's reason. */
 export function StepUp() {
   const [pending, setPending] = useState<Pending | null>(null);

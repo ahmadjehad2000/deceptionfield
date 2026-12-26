@@ -7,7 +7,7 @@ from ninja import Router, Schema, Status
 from ninja.utils import check_csrf
 from pydantic import Field
 
-from .. import invitations
+from .. import invitations, mfa
 from ..models import Invitation
 from .clients import _admin_client
 from .common import forbid, service_errors
@@ -46,7 +46,11 @@ class AcceptOut(Schema):
 
 @router.post("/clients/{slug}/invitations", response={201: InvitationOut})
 def create_invitation(request, slug: str, body: InvitationIn):
+    """A `client_admin` invitation makes an account that can invite others, so it needs a console session whose second
+    factor was given in the last 15 minutes (403 `step_up_required`, also for an API token)."""
     _admin_client(request.auth, slug)
+    if body.role == "client_admin":
+        mfa.require_recent(request)
     with service_errors():
         row, raw = invitations.create(request.auth, slug, body.role, days=body.expires_days)
     return Status(201, {"token": raw, "expires": row.expires})

@@ -4,11 +4,40 @@ import { useSession } from "../../session";
 import { Time } from "../../time";
 import { useLoad } from "../../useLoad";
 
+type Value = string | string[] | null;
 export type Approval = {
-  id: number; what: string; asked_by: string; asked: string; state: "waiting" | "approved" | "refused" | "used" | "expired";
+  id: number; what: string; changes?: { field: string; before: Value; after: Value }[]; asked_by: string; asked: string; state: "waiting" | "approved" | "refused" | "used" | "expired";
   decided_by: string; decided: string | null;
 };
 const STATE: Record<Approval["state"], string> = { waiting: "Waiting", approved: "Approved, not used yet", refused: "Refused", used: "Approved and done", expired: "Expired" };
+
+/** A value as it is now or would be. A list is shown whole, with what the other side does not have first and marked. */
+function Shown({ value, other, mark }: { value: Value; other: Value; mark: string }) {
+  if (value === null || value.length === 0) return <span className="muted">{value === null ? "Not set" : "Empty"}</span>;
+  if (typeof value === "string") return <>{value}</>;
+  const differs = (item: string) => !(Array.isArray(other) && other.includes(item));
+  return (
+    <ul>
+      {[...value.filter(differs), ...value.filter((item) => !differs(item))].map((item, n) => (
+        <li key={n}>{differs(item) ? <><strong>{item}</strong> ({mark})</> : item}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** What a request changes, before and after: the one who approves agrees to this, not to a title. */
+function Changes({ of }: { of: Approval }) {
+  return (
+    <>
+      {(of.changes ?? []).map((c) => (
+        <dl key={c.field} className="change" aria-label={c.field}>
+          <div><dt>{c.field} now</dt><dd><Shown value={c.before} other={c.after} mark="goes" /></dd></div>
+          <div><dt>After</dt><dd><Shown value={c.after} other={c.before} mark="new" /></dd></div>
+        </dl>
+      ))}
+    </>
+  );
+}
 
 /** Settings, Approvals: what one MSSP admin asked for and another has to agree to. */
 export function Approvals() {
@@ -41,6 +70,7 @@ export function Approvals() {
           {open.map((r) => (
             <li key={r.id} className="panel">
               <p><strong>{r.what}</strong></p>
+              <Changes of={r} />
               <p className="muted"><Time at={r.asked} />: {r.asked_by === me?.username ? <>you asked (request {r.id}). Another MSSP admin has to answer.</> : <>{r.asked_by} asked (request {r.id}). Talk to them before you agree: this is the check on a stolen account.</>}</p>
               <div className="actions">
                 {r.asked_by === me?.username

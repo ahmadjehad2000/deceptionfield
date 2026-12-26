@@ -16,7 +16,7 @@ How it goes:
 2. **Everyone else.** The first password sign-in leads to **Add a second factor** (`/login/enrol/`). Nothing else opens until it is done. Invited people do this at their first sign-in.
 3. **Later sign-ins.** After the password comes `/login/verify/`: a code from the app, a recovery code, or the passkey.
 4. **Single sign-on.** These accounts skip all of the above: the identity provider asks for its own second factor.
-5. **API and MCP tokens** are not affected. They are scoped credentials of their own; creating one needs a signed-in session, so it needs the second factor too.
+5. **API and MCP tokens** are not affected. They are scoped credentials of their own; creating one needs a signed-in session with a [recent second factor](#what-needs-a-recent-second-factor). That holds for a feed token too.
 
 Ten wrong codes in a row lock the account's second step for 15 minutes. A right password does not lift the lock. The lockout is audited (`mfa.lockout`).
 
@@ -32,18 +32,25 @@ Both are audited (`user.password`). Wrong current passwords count toward the loc
 
 ## Managing factors
 
-- **Your settings, Security** (from your username at the top right of the console) lists your factors. From there you can add an authenticator app or a passkey, remove one, and make new recovery codes. You cannot remove your last factor.
+- **Your settings, Security** (from your username at the top right of the console) lists your factors. From there you can add an authenticator app or a passkey, remove one, and make new recovery codes. Each of these asks for your second factor when you gave it more than 15 minutes ago: a session somebody else got hold of must not give itself one. Only the first factor of an account that has none needs no other. You cannot remove your last factor.
 - **Your settings, Devices** lists where you are signed in and signs out one or all the others (audited as `user.session.end`). For this each sign-in keeps the browser's name for itself and its address until it ends, or 30 days after its last use. Only you see them.
 - **Settings, Sign-in** lists everyone with access, with how many factors each has. An MSSP admin can **Reset second factor** for a lost phone or key. This removes that person's factors and recovery codes and signs them out everywhere; their next sign-in sets a new factor. An admin cannot reset their own.
 - **On the host**, `docker compose run --rm manager --config /config/manager.toml mfa-reset USERNAME` (or `deceptionfield --config manager.toml mfa-reset USERNAME` outside Docker) does the same, for the last administrator.
 
 Every change is audited: `mfa.add`, `mfa.remove`, `mfa.recovery-codes`, `mfa.recovery-used`, `mfa.reset`, `mfa.step-up`.
 
-## Changing install settings
+## What needs a recent second factor
 
-Install settings hold the install's secrets and decide where its data goes. A change to them (Settings: saving or resetting a key or a section) needs a console session whose second factor was given in the last 15 minutes. Past that, the console asks for a code or a passkey once and then saves. Wrong codes count toward the same lockout as at sign-in.
+A session can be stolen after its second factor was given. So whatever gives lasting access, or decides where data goes, needs a console session whose second factor was given in the last 15 minutes:
 
-- An API token can read the settings but never change them (403 `step_up_required`).
+- a change to the install settings (Settings: saving or resetting a key or a section), and answering another admin's [request](approvals.md);
+- adding or removing a second factor, making new recovery codes, resetting somebody else's factors, and changing your password;
+- making an API token or a feed token, and inviting a **client admin** (a client viewer can be invited without, also by a script);
+- turning an MSSP admin's account off or on.
+
+Past the 15 minutes, the console asks for a code or a passkey once and then saves. Wrong codes count toward the same lockout as at sign-in.
+
+- An API token can do none of these (403 `step_up_required`). It can read the settings.
 - A single sign-on session past 15 minutes is asked to sign in again: the identity provider asks for its own factor.
 - Over the API, a session renews the 15 minutes with `POST /api/v1/me/mfa/step-up` and `{"code": "..."}`, or `POST /api/v1/me/mfa/step-up/options` and then `{"credential": ...}` for a passkey.
 

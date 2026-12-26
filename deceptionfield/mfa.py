@@ -23,7 +23,7 @@ from .models import MfaDevice, MfaState, Organization, RecoveryCode
 
 SESSION_KEY = "mfa"  # How this session gave its second factor: totp, passkey, recovery, sso or setup.
 VERIFIED_AT = "mfa_at"  # When (epoch seconds) this session last gave its second factor: at sign-in or a step-up.
-STEP_UP = 900  # Install settings change only within 15 minutes of a second factor (settings writes, api/settings.py).
+STEP_UP = 900  # What gives lasting access or decides where data goes needs a second factor this recent (require_recent).
 PENDING_TOTP = "mfa_totp"  # An authenticator app secret being enrolled, until its first code confirms it.
 CHALLENGE = "mfa_challenge"  # A passkey ceremony's challenge: {"value", "purpose", "at"}.
 STEP = 30

@@ -10,7 +10,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import Field
 
-from .. import access, audit, feeds
+from .. import access, audit, feeds, mfa
 from ..models import ApiToken, Blocklist, Client
 from .auth import issue_token
 
@@ -143,8 +143,10 @@ def list_tokens(request):
 
 @router.post("/feeds/settings/tokens", response={201: IssuedOut})
 def create_token(request, body: TokenIn):
-    """A token that reads the exports and nothing else; shown once."""
+    """A token that reads the exports and nothing else; shown once. It works without a second factor, so making one needs
+    a console session whose own was given in the last 15 minutes (403 `step_up_required`, also for an API token)."""
     _admin(request)
+    mfa.require_recent(request)
     expires = timezone.now() + timedelta(days=body.days) if body.days else None
     row, raw = issue_token(request.auth, body.name, expires, scope="feeds")
     return Status(201, {**_token(row), "token": raw})

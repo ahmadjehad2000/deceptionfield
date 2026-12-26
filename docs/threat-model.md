@@ -32,8 +32,8 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - Every decoy parser reads at most a fixed number of bytes per round and rounds per connection, with deadlines (`protoReadMax`, `protoRounds`; research capture extends them). Each parser has a Go fuzz target that CI runs.
 - Decoys never execute input. The fake shell answers from tables; "downloads" are recorded, then fetched (if you turned fetching on) by a separate worker through Tor, never on the agent.
 - The agent uses only Go's standard library (CI fails on any `golang.org/x` import), runs no interpreter, and sends only what the contract allows: the manager validates every event (`contracts.py`, `extra="forbid"`, size caps) and refuses the rest.
-- An agent's credential can post events only for its own sensor and site. A compromised agent can lie about its own decoys (fake hits, noise); it cannot read the manager, other clients or other sensors' data.
-- The network decoys run in a process with no user, capability or file of the host ([The decoys' own process](agent.md#the-decoys-own-process)). A flaw in one gives that process: it can invent hits on its own decoys and listen in on them, and reach the network from the host as any program there can. What it does not give is root, the agent's credential or a file.
+- An agent's credential can post events only for its own sensor and site. A compromised agent can lie about its own decoys (fake hits, noise); it cannot read the manager, other clients or other sensors' data, nor fill the manager's database with files it never finishes ([limits](research.md#files-written-to-the-smb-decoy)), nor hold an update for other clients.
+- The network decoys run in a process with no user, capability or file of the host ([The decoys' own process](agent.md#the-decoys-own-process)). A flaw in one gives that process: it can invent hits on its own decoys and listen in on them, and reach the network from the host as any program there can. It can add at most 1,024 small key files to the agent's folder. What it does not give is root, the agent's credential or a file.
 - A flaw in the kernel, in the watch for name poisoning or in the packet capture's filter is not held by that.
 - Personas and timing jitter make decoys harder to fingerprint ([Fingerprint resistance](fingerprinting.md)); they do not make it impossible. Assume a careful intruder can tell, eventually.
 
@@ -50,10 +50,10 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - Client portal roles are read-only for MSSP data; client admins manage only their own client.
 - Cross-client views (Sources across clients, Campaigns, feeds) are for MSSP roles only, and feeds never name clients.
 - Revealing a captured password, downloading a payload or a capture are MSSP-admin only and audited one by one.
-- Every change of settings, roles, destinations, tokens and incidents is in the audit log.
-- An API token works without a second factor, so making one needs a second factor given in the last 15 minutes: a session somebody else got hold of is not enough to make lasting access.
+- Every change of settings, roles, destinations, tokens, deployments and incidents is in the audit log. A test walks every writing route of the API and fails for one that leaves no entry.
+- What gives lasting access needs a second factor given in the last 15 minutes: API and feed tokens, further second factors and recovery codes, invitations of client admins, and turning an MSSP admin off. A session somebody else got hold of is [not enough](sign-in.md#what-needs-a-recent-second-factor).
 
-- One MSSP admin account alone cannot show captured passwords, change where updates come from or push one to everybody, once [a second admin approves](approvals.md) is on. It is off by default, because it needs two.
+- One MSSP admin account alone cannot show captured passwords, change where updates come from, where the manager is reached or push an update to everybody, nor turn another admin off, once [a second admin approves](approvals.md) is on. The other one reads what is there now and what it would be. It is off by default, because it needs two.
 - The console can be limited to [your own addresses](reachability.md#only-your-own-addresses).
 
 **Agents that connect to other machines.**
@@ -71,7 +71,7 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - Backups hold `manager.key` and are therefore as sensitive as the whole install: they are mode 0600. [Encrypt them](backups.md#encrypt-them) to a key that is not on the host.
 
 **Supply chain (6).**
-- Release images and files are signed with keyless cosign by the release workflow, with an SBOM attestation and build provenance; `install.sh` refuses an image whose signature does not verify.
+- Release images and files are signed with keyless cosign by the release workflow, with an SBOM attestation and build provenance. Where cosign is installed, `install.sh` checks the image and installs nothing if the check fails. Without cosign it says `NOT VERIFIED` and goes on; `DF_VERIFY=1` makes it stop instead ([Verify](install.md#verify-a-release)).
 - CI runs govulncheck on the five agent binaries, gosec, pip-audit, npm audit, Trivy on the tree's configuration, and fuzzes every decoy parser; the release refuses an image with a fixable critical vulnerability (Trivy). OpenSSF Scorecard runs weekly.
 - The agents' checksums are signed offline, with a key no workflow has. Whoever takes over the repository or its workflows can publish a release, but no agent installs it. An image is not protected by that key: its signature is the workflow's.
 - Actions are pinned by commit; Python and npm dependencies by lock file.

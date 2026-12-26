@@ -11,7 +11,7 @@ Every export is built from the same sources: network addresses of incidents at o
 
 ## Tokens
 
-An MSSP admin issues a **feed token** in Settings → Threat intel → Feed tokens. It is shown once. A feed token reads the exports and nothing else: every other route answers 401, and the MCP endpoint refuses it. A personal token or a session of an MSSP admin or analyst reads the exports too, for a quick look.
+An MSSP admin issues a **feed token** in Settings → Threat intel → Feed tokens. It is shown once, and making one asks for your second factor when you gave it more than 15 minutes ago; a script cannot make one. A feed token reads the exports and nothing else: every other route answers 401, and the MCP endpoint refuses it. A personal token or a session of an MSSP admin or analyst reads the exports too, for a quick look.
 
 Send it as `Authorization: Bearer dft_...`. A firewall that can only do HTTP Basic sends it as the **password**, with any user name; only a feed token is accepted that way.
 

@@ -60,9 +60,17 @@ class RolloutOut(Schema):
     done: int
 
 
+class ApprovalChange(Schema):
+    """One thing a request changes: a text, a whole list, or null for none. A secret is only "set" or "changed"."""
+    field: str
+    before: str | list[str] | None
+    after: str | list[str] | None
+
+
 class ApprovalOut(Schema):
     id: int
     what: str
+    changes: list[ApprovalChange]
     asked_by: str
     asked: datetime
     state: str  # waiting, approved, refused, used or expired.
@@ -285,8 +293,9 @@ def put_key(request, key: str, body: KeyIn):
         raise Http404
     if key == "console.networks" and body.value:
         _keeps_you(request, body.value)
-    approvals.setting(request.auth, key, body.value)
     try:
+        if key in approvals.SETTINGS:  # Nobody is asked to agree to what cannot be saved.
+            approvals.setting(request.auth, key, config.checked(key, body.value))
         config.save(request.auth.get_username(), key, body.value)
     except ValueError as error:
         raise HttpError(422, str(error)) from error
@@ -314,8 +323,10 @@ def put_section(request, name: str, body: SectionIn):
     _change(request)
     if name not in config.SECTIONS:
         raise Http404
-    approvals.section(request.auth, name, body.value)
     try:
+        if name in approvals.SECTIONS:
+            config.checked_section(name, body.value, VALIDATE.get(name))
+        approvals.section(request.auth, name, body.value)
         stored = config.save_section(request.auth.get_username(), name, body.value, VALIDATE.get(name))
     except ValueError as error:
         raise HttpError(422, str(error)) from error

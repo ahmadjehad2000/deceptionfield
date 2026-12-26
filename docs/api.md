@@ -72,7 +72,7 @@ Paths are relative to `https://df.example.com`.
 | `POST /api/v1/me/tokens` | Session only, with a second factor under 15 minutes old (403 `step_up_required`). Body `{name, expires_days?}`. Returns `{id, token}` once |
 | `DELETE /api/v1/me/tokens/{token_id}` | Session only. Revokes your own token; repeating it is a no-op |
 | `GET /api/v1/me/mfa` | Your second factors (id, kind `totp` or `passkey`, name, created, last_used), recovery codes left, and how this session gave its factor (`sso` for single sign-on). See [Second factor](sign-in.md#second-factor) |
-| `POST /api/v1/me/mfa/app` | Session only. Begins an authenticator app: `{secret, uri, qr}` (an otpauth URI and its QR code as an SVG data URI), held in the session for 15 minutes |
+| `POST /api/v1/me/mfa/app` | Session only, with a second factor under 15 minutes old (403 `step_up_required`) unless you have none yet; so for the next five routes, and always for new recovery codes. Begins an authenticator app: `{secret, uri, qr}` (an otpauth URI and its QR code as an SVG data URI), held in the session for 15 minutes |
 | `POST /api/v1/me/mfa/app/confirm` | Session only. Body `{code, name?}`: the app's current code adds it. 400 when it does not match. Audited (`mfa.add`) |
 | `POST /api/v1/me/mfa/passkey/options` | Session only. The options for `navigator.credentials.create()` (base64url), for 5 minutes |
 | `POST /api/v1/me/mfa/passkey` | Session only. Body `{credential, name?}`: the browser's answer, verified (origin, relying party, challenge). Audited |
@@ -80,11 +80,11 @@ Paths are relative to `https://df.example.com`.
 | `POST /api/v1/me/mfa/recovery-codes` | Session only. Ten new recovery codes, returned once; the old ones stop working. Audited |
 | `POST /api/v1/me/password` | Session only, with a second factor under 15 minutes old (403 `step_up_required`). Body `{current, new}`. Changes your own password and ends your other sessions: 204. 400 with the reason for a wrong current password or one that will not do, 429 while the address is locked out. Audited (`user.password`) |
 | `POST /api/v1/me/mfa/step-up/options` | Session only. The options for `navigator.credentials.get()`, to confirm a step-up with a passkey |
-| `POST /api/v1/me/mfa/step-up` | Session only. Body `{code}` (an authenticator app or recovery code) or `{credential}` (a passkey's answer): install settings can change for the next 15 minutes; answers `{until}`. 400 for a wrong code (counted toward the lockout) or a single sign-on session. Audited (`mfa.step-up`). See [Changing install settings](sign-in.md#changing-install-settings) |
+| `POST /api/v1/me/mfa/step-up` | Session only. Body `{code}` (an authenticator app or recovery code) or `{credential}` (a passkey's answer): install settings can change for the next 15 minutes; answers `{until}`. 400 for a wrong code (counted toward the lockout) or a single sign-on session. Audited (`mfa.step-up`). See [What needs a recent second factor](sign-in.md#what-needs-a-recent-second-factor) |
 | `GET /api/v1/users` | MSSP admin (404 otherwise). Everyone with a role: username, organization role, clients, number of second factors and passkeys, last sign-in, active |
-| `POST /api/v1/users/{username}/mfa/reset` | MSSP admin, session only. Clears that person's factors and recovery codes and ends their sessions; their next sign-in enrols a new one. 400 for your own account. Audited (`mfa.reset`) |
-| `POST /api/v1/users/{username}/deactivate` | MSSP admin, session only. 204. Turns the account off: it cannot sign in, its sessions end and its API tokens stop working. Its roles stay. 400 for your own account. Audited (`user.deactivate`) when it changes anything |
-| `POST /api/v1/users/{username}/activate` | MSSP admin, session only. 204. Turns a deactivated account back on, with the roles it had. 400 for your own account. Audited (`user.activate`) when it changes anything |
+| `POST /api/v1/users/{username}/mfa/reset` | MSSP admin, session only. Clears that person's factors and recovery codes and ends their sessions; their next sign-in enrols a new one. Needs a recent second factor, and for an MSSP admin, active or not, a [second admin](approvals.md) while that is on. 400 for your own account. Audited (`mfa.reset`) |
+| `POST /api/v1/users/{username}/deactivate` | MSSP admin, session only. 204. Turns the account off: it cannot sign in, its sessions end and its API tokens stop working. Its roles stay. For an MSSP admin it needs a recent second factor, and a [second admin](approvals.md) while that is on. 400 for your own account. Audited (`user.deactivate`) when it changes anything |
+| `POST /api/v1/users/{username}/activate` | MSSP admin, session only. 204. Turns a deactivated account back on, with the roles it had; for an MSSP admin as above. 400 for your own account. Audited (`user.activate`) when it changes anything |
 
 ### First-run setup
 
@@ -207,7 +207,7 @@ People join a client by invitation. There is no route that adds an existing user
 
 | Route | Notes |
 |---|---|
-| `POST /api/v1/clients/{slug}/invitations` | Client admin or MSSP admin. Body `{role, expires_days?}`: role `client_admin` or `client_viewer`, 1 to 30 days (default 7). 201 `{token, expires}` |
+| `POST /api/v1/clients/{slug}/invitations` | Client admin or MSSP admin. Body `{role, expires_days?}`: role `client_admin` or `client_viewer`, 1 to 30 days (default 7). 201 `{token, expires}`. A `client_admin` needs a session with a recent second factor (403 `step_up_required`, always for a token) |
 | `GET /api/v1/clients/{slug}/invitations` | Client admin or MSSP admin. Each is `{id, role, expires, accepted, invited_by}`; the token is never returned. `accepted` is `null` while pending |
 | `DELETE /api/v1/clients/{slug}/invitations/{invitation_id}` | Client admin or MSSP admin. 204. Revokes a pending invitation; an accepted one is a 400 (remove the member instead). An id that is not this client's is a 404 |
 | `POST /api/v1/invitations/accept` | No authentication needed. Body `{token, username?, password?}`. 201 `{username}` |
@@ -396,7 +396,7 @@ Exports a firewall, MISP, Suricata or Prometheus pulls ([Feeds](feeds.md)). Each
 | `PUT /api/v1/feeds/settings/blocklists/{slug}` | MSSP admin. The same fields but the slug; audited `blocklist.update` |
 | `DELETE /api/v1/feeds/settings/blocklists/{slug}` | MSSP admin; 204; audited `blocklist.delete` |
 | `GET /api/v1/feeds/settings/tokens` | MSSP admin. The feed tokens, without their secrets |
-| `POST /api/v1/feeds/settings/tokens` | MSSP admin. `{name, days}`; 201 with the token once (`dft_...`), never shown again; audited `token.issue` |
+| `POST /api/v1/feeds/settings/tokens` | MSSP admin, from a session with a recent second factor (403 `step_up_required`, always for a token). `{name, days}`; 201 with the token once (`dft_...`), never shown again; audited `token.issue` |
 | `DELETE /api/v1/feeds/settings/tokens/{token_id}` | MSSP admin; 204; audited `token.revoke` |
 
 ### Destinations, routing and the delivery log
@@ -478,21 +478,21 @@ The sensor-level work that used to have its own pages, for people with a site ro
 | `GET /api/v1/operations/deployments` | The deployments (sensors) you can see, with site, generation and your role |
 | `GET /api/v1/operations/deployments/{name}` | The manifest as YAML (`source`), `generation`, your `role`, the `ops` it allows (operator: validate, plan, apply, reset, retire; engineer: validate, plan, apply for placement changes only; others: none), each listener as requested and as reported, `revisions`, `changes` and `can_commission` |
 | `POST /api/v1/operations/deployments/{name}/preview` | Body `{source, generation, simulation?, scenarios?, cases?}`. Validates and returns `{diff, ticket, analysis}`. `ticket` is set when your role may apply the change and is good only for you and that generation. `simulation` `compare-scenarios` (YAML `schema_version: 1`, 2–20 scenarios) or `test-exceptions` fills `analysis` and gives no ticket. 422 for an invalid manifest or a stale generation |
-| `POST /api/v1/operations/deployments/{name}/actions/{operation}` | Body `{generation, ticket?, revision?}`. `apply` (with the preview's ticket), `reset`, `retire`, or `rollback` to `revision`, as `ops` allow. Answers the deployment as the GET does; recorded as a change with who did it |
+| `POST /api/v1/operations/deployments/{name}/actions/{operation}` | Body `{generation, ticket?, revision?}`. `apply` (with the preview's ticket), `reset`, `retire`, or `rollback` to `revision`, as `ops` allow. Answers the deployment as the GET does; recorded as a change with who did it, and audited (`deployment.apply`, `.reset`, `.retire`, `.rollback`) |
 | `GET /api/v1/operations/deployments/{name}/checks` | Trip tests of the sensor: the restricted placements and destinations a new one can use (`choices`), whether the sensor can run one (`capable`), and the latest ten |
-| `POST /api/v1/operations/deployments/{name}/checks` | Operator. Body `{placement, destination}`. 201 `{id, path, tokenized, marker, expires}`: fetch `path?df_check=<marker>` from the client network within ten minutes. At most 20 pending per sensor |
+| `POST /api/v1/operations/deployments/{name}/checks` | Operator. Body `{placement, destination}`. 201 `{id, path, tokenized, marker, expires}`: fetch `path?df_check=<marker>` from the client network within ten minutes. At most 20 pending per sensor. Audited (`trip-test.issue`, never the marker) |
 | `GET /api/v1/operations/deployments/{name}/checks/{check_id}` | Follows one trip test: listener ready, observation committed, finding raised (or the exception it matched), record delivered, `expired` |
 | `POST /api/v1/operations/deployments/{name}/checks/{check_id}/search` | Operator. 202: the worker searches Elasticsearch for the trip test's event id. 422 until the record is acknowledged |
 | `GET /api/v1/operations/sensors/{name}/runtime` | The sensor's runtime settings as reported (effective, applied revision, reason) and as requested, their `revisions`, the field limits, and `editable` (operator, and the sensor reports runtime) |
 | `POST /api/v1/operations/sensors/{name}/runtime` | Operator. Body `{previous, op, profile?, revision?, ticket?}`: `set` a profile (interval 0.1–15 s, max_events 1–2000000, max_bytes 262144–4294967296, recovery_fresh_slots 0–50, preferred_collector below the sensor's collector count), `restore` a revision, `preview-group` the applied revision to the sensor's group (a ticket) and `apply-group` it. 409 when `previous` is not the latest revision |
-| `POST /api/v1/operations/enrollment` | Operator on `site`. Body `{site, name, group?}`. 201 `{name, token}`: a Docker sensor's bootstrap key, shown once |
+| `POST /api/v1/operations/enrollment` | Operator on `site`. Body `{site, name, group?}`. 201 `{name, token}`: a Docker sensor's bootstrap key, shown once. Audited (`sensor.enroll`) |
 | `GET /api/v1/operations/fleet` | Filter `q` (sensor or site name). Sensors with their listeners as last reported and, per destination, pending, rejected and the oldest waiting record |
 | `GET /api/v1/operations/fleet/{name}/{destination}` | Filters `cutoff` (ISO time, UTC by default; not in the future), `page`. One sensor's records to one destination, 30 a page with their replays, recovery timing since `cutoff` (`metrics`) and the last 15 one-minute samples (`history`); `operator` says whether you may replay |
-| `POST /api/v1/operations/fleet/{name}/{destination}/replay` | Operator. Body `{record}`: a rejected record's delivery id. 202; queued again and recorded with who asked |
+| `POST /api/v1/operations/fleet/{name}/{destination}/replay` | Operator. Body `{record}`: a rejected record's delivery id. 202; queued again and recorded with who asked; audited (`delivery.replay`) |
 | `GET /api/v1/operations/destinations` | Observation-record destinations of your sites: each one's latest revision, the approved profiles an operator can choose, and its last test |
-| `POST /api/v1/operations/destinations` | Operator. Body `{site, name, previous, op, profile?}`: `save` from an approved profile, `disable`, or `probe` (queue a test). 422 for a stale `previous` or a profile not offered to the site |
+| `POST /api/v1/operations/destinations` | Operator. Body `{site, name, previous, op, profile?}`: `save` from an approved profile, `disable`, or `probe` (queue a test). 422 for a stale `previous` or a profile not offered to the site. Audited (`destination.save`, `.disable`, `.probe`) |
 | `GET /api/v1/operations/findings/{finding_id}/intelligence` | Analyst or operator. A finding's assessment, its chronology and its STIX 2.1 handoff: the exact bundle, the site's TAXII collection and a ticket to approve it |
-| `POST /api/v1/operations/findings/{finding_id}/intelligence` | Analyst or operator. Body `{ticket}`. 201: the previewed bundle is queued to the TAXII collection; 422 when the ticket no longer matches the bundle |
+| `POST /api/v1/operations/findings/{finding_id}/intelligence` | Analyst or operator. Body `{ticket}`. 201: the previewed bundle is queued to the TAXII collection; 422 when the ticket no longer matches the bundle. Audited (`intelligence.approve`) |
 
 ### Reports
 

@@ -39,7 +39,7 @@ const isOpenCall = (method: string, path: string) => {
   return OPEN_CALLS.some((c) => c.method === method && c.path === bare);
 };
 
-// Install settings change only within 15 minutes of a second factor (403 `step_up_required`). The console shell
+// Install settings, second factors, tokens and admins change only within 15 minutes of a second factor (403 `step_up_required`). The console shell
 // registers a prompt here (components/StepUp.tsx); while it is open, every refused change waits on the same one.
 type StepUpPrompt = (reason: string) => Promise<boolean>;
 let stepUpPrompt: StepUpPrompt | null = null;
