@@ -101,7 +101,7 @@ A manager without internet can be given the country data and the blocklists by h
    ```sh
    mkdir enrich-data
    docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/enrich-data:/out" \
-     ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix enrich fetch /out
+     ghcr.io/ahmadjehad2000/deceptionfield:0.2.6 enrich fetch /out
    ```
 
    It downloads about 60 MB and lists what came. It needs no configuration and sends nothing of yours.

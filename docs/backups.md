@@ -63,7 +63,7 @@ Read what is new in the [changelog](../CHANGELOG.md). Then, with the release you
 
 ```sh
 cd ~/deceptionfield
-VERSION=0.2.5-hotfix
+VERSION=0.2.6
 docker compose run --rm backup now
 FROM=https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v$VERSION
 curl -fsSL -o install.sh "$FROM/install.sh"

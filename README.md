@@ -26,7 +26,7 @@
 **Try it with demo data.** You need Linux with Docker and curl:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh \
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6/install.sh \
   | DF_DEMO=1 sh
 ```
 
@@ -116,7 +116,7 @@ New versions go to a few machines first and stop if one of them puts it back. Yo
 The same command without the demo. If you tried the demo, [remove it](#will-it-get-in-the-way) first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.5-hotfix/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6/install.sh | sh
 ```
 
 1. **Open the address it prints** and enter the setup code. The wizard makes your account and connects a Slack or Teams channel.
@@ -125,7 +125,7 @@ curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.
 
 Rather read a script before you run it? [Download, verify, then run](docs/install.md#read-the-installer-first). [Install](docs/install.md) has every option: a public address with HTTPS, a Cloudflare tunnel, an SSH honeypot, and a mode that keeps no passwords.
 
-**Already running it?** [Upgrade](docs/backups.md#upgrade). Version 0.2.5 cannot announce 0.2.5-hotfix by itself, so read [what it asks of you](CHANGELOG.md#upgrading-from-025) first.
+**Already running it?** [Upgrade](docs/backups.md#upgrade). Read [what this version asks of you](CHANGELOG.md#upgrading-from-025-hotfix) first.
 
 ## Questions people ask first
 
@@ -239,4 +239,4 @@ New here: [Install](docs/install.md), [Protocol decoys](docs/protocol-decoys.md)
 - **Want to help?** [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the tests.
 - **Find it useful?** A star helps other defenders find it.
 
-[What is new](CHANGELOG.md#025-hotfix) · [Threat model](docs/threat-model.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0](LICENSE)
+[What is new](CHANGELOG.md#026) · [Threat model](docs/threat-model.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0](LICENSE)

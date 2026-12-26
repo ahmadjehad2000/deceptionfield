@@ -1,5 +1,69 @@
 # Changelog
 
+## 0.2.6
+
+A check of the whole product: more than 50 faults mended, 14 of them serious. The most serious first: attacks that left no trace or raised no alert, two ways for somebody with an account to get more rights than they have, and answers that gave a decoy away.
+
+### Attacks that were missed
+
+- **Nothing an intruder sends can keep their visit from being recorded.** After 17 file commands on the FTP or Redis decoy, or a very long terminal session, the manager refused the whole record, password included. Now what is too much is cut ([docs](docs/protocol-decoys.md#what-a-connection-leaves-behind)).
+- **Every password tried is an event**, on every decoy. Telnet, FTP, Redis, POP3, SMTP and the web decoys kept one for each connection, so a planted password tried first went unnoticed.
+- **Every download address is found**, in quotes, through `busybox`, inside `sh -c` or in a cron line written through Redis; and `-O a.sh` no longer sends the fetch worker to a website of that name.
+- **A threshold in a custom detection counts one client's hits.** An address that tried at three clients raised one alert, at one of them. It also looked at too few hits, so a slow attack stayed below it.
+- **A planted password always alerts as one**, critical: also on a protected web page, and when it comes from a source marked as expected.
+- **A password spray is seen** even after hundreds of tries with one name.
+- **Opening and encrypting a bait file is one incident with a name**, not two of which the critical one names nobody. Two accounts that read a cloud bait are two incidents, also where the log gives no address: the console and the notices then name the account instead of `0.0.0.0`.
+- **A client that is full no longer empties a quiet site** for a noisy one.
+- **The noise pack never holds news of a break-in** (`exposed-service-scanning`, off by default).
+- SQL sent as most programs send it is recorded and answered; so are web requests of any size, all SNMP and SIP guesses, and the folders a Docker container asks for, in both forms.
+
+### Alerts that came late
+
+- **Signing in under attack is 16 times faster to record** with 250,000 hits stored (100 sign-ins: 8.9 s before, 0.55 s now). Agents gave up after 4 seconds and sent the same batch again.
+- **One destination that does not answer holds up no other.** Health notices wait in the queue like every notice.
+- **One failing job no longer ends the delivery worker**, a detection pass no longer keeps a site waiting, and Microsoft Sentinel is tried again when its sign-in service has trouble.
+- **An expected source is expected at canary links too.**
+
+### Security
+
+- **Bait in users' profiles is written inside their home folder only.** Where it was switched on (`DF_AGENT_PROFILES=1`, `--unconfined`, macOS), a local user could use a link to make the agent create a file elsewhere that then belonged to them, and so become root. The normal Linux service was not affected ([docs](docs/breadcrumbs.md)).
+- **A copied session gives itself nothing lasting.** New recovery codes, another factor, a feed token and an invitation of a client admin need a second factor given in the last 15 minutes ([docs](docs/sign-in.md)).
+- **The second admin sees what they approve**: before and after, whole lists, a certificate's fingerprint. The public address, the host names, trusted proxies and turning an MSSP admin off need one too ([docs](docs/approvals.md)).
+- **A good update is tried again** after a day, or at once with **Update everyone now**, and one client's machines hold it for nobody else.
+- Everything that changes a sensor, its plan or a site's destination is in the audit log; unfinished uploads are limited for each sensor; more file types that run something are refused as bait.
+
+### Decoys that gave themselves away
+
+- **Real build numbers.** Kubernetes, MongoDB and Elasticsearch decoys named builds that do not exist, the same everywhere. They now say what the makers' own programs say.
+- **HTTP's own date format** in the Docker, printer, router and AI decoys. One search found every installation.
+- **Every decoy has contents of its own**: containers, databases, keys, mails, processes. They were the same everywhere.
+- **The Linux behind Telnet answers like one**: pipes, `grep`, `awk`, variables, files that stay, about 150 commands, and notes, scripts and a history that differ on every decoy ([docs](docs/research.md#the-fake-shell-telnet)).
+- **A Windows server answers as Windows** on every port of its own, and names its own version over LDAP.
+
+### Console
+
+- **Lists, certificates and single sign-on can be typed in Settings**, not only pasted: a comma used to vanish as it was typed. A certificate is checked before it is saved, and saving one setting no longer throws away what was typed in another.
+- **Apply to agents**: a changed decoy plan reaches the machines that already run, with a preview for each of what is added, changed and taken away. The console used to point to a button that did not exist ([docs](docs/agent.md)).
+- **Close many incidents at once**: some, or all that match the filters, with one reason and one note ([docs](docs/console.md#incidents)). Chat and email get one message for it, not one for each.
+- **An incident with thousands of hits opens at once** (5,000 findings: 0.04 s, was 0.64 s) and closes in 0.1 s (was about 9 s).
+- **The incident list keeps its filters and its place**, can show one client, and says when there is something new.
+- **Backups that are readable although a certificate is set** are reported by the install health, and the upgrade steps take the release's deploy files. Without them, encryption stayed without effect.
+- Whoever can approve a request sees that one waits; a cloud connector in `manager.toml` that hides those of the console is named; a page that fails says so and offers a way back; the numbers of a busy source are complete.
+- **API**: an incident's `timeline` holds its first 200 findings (`timeline_next` and `GET /incidents/{id}/findings` have the rest), and `GET /operations/placements` answers 30 a page.
+
+### Upgrading from 0.2.5-hotfix
+
+1. The console announces this release. Back up: `docker compose run --rm backup now`.
+2. Take the files of this release's `deploy/` as [Upgrade](docs/backups.md#upgrade) says, set `DF_VERSION=0.2.6`, pull, `migrate` (0065 and 0066) and start with `docker compose up -d --force-recreate`. The first migration builds an index over the stored hits: seconds for hundreds of thousands.
+3. **Decoys answer differently, once.** What they hold is new, and so are the build numbers of three of them. Names, versions, keys and certificates stay.
+4. **More hits**: each password tried is one. A site that is nearly full forgets old hits sooner; look at its limit.
+5. **Scripts that make feed tokens or invite client admins with an API token** are refused now (403 `step_up_required`): do it signed in. Other invitations work as before.
+6. **With a second admin switched on**, turning an MSSP admin off needs them too. For an account in the wrong hands, use `deceptionfield passwd` and `deceptionfield mfa-reset` on the host.
+7. **Users who link their dotfiles to a place outside their home folder** get no bait there; the agent says so.
+8. Agents update themselves, a few first and the others a day later.
+
+**Rolling back** to 0.2.5-hotfix: put its deploy files back, set `DF_VERSION=0.2.5-hotfix` and run `docker compose up -d`. It runs on the newer database, and agents can stay on 0.2.6.
+
 ## 0.2.5-hotfix
 
 Closes the ways in which a manager, an admin account or a backup in the wrong hands could reach your machines, and mends four things in 0.2.5. Decoys stay as they are.
