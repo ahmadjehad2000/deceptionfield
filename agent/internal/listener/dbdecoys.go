@@ -1,9 +1,12 @@
 package listener
 
 import (
+	"crypto/rand"
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -90,7 +93,10 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 		{"session_authorization", params["user"]}, {"standard_conforming_strings", "on"}, {"TimeZone", "Etc/UTC"}} {
 		out = append(out, pgMessage('S', []byte(kv[0]+"\x00"+kv[1]+"\x00"))...)
 	}
-	out = append(out, pgMessage('K', []byte{0, 0, 0x30, 0x39, 0x5a, 0x1f, 0x7c, 0x02})...)
+	key := make([]byte, 4)
+	rand.Read(key)
+	backend := cv.persona().PIDs[1] + 1200 + int(time.Now().Unix()/7%20000) + int(key[0]%7)
+	out = append(out, pgMessage('K', append(binary.BigEndian.AppendUint32(nil, uint32(backend)), key...))...)
 	out = append(out, pgMessage('Z', []byte("I"))...)
 	if cv.write(out) != nil {
 		return finish()
@@ -278,6 +284,8 @@ func serveMongoDB(cv *conv, h hit) *wire.Detail {
 		d.Credential, d.Session = cred, s.wire()
 		return d
 	}
+	last := uint32(cv.persona().Seed>>40) + uint32(time.Now().Unix()/11) // Its own count of messages, shared by all.
+	answered := func() uint32 { last++; return last }
 	for cv.round() == nil {
 		head, err := cv.read(16)
 		if err != nil {
@@ -330,14 +338,14 @@ func serveMongoDB(cv *conv, h hit) *wire.Detail {
 		var out []byte
 		if op == opQuery {
 			out = binary.LittleEndian.AppendUint32(nil, uint32(16+20+len(reply)))
-			out = binary.LittleEndian.AppendUint32(out, 0x5f3a)
+			out = binary.LittleEndian.AppendUint32(out, answered())
 			out = append(out, requestID...)
 			out = binary.LittleEndian.AppendUint32(out, opReply)
 			out = append(out, make([]byte, 16)...) // flags, cursor id, starting from
 			out = binary.LittleEndian.AppendUint32(out, 1)
 		} else {
 			out = binary.LittleEndian.AppendUint32(nil, uint32(16+5+len(reply)))
-			out = binary.LittleEndian.AppendUint32(out, 0x5f3a)
+			out = binary.LittleEndian.AppendUint32(out, answered())
 			out = append(out, requestID...)
 			out = binary.LittleEndian.AppendUint32(out, opMsg)
 			out = append(out, 0, 0, 0, 0, 0)
@@ -397,21 +405,37 @@ func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credenti
 	coll := strings.ToLower(target)
 	switch low {
 	case "listdatabases":
-		return bsonDoc(bsonArray("databases",
-			bsonDoc(bsonString("name", "admin"), bsonDouble("sizeOnDisk", 40960), bsonBool("empty", false)),
-			bsonDoc(bsonString("name", "crm"), bsonDouble("sizeOnDisk", 2.31e8), bsonBool("empty", false)),
-			bsonDoc(bsonString("name", "billing"), bsonDouble("sizeOnDisk", 8.7e7), bsonBool("empty", false))),
-			bsonDouble("totalSize", 3.18e8), bsonDouble("ok", 1))
+		d := cv.persona().stream("mongodb")
+		one, two := 4096*(200+d.n(90000)), 4096*(20+d.n(9000))
+		row := func(name string, size int) []byte {
+			return bsonDoc(bsonString("name", name), bsonInt64("sizeOnDisk", int64(size)), bsonBool("empty", false))
+		}
+		return bsonDoc(bsonArray("databases", row("admin", 40960), row("config", 4096*(12+d.n(20))), row(cv.persona().DBs[0], one),
+			row("local", 4096*(20+d.n(40))), row(cv.persona().DBs[1], two)), bsonInt64("totalSize", int64(one+two+300000)), bsonDouble("ok", 1))
 	case "listcollections":
-		return mongoCursor(db+".$cmd.listCollections",
-			bsonDoc(bsonString("name", "customers"), bsonString("type", "collection")),
-			bsonDoc(bsonString("name", "invoices"), bsonString("type", "collection")))
-	case "find", "aggregate", "count", "getmore":
+		var rows [][]byte
+		for _, name := range mongoCollections(cv.persona(), db) {
+			rows = append(rows, bsonDoc(bsonString("name", name), bsonString("type", "collection")))
+		}
+		return mongoCursor(db+".$cmd.listCollections", rows...)
+	case "count":
 		if s.exploit == "" {
 			s.exploit = "mongodb-data-dump"
 		}
-		return mongoCursor(db+"."+target, bsonDoc(bsonString("_id", "64f1c2a9be0d1e2f3a4b5c6d"),
-			bsonString("name", "R. Khoury"), bsonString("email", "r.khoury@example.com")))
+		return bsonDoc(bsonInt32("n", int32(900+cv.persona().stream("mongodb/"+target).n(90000))), bsonDouble("ok", 1))
+	case "find", "aggregate", "getmore":
+		if s.exploit == "" {
+			s.exploit = "mongodb-data-dump"
+		}
+		var rows [][]byte
+		for i := range 5 {
+			first, last, mail := cv.persona().person(fmt.Sprint("mongodb/", target, i))
+			id, _ := hex.DecodeString(cv.persona().stream(fmt.Sprint("mongodb-id/", target, i)).hex(12))
+			binary.BigEndian.PutUint32(id, uint32(cv.persona().Pulled.Unix()-int64(i)*86400))
+			rows = append(rows, bsonDoc(bsonElement(0x07, "_id", id), bsonString("name", first+" "+last), bsonString("email", mail),
+				bsonDate("created", cv.persona().Pulled.AddDate(0, 0, -i))))
+		}
+		return mongoCursor(db+"."+target, rows...)
 	case "dropdatabase", "drop", "delete":
 		s.exploit = "mongodb-ransom"
 		return bsonDoc(bsonInt32("n", 1), bsonDouble("ok", 1))
@@ -423,6 +447,15 @@ func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credenti
 		return bsonDoc(bsonInt32("n", 1), bsonDouble("ok", 1))
 	}
 	return bsonDoc(bsonDouble("ok", 1))
+}
+
+// mongoCollections are what a database of p holds.
+func mongoCollections(p *Persona, db string) []string {
+	d := p.stream("mongodb/" + db)
+	out := d.some(3+d.n(4), []string{"users", "customers", "invoices", "orders", "sessions", "products", "events", "logs", "payments", "tickets", "devices",
+		"audit", "messages", "files", "settings", "tokens", "shipments"})
+	sort.Strings(out)
+	return out
 }
 
 func mongoError(code int32, codeName, msg string) []byte {

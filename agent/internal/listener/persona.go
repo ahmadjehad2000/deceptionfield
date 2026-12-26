@@ -285,7 +285,7 @@ func newPersonaOf(seed uint64, domain, os string, now time.Time) *Persona {
 	p.ESCluster, p.ESUUID = d.pick(esClusters), d.hex(16)
 	p.DockerID = strings.ToUpper(d.hex(36))
 	p.DockerName = p.Linux
-	p.KubeCommit, p.MongoGit = versionHash("kubernetes", p.Kube), versionHash("mongodb", p.Mongo)
+	p.KubeCommit, p.MongoGit = kubeBuilds[p.Kube].commit, mongoBuilds[p.Mongo]
 
 	p.CPU, p.WinBuild, p.MSSQL = d.pick(cpus), winBuilds[d.n(len(winBuilds))], sqlBuilds[d.n(len(sqlBuilds))]
 	model := printers[d.n(len(printers))]
@@ -444,20 +444,14 @@ func greetWait() {
 	time.Sleep(low + time.Duration(binary.BigEndian.Uint64(b[:])%uint64(high-low+1)))
 }
 
-// versionHash is the commit a release was built from. A real release has one
-// commit, the same everywhere, so it is drawn from the product and version,
-// not the persona.
-func versionHash(product, version string) string {
-	sum := sha256.Sum256([]byte("deceptionfield.release:" + product + "/" + version))
-	return hex.EncodeToString(sum[:20])
-}
-
-// releaseDate is a build date for a release: fixed per version, as a real
-// release's is.
-func releaseDate(version string) string {
-	sum := sha256.Sum256([]byte("deceptionfield.date:" + version))
-	at := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC).Add(time.Duration(binary.BigEndian.Uint32(sum[:4])%(300*86400)) * time.Second)
-	return at.Format("2006-01-02T15:04:05") + fmt.Sprintf(".%09dZ", binary.BigEndian.Uint32(sum[4:8])%1000000000)
+// mongoBuilds are the commits of the MongoDB releases a persona may claim, from
+// MongoDB's own list (downloads.mongodb.org/full.json). Never put an invented
+// one here: anybody can look them up.
+var mongoBuilds = map[string]string{
+	"6.0.12": "21e6e8e11a45dfbdb7ca6cf95fa8c5f859e2b118",
+	"6.0.16": "1bbe71e91a41b097b19d036dee47b861b3f27181",
+	"7.0.12": "b6513ce0781db6818e24619e8a461eae90bc94fc",
+	"7.0.14": "ce59cfc6a3c5e5c067dca0d30697edd68d4f5188",
 }
 
 // dockerID is a Docker daemon id: twelve groups of four base-32 characters.

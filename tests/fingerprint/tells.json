@@ -31,7 +31,20 @@
     {"text": "|20241201120000|", "source": "the HL7 decoy's fixed clock (reported from the field)"},
     {"text": "5.15.0-91-generic", "source": "the Docker decoy's fixed kernel, which its own /info contradicted"},
     {"text": "Xk3pQ9", "source": "the Elasticsearch decoy's fixed index uuid"},
-    {"text": "j.haddad@example.com", "source": "the Elasticsearch decoy's fixed search result"}
+    {"text": "j.haddad@example.com", "source": "the Elasticsearch decoy's fixed search result"},
+    {"text": "e90e34656806d0c2", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "f1d2c3b4a5968778", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "64f1c2a9be0d1e2f3a4b5c6d", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "R. Khoury", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "session:9f1c", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "it-helpdesk@corp.local", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "000000015a3c1e2f", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "/ci-runner", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "5ea9891b34e043ca", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "efd778ec8b26ed38", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "812345678", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "rotate keys before audit", "source": "what every 0.2.5-hotfix decoy answered"},
+    {"text": "systemctl status nginx\r\nmysql -u app -p", "source": "what every 0.2.5-hotfix decoy answered"}
   ],
   "constants": {
     "about": "Tokens of 10 or more characters that the fingerprint suite allows in every persona's answer (WIRE-031): protocol keywords, field and header names, and values every real install sends alike. Any other long token alike under all personas fails the suite.",
@@ -55,7 +68,7 @@
       ]
     },
     "redis": {
-      "reason": "INFO section and field names, and fields of a standalone primary on its default port",
+      "reason": "INFO section and field names, and fields of a standalone primary on its default port; names and package defaults of CONFIG GET",
       "tokens": [
         "Persistence",
         "Replication",
@@ -63,7 +76,12 @@
         "connected_slaves:0",
         "redis_mode:standalone",
         "role:master",
-        "tcp_port:6379"
+        "tcp_port:6379",
+        "appendonly",
+        "dbfilename",
+        "protected-mode",
+        "requirepass",
+        "var/lib/redis"
       ]
     },
     "kube-api": {
@@ -114,7 +132,7 @@
       ]
     },
     "mongodb": {
-      "reason": "field names of every MongoDB hello reply",
+      "reason": "field names of every MongoDB hello reply; field names of listDatabases and of a cursor",
       "tokens": [
         "connectionId",
         "isWritablePrimary",
@@ -123,11 +141,13 @@
         "maxMessageSizeBytes",
         "maxWireVersion",
         "maxWriteBatchSize",
-        "minWireVersion"
+        "minWireVersion",
+        "sizeOnDisk",
+        "firstBatch"
       ]
     },
     "docker-api": {
-      "reason": "Docker Engine API header, field and component names",
+      "reason": "Docker Engine API header, field and component names; field names of containers and images; the start script official images share",
       "tokens": [
         "ApiVersion",
         "Components",
@@ -142,7 +162,13 @@
         "Docker-Experimental:",
         "KernelVersion",
         "OperatingSystem",
-        "ServerVersion"
+        "ServerVersion",
+        "HostConfig",
+        "NetworkMode",
+        "PrivatePort",
+        "PublicPort",
+        "SharedSize",
+        "docker-entrypoint.sh"
       ]
     },
     "memcached": {
@@ -236,6 +262,21 @@
         "openssh.com",
         "rsa-sha2-256",
         "ssh-ed25519"
+      ]
+    },
+    "telnet": {
+      "reason": "file names every Linux server has, and the columns of free",
+      "tokens": [
+        "bash_history",
+        "buff/cache",
+        "var/www/html/.env"
+      ]
+    },
+    "pop3": {
+      "reason": "header names of every delivered mail",
+      "tokens": [
+        "Message-Id:",
+        "Return-Path:"
       ]
     }
   }

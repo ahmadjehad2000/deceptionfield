@@ -468,7 +468,7 @@ func TestSMTPAuthAndRelay(t *testing.T) {
 func TestPOP3(t *testing.T) {
 	addr, rec := protoEngine(t, "pop3", "research")
 	got := exchange(t, addr, "USER finance\r\nPASS Winter2026\r\nSTAT\r\nRETR 1\r\nQUIT\r\n")
-	if !strings.Contains(got, "+OK Logged in.") || !strings.Contains(got, "VPN certificate renewal") {
+	if !strings.Contains(got, "+OK Logged in.") || !strings.Contains(got, "\r\nSubject: ") || !strings.Contains(got, "Message-Id: <") {
 		t.Fatalf("%q", got)
 	}
 	ev := rec.next(t)

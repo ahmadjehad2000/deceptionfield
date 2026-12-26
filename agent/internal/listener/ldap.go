@@ -59,7 +59,11 @@ func rootDSE(id []byte, domain, host string) []byte {
 	return append(der(0x30, der(0x02, id), entry), ldapResult(id, 0x65, ldapSuccess, "", "")...)
 }
 
-const ldapNeedsBind = "000004DC: LdapErr: DSID-0C090A5C, comment: In order to perform this operation a successful bind must be completed on the connection., data 0, v4563"
+// ldapSays is a directory server's complaint. It ends in the build of its
+// Windows, in hexadecimal.
+func ldapSays(text string, p *Persona) string { return fmt.Sprintf("%s, v%x", text, p.WinBuild) }
+
+const ldapNeedsBind = "000004DC: LdapErr: DSID-0C090A5C, comment: In order to perform this operation a successful bind must be completed on the connection., data 0"
 
 func serveLDAP(cv *conv, h hit) *wire.Detail {
 	domain, host := names(h.p.listener.Banner, cv.persona())
@@ -106,7 +110,7 @@ func serveLDAP(cv *conv, h hit) *wire.Detail {
 				f["mechanism"] = "simple"
 				cred = protoCredential("ldap-simple", name, auth.value)
 				cv.write(ldapResult(id, 0x61, ldapInvalidCredentials, "",
-					"80090308: LdapErr: DSID-0C09041C, comment: AcceptSecurityContext error, data 52e, v4563"))
+					ldapSays("80090308: LdapErr: DSID-0C09041C, comment: AcceptSecurityContext error, data 52e", cv.persona())))
 				return finish()
 			case 0xa3: // SASL
 				sasl, _ := children(auth.value)
@@ -122,7 +126,7 @@ func serveLDAP(cv *conv, h hit) *wire.Detail {
 				if got != nil {
 					cred, tool = got, fp
 					cred.Method = "sasl"
-					cv.write(ldapResult(id, 0x61, ldapInvalidCredentials, "", "8009030C: LdapErr: DSID-0C0906B5, comment: AcceptSecurityContext error, data 52e, v4563"))
+					cv.write(ldapResult(id, 0x61, ldapInvalidCredentials, "", ldapSays("8009030C: LdapErr: DSID-0C0906B5, comment: AcceptSecurityContext error, data 52e", cv.persona())))
 					return finish()
 				}
 				if reply == nil {
@@ -171,7 +175,7 @@ func serveLDAP(cv *conv, h hit) *wire.Detail {
 				}
 				continue
 			}
-			if cv.write(ldapResult(id, 0x65, ldapOperationsError, "", ldapNeedsBind)) != nil {
+			if cv.write(ldapResult(id, 0x65, ldapOperationsError, "", ldapSays(ldapNeedsBind, cv.persona()))) != nil {
 				return finish()
 			}
 		case 0x42: // UnbindRequest

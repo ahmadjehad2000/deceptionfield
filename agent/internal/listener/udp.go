@@ -214,6 +214,9 @@ func (e *Engine) packets(s *server, proto protocol) {
 	each.Wait()
 }
 
+// ttlTo is the TTL of the server a datagram was sent to.
+func (s *server) ttlTo(e *Engine, local net.Addr) int { return e.whoAt(s.id, local).ttlFor(s.proto) }
+
 // tooMany says how many sign-ins of one sender were not kept one by one.
 func (e *Engine) tooMany(s *server, h hit, from *packetPeer, last *wire.Detail) {
 	select {
@@ -256,14 +259,14 @@ func (e *Engine) packetsOn(s *server, pc net.PacketConn, proto protocol) {
 				}
 			}()
 			p := s.plan.Load()
-			reply := func(b []byte) {
-				if answered {
-					writeFrom(pc, b, addr, dst, e.who().ttlFor(s.proto))
-				}
-			}
 			local := pc.LocalAddr()
 			if dst.to.IsValid() {
 				local = &net.UDPAddr{IP: dst.to.AsSlice()}
+			}
+			reply := func(b []byte) {
+				if answered {
+					writeFrom(pc, b, addr, dst, s.ttlTo(e, local))
+				}
 			}
 			d := proto.packet(data, addr, reply, e.whoAt(s.id, local))
 			if d == nil {

@@ -156,6 +156,7 @@ type server struct {
 	id    string // the listener's; it has a server for each address of listen_on
 	port  int
 	proto string
+	ttl   int // of what the socket sends
 	ln    net.Listener
 	pcs   []net.PacketConn // a packet (UDP) protocol decoy's sockets (packetSockets), instead of ln
 	plan  atomic.Pointer[plan]
@@ -264,6 +265,13 @@ func (e *Engine) Reconcile(m *wire.Manifest, revision int) map[string]wire.State
 	return states
 }
 
+// ttlAt is the TTL a listener's socket answers with: that of the server it is
+// at address, or, on a socket for every address, of the one it is everywhere.
+func (e *Engine) ttlAt(l wire.Listener, address string) int {
+	at, _ := netip.ParseAddr(address)
+	return e.names.of(l.ID, at).ttlFor(l.Protocol)
+}
+
 // socket is one address a listener is served on; "" is the agent's own.
 type socket struct{ key, address string }
 
@@ -282,8 +290,14 @@ func socketsOf(l wire.Listener) []socket {
 func (e *Engine) serve(k socket, next *plan) wire.State {
 	l, old := next.listener, e.servers[k.key]
 	if old != nil && l.Port != nil && old.port == *l.Port && old.proto == l.Protocol {
-		old.plan.Store(next)
-		return ready(next.revision, *l.Port)
+		if old.ttl == e.ttlAt(l, k.address) {
+			old.plan.Store(next)
+			return ready(next.revision, *l.Port)
+		}
+		// Another system now: its socket has to be a new one, on the same port.
+		delete(e.servers, k.key)
+		e.stop(old)
+		old = nil
 	}
 	s, reason := e.start(k.address, next)
 	if s == nil {
@@ -354,6 +368,7 @@ func (e *Engine) start(address string, p *plan) (*server, string) {
 		id:    l.ID,
 		port:  port,
 		proto: l.Protocol,
+		ttl:   e.ttlAt(l, address),
 		slots: make(chan struct{}, maxConns),
 		quit:  make(chan struct{}),
 		done:  make(chan struct{}),
@@ -369,7 +384,7 @@ func (e *Engine) start(address string, p *plan) (*server, string) {
 	// The socket answers with the TTL of the host the decoy claims to be: 128
 	// for the Windows protocols, 64 otherwise (persona.go). The SYN-ACK and
 	// every connection accepted take it from the listening socket.
-	want := Socket{Network: "tcp", Address: address, TTL: e.who().ttlFor(l.Protocol)}
+	want := Socket{Network: "tcp", Address: address, TTL: s.ttl}
 	if isProto && proto.packet != nil {
 		want.Where = true
 		pcs, err := packetSockets(e.open, want)

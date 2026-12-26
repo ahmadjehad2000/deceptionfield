@@ -88,7 +88,7 @@ func kubeAnswer(path string, bearer bool, p *Persona, local string) (string, str
 		build := kubeBuilds[p.Kube]
 		minor := strings.Split(p.Kube, ".")[1]
 		return "200 OK", fmt.Sprintf(`{"major":"1","minor":"%s","gitVersion":"%s","gitCommit":"%s","gitTreeState":"clean","buildDate":"%s","goVersion":"%s","compiler":"gc","platform":"linux/amd64"}`,
-			minor, p.Kube, p.KubeCommit, build[1], build[0])
+			minor, p.Kube, p.KubeCommit, build.date, build.golang)
 	case "/healthz", "/livez", "/readyz":
 		return "200 OK", "ok"
 	case "/api":
@@ -108,11 +108,12 @@ func uaFamily(ua string) string {
 	return string(name)
 }
 
-// kubeBuilds are the Go version and build date of each Kubernetes release a
-// persona may claim.
-var kubeBuilds = map[string][2]string{
-	"v1.28.12": {"go1.22.5", "2024-07-16T22:09:41Z"},
-	"v1.29.7":  {"go1.22.5", "2024-07-16T22:02:35Z"},
-	"v1.30.4":  {"go1.22.5", "2024-08-14T19:21:25Z"},
-	"v1.31.1":  {"go1.22.6", "2024-09-11T21:22:08Z"},
+// kubeBuilds are the Go version, build date and commit of each Kubernetes
+// release a persona may claim, as the released programs say them (`kubectl
+// version` from dl.k8s.io).
+var kubeBuilds = map[string]struct{ golang, date, commit string }{
+	"v1.28.12": {"go1.22.5", "2024-07-16T23:59:36Z", "4f9fa10f0e4ccf1d4bf5e7599d0cad25a98bb6bf"},
+	"v1.29.7":  {"go1.22.5", "2024-07-17T00:06:19Z", "4e4a18878ce330fefda1dc46acca88ba355e9ce7"},
+	"v1.30.4":  {"go1.22.5", "2024-08-14T19:04:15Z", "a51b3b711150f57ffc1f526a640ec058514ed596"},
+	"v1.31.1":  {"go1.22.6", "2024-09-11T21:28:00Z", "948afe5ca072329a73c8e79ed5938717a5cb3d21"},
 }

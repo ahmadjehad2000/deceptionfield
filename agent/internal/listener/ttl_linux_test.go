@@ -40,3 +40,29 @@ func TestWindowsDecoysAnswerWithAWindowsTTL(t *testing.T) {
 		t.Fatalf("redis TTL %d", got)
 	}
 }
+
+// A server that is given a Windows answers as one on every port of its own,
+// from the moment it is given it.
+func TestAWindowsServerHasItsTTLOnEveryPort(t *testing.T) {
+	m := &wire.Manifest{SchemaVersion: 1, Assets: map[string]string{}, Listeners: []wire.Listener{
+		{ID: "db", Protocol: "mysql", Port: intPtr(freePort(t))}, {ID: "other", Protocol: "mysql", Port: intPtr(freePort(t))}}}
+	e, _ := start(t, m, 1)
+	ttl := func(key string) int {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		return socketTTL(t, e.servers[key].ln)
+	}
+	if got := ttl("db"); got != 64 {
+		t.Fatalf("TTL %d before", got)
+	}
+	next := *m
+	next.Identities = []wire.Identity{{ID: "files", Listeners: []string{"db"}, OS: "windows-2022"}}
+	for id, st := range e.Reconcile(&next, 2) {
+		if !st.Ready {
+			t.Fatalf("%s: %+v", id, st)
+		}
+	}
+	if db, other := ttl("db"), ttl("other"); db != 128 || other != 64 {
+		t.Fatalf("the Windows server answers with %d, the other with %d", db, other)
+	}
+}

@@ -3,6 +3,7 @@ package listener
 import (
 	"encoding/base64"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"time"
@@ -97,7 +98,9 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 		if server != "" {
 			head += "Server: " + server + "\r\n"
 		}
-		head += "Date: " + time.Now().UTC().Format(time.RFC1123) + "\r\n"
+		if name != "elasticsearch" { // It sends no date, unlike every other.
+			head += "Date: " + time.Now().UTC().Format(http.TimeFormat) + "\r\n"
+		}
 		for _, h := range rep.headers {
 			head += h + "\r\n"
 		}

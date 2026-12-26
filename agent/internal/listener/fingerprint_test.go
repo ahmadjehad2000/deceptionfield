@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -158,7 +159,12 @@ var sameEverywhere = map[string]string{
 func moreProbes() map[string][]string {
 	get := func(path string) string { return httpRequest("GET", path, "", "Connection: close") }
 	return map[string][]string{
-		"docker-api":    {get("/version")},
+		"docker-api": {get("/version"), get("/containers/json"), get("/images/json"), httpRequest("POST", "/containers/create", `{"Image":"alpine"}`, "Connection: close")},
+		"redis":      {"KEYS *\r\nQUIT\r\n", "DBSIZE\r\nCONFIG GET *\r\nKEYS *\r\nQUIT\r\n"},
+		"pop3":       {"USER a\r\nPASS b\r\nSTAT\r\nUIDL\r\nRETR 1\r\nRETR 2\r\nQUIT\r\n"},
+		"telnet":     {"root\r\nx\r\ncat .bash_history; cat /var/www/html/.env; ls -a /root /home/*; free; exit\r\n"},
+		"mongodb": {string(mongoMsg(bsonDoc(bsonInt32("listDatabases", 1), bsonString("$db", "admin")))),
+			string(mongoMsg(bsonDoc(bsonString("find", "users"), bsonString("$db", "app"))))},
 		"elasticsearch": {get("/_cat/indices"), get("/customers/_search"), get("/_cluster/health")},
 		"mysql":         {string(mysqlSignIn("app", "select version()")), string(mysqlSignIn("app", "show databases"))},
 	}
@@ -245,7 +251,13 @@ func TestNoDecoyGivesItselfAwayUnderAnyPersona(t *testing.T) {
 			wg.Add(1)
 			go func(q question, addr string) {
 				defer wg.Done()
-				got := withoutDate(probeOnce(addr, q.input, overTLS[q.name]))
+				said := probeOnce(addr, q.input, overTLS[q.name])
+				if date := regexp.MustCompile(`(?i)\r\ndate: ([^\r]*)`).FindStringSubmatch(said); strings.HasPrefix(said, "HTTP/") && date != nil {
+					if _, err := time.Parse(http.TimeFormat, date[1]); err != nil {
+						t.Errorf("%s: the date %q is not HTTP's: one search finds it", q.label, date[1])
+					}
+				}
+				got := withoutDate(said)
 				mu.Lock()
 				answers[q.label] = append(answers[q.label], got)
 				mu.Unlock()
@@ -396,7 +408,7 @@ func TestSQLServerVersionIsThePersonas(t *testing.T) {
 func TestKubeVersionIsThePersonas(t *testing.T) {
 	p := NewPersona(11, "", time.Now())
 	_, body := kubeAnswer("/version", false, p, "10.1.2.3:6443")
-	if !strings.Contains(body, `"gitVersion":"`+p.Kube+`"`) || !strings.Contains(body, kubeBuilds[p.Kube][0]) {
+	if !strings.Contains(body, `"gitVersion":"`+p.Kube+`"`) || !strings.Contains(body, kubeBuilds[p.Kube].golang) {
 		t.Fatal(body)
 	}
 	if _, body := kubeAnswer("/api", false, p, "10.1.2.3:6443"); !strings.Contains(body, "10.1.2.3:6443") {
@@ -441,5 +453,105 @@ func TestKubeObjectUIDsComeFromThePersona(t *testing.T) {
 	}
 	if a.objectUID("flowschema") == b.objectUID("flowschema") || a.objectUID("flowschema") == a.objectUID("prioritylevel") {
 		t.Fatal("two deployments, or two objects, share a uid")
+	}
+}
+
+// What the decoys hold is each one's own: over many of them no answer, and no
+// long part of one, may be common. The names of products and fields are.
+func TestWhatDecoysHoldIsTheirOwn(t *testing.T) {
+	const hosts = 200
+	for name, of := range map[string]func(*Persona) string{
+		"docker containers": func(p *Persona) string {
+			var out string
+			for _, c := range dockerContainers(p) {
+				out += c.id + " " + c.imageID + " " + strconv.FormatInt(c.size, 10) + " " + c.created.String() + "\n"
+			}
+			return out
+		},
+		"redis keys": func(p *Persona) string { return strings.Join(newRedisStore(p).list("*"), " ") },
+		"mail":       func(p *Persona) string { return strings.Join(popMessages(p), "") },
+		"mongodb": func(p *Persona) string {
+			var s session
+			cv := &conv{p: p, research: true}
+			var c *wire.Credential
+			find := bsonFields(bsonDoc(bsonString("find", "users"), bsonString("$db", "app")))
+			return string(mongoAnswer(cv, "find", find, &c, &s, nil))
+		},
+		"search": func(p *Persona) string { return esSearch("/_search", p) + esCat(p, "") },
+	} {
+		whole, tokens := map[string]int{}, map[string]int{}
+		for i := range hosts {
+			text := of(NewPersona(SeedFrom("own-"+strconv.Itoa(i)), "", time.Unix(1790000000, 0)))
+			whole[text]++
+			mine := map[string]bool{}
+			for _, tok := range regexp.MustCompile(`[A-Za-z0-9]{14,}`).FindAllString(text, -1) {
+				mine[tok] = true
+			}
+			for tok := range mine {
+				tokens[tok]++
+			}
+		}
+		if len(whole) != hosts {
+			t.Errorf("%s: %d different of %d", name, len(whole), hosts)
+		}
+		for tok, n := range tokens {
+			if n > hosts/20 {
+				t.Errorf("%s: %d of %d hold %q", name, n, hosts, tok)
+			}
+		}
+	}
+}
+
+// Build numbers are the makers', never invented: whoever looks one up finds
+// the release a decoy claims.
+func TestEveryReleaseHasItsRealBuild(t *testing.T) {
+	commit := regexp.MustCompile(`^[0-9a-f]{40}$`)
+	for _, v := range mongoVersions {
+		if !commit.MatchString(mongoBuilds[v]) {
+			t.Errorf("MongoDB %s has no commit", v)
+		}
+	}
+	for _, v := range elasticVersions {
+		if b := esBuilds[v]; !commit.MatchString(b[3]) || len(b[4]) != 30 {
+			t.Errorf("Elasticsearch %s: %v", v, b)
+		}
+	}
+	for _, v := range kubeVersions {
+		if b := kubeBuilds[v]; !commit.MatchString(b.commit) || b.date == "" {
+			t.Errorf("Kubernetes %s: %v", v, b)
+		}
+	}
+	for _, v := range dockerVersions {
+		if dockerReleases[v].commit == "" {
+			t.Errorf("Docker %s has no commit", v)
+		}
+	}
+	for _, name := range []string{"persona.go", "webdecoys.go", "kubeapi.go"} {
+		if src, _ := os.ReadFile(name); strings.Contains(string(src), "versionHash") {
+			t.Errorf("%s makes a commit up", name)
+		}
+	}
+}
+
+func TestEachPostgresConnectionIsAProcessOfItsOwn(t *testing.T) {
+	addr, _ := protoEngine(t, "postgres", "research")
+	key := func() string {
+		said := probeOnce(addr, string(append(pgStartup("app"), pgMessage('p', []byte("pw\x00"))...)), false)
+		i := strings.Index(said, "K\x00\x00\x00\x0c")
+		if i < 0 || len(said) < i+13 {
+			t.Fatalf("no key data: %q", said)
+		}
+		return said[i+5 : i+13]
+	}
+	if a, b := key(), key(); a == b || strings.HasPrefix(a, "\x00\x0009") {
+		t.Fatalf("%x and %x", a, b)
+	}
+}
+
+func TestLDAPSpeaksForItsOwnWindows(t *testing.T) {
+	for build, want := range map[uint16]string{14393: ", v3839", 17763: ", v4563", 20348: ", v4f7c"} {
+		if got := ldapSays(ldapNeedsBind, &Persona{WinBuild: build}); !strings.HasSuffix(got, want) {
+			t.Errorf("build %d: %q", build, got)
+		}
 	}
 }

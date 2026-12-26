@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
@@ -171,6 +172,33 @@ func serveSMTP(cv *conv, h hit) *wire.Detail {
 // decoy refuses it; with it, the mailbox holds two messages, and what the
 // client reads is recorded.
 
+// popMessages are the mails in p's mailbox: who wrote them, when and what
+// about is drawn.
+func popMessages(p *Persona) (out []string) {
+	d := p.stream("pop3")
+	host, domain := mailNames(p)
+	_, _, to := p.person("pop3/owner")
+	db, server := p.DBs[0], p.Linux
+	texts := d.some(2+d.n(3), []string{
+		"VPN certificate|The new VPN profile is on the share, please import it before " + d.pick([]string{"Friday", "the weekend", "Monday", "the end of the month"}) + ".",
+		"Payroll export|The export for " + p.LastLogin.Format("January") + " is ready in the payroll system.",
+		"Maintenance on " + server + "|" + server + " will be down for updates on " + p.LastLogin.AddDate(0, 0, 9).Format("2 January") + " from " + fmt.Sprint(18+d.n(5)) + ":00.",
+		"Access to " + db + "|I have added you to the " + db + " group. Sign out and in again and it should work.",
+		"Invoice " + fmt.Sprint(20000+d.n(70000)) + "|Could you check this one before I send it? The total looks wrong to me.",
+		"Meeting moved|We moved it to " + fmt.Sprint(9+d.n(8)) + ":30, room " + fmt.Sprint(1+d.n(4)) + "." + fmt.Sprint(10+d.n(20)) + ".",
+		"New phone list|The new list is in the usual folder. My extension is now " + fmt.Sprint(100+d.n(800)) + ".",
+		"Backup report " + server + "|Last night's backup of " + db + " finished with " + fmt.Sprint(1+d.n(9)) + " warnings.",
+	})
+	for i, t := range texts {
+		subject, body, _ := strings.Cut(t, "|")
+		first, _, from := p.person(fmt.Sprint("pop3/", i))
+		at := p.LastLogin.AddDate(0, 0, -2*i-d.n(3)).Add(time.Duration(d.n(30000)) * time.Second)
+		out = append(out, fmt.Sprintf("Return-Path: <%[1]s>\r\nReceived: by %[10]s (Postfix, from userid 1000)\r\n\tid %[3]s; %[4]s\r\nDate: %[4]s\r\nFrom: %[1]s\r\nTo: %[5]s\r\nSubject: %[6]s\r\nMessage-Id: <%[7]s@%[2]s>\r\n\r\nHi,\r\n\r\n%[8]s\r\n\r\n%[9]s\r\n",
+			from, domain, strings.ToUpper(d.hex(5)), at.Format("Mon, 02 Jan 2006 15:04:05 -0700"), to, subject, d.hex(10), body, first, host))
+	}
+	return out
+}
+
 func servePOP3(cv *conv, h hit) *wire.Detail {
 	var cred *wire.Credential
 	var s session
@@ -184,10 +212,8 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 	if cv.write([]byte("+OK "+cv.persona().POP3+"\r\n")) != nil {
 		return finish()
 	}
-	messages := []string{
-		"From: it-helpdesk@corp.local\r\nTo: finance@corp.local\r\nSubject: VPN certificate renewal\r\n\r\nThe new VPN profile is on the share. Use your usual password.\r\n",
-		"From: payroll@corp.local\r\nTo: finance@corp.local\r\nSubject: December payroll export\r\n\r\nThe export is ready in the payroll system.\r\n",
-	}
+	messages := popMessages(cv.persona())
+	domain := strings.ToLower(cv.persona().Domain) + ".local"
 	written := make([]bool, len(messages))
 	for cv.round() == nil {
 		line, err := cv.line(512)
@@ -224,11 +250,24 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 			s.command(line)
 			switch verb {
 			case "STAT":
-				reply = fmt.Sprintf("+OK 2 %d\r\n", len(messages[0])+len(messages[1]))
+				total := 0
+				for _, m := range messages {
+					total += len(popBody(m))
+				}
+				reply = fmt.Sprintf("+OK %d %d\r\n", len(messages), total)
 			case "LIST":
-				reply = fmt.Sprintf("+OK 2 messages:\r\n1 %d\r\n2 %d\r\n.\r\n", len(messages[0]), len(messages[1]))
+				reply = fmt.Sprintf("+OK %d messages:\r\n", len(messages))
+				for i, m := range messages {
+					reply += fmt.Sprintf("%d %d\r\n", i+1, len(popBody(m)))
+				}
+				reply += ".\r\n"
 			case "UIDL":
-				reply = "+OK\r\n1 000000015a3c1e2f\r\n2 000000025a3c1e30\r\n.\r\n"
+				reply = "+OK\r\n"
+				born := uint32(cv.persona().Pulled.Unix()) // Dovecot's: the message's number and the mailbox's.
+				for i := range messages {
+					reply += fmt.Sprintf("%d %08x%08x\r\n", i+1, 40+int(cv.persona().Seed>>9%900)+i, born)
+				}
+				reply += ".\r\n"
 			case "RETR", "TOP":
 				n := 0
 				fmt.Sscanf(arg, "%d", &n)
@@ -239,7 +278,7 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 				if !written[n-1] {
 					written[n-1] = true
 					if text, ok := cv.reply(h.e, "pop3", messages[n-1], map[string]string{"user": user,
-						"domain": "corp.local", "message": fmt.Sprint(n)}); ok && strings.Contains(text, "\n\n") {
+						"domain": domain, "message": fmt.Sprint(n)}); ok && strings.Contains(text, "\n\n") {
 						messages[n-1] = text
 					}
 				}

@@ -1,8 +1,10 @@
 package listener
 
 import (
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -21,11 +23,16 @@ import (
 // answers as an open 7.17 cluster: indices are listed and searches return a
 // few documents, which is what data thieves and ransom bots look for.
 
-// esBuilds are the Lucene version and the oldest wire and index versions of
-// each Elasticsearch release a persona may claim.
-var esBuilds = map[string][3]string{
-	"7.17.18": {"8.11.1", "6.8.0", "6.0.0-beta1"}, "7.17.22": {"8.11.3", "6.8.0", "6.0.0-beta1"},
-	"8.11.4": {"9.8.0", "7.17.0", "7.0.0"}, "8.13.4": {"9.10.0", "7.17.0", "7.0.0"}, "8.15.2": {"9.11.1", "7.17.0", "7.0.0"},
+// esBuilds are the Lucene version, the oldest wire and index versions, the
+// commit and the build date of each Elasticsearch release a persona may claim,
+// as its own library says them (the manifest of org.elasticsearch:elasticsearch
+// on Maven Central).
+var esBuilds = map[string][5]string{
+	"7.17.18": {"8.11.1", "6.8.0", "6.0.0-beta1", "8682172c2130b9a411b1bd5ff37c9792367de6b0", "2024-02-02T12:04:59.691750271Z"},
+	"7.17.22": {"8.11.3", "6.8.0", "6.0.0-beta1", "38e9ca2e81304a821c50862dafab089ca863944b", "2024-06-06T07:35:17.876121680Z"},
+	"8.11.4":  {"9.8.0", "7.17.0", "7.0.0", "da06c53fd49b7e676ccf8a32d6655c5155c16d81", "2024-01-08T10:05:08.438562403Z"},
+	"8.13.4":  {"9.10.0", "7.17.0", "7.0.0", "da95df118650b55a500dcc181889ac35c6d8da7c", "2024-05-06T22:04:45.107454559Z"},
+	"8.15.2":  {"9.11.1", "7.17.0", "7.0.0", "98adf7bf6bb69b66ab95b761c9e5aadb0bb059a3", "2024-09-19T10:06:03.564235954Z"},
 }
 
 // esRoot is GET / of the persona's node.
@@ -35,7 +42,7 @@ func esRoot(p *Persona) string {
 		`"build_type":"deb","build_hash":"%s","build_date":"%s","build_snapshot":false,"lucene_version":"%s",`+
 		`"minimum_wire_compatibility_version":"%s","minimum_index_compatibility_version":"%s"},"tagline":"You Know, for Search"}`,
 		p.ESNode, p.ESCluster, base64.RawURLEncoding.EncodeToString([]byte(p.ESUUID))[:22], p.Elastic,
-		versionHash("elasticsearch", p.Elastic), releaseDate(p.Elastic), b[0], b[1], b[2])
+		b[3], b[4], b[0], b[1], b[2])
 }
 
 func serveElasticsearch(cv *conv, h hit) *wire.Detail {
@@ -189,9 +196,19 @@ func esCat(p *Persona, query string) string {
 	return b.String()
 }
 
+// person is somebody who does not exist: the same for one use of one persona.
+func (p *Persona) person(use string) (first, last, mail string) {
+	d := p.stream("person/" + use)
+	first = d.pick([]string{"James", "Maria", "Omar", "Lena", "David", "Sara", "Peter", "Nadia", "Thomas", "Elena", "Karim", "Julia", "Erik", "Aisha", "Paul", "Ines",
+		"Marco", "Yuki", "Anton", "Rana", "George", "Clara", "Hugo", "Mona"})
+	last = d.pick([]string{"Miller", "Haddad", "Novak", "Fischer", "Santos", "Khoury", "Larsen", "Rossi", "Walker", "Nasser", "Dubois", "Kim", "Becker", "Silva",
+		"Petrov", "Jansen", "Moreau", "Tanaka", "Olsen", "Farah", "Costa", "Weber", "Lopez", "Aziz"})
+	return first, last, strings.ToLower(first + "." + last + "@" + p.Domain + ".local")
+}
+
 // esSearch is a page of one invented person from the index asked for.
 func esSearch(path string, p *Persona) string {
-	d := p.stream("elasticsearch-person")
+	d := p.stream("elasticsearch-page")
 	list := esIndices(p)
 	index := list[0]
 	for _, i := range list {
@@ -199,14 +216,13 @@ func esSearch(path string, p *Persona) string {
 			index = i
 		}
 	}
-	first := d.pick([]string{"James", "Maria", "Omar", "Lena", "David", "Sara", "Peter", "Nadia", "Thomas", "Elena", "Karim", "Julia"})
-	last := d.pick([]string{"Miller", "Haddad", "Novak", "Fischer", "Santos", "Khoury", "Larsen", "Rossi", "Walker", "Nasser", "Dubois", "Kim"})
+	first, last, mail := p.person("elasticsearch/" + index.name)
 	total, relation := index.docs, "eq"
 	if total > 10000 {
 		total, relation = 10000, "gte"
 	}
-	return fmt.Sprintf(`{"took":%d,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"hits":{"total":{"value":%d,"relation":"%s"},"max_score":1.0,"hits":[{"_index":"%s","_id":"%s","_score":1.0,"_source":{"name":"%s %s","email":"%s.%s@%s.local","created":"%s"}}]}}`,
-		2+d.n(9), total, relation, index.name, d.id(20), first, last, strings.ToLower(first), strings.ToLower(last), strings.ToLower(p.Domain),
+	return fmt.Sprintf(`{"took":%d,"timed_out":false,"_shards":{"total":1,"successful":1,"skipped":0,"failed":0},"hits":{"total":{"value":%d,"relation":"%s"},"max_score":1.0,"hits":[{"_index":"%s","_id":"%s","_score":1.0,"_source":{"name":"%s %s","email":"%s","created":"%s"}}]}}`,
+		2+d.n(9), total, relation, index.name, d.id(20), first, last, mail,
 		p.Pulled.AddDate(0, 0, -d.n(300)).Format("2006-01-02T15:04:05Z"))
 }
 
@@ -230,14 +246,13 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 		switch {
 		case path == "/info":
 			p := cv.persona()
-			reply.body = fmt.Sprintf(`{"ID":"%s","Containers":4,"ContainersRunning":3,"Images":%d,"Driver":"overlay2","OperatingSystem":"%s","OSType":"linux","Architecture":"x86_64","NCPU":%d,"MemTotal":%d,"KernelVersion":"%s","Name":"%s","ServerVersion":"%s"}`,
-				dockerID(p.DockerID), 6+p.Seed%20, p.OS, 4<<(p.Seed%3), (16<<(p.Seed%3))*1024*1024*1024-int(p.Seed%400)*1024*1024, p.Kernel, p.DockerName, p.Docker)
+			n := len(dockerContainers(p))
+			reply.body = fmt.Sprintf(`{"ID":"%s","Containers":%d,"ContainersRunning":%d,"Images":%d,"Driver":"overlay2","OperatingSystem":"%s","OSType":"linux","Architecture":"x86_64","NCPU":%d,"MemTotal":%d,"KernelVersion":"%s","Name":"%s","ServerVersion":"%s"}`,
+				dockerID(p.DockerID), n, n, n, p.OS, p.cores(), p.memoryKB()*1024, p.Kernel, p.DockerName, p.Docker)
 		case path == "/containers/json":
-			p := cv.persona()
-			reply.body = fmt.Sprintf(`[{"Id":"%s","Names":["/ci-runner"],"Image":"gitlab/gitlab-runner:v16.6.1","State":"running","Status":"Up %d days"},{"Id":"%s","Names":["/registry"],"Image":"registry:2","State":"running","Status":"Up %d days"}]`,
-				strings.ToLower(p.DockerID[:12]), 1+p.UptimeDays/4, strings.ToLower(p.DockerID[12:24]), p.UptimeDays)
+			reply.body = dockerPS(cv.persona())
 		case path == "/images/json":
-			reply.body = `[{"Id":"sha256:` + strings.ToLower(cv.persona().DockerID[24:36]) + `","RepoTags":["gitlab/gitlab-runner:v16.6.1"],"Size":712340211},{"Id":"sha256:` + strings.ToLower(cv.persona().DockerID[36:48]) + `","RepoTags":["registry:2"],"Size":25402135}]`
+			reply.body = dockerImages(cv.persona())
 		case path == "/containers/create":
 			var spec struct {
 				Image      string
@@ -273,7 +288,7 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 			if escape {
 				w.s.exploit = "docker-host-escape"
 			}
-			reply.status, reply.body = 201, `{"Id":"e90e34656806d0c2bb6c2b5b5f1e3f1e8c5b0d8c4a3e1f7b2a9d6c8e0f1a2b3c","Warnings":[]}`
+			reply.status, reply.body = 201, `{"Id":"`+newDockerID()+`","Warnings":[]}`
 		case strings.HasPrefix(path, "/images/create"):
 			w.fact("image", r.query)
 			reply.body = `{"status":"Pulling from library/alpine","id":"latest"}` + "\n" + `{"status":"Status: Image is up to date for alpine:latest"}`
@@ -288,7 +303,7 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 			if w.s.exploit == "" {
 				w.s.exploit = "docker-container-create"
 			}
-			reply.status, reply.body = 201, `{"Id":"f1d2c3b4a5968778695a4b3c2d1e0f1a2b3c4d5e6f708192a3b4c5d6e7f8091"}`
+			reply.status, reply.body = 201, `{"Id":"`+newDockerID()+`"}`
 		case strings.HasSuffix(path, "/start"), strings.HasSuffix(path, "/kill"), strings.HasSuffix(path, "/stop"):
 			reply.status, reply.ctype = 204, ""
 		default:
@@ -296,6 +311,74 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 		}
 		return reply
 	})
+}
+
+// newDockerID is the id of a container or an exec: 32 random bytes.
+func newDockerID() string {
+	b := make([]byte, 32)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// dockerContainer is one that runs on the persona's host.
+type dockerContainer struct {
+	name, image, command, id, imageID string
+	port                              int
+	size                              int64
+	created                           time.Time
+}
+
+func dockerContainers(p *Persona) (out []dockerContainer) {
+	d := p.stream("docker")
+	kinds := []dockerContainer{
+		{name: "nginx", image: "nginx:1.25", command: "/docker-entrypoint.sh nginx -g 'daemon off;'", port: 80, size: 186e6},
+		{name: "redis", image: "redis:7", command: "docker-entrypoint.sh redis-server", port: 6379, size: 130e6},
+		{name: "postgres", image: "postgres:15", command: "docker-entrypoint.sh postgres", port: 5432, size: 412e6},
+		{name: "registry", image: "registry:2", command: "/entrypoint.sh /etc/docker/registry/config.yml", port: 5000, size: 25e6},
+		{name: "runner", image: "gitlab/gitlab-runner:latest", command: "/usr/bin/dumb-init /entrypoint run", size: 760e6},
+		{name: "grafana", image: "grafana/grafana:10.4.2", command: "/run.sh", port: 3000, size: 426e6},
+		{name: "prometheus", image: "prom/prometheus:v2.51.0", command: "/bin/prometheus --config.file=/etc/prometheus/prometheus.yml", port: 9090, size: 262e6},
+		{name: "portainer", image: "portainer/portainer-ce:2.19.4", command: "/portainer", port: 9000, size: 294e6},
+		{name: "mongo", image: "mongo:6", command: "docker-entrypoint.sh mongod", port: 27017, size: 705e6},
+		{name: "rabbitmq", image: "rabbitmq:3-management", command: "docker-entrypoint.sh rabbitmq-server", port: 15672, size: 252e6},
+		{name: "worker", image: "python:3.11-slim", command: "python -m worker", size: 131e6},
+		{name: "api", image: "node:20-alpine", command: "docker-entrypoint.sh node server.js", port: 8080, size: 135e6},
+	}
+	first := d.n(len(kinds))
+	before := d.pick([]string{"", "", p.DBs[0] + "-", p.DBs[0] + "_", "prod-", "infra-"})
+	for i := range 2 + d.n(4) {
+		c := kinds[(first+i*5)%len(kinds)]
+		if c.name = before + c.name; strings.HasSuffix(before, "-") {
+			c.name += "-1"
+		}
+		c.id, c.imageID = d.hex(32), d.hex(32)
+		c.size += int64(d.n(3000000))
+		c.created = p.LastLogin.AddDate(0, 0, -d.n(p.UptimeDays+1)).Add(-time.Duration(d.n(80000)) * time.Second)
+		out = append(out, c)
+	}
+	return out
+}
+
+func dockerPS(p *Persona) string {
+	var rows []string
+	for _, c := range dockerContainers(p) {
+		ports := ""
+		if c.port > 0 {
+			ports = fmt.Sprintf(`{"IP":"0.0.0.0","PrivatePort":%[1]d,"PublicPort":%[1]d,"Type":"tcp"}`, c.port)
+		}
+		rows = append(rows, fmt.Sprintf(`{"Id":"%s","Names":["/%s"],"Image":"%s","ImageID":"sha256:%s","Command":%s,"Created":%d,"Ports":[%s],"Labels":{},"State":"running","Status":"Up %d days","HostConfig":{"NetworkMode":"bridge"},"Mounts":[]}`,
+			c.id, c.name, c.image, c.imageID, jsonString(c.command), c.created.Unix(), ports, max(2, int(time.Since(c.created).Hours()/24))))
+	}
+	return "[" + strings.Join(rows, ",") + "]"
+}
+
+func dockerImages(p *Persona) string {
+	var rows []string
+	for _, c := range dockerContainers(p) {
+		rows = append(rows, fmt.Sprintf(`{"Containers":-1,"Created":%d,"Id":"sha256:%s","Labels":null,"ParentId":"","RepoTags":["%s"],"SharedSize":-1,"Size":%d}`,
+			c.created.AddDate(0, -1, 0).Unix(), c.imageID, c.image, c.size))
+	}
+	return "[" + strings.Join(rows, ",") + "]"
 }
 
 // hostPath says whether a mount hands the container what the host is run with.
@@ -464,7 +547,7 @@ func serveOllama(cv *conv, h hit) *wire.Detail {
 		case "/", "/api":
 			return webReply{status: 200, ctype: "text/plain; charset=utf-8", body: "Ollama is running"}
 		case "/api/version":
-			return jsonReply(200, `{"version":"0.4.7"}`)
+			return jsonReply(200, `{"version":"`+cv.persona().stream("ollama").pick([]string{"0.4.7", "0.5.4", "0.5.7", "0.5.11", "0.6.2", "0.6.5"})+`"}`)
 		case "/api/tags":
 			return jsonReply(200, ollamaTags(cv.persona()))
 		case "/api/ps":
@@ -476,9 +559,9 @@ func serveOllama(cv *conv, h hit) *wire.Detail {
 			}
 			answer := jsonString(w.complete(cv, h, p))
 			if r.path == "/api/chat" {
-				return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","message":{"role":"assistant","content":%s},"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), answer))
+				return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","message":{"role":"assistant","content":%s},"done":true,"done_reason":"stop","total_duration":%d,"eval_count":%d}`, jsonSafe(p.Model), answer, 400000000+time.Now().UnixNano()%900000000, max(3, len(answer)/4)))
 			}
-			return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","response":%s,"done":true,"done_reason":"stop","total_duration":812345678,"eval_count":12}`, jsonSafe(p.Model), answer))
+			return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","response":%s,"done":true,"done_reason":"stop","total_duration":%d,"eval_count":%d}`, jsonSafe(p.Model), answer, 400000000+time.Now().UnixNano()%900000000, max(3, len(answer)/4)))
 		case "/api/pull", "/api/push", "/api/create", "/api/delete", "/api/copy":
 			var b struct{ Name, Model, From string }
 			json.Unmarshal(r.body, &b)
