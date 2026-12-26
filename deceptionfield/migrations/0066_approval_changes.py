@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("deceptionfield", "0064_approvals_and_rollout"),
+        ("deceptionfield", "0065_password_index"),
     ]
 
     operations = [
