@@ -1303,7 +1303,7 @@ class Approval(models.Model):
     target = models.CharField(max_length=200)
     digest = models.CharField(max_length=32)  # Of the value asked for: another one is another request.
     summary = models.CharField(max_length=300)
-    changes = models.JSONField(default=list)  # What the other admin reads: [{field, before, after}], no secret's text.
+    changes = models.JSONField(default=list, db_default=models.Value([], models.JSONField()))  # What the other admin reads: [{field, before, after}], no secret's text.
     asked_by = models.CharField(max_length=150)
     asked = models.DateTimeField()
     state = models.CharField(max_length=8, default="waiting")
