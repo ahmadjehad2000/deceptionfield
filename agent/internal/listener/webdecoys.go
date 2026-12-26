@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -243,7 +244,9 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 				Cmd        any
 				Entrypoint any
 				HostConfig struct {
-					Binds      []string
+					Binds  []string
+					Mounts []struct{ Type, Source, Target string }
+
 					Privileged bool
 					PidMode    string
 				}
@@ -257,12 +260,16 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 			w.fact("image", spec.Image)
 			w.s.exploit = "docker-container-create"
 			escape := spec.HostConfig.Privileged || spec.HostConfig.PidMode == "host"
-			for _, b := range spec.HostConfig.Binds {
-				if strings.HasPrefix(b, "/:") || strings.HasPrefix(b, "/etc") || strings.HasPrefix(b, "/root") ||
-					strings.HasPrefix(b, "/var/run/docker.sock") {
+			mounts := spec.HostConfig.Binds // -v; --mount says the same in another place
+			for _, m := range spec.HostConfig.Mounts {
+				mounts = append(mounts, m.Source+":"+m.Target)
+			}
+			for _, m := range mounts {
+				if hostPath(m) {
 					escape = true
 				}
 			}
+			w.fact("mounts", strings.Join(mounts, " "))
 			if escape {
 				w.s.exploit = "docker-host-escape"
 			}
@@ -289,6 +296,19 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 		}
 		return reply
 	})
+}
+
+// hostPath says whether a mount hands the container what the host is run with.
+func hostPath(mount string) bool {
+	from, _, _ := strings.Cut(mount, ":")
+	from = path.Clean(from)
+	for _, p := range []string{"/etc", "/root", "/home", "/proc", "/sys", "/dev", "/boot", "/usr", "/bin", "/sbin", "/lib", "/run", "/var/run", "/var/lib/docker",
+		"/var/spool/cron"} {
+		if from == p || strings.HasPrefix(from, p+"/") {
+			return true
+		}
+	}
+	return from == "/" || from == "/var"
 }
 
 // dockerPath drops an API version prefix (/v1.43/containers/json).
@@ -686,7 +706,7 @@ func serveIPP(cv *conv, h hit) *wire.Detail {
 		}
 		w.s.command(name)
 		if op == 0x0002 || op == 0x0006 {
-			w.fact("document_bytes", fmt.Sprint(rest))
+			w.fact("document_bytes", fmt.Sprint(rest+r.size-len(r.body)))
 			if cv.research {
 				w.s.loggedIn = true
 			}

@@ -3,6 +3,8 @@ package listener
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,6 +24,7 @@ const (
 	urlsMax         = 16
 	filesMax        = 16
 	responseMax     = 1024
+	detailMax       = 65536 // what the manager takes of one hit (capture.DETAIL_MAX)
 )
 
 // cleartextMethods are the methods whose password crosses the wire in clear
@@ -167,12 +170,47 @@ func (s *session) url(u string) {
 	}
 }
 
+// file records a file a client sent, asked for or deleted.
+func (s *session) file(name string) {
+	name = printable([]byte(name), textMax)
+	if len(s.files) < filesMax && !slices.ContainsFunc(s.files, func(f wire.SeenFile) bool { return f.Name == name }) {
+		s.files = append(s.files, wire.SeenFile{Name: name})
+	}
+}
+
 func (s *session) wire() *wire.Session {
 	if s == nil || (len(s.commands) == 0 && len(s.urls) == 0 && len(s.files) == 0 && s.exploit == "" && !s.loggedIn && len(s.cast) == 0) {
 		return nil
 	}
 	return &wire.Session{Commands: s.commands, URLs: s.urls, Files: s.files, Exploit: s.exploit, LoggedIn: s.loggedIn,
 		Cast: s.cast}
+}
+
+// fit cuts a session until the manager takes its detail: it refuses one that
+// is too large, and nothing a client sends may keep its hit from being
+// recorded. The recording goes first, from its end; then commands.
+func fit(d *wire.Detail) {
+	s := d.Session
+	if s == nil {
+		return
+	}
+	for {
+		raw, err := json.Marshal(d)
+		if err != nil || len(raw) <= detailMax {
+			return
+		}
+		one := *s // The decoy may go on with its own.
+		switch {
+		case len(one.Cast) > 0:
+			one.Cast = one.Cast[:len(one.Cast)*3/4]
+		case len(one.Commands) > 1:
+			one.Commands = one.Commands[:len(one.Commands)*3/4]
+		default:
+			d.Session = nil
+			return
+		}
+		s, d.Session = &one, &one
+	}
 }
 
 // finish fits a detail to what the manager takes and what the agent may send:
@@ -192,6 +230,7 @@ func finish(d *wire.Detail, version int, research bool) *wire.Detail {
 	}
 	if version >= detailV2 {
 		d.V = detailV2
+		fit(d)
 		return d
 	}
 	d.V, d.Session = 1, nil

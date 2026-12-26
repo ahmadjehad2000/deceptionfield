@@ -94,7 +94,7 @@ func serveSMTP(cv *conv, h hit) *wire.Detail {
 				reply = "504 5.5.4 Unrecognized authentication type\r\n"
 			}
 			if user != "" || pass != "" {
-				cred = protoCredential("smtp", user, []byte(pass))
+				cv.signIn(&cred, protoCredential("smtp", user, []byte(pass)), finish)
 				reply = "535 5.7.8 Error: authentication failed: authentication failure\r\n"
 				if cv.research {
 					s.loggedIn = true
@@ -206,7 +206,7 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 		case "USER":
 			user, reply = arg, "+OK\r\n"
 		case "PASS":
-			cred = protoCredential("pop3", user, []byte(arg))
+			cv.signIn(&cred, protoCredential("pop3", user, []byte(arg)), finish)
 			reply = "-ERR [AUTH] Authentication failed.\r\n"
 			if cv.research {
 				s.loggedIn = true
@@ -214,7 +214,7 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 			}
 		case "APOP":
 			name, _, _ := strings.Cut(arg, " ")
-			cred = protoCredential("pop3", name, nil)
+			cv.signIn(&cred, protoCredential("pop3", name, nil), finish)
 			reply = "-ERR [AUTH] Authentication failed.\r\n"
 		case "STAT", "LIST", "UIDL", "RETR", "TOP", "DELE":
 			if !s.loggedIn {

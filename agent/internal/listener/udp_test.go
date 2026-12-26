@@ -238,22 +238,21 @@ func TestPacketDecoysAnswerAndRecordAWholeSignIn(t *testing.T) {
 }
 
 // A forged sender cannot be sent more than packetAnswers answers in a fold,
-// nor fill the spool with made-up sign-ins.
+// nor fill the spool with made-up sign-ins; how many were too many is known.
 func TestPacketDecoysBoundAnswersAndEvents(t *testing.T) {
 	m := packetMemory{}
 	now := time.Now()
 	answered, recorded := 0, 0
-	for i := range 500 {
+	for i := range 3000 {
 		p := m.of("203.0.113.9", now.Add(time.Duration(i)*time.Millisecond))
-		if !p.answer() {
-			continue
+		if p.answer() {
+			answered++
 		}
-		answered++
 		if p.record("10.0.0.5", &wire.Detail{Credential: &wire.Credential{Method: "sip", Username: fmt.Sprint(i)}}) {
 			recorded++
 		}
 	}
-	if answered != packetAnswers || recorded > packetNews+1 {
+	if answered != packetAnswers || recorded != packetTries || m["203.0.113.9"].missed.Load() != int64(3000-packetTries) {
 		t.Fatalf("%d answered, %d recorded", answered, recorded)
 	}
 	if p := m.of("203.0.113.9", now.Add(packetFold+time.Second)); !p.answer() {

@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
@@ -85,6 +86,9 @@ const (
 	packetFold = 10 * time.Second
 	// packetNews is how many such events one address may add in a packetFold.
 	packetNews = 32
+	// packetTries is how many sign-ins of one address are recorded in a
+	// packetFold: a list of community strings or extensions is sent at once.
+	packetTries = 1024
 	// packetAnswers is how many datagrams one address is answered in a
 	// packetFold. A sender's address can be forged, so an unlimited decoy could
 	// be made to send its answers to a victim.
@@ -97,6 +101,9 @@ type packetPeer struct {
 	since   time.Time
 	answers int
 	news    int
+	tries   int
+	missed  atomic.Int64 // sign-ins past packetTries
+	told    bool
 	seen    map[string]bool
 }
 
@@ -124,12 +131,12 @@ func (p *packetPeer) answer() bool {
 // record says whether d, sent to address to, is an event of its own: the
 // first to that address, or a sign-in or attack not seen from this sender.
 func (p *packetPeer) record(to string, d *wire.Detail) bool {
-	fresh := func(key string) bool {
-		if p.seen[key] || p.news >= packetNews {
+	fresh := func(key string, count *int, most int) bool {
+		if p.seen[key] || *count >= most {
 			return false
 		}
 		p.seen[key] = true
-		p.news++
+		*count++
 		return true
 	}
 	first := !p.seen["to|"+to] // Not counted: a host has only so many addresses.
@@ -143,10 +150,12 @@ func (p *packetPeer) record(to string, d *wire.Detail) bool {
 		if c.Password != nil {
 			key += "|" + *c.Password
 		}
-		news = fresh(key)
+		if news = fresh(key, &p.tries, packetTries); !news && !p.seen[key] {
+			p.missed.Add(1)
+		}
 	}
 	if s := d.Session; s != nil && s.Exploit != "" {
-		news = fresh("exploit|"+to+"|"+s.Exploit) || news
+		news = fresh("exploit|"+to+"|"+s.Exploit, &p.news, packetNews) || news
 	}
 	return first || news
 }
@@ -205,6 +214,18 @@ func (e *Engine) packets(s *server, proto protocol) {
 	each.Wait()
 }
 
+// tooMany says how many sign-ins of one sender were not kept one by one.
+func (e *Engine) tooMany(s *server, h hit, from *packetPeer, last *wire.Detail) {
+	select {
+	case <-s.done:
+		return
+	default:
+	}
+	stream := *last.Stream
+	stream.Facts = facts("more_sign_ins", strconv.FormatInt(from.missed.Load(), 10))
+	h.emitAt(time.Now(), nil, "connect", "accepted", &wire.Detail{V: detailV2, Stream: &stream})
+}
+
 // packetsOn reads each datagram of one socket within protoReadMax and answers
 // it at most once, from the address it was sent to. A sender has one family,
 // so each socket remembers its own.
@@ -226,9 +247,7 @@ func (e *Engine) packetsOn(s *server, pc net.PacketConn, proto protocol) {
 		peer := peerIP(addr)
 		now := time.Now()
 		from := memory.of(peer, now)
-		if !from.answer() {
-			continue
-		}
+		answered := from.answer()
 		data := append([]byte(nil), buf[:n]...)
 		func() {
 			defer func() {
@@ -237,7 +256,11 @@ func (e *Engine) packetsOn(s *server, pc net.PacketConn, proto protocol) {
 				}
 			}()
 			p := s.plan.Load()
-			reply := func(b []byte) { writeFrom(pc, b, addr, dst, e.who().ttlFor(s.proto)) }
+			reply := func(b []byte) {
+				if answered {
+					writeFrom(pc, b, addr, dst, e.who().ttlFor(s.proto))
+				}
+			}
 			local := pc.LocalAddr()
 			if dst.to.IsValid() {
 				local = &net.UDPAddr{IP: dst.to.AsSlice()}
@@ -253,8 +276,13 @@ func (e *Engine) packetsOn(s *server, pc net.PacketConn, proto protocol) {
 					d.Stream.Local = to
 				}
 			}
+			h := hit{e: e, p: p, peer: peer, local: e.decoys.local(local)}
 			if from.record(to, d) {
-				hit{e: e, p: p, peer: peer, local: e.decoys.local(local)}.emitAt(now, nil, "connect", "accepted", d)
+				h.emitAt(now, nil, "connect", "accepted", d)
+			}
+			if d.Stream != nil && from.missed.Load() > 0 && !from.told { // The first of too many: how many, once they stop.
+				from.told = true
+				time.AfterFunc(packetFold, func() { e.tooMany(s, h, from, d) })
 			}
 		}()
 	}

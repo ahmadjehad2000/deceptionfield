@@ -46,7 +46,7 @@ func serveFTP(cv *conv, h hit) *wire.Detail {
 		case "USER":
 			user, reply = arg, "331 Please specify the password.\r\n"
 		case "PASS":
-			cred = protoCredential("ftp", user, []byte(arg))
+			cv.signIn(&cred, protoCredential("ftp", user, []byte(arg)), finish)
 			if cv.research {
 				loggedIn, s.loggedIn, reply = true, true, "230 Login successful.\r\n"
 			} else {
@@ -71,7 +71,7 @@ func serveFTP(cv *conv, h hit) *wire.Detail {
 			case "PASV", "EPSV", "PORT", "EPRT", "LIST", "NLST", "MLSD":
 				reply = "425 Failed to establish connection.\r\n"
 			case "RETR", "STOR", "APPE", "STOU", "SIZE", "DELE":
-				s.files = append(s.files, wire.SeenFile{Name: printable([]byte(arg), textMax)})
+				s.file(arg)
 				reply = "425 Failed to establish connection.\r\n"
 			case "SITE":
 				s.exploit = "ftp-site-command"

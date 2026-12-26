@@ -20,11 +20,14 @@ import (
 type webRequest struct {
 	method, path, query string
 	headers             map[string]string // lower-case name -> first value
-	body                []byte            // at most webBodyMax
+	body                []byte            // its first webBodyMax bytes
+	size                int               // of the body, as far as it was read
 }
 
 const (
 	webBodyMax     = 64 << 10
+	webSentMax     = 256 << 20 // an image or a print job; the connection's time ends it sooner
+	webChunksMax   = 64 << 10
 	webRequestsMax = 8
 )
 
@@ -71,7 +74,7 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 	}
 	for cv.round() == nil {
 		r, err := readWebRequest(cv)
-		if err != nil {
+		if r == nil {
 			return finish()
 		}
 		if len(w.requests) < webRequestsMax {
@@ -80,10 +83,16 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 		if ua := r.headers["user-agent"]; ua != "" && w.ua == "" {
 			w.ua = printable([]byte(ua), textMax)
 		}
-		if w.cred == nil {
-			w.cred = webCredential(r.headers["authorization"])
+		if c := webCredential(r.headers["authorization"]); c != nil {
+			cv.signIn(&w.cred, c, finish)
+		}
+		if r.size > len(r.body) {
+			w.fact("body_bytes", strconv.Itoa(r.size))
 		}
 		rep := answer(r, &w)
+		if err != nil { // Its body broke off: it was asked all the same.
+			return finish()
+		}
 		head := fmt.Sprintf("HTTP/1.1 %d %s\r\n", rep.status, statusText[rep.status])
 		if server != "" {
 			head += "Server: " + server + "\r\n"
@@ -107,6 +116,8 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 	return finish()
 }
 
+// readWebRequest reads one request. A body that breaks off gives both the
+// request and the error.
 func readWebRequest(cv *conv) (*webRequest, error) {
 	line, err := cv.line(4096)
 	if err != nil {
@@ -141,46 +152,63 @@ func readWebRequest(cv *conv) (*webRequest, error) {
 			r.headers[name] = strings.TrimSpace(value)
 		}
 	}
+	if strings.EqualFold(r.headers["expect"], "100-continue") {
+		cv.write([]byte("HTTP/1.1 100 Continue\r\n\r\n"))
+	}
 	if strings.EqualFold(r.headers["transfer-encoding"], "chunked") {
-		r.body, err = readChunked(cv)
-		return r, err
+		return r, r.readChunked(cv)
 	}
 	if n, err := strconv.Atoi(r.headers["content-length"]); err == nil && n > 0 {
-		if n > protoReadMax {
-			return nil, errLimit
-		}
-		b, err := cv.read(n)
-		if err != nil {
-			return nil, err
-		}
-		r.body = b[:min(len(b), webBodyMax)]
+		return r, r.take(cv, n)
 	}
 	return r, nil
 }
 
-func readChunked(cv *conv) ([]byte, error) {
-	var out []byte
-	for i := 0; i < 256; i++ {
+// take reads n more bytes of the body: the first webBodyMax are kept, the
+// rest is read and dropped, within what one connection may send.
+func (r *webRequest) take(cv *conv, n int) error {
+	if n > webSentMax-r.size {
+		n = webSentMax - r.size
+	}
+	keep := min(n, webBodyMax-len(r.body))
+	b, err := cv.read(keep)
+	r.body, r.size = append(r.body, b...), r.size+len(b)
+	if err != nil || n == keep {
+		return err
+	}
+	before := cv.in
+	err = cv.skip(n - keep)
+	if err == nil {
+		r.size += n - keep
+	} else {
+		r.size += cv.in - before
+	}
+	return err
+}
+
+func (r *webRequest) readChunked(cv *conv) error {
+	for i := 0; i < webChunksMax && r.size < webSentMax; i++ {
 		line, err := cv.line(64)
 		if err != nil {
-			return out, err
+			return err
 		}
 		size, _, _ := strings.Cut(line, ";")
 		n, err := strconv.ParseInt(strings.TrimSpace(size), 16, 32)
-		if err != nil || n < 0 || len(out)+int(n) > protoReadMax {
-			return out, errLimit
+		if err != nil || n < 0 {
+			return errLimit
 		}
 		if n == 0 {
 			cv.line(64)
-			return out[:min(len(out), webBodyMax)], nil
+			return nil
 		}
-		b, err := cv.read(int(n) + 2)
-		if err != nil {
-			return out, err
+		if err := r.take(cv, int(n)); err != nil {
+			return err
 		}
-		out = append(out, b[:n]...)
+		if _, err := cv.read(2); err != nil {
+			return err
+		}
 	}
-	return out, errLimit
+	return nil
 }
 
 // webCredential is a Basic or bearer sign-in from an Authorization header.

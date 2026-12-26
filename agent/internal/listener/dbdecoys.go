@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -94,16 +95,49 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 	if cv.write(out) != nil {
 		return finish()
 	}
+	statements, portals := map[string]string{}, map[string]string{}
+	cv.maxRound *= 5 // A prepared statement is five messages.
 	for cv.round() == nil {
 		typ, payload, err := readPGMessage(cv)
 		if err != nil || typ == 'X' {
 			return finish()
 		}
-		if typ != 'Q' {
-			cv.write(append(pgError("ERROR", "0A000", "extended query protocol is not enabled for this role"), pgMessage('Z', []byte("I"))...))
+		var reply []byte
+		sql, asked := "", false
+		switch typ {
+		case 'Q':
+			sql, asked = strings.TrimRight(string(payload), "\x00"), true
+		case 'P': // Parse: a name, the statement, the types of its parameters.
+			if parts := strings.SplitN(string(payload), "\x00", 3); len(parts) == 3 && len(statements) < 64 {
+				sql, asked = parts[1], true
+				statements[parts[0]] = strings.ToLower(sql)
+				reply = pgMessage('1', nil)
+			}
+		case 'B': // Bind: a portal, the statement's name, its values.
+			if parts := strings.SplitN(string(payload), "\x00", 3); len(parts) == 3 {
+				portals[clip(parts[0], 64)] = statements[parts[1]]
+				reply = pgMessage('2', nil)
+			}
+		case 'D': // Describe: S and a statement, or P and a portal.
+			if name := strings.TrimRight(string(payload), "\x00"); name != "" && name[0] == 'S' {
+				reply = pgDescribed(statements[name[1:]], cv.persona())
+			} else if name != "" {
+				reply, _ = pgParts(portals[name[1:]], cv.persona())
+			}
+		case 'E': // Execute
+			name, _, _ := strings.Cut(string(payload), "\x00")
+			_, reply = pgParts(portals[name], cv.persona())
+		case 'C':
+			reply = pgMessage('3', nil)
+		case 'S':
+			reply = pgMessage('Z', []byte("I"))
+		}
+		if !asked {
+			if len(reply) > 0 && cv.write(reply) != nil {
+				return finish()
+			}
 			continue
 		}
-		sql := strings.TrimRight(string(payload), "\x00")
 		s.command(sql)
 		for _, u := range urlsIn(sql) {
 			s.url(u)
@@ -117,7 +151,10 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 			strings.Contains(low, "lo_import") || strings.Contains(low, "lo_export") || strings.Contains(low, "pg_read_binary_file")):
 			s.exploit = "postgres-file-access"
 		}
-		if cv.write(pgAnswer(low, cv.persona())) != nil {
+		if typ == 'Q' {
+			reply = pgAnswer(low, cv.persona())
+		}
+		if cv.write(reply) != nil {
 			return finish()
 		}
 	}
@@ -151,7 +188,30 @@ func pgError(severity, code, message string) []byte {
 // pgAnswer answers a simple query: one text row for version(), current_user
 // and the like, a command tag otherwise.
 func pgAnswer(low string, p *Persona) []byte {
-	var out []byte
+	columns, rows := pgParts(low, p)
+	if columns[0] == 'n' { // Only the extended protocol says so.
+		columns = nil
+	}
+	return append(append(columns, rows...), pgMessage('Z', []byte("I"))...)
+}
+
+// pgDescribed is what a prepared statement takes and gives.
+func pgDescribed(low string, p *Persona) []byte {
+	n := 0
+	for strings.Contains(low, "$"+strconv.Itoa(n+1)) && n < 100 {
+		n++
+	}
+	takes := binary.BigEndian.AppendUint16(nil, uint16(n))
+	for range n {
+		takes = binary.BigEndian.AppendUint32(takes, 25) // text
+	}
+	columns, _ := pgParts(low, p)
+	return append(pgMessage('t', takes), columns...)
+}
+
+// pgParts is a query's columns (or that it has none) and its rows with the
+// tag that ends them.
+func pgParts(low string, p *Persona) (columns, rows []byte) {
 	value := ""
 	switch {
 	case strings.Contains(low, "version()"):
@@ -166,10 +226,10 @@ func pgAnswer(low string, p *Persona) []byte {
 		col := []byte{0, 1}
 		col = append(col, "?column?\x00"...)
 		col = append(col, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0)
-		out = append(out, pgMessage('T', col)...)
+		columns = pgMessage('T', col)
 		row := []byte{0, 1}
 		row = binary.BigEndian.AppendUint32(row, uint32(len(value)))
-		out = append(out, pgMessage('D', append(row, value...))...)
+		rows = pgMessage('D', append(row, value...))
 		tag = "SELECT 1"
 	} else if f := strings.Fields(low); len(f) > 0 {
 		switch f[0] {
@@ -187,8 +247,10 @@ func pgAnswer(low string, p *Persona) []byte {
 			tag = strings.ToUpper(f[0])
 		}
 	}
-	out = append(out, pgMessage('C', []byte(tag+"\x00"))...)
-	return append(out, pgMessage('Z', []byte("I"))...)
+	if columns == nil {
+		columns = pgMessage('n', nil)
+	}
+	return columns, append(rows, pgMessage('C', []byte(tag+"\x00"))...)
 }
 
 // --- MongoDB (port 27017) ---------------------------------------------------------------------------------------
@@ -264,7 +326,7 @@ func serveMongoDB(cv *conv, h hit) *wire.Detail {
 				}
 			}
 		}
-		reply := mongoAnswer(cv, name, fields, &cred, &s)
+		reply := mongoAnswer(cv, name, fields, &cred, &s, finish)
 		var out []byte
 		if op == opQuery {
 			out = binary.LittleEndian.AppendUint32(nil, uint32(16+20+len(reply)))
@@ -287,7 +349,7 @@ func serveMongoDB(cv *conv, h hit) *wire.Detail {
 	return finish()
 }
 
-func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credential, s *session) []byte {
+func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credential, s *session, detail func() *wire.Detail) []byte {
 	low := strings.ToLower(name)
 	switch low {
 	case "hello", "ismaster":
@@ -313,7 +375,7 @@ func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credenti
 		if u, ok := bsonGet(fields, "user"); ok {
 			user = u.str
 		}
-		*cred = protoCredential("mongodb", user, nil)
+		cv.signIn(cred, protoCredential("mongodb", user, nil), detail)
 		if !cv.research {
 			return mongoError(18, "AuthenticationFailed", "Authentication failed.")
 		}

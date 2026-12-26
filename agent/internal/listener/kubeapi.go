@@ -63,14 +63,14 @@ func serveKubeAPI(cv *conv, h hit) *wire.Detail {
 				fmt.Sscanf(value, "%d", &length)
 			}
 		}
-		if length > 0 && length <= protoReadMax {
-			cv.read(length)
+		if length > 0 {
+			cv.skip(min(length, webSentMax))
 		}
 		if len(requests) < 8 {
 			requests = append(requests, printable([]byte(method+" "+path), 120))
 		}
-		if bearer != "" && cred == nil {
-			cred = protoCredential("bearer", "", []byte(bearer))
+		if bearer != "" {
+			cv.signIn(&cred, protoCredential("bearer", "", []byte(bearer)), finish)
 		}
 		status, body := kubeAnswer(path, bearer != "", cv.persona(), cv.local.String())
 		reply := fmt.Sprintf("HTTP/1.1 %s\r\nAudit-Id: %s\r\nCache-Control: no-cache, private\r\nContent-Type: application/json\r\nX-Kubernetes-Pf-Flowschema-Uid: %s\r\nX-Kubernetes-Pf-Prioritylevel-Uid: %s\r\nContent-Length: %d\r\n\r\n%s",

@@ -133,8 +133,10 @@ func TestTelnetStandardRefusesThreeTimes(t *testing.T) {
 	if strings.Count(got, "Login incorrect") != 3 {
 		t.Fatalf("reply %q", got)
 	}
-	if ev := rec.next(t); ev.Detail.Credential.Username != "e" || ev.Detail.Session != nil {
-		t.Fatalf("credential %+v", ev.Detail.Credential)
+	for _, want := range []string{"a", "c", "e"} { // Every try is an event.
+		if ev := rec.next(t); ev.Detail.Credential.Username != want || ev.Detail.Session != nil {
+			t.Fatalf("credential %+v, want %s", ev.Detail.Credential, want)
+		}
 	}
 }
 

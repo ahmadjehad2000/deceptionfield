@@ -3,20 +3,39 @@ package listener
 import (
 	"fmt"
 	"path"
-	"sort"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// A fake shell for research capture (Telnet, FTP): a small Linux host with a
-// seeded file system. It answers the commands intruders run first and records
-// them; wget and curl print plausible output and record the URL, which the
-// manager's fetch worker may retrieve. Nothing here touches the real host or
-// the network.
+// A fake shell for research capture (Telnet): a small Linux host with a
+// seeded file system (shellfs.go). It reads a line as a shell does (quotes,
+// pipes, redirections, && and ||, variables, $(...)), answers the commands
+// intruders run first (shellcmds.go) and records them; wget and curl say that
+// the network cannot be reached and record the URL, which the manager's fetch
+// worker may retrieve. What is written stays in memory until the connection
+// ends. Nothing here touches the real host or the network.
+
+const (
+	shellDepth  = 4         // shells within shells
+	shellSteps  = 200       // commands one line may run
+	shellOutput = 32 << 10  // characters one line may print
+	shellWrites = 64 << 10  // characters a connection may write to files
+	shellFiles  = 128       // files it may make
+	shellText   = 256 << 10 // characters one command hands the next
+)
 
 type fakeShell struct {
 	host, user, cwd string
-	files           map[string]string
+	fs              map[string]*shellFile
+	vars            map[string]string
+	typed           []string // this session's lines, for history
+	nested          []string // the shells started inside this one, by name
+	written, made   int
+	steps, status   int
+	cron            string
 	s               *session
 	p               *Persona
 	// reply asks the manager's model for the output of a command the shell
@@ -24,53 +43,35 @@ type fakeShell struct {
 	reply func(command string) (string, bool)
 }
 
-// newShell seeds the file system from the persona, so no two deployments
-// hold the same files, addresses or account names.
 func newShell(host string, s *session, p *Persona) *fakeShell {
 	host = strings.ToLower(host)
-	admin := p.Admin
-	return &fakeShell{host: host, user: "root", cwd: "/root", s: s, p: p, files: map[string]string{
-		"/root/.bash_history": "ls\nsystemctl status nginx\nmysql -u app -p\n",
-		"/root/notes.txt":     "backup server: " + p.lan(12+int(p.Seed%40)) + "\nrotate keys before audit\n",
-		"/etc/hostname":       host + "\n",
-		"/etc/passwd": "root:x:0:0:root:/root:/bin/bash\ndaemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin\n" +
-			"www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin\nmysql:x:112:117:MySQL Server,,,:/nonexistent:/bin/false\n" +
-			admin + ":x:1000:1000:" + admin + ",,,:/home/" + admin + ":/bin/bash\n",
-		"/etc/os-release":               "PRETTY_NAME=\"" + p.OS + "\"\nID=" + p.OSID + "\nVERSION_ID=\"" + p.OSVersion + "\"\n",
-		"/var/www/html/.env":            "APP_ENV=production\nDB_HOST=" + p.lan(21+int(p.Seed>>8%30)) + "\nDB_USER=app\n",
-		"/home/" + admin + "/deploy.sh": "#!/bin/sh\nrsync -a build/ " + p.Linux + ":/var/www/html/\n",
-		"/proc/cpuinfo":                 "processor\t: 0\nmodel name\t: " + p.CPU + "\n",
-	}}
+	return &fakeShell{host: host, user: "root", cwd: "/root", s: s, p: p, fs: seedFiles(host, p),
+		vars: map[string]string{"HOME": "/root", "USER": "root", "LOGNAME": "root", "SHELL": "/bin/bash", "PWD": "/root",
+			"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "TERM": "xterm", "LANG": "C.UTF-8", "HOSTNAME": host}}
 }
 
 func (sh *fakeShell) prompt() string {
-	return fmt.Sprintf("%s@%s:%s# ", sh.user, sh.host, strings.Replace(sh.cwd, "/root", "~", 1))
+	if n := len(sh.nested); n > 0 && sh.nested[n-1] != "bash" {
+		return "# "
+	}
+	at := sh.cwd
+	if at == "/root" || strings.HasPrefix(at, "/root/") {
+		at = "~" + at[len("/root"):]
+	}
+	return fmt.Sprintf("%s@%s:%s# ", sh.user, sh.host, at)
 }
 
 func (sh *fakeShell) abs(p string) string {
-	if p == "" || p == "~" {
-		return "/root"
+	if p == "~" || strings.HasPrefix(p, "~/") {
+		p = "/root" + p[1:]
+	}
+	if p == "" {
+		return sh.cwd
 	}
 	if !strings.HasPrefix(p, "/") {
 		p = path.Join(sh.cwd, p)
 	}
 	return path.Clean(p)
-}
-
-func (sh *fakeShell) list(dir string) []string {
-	seen := map[string]bool{}
-	for name := range sh.files {
-		if strings.HasPrefix(name, dir+"/") {
-			rest := strings.TrimPrefix(name, dir+"/")
-			seen[strings.Split(rest, "/")[0]] = true
-		}
-	}
-	out := make([]string, 0, len(seen))
-	for name := range seen {
-		out = append(out, name)
-	}
-	sort.Strings(out)
-	return out
 }
 
 // run answers one command line; exit is true when the client asked to leave.
@@ -80,122 +81,526 @@ func (sh *fakeShell) run(line string) (out string, exit bool) {
 		return "", false
 	}
 	sh.s.command(line)
-	var outs []string
-	for _, part := range strings.FieldsFunc(line, func(r rune) bool { return r == ';' || r == '&' || r == '|' }) {
-		o, x := sh.one(strings.Fields(part))
-		if o != "" {
-			outs = append(outs, o)
-		}
-		if x {
-			return strings.Join(outs, ""), true
+	if len(sh.typed) < commandsMax {
+		sh.typed = append(sh.typed, line)
+	}
+	sh.steps = 0
+	text, exit := sh.line(line, 0)
+	// What a command it does not know, or a script, would have fetched.
+	for _, u := range urlsIn(line) {
+		if !slices.ContainsFunc(sh.s.urls, func(have string) bool { return strings.HasPrefix(have, u) }) {
+			sh.s.url(u)
 		}
 	}
-	return strings.Join(outs, ""), false
+	if len(text) > shellOutput {
+		text = text[:shellOutput]
+	}
+	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n"), exit
 }
 
-func (sh *fakeShell) one(args []string) (string, bool) {
-	if len(args) == 0 {
+// line runs a line inside the shell and returns what it prints on the
+// terminal.
+func (sh *fakeShell) line(line string, depth int) (string, bool) {
+	if depth > shellDepth {
 		return "", false
 	}
-	arg := func(i int) string {
-		if i < len(args) {
-			return args[i]
-		}
-		return ""
+	tokens, bad := shellTokens(line)
+	if bad != "" {
+		sh.status = 2
+		return bad, false
 	}
-	switch args[0] {
-	case "exit", "logout", "quit":
-		return "", true
-	case "whoami":
-		return sh.user + "\r\n", false
-	case "id":
-		return "uid=0(root) gid=0(root) groups=0(root)\r\n", false
-	case "pwd":
-		return sh.cwd + "\r\n", false
-	case "hostname":
-		return sh.host + "\r\n", false
-	case "uname":
-		if arg(1) == "-a" {
-			return "Linux " + sh.host + " " + sh.p.Kernel + " " + sh.p.KernelBuild + " x86_64 x86_64 x86_64 GNU/Linux\r\n", false
+	at := 0
+	list := shellList(tokens, &at)
+	return sh.do(list, "", depth)
+}
+
+// --- Reading a line ---------------------------------------------------------------------------------------------
+
+// shellPart is a piece of a word: how it was quoted decides what is expanded.
+type shellPart struct {
+	text string
+	kind byte // 0 bare, '"' or '\''
+}
+
+// shellToken is a word (op empty) or an operator.
+type shellToken struct {
+	op    string
+	parts []shellPart
+}
+
+func (t shellToken) bare() string {
+	if t.op == "" && len(t.parts) == 1 && t.parts[0].kind == 0 {
+		return t.parts[0].text
+	}
+	return ""
+}
+
+// shellTokens splits a line; bad is what bash says of one that does not end.
+func shellTokens(line string) (out []shellToken, bad string) {
+	var word []shellPart
+	var bare strings.Builder
+	begun := false
+	flush := func() {
+		if bare.Len() > 0 {
+			word = append(word, shellPart{bare.String(), 0})
+			bare.Reset()
 		}
-		return "Linux\r\n", false
-	case "w", "uptime":
-		up := time.Since(sh.p.LastLogin.AddDate(0, 0, -sh.p.UptimeDays))
-		return fmt.Sprintf("%s up %d days, %2d:%02d,  1 user,  load average: 0.%02d, 0.%02d, 0.%02d\r\n",
-			time.Now().UTC().Format("15:04:05"), int(up.Hours())/24, int(up.Hours())%24, int(up.Minutes())%60,
-			3+time.Now().Second()%20, 2+time.Now().Second()%9, 1+time.Now().Second()%5), false
-	case "ps":
-		return fmt.Sprintf("    PID TTY          TIME CMD\r\n      1 ?        00:00:%02d systemd\r\n%7d ?        00:%02d:%02d nginx\r\n%7d ?        00:%02d:%02d mysqld\r\n%7d pts/0    00:00:00 bash\r\n",
-			5+sh.p.UptimeDays%50, sh.p.PIDs[0], sh.p.UptimeDays%60, sh.p.PIDs[0]%60, sh.p.PIDs[1], sh.p.UptimeDays/3%60,
-			sh.p.PIDs[1]%60, sh.p.PIDs[2]), false
-	case "cd":
-		target := sh.abs(arg(1))
-		if len(sh.list(target)) == 0 && target != "/" {
-			return "bash: cd: " + arg(1) + ": No such file or directory\r\n", false
+	}
+	end := func() {
+		flush()
+		if begun {
+			out = append(out, shellToken{parts: word})
 		}
-		sh.cwd = target
-		return "", false
-	case "ls":
-		dir := sh.cwd
-		for _, a := range args[1:] {
-			if !strings.HasPrefix(a, "-") {
-				dir = sh.abs(a)
-			}
-		}
-		names := sh.list(dir)
-		if len(names) == 0 {
-			return "", false
-		}
-		return strings.Join(names, "  ") + "\r\n", false
-	case "cat":
-		var b strings.Builder
-		for _, a := range args[1:] {
-			if text, ok := sh.files[sh.abs(a)]; ok {
-				b.WriteString(strings.ReplaceAll(text, "\n", "\r\n"))
-			} else {
-				fmt.Fprintf(&b, "cat: %s: No such file or directory\r\n", a)
-			}
-		}
-		return b.String(), false
-	case "echo":
-		return strings.Join(args[1:], " ") + "\r\n", false
-	case "history":
-		var b strings.Builder
-		for i, c := range sh.s.commands {
-			fmt.Fprintf(&b, "%5d  %s\r\n", i+1, c)
-		}
-		return b.String(), false
-	case "wget", "curl", "tftp", "ftpget":
-		for _, a := range args[1:] {
-			if strings.Contains(a, "://") || (args[0] != "curl" && strings.Contains(a, ".") && !strings.HasPrefix(a, "-")) {
-				u := a
-				if !strings.Contains(u, "://") {
-					u = "http://" + u
+		word, begun = nil, false
+	}
+	for i := 0; i < len(line); i++ {
+		c := line[i]
+		rest := line[i:]
+		switch {
+		case c == '\\' && i+1 < len(line):
+			flush()
+			word, begun = append(word, shellPart{line[i+1 : i+2], '\''}), true
+			i++
+		case c == '\'' || c == '"':
+			j := i + 1
+			var in strings.Builder
+			for ; j < len(line) && line[j] != c; j++ {
+				if c == '"' && line[j] == '\\' && j+1 < len(line) && strings.IndexByte("\"\\$`", line[j+1]) >= 0 {
+					if line[j+1] == '$' || line[j+1] == '`' { // Not expanded: a part of its own.
+						word = append(word, shellPart{bare.String(), 0}, shellPart{in.String(), '"'}, shellPart{line[j+1 : j+2], '\''})
+						bare.Reset()
+						in.Reset()
+					} else {
+						in.WriteByte(line[j+1])
+					}
+					j++
+					continue
 				}
-				sh.s.url(u)
+				in.WriteByte(line[j])
+			}
+			if j >= len(line) {
+				return nil, fmt.Sprintf("bash: unexpected EOF while looking for matching `%c'\n", c)
+			}
+			flush()
+			word, begun = append(word, shellPart{in.String(), c}), true
+			i = j
+		case strings.HasPrefix(rest, "$("), c == '`':
+			j, level := i+1, 1
+			if c == '$' {
+				for j++; j < len(line); j++ {
+					if line[j] == '(' {
+						level++
+					} else if line[j] == ')' {
+						if level--; level == 0 {
+							break
+						}
+					}
+				}
+			} else {
+				for ; j < len(line) && line[j] != '`'; j++ {
+				}
+			}
+			bare.WriteString(line[i:min(j+1, len(line))])
+			begun, i = true, j
+		case c == ' ' || c == '\t':
+			end()
+		case c == '#' && !begun:
+			end()
+			return out, ""
+		case strings.IndexByte(";&|<>()\n", c) >= 0:
+			if d := bare.String(); (c == '>' || c == '<') && len(word) == 0 && (d == "1" || d == "2" || d == "0") {
+				bare.Reset()
+				begun = false
+				c, rest = d[0], d+rest
+			}
+			end()
+			for _, op := range []string{"2>&1", "1>&2", ">&2", "&>>", "&>", "2>>", "1>>", ">>", "2>", "1>", "0<", "<<<", "<<", "&&", "||", ";;", ";", "&",
+				"|", "<", ">", "(", ")", "\n"} {
+				if strings.HasPrefix(rest, op) {
+					out = append(out, shellToken{op: op})
+					i += len(op) - 1
+					if c >= '0' && c <= '2' { // The digit was read before.
+						i--
+					}
+					break
+				}
+			}
+		default:
+			bare.WriteByte(c)
+			begun = true
+		}
+	}
+	end()
+	return out, ""
+}
+
+// shellCommand is words with redirections, or a (group).
+type shellCommand struct {
+	words []shellToken
+	group []shellPipe
+	redir []shellRedir
+}
+
+type shellRedir struct {
+	op string
+	to shellToken
+}
+
+// shellPipe is commands joined by pipes, and what follows them: && || ; or &.
+type shellPipe struct {
+	commands []shellCommand
+	then     string
+}
+
+func shellList(tokens []shellToken, at *int) (list []shellPipe) {
+	var pipe shellPipe
+	var one shellCommand
+	next := func() {
+		if len(one.words) > 0 || one.group != nil || len(one.redir) > 0 {
+			pipe.commands = append(pipe.commands, one)
+		}
+		one = shellCommand{}
+	}
+	for ; *at < len(tokens); *at++ {
+		t := tokens[*at]
+		switch t.op {
+		case "":
+			one.words = append(one.words, t)
+		case "|":
+			next()
+		case "(":
+			*at++
+			one.group = append(shellList(tokens, at), shellPipe{})
+		case ")":
+			next()
+			if len(pipe.commands) > 0 {
+				list = append(list, pipe)
+			}
+			return list
+		case "&&", "||", ";", "&", ";;", "\n":
+			next()
+			pipe.then = t.op
+			if len(pipe.commands) > 0 {
+				list = append(list, pipe)
+			}
+			pipe = shellPipe{}
+		case "2>&1", "1>&2", ">&2":
+			one.redir = append(one.redir, shellRedir{op: t.op})
+		default:
+			r := shellRedir{op: t.op}
+			if *at+1 < len(tokens) && tokens[*at+1].op == "" {
+				*at++
+				r.to = tokens[*at]
+			}
+			one.redir = append(one.redir, r)
+		}
+	}
+	next()
+	if len(pipe.commands) > 0 {
+		list = append(list, pipe)
+	}
+	return list
+}
+
+// --- Running it -------------------------------------------------------------------------------------------------
+
+// do runs a list and returns what it prints on the terminal.
+func (sh *fakeShell) do(list []shellPipe, stdin string, depth int) (string, bool) {
+	var out strings.Builder
+	skip := false
+	for _, p := range list {
+		if !skip {
+			in := stdin
+			for i, c := range p.commands {
+				stdout, stderr, exit := sh.command(c, in, depth)
+				out.WriteString(stderr)
+				if exit {
+					return out.String(), true
+				}
+				if in = stdout; i == len(p.commands)-1 {
+					out.WriteString(stdout)
+				}
 			}
 		}
-		if args[0] == "curl" {
-			return "curl: (7) Failed to connect: Connection timed out\r\n", false
+		skip = p.then == "&&" && sh.status != 0 || p.then == "||" && sh.status == 0
+		if out.Len() > shellOutput {
+			break
 		}
-		return "Connecting... failed: Connection timed out.\r\n", false
-	case "chmod", "rm", "mkdir", "touch", "cp", "mv", "export", "unset", "kill", "nohup", "sleep", "head", "tail",
-		"grep", "awk", "sed", "sort", "uniq", "wc", "cut", "tr", "crontab", "systemctl", "service":
-		return "", false
-	case "sh", "bash", "busybox", "python", "python3", "perl":
-		if len(args) > 1 {
-			return "", false
-		}
-		return "", false
 	}
-	if sh.reply != nil {
+	return out.String(), false
+}
+
+// shellNoise are words a script puts before a command: it is run once.
+var shellNoise = map[string]bool{"if": true, "then": true, "else": true, "elif": true, "fi": true, "while": true, "until": true,
+	"do": true, "done": true, "!": true, "{": true, "}": true, "time": true, "exec": true, "command": true, "builtin": true,
+	"nohup": true, "sudo": true, "setsid": true, "env": true, "nice": true, "ionice": true, "stdbuf": true}
+
+func (sh *fakeShell) command(c shellCommand, stdin string, depth int) (stdout, stderr string, exit bool) {
+	if sh.steps++; sh.steps > shellSteps {
+		return "", "", false
+	}
+	for _, r := range c.redir {
+		if r.op == "<" || r.op == "0<" {
+			name := strings.Join(sh.expand(r.to, depth), " ")
+			f := sh.fs[sh.abs(name)]
+			if f == nil {
+				sh.status = 1
+				return "", "bash: " + name + ": No such file or directory\n", false
+			}
+			stdin = f.data
+		} else if r.op == "<<<" {
+			stdin = strings.Join(sh.expand(r.to, depth), " ") + "\n"
+		}
+	}
+	if c.group != nil {
+		cwd := sh.cwd
+		stdout, _ = sh.do(c.group, stdin, depth+1)
+		sh.cwd = cwd
+	} else {
+		var args []string
+		for _, w := range c.words {
+			args = append(args, sh.expand(w, depth)...)
+		}
+		stdout, stderr, exit = sh.start(args, stdin, depth)
+	}
+	stdout, stderr = clip(stdout, shellText), clip(stderr, shellText)
+	for _, r := range c.redir {
+		into := func(text string) string {
+			name := strings.Join(sh.expand(r.to, depth), " ")
+			if err := sh.write(sh.abs(name), text, strings.HasSuffix(r.op, ">>")); err != "" {
+				sh.status = 1
+				return "bash: " + name + ": " + err + "\n"
+			}
+			return ""
+		}
+		switch r.op {
+		case ">", ">>", "1>", "1>>":
+			stderr += into(stdout)
+			stdout = ""
+		case "2>", "2>>":
+			stderr = into(stderr)
+		case "&>", "&>>":
+			stderr = into(stdout + stderr)
+			stdout = ""
+		case "2>&1":
+			stdout, stderr = stderr+stdout, ""
+		case "1>&2", ">&2":
+			stdout, stderr = "", stderr+stdout
+		}
+	}
+	return
+}
+
+func clip(s string, max int) string {
+	if len(s) > max {
+		return s[:max]
+	}
+	return s
+}
+
+var assignment = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*=`)
+
+// start runs one command with its arguments.
+func (sh *fakeShell) start(args []string, stdin string, depth int) (stdout, stderr string, exit bool) {
+	for len(args) > 0 {
+		if assignment.MatchString(args[0]) {
+			name, value, _ := strings.Cut(args[0], "=")
+			if len(sh.vars) < 256 {
+				sh.vars[name] = clip(value, 4096)
+			}
+			args = args[1:]
+			sh.status = 0
+			continue
+		}
+		if !shellNoise[args[0]] || len(args) == 1 && args[0] == "env" {
+			break
+		}
+		for args = args[1:]; len(args) > 0 && strings.HasPrefix(args[0], "-") && len(args[0]) > 1; {
+			args = args[1:] // Options of nohup, sudo and the like.
+		}
+	}
+	if len(args) == 0 {
+		return "", "", false
+	}
+	name := args[0]
+	if name == "for" {
+		if len(args) > 3 && args[2] == "in" {
+			sh.vars[args[1]] = args[3]
+		}
+		return "", "", false
+	}
+	if strings.Contains(name, "/") {
+		at := sh.abs(name)
+		f := sh.fs[at]
+		switch {
+		case f == nil:
+			sh.status = 127
+			return "", "bash: " + name + ": No such file or directory\n", false
+		case f.dir:
+			sh.status = 126
+			return "", "bash: " + name + ": Is a directory\n", false
+		case !f.program:
+			if f.mode&0o111 == 0 {
+				sh.status = 126
+				return "", "bash: " + name + ": Permission denied\n", false
+			}
+			if strings.HasPrefix(f.data, "\x7fELF") || strings.ContainsRune(f.data, 0) {
+				sh.status = 126
+				return "", "bash: " + name + ": cannot execute binary file: Exec format error\n", false
+			}
+			out, _ := sh.line(strings.TrimPrefix(f.data, "#!/bin/sh"), depth+1)
+			return out, "", false
+		}
+		name = path.Base(at)
+	}
+	sh.status = 0
+	if name == "exit" || name == "logout" || name == "quit" && len(sh.nested) == 0 {
+		if n := len(sh.nested); n > 0 {
+			sh.nested = sh.nested[:n-1]
+			return "", "", false
+		}
+		return "", "", true
+	}
+	if known, ok := shellCommands[name]; ok {
+		stdout, stderr = known(sh, append([]string{name}, args[1:]...), stdin, depth)
+		return stdout, stderr, false
+	}
+	if sh.reply != nil && depth == 0 {
 		if out, ok := sh.reply(strings.Join(args, " ")); ok {
-			out = strings.ReplaceAll(strings.ReplaceAll(out, "\r\n", "\n"), "\n", "\r\n")
-			if !strings.HasSuffix(out, "\r\n") {
-				out += "\r\n"
+			if out = strings.ReplaceAll(out, "\r\n", "\n"); !strings.HasSuffix(out, "\n") {
+				out += "\n"
 			}
-			return out, false
+			return out, "", false
 		}
 	}
-	return "bash: " + printable([]byte(args[0]), 64) + ": command not found\r\n", false
+	sh.status = 127
+	return "", "bash: " + printable([]byte(name), 64) + ": command not found\n", false
+}
+
+var variable = regexp.MustCompile(`\$(\{[A-Za-z0-9_?#!@*$-]+\}|[A-Za-z_][A-Za-z0-9_]*|[0-9?$#!@*-])`)
+
+// expand is a word's arguments: variables and $(...) replaced, and a bare
+// part split at spaces.
+func (sh *fakeShell) expand(t shellToken, depth int) []string {
+	var out []string
+	cur, begun := "", false
+	for _, part := range t.parts {
+		if part.kind == '\'' {
+			cur, begun = cur+part.text, true
+			continue
+		}
+		text := part.text
+		if strings.ContainsAny(text, "$`") {
+			text = sh.substitute(text, depth)
+		}
+		if part.kind == '"' {
+			cur, begun = cur+text, true
+			continue
+		}
+		if text == part.text {
+			cur, begun = cur+text, begun || text != ""
+			continue
+		}
+		fields := strings.Fields(text)
+		for i, f := range fields {
+			if i > 0 {
+				out = append(out, cur)
+				cur = ""
+			}
+			cur, begun = cur+f, true
+		}
+	}
+	if begun {
+		out = append(out, cur)
+	}
+	if len(t.parts) == 1 && t.parts[0].kind == 0 && len(out) == 1 && strings.ContainsAny(out[0], "*?") {
+		if found := sh.glob(out[0]); len(found) > 0 {
+			return found
+		}
+	}
+	return out
+}
+
+func (sh *fakeShell) substitute(text string, depth int) string {
+	var out strings.Builder
+	for len(text) > 0 && out.Len() < shellText {
+		i := strings.IndexAny(text, "$`")
+		if i < 0 {
+			break
+		}
+		out.WriteString(text[:i])
+		text = text[i:]
+		inner, rest, ok := "", "", false
+		if strings.HasPrefix(text, "$((") {
+			if j := strings.Index(text, "))"); j > 0 {
+				out.WriteString(shellSum(text[3:j]))
+				text = text[j+2:]
+				continue
+			}
+		}
+		if strings.HasPrefix(text, "$(") && strings.Contains(text, ")") {
+			j := strings.LastIndexByte(text, ')')
+			inner, rest, ok = text[2:j], text[j+1:], true
+		} else if text[0] == '`' {
+			inner, rest, ok = strings.Cut(text[1:], "`")
+		}
+		if ok {
+			said, _ := sh.line(inner, depth+1)
+			out.WriteString(strings.TrimRight(said, "\n"))
+			text = rest
+			continue
+		}
+		m := variable.FindString(text)
+		if m == "" || !strings.HasPrefix(text, m) {
+			out.WriteByte(text[0])
+			text = text[1:]
+			continue
+		}
+		switch name := strings.Trim(m[1:], "{}"); name {
+		case "?":
+			out.WriteString(strconv.Itoa(sh.status))
+		case "$":
+			out.WriteString(strconv.Itoa(sh.p.PIDs[2]))
+		case "0":
+			out.WriteString("-bash")
+		case "RANDOM":
+			out.WriteString(strconv.Itoa(int(time.Now().UnixNano() / 1000 % 32768)))
+		case "PWD":
+			out.WriteString(sh.cwd)
+		default:
+			out.WriteString(sh.vars[name])
+		}
+		text = text[len(m):]
+	}
+	return out.String() + text
+}
+
+var sumOf = regexp.MustCompile(`^\s*(-?\d{1,9})\s*(?:([-+*/%])\s*(-?\d{1,9})\s*)?$`)
+
+// shellSum is $((a op b)): how some scripts tell a shell from a decoy.
+func shellSum(text string) string {
+	m := sumOf.FindStringSubmatch(text)
+	if m == nil {
+		return "0"
+	}
+	a, _ := strconv.Atoi(m[1])
+	b, _ := strconv.Atoi(m[3])
+	switch m[2] {
+	case "+":
+		a += b
+	case "-":
+		a -= b
+	case "*":
+		a *= b
+	case "/", "%":
+		if b == 0 {
+			return ""
+		}
+		if m[2] == "/" {
+			a /= b
+		} else {
+			a %= b
+		}
+	}
+	return strconv.Itoa(a)
 }

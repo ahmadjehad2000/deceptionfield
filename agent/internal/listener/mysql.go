@@ -400,6 +400,7 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 	if server.maria {
 		style.extended, style.cached = login.maria&mariaExtended != 0, login.maria&mariaCached != 0
 	}
+	var prepared []string
 	for {
 		_, q, err := readMySQL(cv)
 		if err != nil || len(q) == 0 {
@@ -410,14 +411,39 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 			return finish()
 		case 3: // COM_QUERY
 			query := string(mysqlQuery(q[1:], login.caps))
-			s.command(query)
-			if strings.Contains(strings.ToLower(query), "into outfile") || strings.Contains(strings.ToLower(query), "load_file") {
-				s.exploit = "mysql-file-access"
-			}
+			mysqlSeen(&s, query)
 			if cv.write(mysqlAnswer(query, server.version, account, login.db, style, cv.persona())) != nil {
 				return finish()
 			}
-		case 0x0e: // COM_PING
+		case 2: // COM_INIT_DB
+			login.db = string(q[1:])
+			s.command("USE " + login.db)
+			if cv.write(mysqlOK(1)) != nil {
+				return finish()
+			}
+		case 0x16: // COM_STMT_PREPARE
+			query := string(q[1:])
+			mysqlSeen(&s, query)
+			if len(prepared) < 64 {
+				prepared = append(prepared, query)
+			}
+			if cv.write(mysqlPrepared(len(prepared), query, mysqlAnswer(query, server.version, account, login.db, style, cv.persona()), style)) != nil {
+				return finish()
+			}
+		case 0x17: // COM_STMT_EXECUTE
+			id := 0
+			if len(q) >= 5 {
+				id = int(binary.LittleEndian.Uint32(q[1:]))
+			}
+			answer := mysqlErr(1, 1243, "HY000", "Unknown prepared statement handler ("+strconv.Itoa(id)+") given to mysqld_stmt_execute")
+			if id >= 1 && id <= len(prepared) {
+				answer = mysqlBinary(mysqlAnswer(prepared[id-1], server.version, account, login.db, style, cv.persona()), style)
+			}
+			if cv.write(answer) != nil {
+				return finish()
+			}
+		case 0x18, 0x19: // COM_STMT_SEND_LONG_DATA, COM_STMT_CLOSE: a server says nothing.
+		case 0x0e, 0x1a, 0x1b, 0x1f: // COM_PING, COM_STMT_RESET, COM_SET_OPTION, COM_RESET_CONNECTION
 			if cv.write(mysqlOK(1)) != nil {
 				return finish()
 			}
@@ -427,6 +453,98 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 			}
 		}
 	}
+}
+
+// mysqlSeen records a statement, and the attack it is.
+func mysqlSeen(s *session, query string) {
+	s.command(query)
+	for _, u := range urlsIn(query) {
+		s.url(u)
+	}
+	low := strings.Join(strings.Fields(strings.ToLower(query)), " ")
+	for _, sign := range []string{"into outfile", "into dumpfile", "load_file", "load data infile", "load data local infile"} {
+		if strings.Contains(low, sign) {
+			s.exploit = "mysql-file-access"
+		}
+	}
+	if strings.Contains(low, "function") && strings.Contains(low, " soname ") { // A library written before, now loaded.
+		s.exploit = "mysql-file-access"
+	}
+}
+
+// mysqlPackets splits what a query is answered with.
+func mysqlPackets(b []byte) (out [][]byte) {
+	for len(b) >= 4 {
+		n := 4 + (int(b[0]) | int(b[1])<<8 | int(b[2])<<16)
+		if n > len(b) {
+			break
+		}
+		out, b = append(out, b[4:n]), b[n:]
+	}
+	return
+}
+
+// mysqlPrepared answers a prepare: the statement's number, how many columns
+// and parameters it has, and what they are. answer is what the query itself
+// gets; an error is one at once.
+func mysqlPrepared(id int, query string, answer []byte, style mysqlStyle) []byte {
+	parts := mysqlPackets(answer)
+	if len(parts) == 0 || parts[0][0] == 0xff {
+		return answer
+	}
+	columns, takes := 0, min(strings.Count(query, "?"), 100)
+	if parts[0][0] != 0 {
+		columns = 1
+	}
+	head := binary.LittleEndian.AppendUint32([]byte{0}, uint32(id))
+	head = append(head, byte(columns), 0, byte(takes), 0, 0, 0, 0)
+	seq := byte(1)
+	out := mysqlPacket(seq, head)
+	add := func(body []byte) {
+		seq++
+		out = append(out, mysqlPacket(seq, body)...)
+	}
+	eof := func() {
+		if !style.noEOF {
+			add([]byte{0xfe, 0, 0, 2, 0})
+		}
+	}
+	for range takes {
+		add([]byte{3, 'd', 'e', 'f', 0, 0, 0, 1, '?', 0, 0x0c, 0x3f, 0, 0, 0, 0, 0, 0xfd, 0x80, 0, 0, 0, 0})
+	}
+	if takes > 0 {
+		eof()
+	}
+	if columns > 0 {
+		add(parts[1])
+		eof()
+	}
+	return out
+}
+
+// mysqlBinary is a result as an executed statement gets it: the rows start
+// with a zero and say which values are NULL.
+func mysqlBinary(answer []byte, style mysqlStyle) []byte {
+	parts := mysqlPackets(answer)
+	if len(parts) == 0 || parts[0][0] == 0xff || parts[0][0] == 0 {
+		return answer
+	}
+	first := 2 // past the count and the column
+	if !style.noEOF {
+		first = 3
+	}
+	var out []byte
+	for i, p := range parts {
+		if i >= first && i < len(parts)-1 {
+			if len(p) == 1 && p[0] == 0xfb {
+				p = []byte{0, 1 << 2}
+			} else {
+				p = append([]byte{0, 0}, p...)
+			}
+		}
+		out = append(out, mysqlPacket(byte(i+1), p)...)
+	}
+	return out
 }
 
 // mysqlQuery is a COM_QUERY's text. A client that sends query attributes, as

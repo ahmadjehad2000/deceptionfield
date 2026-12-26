@@ -106,7 +106,31 @@ type conv struct {
 	uploads  []Upload // files a client wrote (SMB research), sent after the event
 	replies  replyState
 	p        *Persona // who the decoy says it is; fixed for the connection
+	hit      hit      // what its events are sent as
 	greeted  bool     // the first write has waited its jitter
+	mute     bool     // a Telnet client asked for no echo
+	tries    int      // sign-ins before the last that were events of their own
+}
+
+// triesMax bounds the events one connection makes of its sign-ins.
+const triesMax = 64
+
+// signIn keeps next as the connection's sign-in. One tried before it is an
+// event of its own, sent now: a planted password must not get lost behind the
+// next guess.
+func (cv *conv) signIn(cred **wire.Credential, next *wire.Credential, detail func() *wire.Detail) {
+	if before := *cred; before != nil && !sameTry(before, next) && cv.tries < triesMax && cv.hit.e != nil {
+		cv.tries++
+		d := detail()
+		d.Session = nil // The session is the connection's last event's.
+		cv.hit.emitAt(time.Now(), nil, "connect", "accepted", d)
+	}
+	*cred = next
+}
+
+func sameTry(a, b *wire.Credential) bool {
+	same := func(x, y *string) bool { return x == y || x != nil && y != nil && *x == *y }
+	return a.Method == b.Method && a.Username == b.Username && same(a.PasswordDigest, b.PasswordDigest) && same(a.Password, b.Password)
 }
 
 func newConv(c net.Conn, research bool) *conv {
@@ -138,6 +162,15 @@ func (cv *conv) read(n int) ([]byte, error) {
 		cv.in += k
 	}
 	return buf[:k], err
+}
+
+// skip reads and drops n bytes, however many, while the connection lasts.
+func (cv *conv) skip(n int) error {
+	k, err := io.CopyN(io.Discard, cv.r, int64(n))
+	if !cv.raw {
+		cv.in += int(k)
+	}
+	return err
 }
 
 // line reads up to a line end (LF), at most max bytes, without it.
@@ -214,6 +247,7 @@ func ipString(ip net.IP) string {
 func serveProtocol(c net.Conn, h hit, p protocol) {
 	cv := newConv(c, h.e.research.Load())
 	cv.p = h.persona()
+	cv.hit = h
 	d := p.stream(cv, h)
 	id := h.emitAt(cv.start, nil, "connect", "accepted", d)
 	if sink := h.e.uploads.Load(); sink != nil && len(cv.uploads) > 0 {

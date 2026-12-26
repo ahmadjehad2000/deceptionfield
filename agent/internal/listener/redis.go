@@ -102,12 +102,12 @@ func serveRedis(cv *conv, h hit) *wire.Detail {
 			} else if len(args) >= 3 {
 				user, pass = args[1], args[2]
 			}
-			cred = protoCredential("redis", user, []byte(pass))
+			cv.signIn(&cred, protoCredential("redis", user, []byte(pass)), finish)
 			reply = "-WRONGPASS invalid username-password pair or user is disabled.\r\n"
 		case "HELLO":
 			for i := 1; i+2 < len(args); i++ {
 				if strings.EqualFold(args[i], "AUTH") {
-					cred = protoCredential("redis", args[i+1], []byte(args[i+2]))
+					cv.signIn(&cred, protoCredential("redis", args[i+1], []byte(args[i+2])), finish)
 					reply = "-WRONGPASS invalid username-password pair or user is disabled.\r\n"
 				}
 			}
@@ -116,7 +116,11 @@ func serveRedis(cv *conv, h hit) *wire.Detail {
 			return finish()
 		}
 		if cv.research {
-			s.command(strings.Join(args, " "))
+			line := strings.Join(args, " ")
+			s.command(line)
+			for _, u := range urlsIn(line) { // A cron line or a key's value names what it would fetch.
+				s.url(u)
+			}
 			reply = redisResearch(verb, args, &s, cv.persona())
 		}
 		if cv.write([]byte(reply)) != nil {
@@ -176,7 +180,7 @@ func redisResearch(verb string, args []string, s *session, p *Persona) string {
 	case "MODULE":
 		if strings.EqualFold(arg(1), "LOAD") {
 			s.exploit = "redis-module-load"
-			s.files = append(s.files, wire.SeenFile{Name: printable([]byte(arg(2)), textMax)})
+			s.file(arg(2))
 		}
 		return "-ERR Error loading the extension. Please check the server logs.\r\n"
 	case "EVAL", "EVALSHA":

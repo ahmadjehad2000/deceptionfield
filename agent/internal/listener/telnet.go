@@ -23,10 +23,27 @@ const (
 )
 
 // telnetLine reads one input line, dropping Telnet commands and recording the
-// options the client offered.
-func telnetLine(cv *conv, opts *[]string) (string, error) {
-	var out []byte
+// options the client offered. With echo it writes back what is typed, as the
+// server that offered to does, until the client asks it not to.
+func telnetLine(cv *conv, opts *[]string, echo bool) (string, error) {
+	var out, typed []byte
+	show := func(b ...byte) {
+		if echo && !cv.mute {
+			typed = append(typed, b...)
+		}
+	}
+	defer func() {
+		if len(typed) > 0 {
+			cv.write(typed)
+		}
+	}()
 	for len(out) < 512 {
+		if len(typed) > 0 && cv.r.Buffered() == 0 {
+			if err := cv.write(typed); err != nil {
+				return string(out), err
+			}
+			typed = nil
+		}
 		b, err := cv.r.ReadByte()
 		if err != nil {
 			return string(out), err
@@ -46,6 +63,9 @@ func telnetLine(cv *conv, opts *[]string) (string, error) {
 					return string(out), err
 				}
 				cv.in++
+				if opt == 1 && (cmd == do || cmd == dont) {
+					cv.mute = cmd == dont
+				}
 				if len(*opts) < 16 {
 					*opts = append(*opts, fmt.Sprintf("%d:%d", cmd, opt))
 				}
@@ -62,19 +82,25 @@ func telnetLine(cv *conv, opts *[]string) (string, error) {
 				}
 			}
 		case b == '\n':
+			show('\r', '\n')
 			return strings.TrimRight(string(out), "\r\x00"), nil
 		case b == '\r':
 			if next, err := cv.r.Peek(1); err == nil && (next[0] == '\n' || next[0] == 0) {
 				cv.r.ReadByte()
 				cv.in++
 			}
+			show('\r', '\n')
 			return string(out), nil
 		case b == 0x7f || b == 0x08:
 			if len(out) > 0 {
 				out = out[:len(out)-1]
+				show(0x08, ' ', 0x08)
 			}
 		default:
 			out = append(out, b)
+			if b >= 0x20 {
+				show(b)
+			}
 		}
 	}
 	return string(out), nil
@@ -102,17 +128,17 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 		if cv.round() != nil {
 			return finish()
 		}
-		user, err := telnetLine(cv, &opts)
+		user, err := telnetLine(cv, &opts, true)
 		if err != nil {
 			return finish()
 		}
 		cv.write([]byte("Password: "))
-		pass, err := telnetLine(cv, &opts)
+		pass, err := telnetLine(cv, &opts, false)
 		if err != nil {
-			cred = protoCredential("telnet", user, nil)
+			cv.signIn(&cred, protoCredential("telnet", user, nil), finish)
 			return finish()
 		}
-		cred = protoCredential("telnet", user, []byte(pass))
+		cv.signIn(&cred, protoCredential("telnet", user, []byte(pass)), finish)
 		if cv.research {
 			s.loggedIn = true
 			sh := newShell(host, &s, p)
@@ -128,7 +154,7 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 				if cv.write([]byte(sh.prompt())) != nil {
 					return finish()
 				}
-				line, err := telnetLine(cv, &opts)
+				line, err := telnetLine(cv, &opts, true)
 				if err != nil {
 					return finish()
 				}
