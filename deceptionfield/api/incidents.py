@@ -141,7 +141,7 @@ def matching_incidents(request, client: str | None = None, state: list[Literal[S
     can = rows.filter(site_id__in=acting)
     count = can.count()
     return {"count": count, "read_only": rows.count() - count,
-            "incidents": [{"id": pk, "findings": n} for pk, n in
+            "items": [{"id": pk, "findings": n} for pk, n in
                           can.annotate(n=_findings_of()).order_by("pk").values_list("pk", "n")[:MATCHING_MAX]]}
 
 
@@ -151,6 +151,8 @@ def resolve_incidents(request, body: ResolveManyIn):
     incident that cannot be resolved (not yours to act on, resolved already, or with findings you have not seen) is
     answered in `left` with why, and the others are resolved."""
     roles = access.site_role_sets(request.auth)
+    if not any(access.acts_on(held) for held in roles.values()):  # Who acts nowhere is refused, as at one incident.
+        forbid()
     wanted = {row.id: row.findings for row in body.incidents}
     sites = dict(Incident.objects.filter(pk__in=list(wanted), site_id__in=list(roles)).values_list("pk", "site_id"))
     left = {pk: "Not found" for pk in wanted if pk not in sites}

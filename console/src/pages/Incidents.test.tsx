@@ -218,7 +218,7 @@ test("ticked incidents are resolved with one reason and one note (C13)", async (
 test("all that match are counted first and resolved fifty at a time (C13)", async () => {
   const all = Array.from({ length: 87 }, (_, n) => ({ id: n + 1, findings: 1 }));
   const calls = stub((c) => {
-    if (c.path.startsWith("/incidents/matching")) return json(200, { count: 87, read_only: 3, incidents: all });
+    if (c.path.startsWith("/incidents/matching")) return json(200, { count: 87, read_only: 3, items: all });
     if (c.path === "/incidents/resolve") return json(200, { resolved: c.body.incidents.map((i: { id: number }) => i.id), left: [] });
     return c.path.startsWith("/incidents") ? json(200, { items: [inc(9)], next_cursor: "c2" }) : undefined;
   });

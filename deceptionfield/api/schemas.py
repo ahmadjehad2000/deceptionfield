@@ -1058,7 +1058,7 @@ class ResolvedOut(Schema):
 class MatchingOut(Schema):
     count: int  # That the caller could resolve now.
     read_only: int  # That match as well, on sites where the caller only reads.
-    incidents: list[ResolvingIn]  # As POST /incidents/resolve takes them; the first 5,000.
+    items: list[ResolvingIn]  # As POST /incidents/resolve takes them; the first 5,000.
 
 
 class IncidentMoveOut(Schema):

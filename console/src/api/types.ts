@@ -689,7 +689,7 @@ export interface FindingEvidence {
 export interface Matching {
   count: number;
   read_only: number;
-  incidents: { id: number; findings: number | null }[];
+  items: { id: number; findings: number | null }[];
 }
 export interface ResolvedMany {
   resolved: number[];

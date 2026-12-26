@@ -52,6 +52,8 @@ SELF_SERVICE = {
 DETECTION = "id: portal-test\ntitle: A test detection\nseverity: low\nwhy: Only a test.\nmatch:\n  action: auth\n"
 # A body that passes validation, so the answer is the permission check's and not a 422. {site} is the target's site.
 BODIES = {
+    ("POST", "/clients/{slug}/plan/agents"): {"plan": "x", "sensors": [{"sensor": "sa1", "generation": 0}]},
+    ("POST", "/incidents/resolve"): {"incidents": [{"id": 1}], "reason": "benign"},
     ("POST", "/clients"): {"slug": "new", "name": "New"},
     ("POST", "/clients/{slug}/sites"): {"slug": "new-site"},
     ("POST", "/clients/{slug}/invitations"): {"role": "client_admin"},

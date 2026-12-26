@@ -5,7 +5,7 @@ import { REASONS } from "../incident/actions";
 import { query, type Filters } from "./filters";
 
 const PER_CALL = 50; // incidents.AT_ONCE_MAX
-type Wanted = Matching["incidents"];
+type Wanted = Matching["items"];
 type Step =
   | { step: "idle" }
   | { step: "counting" }
@@ -43,8 +43,8 @@ export function ResolveMany({ client, filters, path, ticked, offered, onDone }: 
     if (client ?? filters.client) q.set("client", client ?? filters.client);
     try {
       const found = await api<Matching>("GET", `/incidents/matching?${q}`);
-      setState({ step: "asking", wanted: found.incidents, readOnly: found.read_only,
-        what: found.count > found.incidents.length ? `the first ${some(found.incidents.length)} of ${found.count.toLocaleString("en-US")} that match these filters` : `all ${some(found.count)} that match these filters` });
+      setState({ step: "asking", wanted: found.items, readOnly: found.read_only,
+        what: found.count > found.items.length ? `the first ${some(found.items.length)} of ${found.count.toLocaleString("en-US")} that match these filters` : `all ${some(found.count)} that match these filters` });
     } catch (e) {
       setError(e instanceof ApiError && typeof e.detail === "string" ? e.detail : "The incidents could not be counted.");
       setState({ step: "idle" });

@@ -377,20 +377,22 @@ def test_the_list_by_latest_activity(tenants):
 def test_many_incidents_resolve_at_once_each_by_its_own_role(tenants):
     """C13: one call, one reason and note; each incident is a move of its own with its audit, and what cannot be resolved is
     named without holding up the rest."""
-    from deceptionfield.models import IncidentMove, IncidentNote
+    from deceptionfield.models import IncidentMove, IncidentNote, Membership
     a1, a2, b1 = (incident_of(tenants.findings[site]) for site in ("a1", "a2", "b1"))
     analyst = login(tenants.users["site_a1"])  # Analyst on a1 only.
     found = analyst.get(f"{API}/incidents/matching?state=open").json()
-    assert found == {"count": 1, "read_only": 0, "incidents": [{"id": a1.pk, "findings": 1}]}
+    assert found == {"count": 1, "read_only": 0, "items": [{"id": a1.pk, "findings": 1}]}
     both = post(analyst, f"{API}/incidents/resolve", {"incidents": [{"id": a1.pk}, {"id": a2.pk}, {"id": 99999}], "reason": "benign"})
     assert both.json() == {"resolved": [a1.pk], "left": [{"id": a2.pk, "why": "Not found"}, {"id": 99999, "why": "Not found"}]}
     viewer = login(tenants.users["viewer_a"])
-    assert viewer.get(f"{API}/incidents/matching").json() == {"count": 0, "read_only": 1, "incidents": []}
-    refused = post(viewer, f"{API}/incidents/resolve", {"incidents": [{"id": a2.pk}], "reason": "benign"}).json()
+    assert viewer.get(f"{API}/incidents/matching").json() == {"count": 0, "read_only": 1, "items": []}
+    assert post(viewer, f"{API}/incidents/resolve", {"incidents": [{"id": a2.pk}], "reason": "benign"}).status_code == 403
+    Membership.objects.create(user=tenants.users["site_a1"], site_id="a2", role="viewer")  # Reads a2, acts on a1.
+    refused = post(analyst, f"{API}/incidents/resolve", {"incidents": [{"id": a2.pk}], "reason": "benign"}).json()
     assert refused["resolved"] == [] and "role" in refused["left"][0]["why"]
     boss = login(tenants.users["boss"])
     assert boss.get(f"{API}/incidents/matching?client=a&severity=high").json()["count"] == 1
-    listed = boss.get(f"{API}/incidents/matching?state=open").json()["incidents"]
+    listed = boss.get(f"{API}/incidents/matching?state=open").json()["items"]
     make_finding(tenants.sensors["b1"], observed=BASE + timedelta(minutes=1))  # After the person looked.
     answer = post(boss, f"{API}/incidents/resolve", {"incidents": listed + [{"id": a1.pk}], "reason": "expected", "note": " Scan. "}).json()
     assert answer["resolved"] == [a2.pk]
