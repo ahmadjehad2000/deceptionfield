@@ -163,5 +163,5 @@ def test_the_worker_looks_and_the_manager_never_does():
     import inspect
 
     from deceptionfield import export
-    assert "releases.tick(now)" in inspect.getsource(export.minute)
+    assert "releases.tick, now)" in inspect.getsource(export.minute)
     assert "httpx" not in inspect.getsource(releases.status) + inspect.getsource(releases.available) + inspect.getsource(releases.ask_now)

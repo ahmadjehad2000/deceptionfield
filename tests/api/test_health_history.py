@@ -55,6 +55,13 @@ def test_a_tick_records_each_state_once_and_then_only_changes(tenants, sent):
         "Sensor sa1 has not reported for over 15 minutes"
 
 
+def tick(now):
+    """The worker's minute, and the delivery pass after it: a notice waits in the queue like every other."""
+    from deceptionfield import export
+    healthlog.tick(now)
+    export.work()
+
+
 def test_a_bad_state_held_sends_one_notice_and_its_end_another(tenants, sent):
     destination("ops-chat")
     destination("client-chat", scope="client", client="a")
@@ -62,21 +69,23 @@ def test_a_bad_state_held_sends_one_notice_and_its_end_another(tenants, sent):
     destination("records", type="splunk_hec")
     now = timezone.now()
     Sensor.objects.filter(pk="sb1").update(retired=True)  # Stale since the fixture: not this test's subject.
-    healthlog.tick(now)
+    tick(now)
     Sensor.objects.filter(pk="sa1").update(seen=now - timedelta(hours=1))
-    healthlog.tick(now + timedelta(minutes=1))
+    tick(now + timedelta(minutes=1))
     assert sent == []  # Not held long enough.
-    healthlog.tick(now + timedelta(minutes=7))
-    assert [kind for kind, _ in sent] == ["slack"]  # The organization's chat only, by default.
+    tick(now + timedelta(minutes=7))
+    sent[:] = [row for row in sent if row[0] == "slack"]  # The record goes to splunk_hec, as before.
+    assert len(sent) == 1  # The organization's chat only, by default.
     body = sent[0][1]
     assert body["event"] == "opened" and body["test"] is False and body["snapshot"]["severity"] == "high"
     assert body["ocsf"]["finding_info"]["title"] == "Sensor sa1 has not reported for over 15 minutes"
     assert body["incident"]["client"] == "a" and body["health"]["state"] == "silent"
-    assert HealthEvent.objects.get(state="silent").notice == "Sent to 1 of 1 destinations; recorded at 1"
-    healthlog.tick(now + timedelta(minutes=8))
+    assert HealthEvent.objects.get(state="silent").notice == "Sent to 1 destination; recorded at 1"
+    tick(now + timedelta(minutes=8))
     assert len(sent) == 1  # Once.
     Sensor.objects.filter(pk="sa1").update(seen=now + timedelta(minutes=9))
-    healthlog.tick(now + timedelta(minutes=9))
+    tick(now + timedelta(minutes=9))
+    sent[:] = [row for row in sent if row[0] == "slack"]
     assert [item["event"] for _, item in sent] == ["opened", "resolved"]
     assert sent[1][1]["ocsf"]["finding_info"]["title"] == "Sensor sa1 is reporting"
 
@@ -204,11 +213,10 @@ def test_where_health_notices_go(tenants, reach, expected):
     destination("b-only", clients=["b"])
     destination("other-client", scope="client", client="b")
     config.save("test", "health.notify", reach)
-    found = healthlog.destinations("a")
-    names = {(r.config["type"], r.name) for r in DestinationRevision.objects.all()}
-    assert sorted(n for t, n in names if {"type": t, **({"sender": "df@example.net"} if t == "email" else {})}
-                  in found and n not in ("b-only", "other-client")) == expected
-    assert len(found) == len(expected)
+    row = HealthEvent.objects.create(client_id="a", kind="sensor", subject="sa1", site="a1", state="silent", text="t", at=timezone.now())
+    said = healthlog.notify(row)
+    assert sorted(Delivery.objects.filter(kind="health").values_list("destination", flat=True)) == expected
+    assert said.startswith(f"Sent to {len(expected)} " if expected else "No destination")
 
 
 def test_old_history_is_deleted(tenants, sent):
