@@ -1,5 +1,6 @@
 import { Account } from "./pages/account/Account";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useParams } from "react-router-dom";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Layout } from "./components/Layout";
 import { RequireSession } from "./components/RequireSession";
 import { SetupGate } from "./components/SetupGate";
@@ -119,11 +120,13 @@ export function ConsoleRoutes() {
 
 export function App() {
   return (
-    <SessionProvider>
-      <BrowserRouter basename="/app">
-        <ConsoleRoutes />
-      </BrowserRouter>
-      <StepUp />
-    </SessionProvider>
+    <ErrorBoundary>
+      <SessionProvider>
+        <BrowserRouter basename="/app">
+          <ConsoleRoutes />
+        </BrowserRouter>
+        <StepUp />
+      </SessionProvider>
+    </ErrorBoundary>
   );
 }

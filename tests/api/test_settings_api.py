@@ -123,3 +123,43 @@ def test_runtime_reads_go_through_the_registry():
         if re.search(r"settings\.CONFIG(\.get|\[)", text):
             offenders.append(str(path.relative_to(root)))
     assert offenders == []
+
+
+PEM = (pathlib.Path(__file__).resolve().parents[1] / "backup-certificate.pem").read_text("ascii")
+
+
+def test_a_ca_certificate_is_checked_before_it_is_saved(tenants):
+    """C1: a certificate whose line breaks are gone, or something else, is refused with a sentence, and nothing of it is
+    kept; a good one is what the TLS library loads."""
+    import ssl
+    boss = as_user(tenants, "boss")
+    fields = {f["name"]: f["kind"] for f in next(s for s in boss.get(f"{API}/settings").json()["sections"]
+                                                 if s["name"] == "destination_profiles")["form"]["types"]["elastic"]}
+    assert fields["ca_file"] == "certificate" and fields["key_file"] == "secret"
+
+    def save(text):
+        return put(boss, "/settings/sections/destination_profiles",
+                   {"value": {"siem": {"type": "elastic", "url": "https://elastic.example:9200", "index": "df", "ca_file": {"secret": text}}}})
+    for bad in (PEM.replace("\n", ""), "not one", "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"):
+        answer = save(bad)
+        assert answer.status_code == 422 and "siem.CA certificate" in answer.json()["detail"] and "PEM" in answer.json()["detail"], answer.json()
+    key = save("-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----")
+    assert key.status_code == 422 and "private key" in key.json()["detail"]
+    assert not Setting.objects.filter(key__startswith="secret:").exists()
+    answer = save("  " + PEM.replace("\n", "\r\n"))
+    assert answer.status_code == 200, answer.json()
+    ssl.create_default_context(cadata=destconfig.secret(answer.json()["value"]["siem"], "ca_file"))
+    assert save(PEM + PEM).status_code == 200  # An authority with an intermediate: several in one file.
+
+
+def test_a_subject_is_a_name_of_the_provider_not_of_ours(tenants):
+    """C1: a provider's subjects hold any character, "=" and "|" among them; they are data, not names of fields."""
+    boss = as_user(tenants, "boss")
+    sso = {"issuer": "https://id.example", "client_id": "df", "secret_file": {"secret": "s3"},
+           "redirect_uri": "https://df.example/organization/callback/",
+           "subjects": {"QWxpY2U==": "boss", "auth0|7f": "analyst", "x_file": "ana"}}
+    answer = put(boss, "/settings/sections/organization", {"value": sso})
+    assert answer.status_code == 200, answer.json()
+    assert config.section("organization")["subjects"] == sso["subjects"]
+    assert put(boss, "/settings/sections/organization", {"value": {**sso, "subjects": {"a": ["b"]}}}).status_code == 422
+    assert put(boss, "/settings/sections/organization", {"value": {**sso, "bad name": 1}}).status_code == 422

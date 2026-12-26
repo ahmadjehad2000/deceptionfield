@@ -12,7 +12,7 @@ Everything below except `secret_file` and `[postgres]` can be set by an MSSP adm
 | Set here | Saved in the console, in the database. **Reset** goes back to the default. |
 | Default | Neither sets it. |
 
-Secrets typed in the console (API keys, client secrets, webhook URLs, CA certificates) are stored encrypted under `secret_file` and never shown again; in a section, a `*_file` field takes the text itself. Every change is in the audit log (`setting.change`, `setting.reset`), never with a secret's value. A change reaches every manager and worker process within 10 seconds; the few that need a service restarted say so.
+Secrets typed in the console (API keys, client secrets, webhook URLs, CA certificates) are stored encrypted under `secret_file` and never shown again; in a section, a `*_file` field takes the text itself. A CA certificate is pasted whole, with its line breaks, and is checked before it is saved. Lists are separated by commas; a map (single sign-on's subjects) is one `key = value` per line, and the key may hold `=` itself. What you have typed in one setting stays while you save another. Every change is in the audit log (`setting.change`, `setting.reset`), never with a secret's value. A change reaches every manager and worker process within 10 seconds; the few that need a service restarted say so.
 
 | manager.toml | Console |
 |---|---|
@@ -56,7 +56,7 @@ password_file = "pg.pass"
 - `sensor_image`: optional. The container image named in a deployment kit's command; the default is `ghcr.io/ahmadjehad2000/deceptionfield:0.2.5-hotfix`.
 - `report_font`: optional. The path of a TrueType font file (`.ttf`), relative to the config file's directory, used for the text of [monthly reports](reports.md#fonts). Without it reports use the built-in Helvetica, which draws Latin-1 text only; set it when client or organization names use another script. A character the font lacks is printed as `?`. The worker (and the `report` command) reads it for each report, so a changed font applies to the next report without a restart. A path that cannot be loaded fails every report with `Render failed`.
 - `[organization]`: optional single sign-on. Set an HTTPS `issuer`, `client_id`, a local `secret_file`, a fixed HTTPS `redirect_uri` ending in `/organization/callback/`, and an `[organization.subjects]` map from provider subject to an existing local username.
-- `[peer_lists]`: optionally maps a site name to a local newline-delimited IP list used to enrich observations.
+- `[peer_lists]`: optionally maps a site name to a local newline-delimited IP list used to enrich observations (`north = "peers/north.txt"`), or to the addresses themselves (`north = ["192.0.2.10"]`). In the console you enter the addresses.
 
 ### Destinations
 

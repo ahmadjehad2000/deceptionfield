@@ -185,7 +185,7 @@ SINGLE = {"organization": SsoConfig, "intelligence": TaxiiConfig}
 def _field(name: str, prop: dict, required: bool) -> dict:
     kinds = {p.get("type") for p in prop.get("anyOf", [prop])}
     if name.endswith("_file"):
-        kind = "secret"
+        kind = "certificate" if name in config.CERTIFICATES else "secret"
     elif "const" in prop:
         kind = "const"
     elif "enum" in prop:

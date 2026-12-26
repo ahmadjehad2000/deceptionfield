@@ -5,6 +5,7 @@ import type { Branding, Me } from "../api/types";
 import { applyBranding, DEFAULT_NAME } from "../brand";
 import { portalHome, seesUsage } from "../portal";
 import { useSession } from "../session";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 /** What this install runs, and for an administrator that a newer release is out until they put the notice away. */
 function Version({ me }: { me: Me }) {
@@ -25,7 +26,7 @@ const group = ({ isActive }: { isActive: boolean }) => (isActive ? "group active
 
 export function Layout() {
   const { me, status } = useSession();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   // The dashboard's body has its own look; every other page takes pages.css.
   const dashboard = pathname === "/";
   const [brand, setBrand] = useState<{ displayName: string; logo: string | null }>({ displayName: DEFAULT_NAME, logo: null });
@@ -79,7 +80,7 @@ export function Layout() {
         </div>
       </header>
       <main id="main" className={dashboard ? "wrap" : "wrap page"} tabIndex={-1}>
-        <Outlet />
+        <ErrorBoundary at={pathname + search}><Outlet /></ErrorBoundary>
       </main>
     </>
   );

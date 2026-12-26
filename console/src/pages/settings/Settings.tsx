@@ -12,6 +12,7 @@ import { Feeds } from "./Feeds";
 import { Health } from "./Health";
 import { Approvals } from "./Approvals";
 import { AgentUpdates } from "./AgentUpdates";
+import { listText, mapText, readAddresses, readList, readMap, Typed, TypedSecret } from "./typed";
 
 export type FieldSpec = { name: string; kind: string; required: boolean; default: unknown; choices: string[] };
 export type Form =
@@ -58,12 +59,16 @@ export function Settings() {
 function SettingsPage() {
   usePageTitle("Settings");
   const { result, reload } = useLoad<Loaded>("/settings");
+  // The last answer stays: a reload that fails after a save must not take the page, and what is typed in it, away.
+  const [shown, setShown] = useState<Loaded | null>(null);
+  if (result.state === "ready" && result.data !== shown) setShown(result.data);
+  const loaded = result.state === "ready" ? result.data : shown;
   const [params, setParams] = useSearchParams();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
-  if (result.state === "loading") return <p role="status">Loading</p>;
-  if (result.state === "error") return <p role="alert" className="fail">The settings could not be loaded.</p>;
-  const { tabs, keys, sections } = result.data;
+  if (!loaded && result.state === "loading") return <p role="status">Loading</p>;
+  if (!loaded) return <p role="alert" className="fail">The settings could not be loaded.</p>;
+  const { tabs, keys, sections } = loaded;
   const tab = tabs.find((t) => t.id === params.get("tab"))?.id ?? tabs[0].id;
   return (
     <div>
@@ -123,7 +128,7 @@ function grouped<T extends { id: string }>(tabs: T[]): [string, T[]][] {
 }
 
 function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
-  const [draft, setDraft] = useDraft<unknown>(view.value, (value) => (view.kind === "secret" ? "" : value));
+  const [draft, setDraft, settled] = useDraft<unknown>(view.value, (value) => (view.kind === "secret" ? "" : view.kind === "list" ? listText(value) : value));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -137,6 +142,7 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
       if (method === "PUT") await api("PUT", `/settings/keys/${encodeURIComponent(view.key)}`, { value });
       else await api("DELETE", `/settings/keys/${encodeURIComponent(view.key)}`);
       setSaved(true);
+      settled();
       reload();
     } catch (e) {
       setError(problem(e, "The setting could not be saved."));
@@ -186,13 +192,13 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
   } else {
     const isList = view.kind === "list";
     const isSecret = view.kind === "secret";
-    const text = isList ? ((draft as string[] | null) ?? []).join(", ") : String(draft ?? "");
-    const stored = isSecret ? "" : isList ? ((view.value as string[] | null) ?? []).join(", ") : String(view.value ?? "");
+    const text = String(draft ?? "");  // Of a list too: it is read when it is saved.
+    const stored = isSecret ? "" : isList ? listText(view.value) : String(view.value ?? "");
     const changed = text !== stored;
     control = (
       <form className="inline-field" noValidate onSubmit={(e) => {
         e.preventDefault();
-        const value = view.kind === "int" ? Number(text) : isList ? (text.trim() ? text.split(",").map((x) => x.trim()).filter(Boolean) : null) : text;
+        const value = view.kind === "int" ? Number(text) : isList ? (readList(text).length ? readList(text) : null) : text;
         // The same inline alert as the manager's refusals, not the browser's bubble (UI-139).
         if (view.kind === "int" && (!Number.isInteger(value) || (view.low !== null && (value as number) < view.low) || (view.high !== null && (value as number) > view.high))) {
           setSaved(false);
@@ -204,7 +210,7 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
         <input id={id} type={isSecret ? "password" : view.kind === "int" ? "number" : "text"} value={text} disabled={locked || busy}
           min={view.low ?? undefined} max={view.high ?? undefined} autoComplete="off"
           placeholder={isSecret ? ((view.value as { set?: boolean })?.set ? "Stored; type to replace" : "Not set") : undefined}
-          onChange={(e) => setDraft(isList ? e.target.value.split(",").map((x) => x.trim()) : e.target.value)} />
+          onChange={(e) => setDraft(e.target.value)} />
         {/* Orange only once there is something to save: a page of ten settings is not ten calls to act. */}
         {!locked && <button type="submit" className={changed ? undefined : "quiet"} disabled={busy}>Save</button>}
       </form>
@@ -235,19 +241,33 @@ function KeyRow({ view, reload }: { view: KeyView; reload: () => void }) {
 /** One section of manager.toml as a form: named entries of a type (providers, connectors, profiles), a single block
  * (single sign-on), or addresses per site. */
 export function SectionEditor({ view, reload }: { view: SectionView; reload: () => void }) {
-  const [draft, setDraft] = useDraft<Record<string, unknown>>(view.value);
+  const [draft, setDraft, settled] = useDraft<Record<string, unknown>>(view.value);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const locked = !view.editable;
 
-  async function save(next: Record<string, unknown>) {
-    setBusy(true);
+  const form = view.form;
+  const fieldsOf = (item: Item): FieldSpec[] =>
+    form.shape === "named" || form.shape === "single" ? form.fields : form.shape === "typed" ? [...(form.types[String(item.type)] ?? []), ...form.extra] : [];
+
+  async function save() {
     setError("");
     setSaved(false);
+    let next: Record<string, unknown>;
+    try {
+      next = form.shape === "single" ? readFields(fieldsOf(draft), draft)
+        : Object.fromEntries(Object.entries(draft).map(([name, item]) => [name,
+          form.shape === "addresses" ? (item instanceof Typed ? readAddresses(item.text) : item) : readFields(fieldsOf(item as Item), item as Item, `${name}, `)]));
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
+    setBusy(true);
     try {
       await api("PUT", `/settings/sections/${view.name}`, { value: next });
       setSaved(true);
+      settled();
       reload();
     } catch (e) {
       setError(problem(e, "The section could not be saved."));
@@ -256,20 +276,25 @@ export function SectionEditor({ view, reload }: { view: SectionView; reload: () 
     }
   }
 
-  const form = view.form;
   let body;
   if (form.shape === "single") {
     body = <Fields fields={form.fields} item={draft} locked={locked} onChange={setDraft} prefix={view.name} />;
   } else if (form.shape === "addresses") {
     body = <Entries value={draft} locked={locked} onChange={setDraft} prefix={view.name} entryLabel="Site"
-      render={(item, change, id) => (
-        <textarea id={id} rows={3} disabled={locked} value={(item as unknown as string[] ?? []).join("\n")}
-          onChange={(e) => change(e.target.value.split(/\s+/).filter(Boolean) as unknown as Item)} />
-      )} blank={() => [] as unknown as Item} />;
+      render={(item, change, id) => {
+        const value = item as unknown;  // Addresses, or in manager.toml the name of a file of them (C9).
+        if (typeof value === "string") return <p>The addresses in <code>{value}</code>, beside manager.toml on the host.</p>;
+        return (
+          <div className="field">
+            <label htmlFor={id}>Addresses, one per line</label>
+            <textarea id={id} rows={3} disabled={locked} spellCheck={false} value={value instanceof Typed ? value.text : Array.isArray(value) ? value.join("\n") : ""}
+              onChange={(e) => change(new Typed(e.target.value) as unknown as Item)} />
+          </div>
+        );
+      }} blank={() => [] as unknown as Item} />;
   } else if (form.shape === "readonly") {
     body = <pre className="block">{JSON.stringify(view.value, null, 2)}</pre>;
   } else {
-    const fieldsOf = (item: Item): FieldSpec[] => (form.shape === "named" ? form.fields : form.shape === "typed" ? [...(form.types[String(item.type)] ?? []), ...form.extra] : []);
     body = <Entries value={draft} locked={locked} onChange={setDraft} prefix={view.name} entryLabel="Name"
       blank={() => (form.shape === "typed" ? { type: Object.keys(form.types)[0] } : {})}
       render={(item, change, id) => (
@@ -293,11 +318,11 @@ export function SectionEditor({ view, reload }: { view: SectionView; reload: () 
       {body}
       {!locked && (
         <div className="actions">
-          <button type="button" className="primary" disabled={busy} onClick={() => save(draft)}>Save {lower(view.label)}</button>
+          <button type="button" className="primary" disabled={busy} onClick={() => void save()}>Save {lower(view.label)}</button>
           {view.source === "console" && (
             <button type="button" disabled={busy} onClick={async () => {
               setBusy(true);
-              try { await api("DELETE", `/settings/sections/${view.name}`); reload(); } catch (e) { setError(problem(e, "Could not reset.")); } finally { setBusy(false); }
+              try { await api("DELETE", `/settings/sections/${view.name}`); settled(); reload(); } catch (e) { setError(problem(e, "Could not reset.")); } finally { setBusy(false); }
             }}>Reset</button>
           )}
         </div>
@@ -344,6 +369,34 @@ function Entries({ value, locked, onChange, prefix, entryLabel, render, blank }:
   );
 }
 
+/** An entry's fields as they are sent: lists and maps read from what was typed. Throws a sentence naming the field. */
+function readFields(fields: FieldSpec[], item: Item, where = ""): Item {
+  const out: Item = {};
+  for (const [name, value] of Object.entries(item)) {
+    if (value instanceof TypedSecret) {
+      out[name] = { secret: value.text };
+      continue;
+    }
+    if (!(value instanceof Typed)) {
+      out[name] = value;
+      continue;
+    }
+    if (fields.find((f) => f.name === name)?.kind === "map") {
+      let read: Record<string, string>;
+      try {
+        read = readMap(value.text);
+      } catch (e) {
+        throw new Error(`${where}${label(name)}: ${(e as Error).message}`);
+      }
+      if (Object.keys(read).length) out[name] = read;
+    } else {
+      const read = readList(value.text);
+      if (read.length) out[name] = read;
+    }
+  }
+  return out;
+}
+
 function Fields({ fields, item, locked, onChange, prefix }: { fields: FieldSpec[]; item: Item; locked: boolean; onChange: (item: Item) => void; prefix: string }) {
   return (
     <div className="setting-fields">
@@ -359,19 +412,24 @@ function Fields({ fields, item, locked, onChange, prefix }: { fields: FieldSpec[
         let input;
         if (f.kind === "bool") {
           input = <input id={id} type="checkbox" disabled={locked} checked={Boolean(current ?? f.default)} onChange={(e) => set(e.target.checked)} />;
-        } else if (f.kind === "secret") {
-          const stored = typeof current === "string" && current.startsWith("db:");
-          const typed = typeof current === "object" && current !== null ? String((current as { secret?: string }).secret ?? "") : "";
-          input = <input id={id} type="password" autoComplete="off" disabled={locked} value={typed}
-            placeholder={stored ? "Stored; type to replace" : typeof current === "string" ? `Host file ${current}` : "Not set"}
-            onChange={(e) => set(e.target.value ? { secret: e.target.value } : stored ? current : "")} />;
+        } else if (f.kind === "secret" || f.kind === "certificate") {
+          // What was there before anything was typed: a secret typed and taken back leaves the stored one.
+          const was = current instanceof TypedSecret ? current.was : current;
+          const stored = typeof was === "string" && was.startsWith("db:");
+          const typed = current instanceof TypedSecret ? current.text : "";
+          const change = (text: string) => set(text ? new TypedSecret(text, was) : was);
+          input = f.kind === "certificate" ? (
+            <textarea id={id} rows={4} spellCheck={false} className="mono" disabled={locked} value={typed}
+              placeholder={stored ? "Stored; paste another to replace it" : typeof was === "string" ? `Host file ${was}` : "-----BEGIN CERTIFICATE-----"}
+              onChange={(e) => change(e.target.value)} />
+          ) : <input id={id} type="password" autoComplete="off" disabled={locked} value={typed}
+            placeholder={stored ? "Stored; type to replace" : typeof was === "string" ? `Host file ${was}` : "Not set"}
+            onChange={(e) => change(e.target.value)} />;
         } else if (f.kind === "list") {
-          input = <input id={id} disabled={locked} value={((current as string[] | undefined) ?? []).join(", ")}
-            onChange={(e) => set(e.target.value.split(",").map((x) => x.trim()).filter(Boolean))} />;
+          input = <input id={id} disabled={locked} value={listText(current)} onChange={(e) => set(new Typed(e.target.value))} />;
         } else if (f.kind === "map") {
           input = <textarea id={id} rows={3} disabled={locked} placeholder="key = value, one per line"
-            value={Object.entries((current as Record<string, string>) ?? {}).map(([k, v]) => `${k} = ${v}`).join("\n")}
-            onChange={(e) => set(Object.fromEntries(e.target.value.split("\n").map((l) => l.split("=").map((x) => x.trim())).filter((p) => p[0] && p[1])))} />;
+            value={mapText(current)} onChange={(e) => set(new Typed(e.target.value))} />;
         } else if (f.kind === "choice") {
           input = <select id={id} disabled={locked} value={String(current ?? f.default ?? "")} onChange={(e) => set(e.target.value)}>
             {f.choices.map((c) => <option key={c} value={c}>{c}</option>)}

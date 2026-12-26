@@ -145,6 +145,22 @@ def _certificate(value, _other):
         backupkey.read(value)
 
 
+def _authority(text: str) -> str:
+    """A CA certificate (or several, an authority with its intermediates) as the TLS library reads it. ValueError says
+    what is wrong: found only when the first event was sent, it held up every one of them (C1)."""
+    import ssl
+    if "PRIVATE KEY" in text:
+        raise ValueError("that is a private key: paste the certificate of the authority that signed the server's")
+    text = "\n".join(line.strip() for line in text.strip().splitlines()) + "\n"
+    try:
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        context.load_verify_locations(cadata=text)
+    except (ssl.SSLError, ValueError):
+        raise ValueError("that is not a certificate in PEM form. Paste the whole text with its line breaks, from "
+                         "-----BEGIN CERTIFICATE----- to -----END CERTIFICATE-----") from None
+    return text
+
+
 def _feeds(value, _other):
     if value is None:
         return
@@ -308,6 +324,8 @@ KEYS: dict[str, Key] = {k.key: k for k in (
 
 # Sections: whole tables of manager.toml, edited as one value. A field named `*_file` holds a secret's (or a
 # certificate's) file on the host; in the console it takes the text itself, stored encrypted.
+CERTIFICATES = frozenset({"ca_file"})  # The `*_file` fields that hold a certificate, not a secret.
+DATA = frozenset({"subjects"})  # Tables whose keys are somebody else's data (a provider's subjects), not our fields.
 SECTIONS: dict[str, dict] = {
     "organization": {"tab": "signin", "label": "Single sign-on (OIDC)"},
     "ai": {"tab": "ai", "label": "AI providers", "named": True},
@@ -444,7 +462,7 @@ def _scrub(node):
         elif key == "path" and isinstance(item, str) and not EXPORT_PATH.fullmatch(item):
             out[key] = REFUSED_REF + key
         else:
-            out[key] = _scrub(item)
+            out[key] = item if key in DATA else _scrub(item)
     return out
 
 
@@ -596,8 +614,14 @@ def checked_section(name: str, raw: dict, validate: Callable[[dict], None] | Non
                 raise ValueError(f"Not a valid name: {key!r}"[:120])
             if key.endswith("_file") and isinstance(item, dict) and set(item) == {"secret"}:
                 text = str(item["secret"]).strip()
-                if not 0 < len(text) <= 8000:
-                    raise ValueError(f"{'.'.join(path + [key])}: enter the secret")
+                certificate = key in CERTIFICATES
+                if not 0 < len(text) <= (50_000 if certificate else 8000):
+                    raise ValueError(f"{'.'.join(path + [key])}: enter the {'certificate' if certificate else 'secret'}")
+                if certificate:
+                    try:
+                        text = _authority(text)
+                    except ValueError as wrong:
+                        raise ValueError(f"{'.'.join(path + ['CA certificate'])}: {wrong}") from None
                 ref = f"{name}.{'.'.join(path + [key])}.{_secrets.token_hex(4)}"
                 new_secrets[ref] = text
                 out[key] = SECRET_REF + ref
@@ -617,7 +641,7 @@ def checked_section(name: str, raw: dict, validate: Callable[[dict], None] | Non
                 raise ValueError(f"{'.'.join(path + [key])}: an archive set here is written under exports/, "
                                  "for example exports/notices.ndjson")
             else:
-                out[key] = walk(item, path + [key])
+                out[key] = item if key in DATA else walk(item, path + [key])
         return out
     stored = walk(raw, [])
     if validate:
