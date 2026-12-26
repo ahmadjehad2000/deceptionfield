@@ -15,7 +15,7 @@ Each sensor's decoys claim one consistent host, its **persona**, drawn from a se
 | Names | A NetBIOS domain and host name for the Windows decoys, a Linux host name, an Elasticsearch node and cluster, a Docker daemon id, the shell's admin account |
 | State | An uptime, the last sign-in and the private address it came from, process ids, counters, the date models were pulled |
 
-The versions are real releases, chosen to agree with one another: an Ubuntu 22.04 persona never claims PostgreSQL 16. They are plausible, not necessarily the latest patch level. A release's commit and build date are the same for every persona that claims it, as they are for real installs.
+The versions are real releases, chosen to agree with one another: an Ubuntu 22.04 persona never claims PostgreSQL 16. They are plausible, not necessarily the latest patch level. A release's commit and build date are the maker's own, taken from the released programs, so they are the same for every persona that claims it, as they are for real installs.
 
 **Seeds.** The manager sends each sensor a seed in every sync answer. It is keyed with the manager's secret, the client's persona seed and the sensor, so it differs per sensor and cannot be worked out from outside. An agent whose manager sends none (an older manager) seeds one from its own credential, and an agent that has not synced yet uses a random one: no two agents answer alike in any case.
 
@@ -58,6 +58,8 @@ listeners:
 - **Timing.** A connection's first answer waits 3 to 28 ms at random, so a decoy does not answer every handshake in the same few microseconds.
 - **TLS.** The RDP decoy's self-signed certificate names the persona's host and domain, as a Windows host's does; the Kubernetes decoy's names `kube-apiserver`. Each is made once per persona, kept in the agent's state folder (`tls/`, readable by root only) so that a restart does not change it, replaced when it ends, and back-dated by 1 to 150 days, valid for 180 days as Windows makes an RDP certificate.
 
+- **A server that is given a Windows system** answers with TTL 128 on every port that is its own (`listen_on`, or an identity for that decoy). A port that several servers of different systems share on every address has one TTL: give such a decoy `listen_on`.
+
 ## Decoy files
 
 A decoy file is dated 20 to 400 days back, fixed per path and content so a restored copy keeps its date. On Linux and macOS, when the agent runs as root, it takes its folder's owner and group. On Windows it inherits the folder's ACL as it is written.
@@ -89,8 +91,9 @@ listeners:
 
 `tests/fingerprint/tells.json` lists strings that mark a decoy as a honeypot, each with where it comes from: stock values of Cowrie and Kippo, product names no real service sends, and the fixed values Deceptionfield's own decoys used before personas. Then:
 
-- `agent/internal/listener/fingerprint_test.go` starts every protocol decoy under eight personas, probes each (the Kubernetes decoy through TLS, as a scanner reaches it; Docker, Elasticsearch and MySQL with more than one question), and fails when an answer holds a tell, or when a decoy answers alike under every persona. A decoy whose answer carries no identity of the host (VNC's version line, vsftpd's greeting, an MQTT acknowledgement) is listed with the reason, and its answers are still checked for tells. The NTLM, SQL Server, Kubernetes and SIP identities have tests of their own.
+- `agent/internal/listener/fingerprint_test.go` starts every protocol decoy under eight personas, probes each (the Kubernetes decoy through TLS, as a scanner reaches it; Docker, Elasticsearch, MySQL, MongoDB, Redis, POP3 and the Telnet shell with more than one question), and fails when an answer holds a tell, or when a decoy answers alike under every persona. A decoy whose answer carries no identity of the host (VNC's version line, vsftpd's greeting, an MQTT acknowledgement) is listed with the reason, and its answers are still checked for tells. The NTLM, SQL Server, Kubernetes and SIP identities have tests of their own.
 - The same test compares the answers token by token: any run of 10 or more characters (a name, version, path or id) that is alike under all eight personas fails it, unless `constants` in `tells.json` lists it, with the reason every real install sends it (field and header names, Postfix's default extensions, the libevent every persona distro ships). A fixed value inside an answer that otherwise varies is caught this way. The current time is exempt.
+- What decoys hold (containers, database rows, keys, mails, the shell's files) is compared over 200 personas: no answer, and no long part of one, may be common. Build numbers must be a maker's, and a web decoy's date must be HTTP's.
 - The same file checks that personas are deterministic, never mix releases, and that fewer than 1% of 1,000 share every name and version with another.
 - `tests/test_fingerprinting.py` checks the deploy files and Cowrie's identity.
 

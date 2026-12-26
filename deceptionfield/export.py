@@ -282,27 +282,38 @@ def work():
     return claimed
 
 
+def step(name, run, *args, **kwargs):
+    """Run one of the worker's jobs; what it counted. A job that fails for a reason nobody foresaw is logged and tried
+    again the next time: the others, delivering first of all, must not stop with it. Only the database being away ends
+    the pass."""
+    try:
+        return run(*args, **kwargs) or 0
+    except OperationalError:
+        raise
+    except Exception:  # noqa: BLE001 - see above
+        logger.exception("The worker's job %s failed", name)
+        return 0
+
+
 def minute(now):
     """What the delivery worker does once a minute beside delivering. None of it calls a provider: reports that
     may have an AI narrative are left to the AI worker (reports.tick)."""
-    from . import elsewhere, packets, reach, reports, research, room, usage
+    from . import devices, elsewhere, healthlog, packets, reach, releases, reports, research, room, uploads, usage
     from .sampling import sample
-    sample()
-    research.purge(now)  # Research cleartext and sessions past their retention.
-    reach.tick(now)  # Agents try each other's decoys, where that is asked for.
-    elsewhere.tell()  # Clients still owed the news of their password used at another.
-    room.daily(now)  # What sites keep for a number of days only.
-    packets.purge(now)  # Packet captures past [capture] pcap_retention_days.
-    usage.roll(now)  # Before the reports, so last month's last day is closed on the 1st.
-    reports.tick(now, narrate=False)
-    reports.mail(now)  # Scheduled reports to the clients' recipients.
-    from . import uploads
-    uploads.purge(now)  # Parts of SMB uploads that never completed.
-    from . import healthlog
-    healthlog.tick(now)  # Health history and health notices.
-    from . import devices, releases
-    devices.purge(now)  # What sessions long gone were known by.
-    releases.tick(now)  # Once a day: is a newer release out? This service has the only route to the internet.
+    step("sample", sample)
+    step("research.purge", research.purge, now)  # Research cleartext and sessions past their retention.
+    step("reach", reach.tick, now)  # Agents try each other's decoys, where that is asked for.
+    step("elsewhere", elsewhere.tell)  # Clients still owed the news of their password used at another.
+    step("room.relieve", room.relieve, now)  # Clients that are full over all their sites.
+    step("room.daily", room.daily, now)  # What sites keep for a number of days only.
+    step("packets.purge", packets.purge, now)  # Packet captures past [capture] pcap_retention_days.
+    step("usage", usage.roll, now)  # Before the reports, so last month's last day is closed on the 1st.
+    step("reports", reports.tick, now, narrate=False)
+    step("reports.mail", reports.mail, now)  # Scheduled reports to the clients' recipients.
+    step("uploads.purge", uploads.purge, now)  # Parts of SMB uploads that never completed.
+    step("healthlog", healthlog.tick, now)  # Health history and health notices.
+    step("devices.purge", devices.purge, now)  # What sessions long gone were known by.
+    step("releases", releases.tick, now)  # Once a day: is a newer release out? This service has the only route to the internet.
 
 
 def worker(once=False, process=work, service="worker"):
@@ -311,12 +322,12 @@ def worker(once=False, process=work, service="worker"):
         try:
             from . import upkeep
             upkeep.beat(service)
-            claimed = process()
+            claimed = process() if once else step(service, process)
             if process is work:  # The default worker also runs custom detections, playbook packs and self-tests.
                 from . import detections, packs, reachability
-                claimed += detections.evaluate()
-                claimed += packs.tick()
-                claimed += reachability.work()
+                claimed += step("detections", detections.evaluate)
+                claimed += step("packs", packs.tick)
+                claimed += step("reachability", reachability.work)
             this_minute = timezone.now().replace(second=0,microsecond=0)
             if not once and process is work and this_minute != last_minute:
                 minute(timezone.now())

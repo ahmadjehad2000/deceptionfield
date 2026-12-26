@@ -27,9 +27,9 @@ The [agent](agent.md) serves them on Windows, Linux and macOS, and the Docker se
 | Protocol | Default port | What it reads | Without research capture | With it |
 |---|---|---|---|---|
 | `elasticsearch` | 9200 | The requests, the user agent, a Basic or bearer sign-in | 401 as a cluster with security on | An open 7.17 cluster: indices listed, a search returns a document. A search or scroll is `elasticsearch-data-dump`, a delete `elasticsearch-wipe`, a script calling the runtime `elasticsearch-script-exec` |
-| `postgres` | 5432 | The startup parameters (user, database, application), then the password, asked for in clear | `28P01 password authentication failed` | Signed in as PostgreSQL 15.6; simple queries answered. `COPY ... FROM PROGRAM` or a C function is `postgres-command-exec`; `pg_read_file` and large-object import and export `postgres-file-access` |
+| `postgres` | 5432 | The startup parameters (user, database, application), then the password, asked for in clear | `28P01 password authentication failed` | Signed in as the persona's PostgreSQL; simple queries and prepared statements (what most drivers send) answered. `COPY ... FROM PROGRAM` or a C function is `postgres-command-exec`; `pg_read_file` and large-object import and export `postgres-file-access` |
 | `mongodb` | 27017 | The handshake (driver name), a SCRAM sign-in's user name, the commands | Handshake and `buildInfo` as MongoDB 6.0; everything else `Unauthorized`; sign-ins `AuthenticationFailed` | Databases and collections listed, a find returns a document (`mongodb-data-dump`); a drop, or an insert into a collection named like a ransom note, `mongodb-ransom` |
-| `docker-api` | 2375 | The requests; a container's image, command and host mounts | `/_ping` and `/version` answered, the rest refused by an authorization plugin | An open daemon: a container create is `docker-container-create`, or `docker-host-escape` when it mounts the host's root, `/etc` or the Docker socket, or is privileged; the URLs in its command are fetched by the [fetch worker](payload-fetching.md) |
+| `docker-api` | 2375 | The requests; a container's image, command and host mounts | `/_ping` and `/version` answered, the rest refused by an authorization plugin | An open daemon, with containers and images of the persona's own: a container create is `docker-container-create`, or `docker-host-escape` when it mounts a folder the host is run with (its root, `/etc`, the Docker socket and the like; `-v` or `--mount`) or is privileged; the mounts are the fact `mounts`; the URLs in its command are fetched by the [fetch worker](payload-fetching.md) |
 | `mqtt` | 1883 | CONNECT: client id, protocol version, user name and password (in clear) | CONNACK *not authorized* | Accepted; subscriptions and publishes (topic and the start of the payload) recorded |
 | `memcached` | 11211 | The text protocol's commands | `version` and `stats` answered, the rest `CLIENT_ERROR unauthenticated` | An open cache; `flush_all` is `memcached-flush` |
 | `sip` | 5060/udp | Method, user agent, From and To, a digest sign-in's user name, the number dialed | A PBX's answers: OPTIONS 200, REGISTER and INVITE 401 or 403 | The same, and an INVITE to an outside number is `sip-toll-fraud` |
@@ -39,7 +39,7 @@ The [agent](agent.md) serves them on Windows, Linux and macOS, and the Docker se
 | `adb` | 5555 | The CNXN banner; an offered RSA key's comment (`user@host`) and fingerprint | AUTH: asks for a key | An Android TV box; shell commands recorded, a download in one is `adb-shell-exec` |
 | `tr069` | 7547 | SOAP actions; a shell command in a SOAP value (the 2016 Mirai attack) | 401 Digest | Answered; the injection is `router-command-injection` |
 | `smtp` | 25 or 587 | EHLO, AUTH PLAIN and LOGIN (in clear), sender and recipients | Sign-ins refused, relaying refused | Signed in; the message taken and never delivered; its subject, size and URLs recorded; an outside recipient without a sign-in is `smtp-open-relay` |
-| `pop3` | 110 | USER and PASS (in clear), APOP's user | `-ERR [AUTH] Authentication failed.` | Two plausible messages; what the client reads is recorded |
+| `pop3` | 110 | USER and PASS (in clear), APOP's user | `-ERR [AUTH] Authentication failed.` | Two to four messages, from and to people of the persona's domain; what the client reads is recorded |
 
 ### AI model servers
 
@@ -55,7 +55,7 @@ Add one to a sensor's plan as a listener with that protocol, for example `{"id":
 
 **MySQL's version decides how it signs a client in**, as it does on a real server. `8.0` and later offers `caching_sha2_password` and TLS with the certificate a new server makes itself; MariaDB (`10.11.6-MariaDB`) and older versions offer `mysql_native_password`. Set `banner: "8.4.3"` to match the servers you run. A planted password is recognised with either method, and a client that starts with the other one is switched, as a server does.
 
-**UDP decoys (`sip`, `snmp`) answer from the address that was asked**, on a host with any number of addresses. A repeat within 10 seconds is answered but not recorded again; a sign-in or an attack that was not seen yet always is. One sender gets at most 64 answers in 10 seconds, so a forged address cannot turn the decoy against someone else.
+**UDP decoys (`sip`, `snmp`) answer from the address that was asked**, on a host with any number of addresses. A repeat within 10 seconds is answered but not recorded again; a sign-in or an attack that was not seen yet always is, up to 1,024 sign-ins of one sender in 10 seconds. How many more there were comes in one event after them (`more_sign_ins`). One sender gets at most 64 answers in 10 seconds, so a forged address cannot turn the decoy against someone else.
 
 ### SSH
 
@@ -92,6 +92,12 @@ From 0.2.5 an agent serves the web decoy over HTTPS too: `{"id": "portal", "prot
 A plan may use any port from 1. A port below 1024 goes only to an agent that says it can bind one (`privileged-ports`: the agent as root on Linux, and on Windows and macOS any agent). An older agent is sent only the decoys it says it serves; the manager leaves the others out of its plan, and its health shows the listener as not supported.
 
 On a Windows endpoint, Windows itself holds 445 (SMB) and usually 3389 (Remote Desktop): the decoy reports `Bind or TLS setup failed`. Put SMB and Remote Desktop decoys on a Linux agent or on a host that does not use those services, or choose another port. The Docker sensor runs as an unprivileged user and binds ports from 1024 only.
+
+## What a connection leaves behind
+
+- **Every sign-in tried is an event of its own**, on every decoy, up to 64 before the last of one connection. The last one's event carries the session.
+- **Nothing a client sends can keep its hit from being recorded.** What is too much is cut: at most 64 commands, 16 URLs and 16 file names of a session, and the terminal recording to what the record has room for.
+- **A web request of any size is recorded**: its line, its sign-in and the first 64 KB of its body; the fact `body_bytes` says how large it was. One that breaks off half-way is recorded as far as it came.
 
 ## What a sign-in raises
 

@@ -6,7 +6,7 @@ import pytest
 from django.db import DatabaseError, connection, transaction
 from django.test.utils import CaptureQueriesContext
 
-from deceptionfield import audit, incidents, services
+from deceptionfield import audit, incidents, room, services
 from deceptionfield.contracts import Event
 from deceptionfield.models import AuditEvent, Client, Finding, Membership, Organization, Site, Observation
 
@@ -98,8 +98,9 @@ def test_a_full_client_forgets_its_own_hits_and_nobody_elses():
     services.ingest(sa, [restricted_event(sa.desired_id)])
     newer = restricted_event(sa.desired_id)
     services.ingest(sa, [newer])
-    assert [str(o.event_id) for o in Observation.objects.filter(sensor=sa)] == [str(newer.id)]
-    assert Observation.objects.filter(sensor=sb).count() == 1
+    assert Observation.objects.filter(sensor=sa).count() == 2  # Never refused; the worker makes room within a minute.
+    assert room.relieve(datetime.now(timezone.utc)) == 1
+    assert Observation.objects.filter(sensor=sa).count() == 1 and Observation.objects.filter(sensor=sb).count() == 1
 
 
 def test_client_quota_spans_sites():
@@ -107,9 +108,11 @@ def test_client_quota_spans_sites():
     s1 = deployed_sensor(a, "a1", "s1")
     s2 = deployed_sensor(a, "a2", "s2")
     services.ingest(s1, [restricted_event(s1.desired_id)])
-    for _ in range(3):  # Full through another site: this one keeps the newest, and the other is left alone.
+    for _ in range(3):  # Full over all its sites: what matters is kept until the worker weighs all of them.
         services.ingest(s2, [restricted_event(s2.desired_id)])
-    assert [Observation.objects.filter(sensor=s).count() for s in (s1, s2)] == [1, 1]
+    first = Observation.objects.filter(sensor=s2).earliest("pk")
+    assert room.relieve(first.ingested) == 3
+    assert list(Observation.objects.all()) == [first]  # Repeats go before the first of an incident, then the oldest.
 
 
 def _locked_tables(queries):

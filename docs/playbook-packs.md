@@ -54,7 +54,7 @@ incident and through the existing notice and ticket pipeline.
 | `tag` | Tags the incident. Tags show on the incident page. |
 | `add-note` | Adds the pack's note to the incident's Playbook panel. |
 | `auto-acknowledge` | Acknowledges the incident, only when it is open and low. A pack with this action must apply to low incidents only (`min_severity: low`); the check runs again on each incident. The move names the pack as its actor. |
-| `suppress-repeats` | Holds the incident's `raised` and `reopened` notices for the given hours: new findings from the source still join it, quietly. |
+| `suppress-repeats` | Holds the incident's `raised` and `reopened` notices for the given hours: new findings from the source still join it, quietly. Never for an incident that is high or critical by then: news of a break-in is always sent. |
 
 Each action runs at most once per incident. What it did is written beside the checklist with its outcome:
 `done`, `skipped` (with why: already that severity, no destination chosen, not low), `failed` (the chosen

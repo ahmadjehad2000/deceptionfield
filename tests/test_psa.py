@@ -12,7 +12,7 @@ from django.db import IntegrityError, connection, transaction
 
 from deceptionfield import channels, deliveries, destconfig, export, incidents, netguard, psa, services, targets
 from deceptionfield.contracts import Event
-from deceptionfield.models import AuditEvent, Delivery, DestinationProbe, DestinationRevision, Incident, PsaTicket
+from deceptionfield.models import AuditEvent, Delivery, DestinationProbe, DestinationRevision, Incident, Observation, PsaTicket
 
 from fakes import FakePsa
 
@@ -120,6 +120,18 @@ def test_ten_redeliveries_one_ticket(hq, fake, tmp_path):
     job.refresh_from_db()
     assert job.state == "acknowledged"
     assert fake.tickets[external]["summary"].startswith(f"[DF-INC-{incident.uid}] ")
+
+
+@pytest.mark.django_db(transaction=True)  # The database refuses the ticket when its transaction ends.
+def test_a_notice_of_an_incident_that_is_gone_ends_nothing(hq, fake, tmp_path):
+    """A full site let the incident go after its notice was claimed: that notice is over, and the worker goes on."""
+    destination(fake.vendor, fake, tmp_path)
+    ingest(hq)
+    (row,) = notices()
+    job = loaded(row)
+    Observation.objects.all().delete()  # Its finding goes with it, as when a site makes room.
+    Incident.objects.filter(pk=job.incident_id).delete()
+    assert psa.deliver(job.target.config, job) == ("rejected", "The incident is no longer kept")
 
 
 def test_every_notice_lands_on_one_ticket(hq, fake, tmp_path):

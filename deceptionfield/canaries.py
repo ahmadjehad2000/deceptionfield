@@ -20,7 +20,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Prefetch
 from django.utils import timezone
 
-from . import aitraps, audit, decoys, deploykit, onboarding, services, tenancy, tripwires
+from . import aitraps, audit, decoys, deploykit, incidents, onboarding, services, tenancy, tripwires
 from .models import CanaryEvent, CanaryHit, CanaryToken, Client, Finding, Observation, Revision, Sensor, Site
 from . import config
 
@@ -422,9 +422,15 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
                 return None
         # Folded only into a hit from the same source: another address inside the window is another attacker, with
         # its own observation, incident and blocklist entry (OPS-091).
-        hit = (CanaryHit.objects.filter(token=row, at__gt=at - WINDOW, observation__outcome=outcome, source=source,
+        if not exception and via != "dns" and source != tripwires.UNKNOWN_SOURCE:
+            exception = incidents.expected_exception(row.site, source, at)
+        same = CanaryHit.objects.filter(token=row, at__gt=at - WINDOW, observation__outcome=outcome, source=source,
                                         observation__exception=exception)
-               .order_by("-at", "-pk").first())
+        # Who a provider's log names: another account within the window is another attacker as well.
+        caller = str(detail.get("principal") or detail.get("workstation") or "")
+        if caller:
+            same = same.filter(detail__contains={"principal" if detail.get("principal") else "workstation": caller})
+        hit = same.order_by("-at", "-pk").first()
         if hit is not None:
             hit.folded += 1
             hit.save(update_fields=["folded"])
@@ -438,6 +444,7 @@ def record(ident, kind, source, detail, preview=None, at=None, event_id=None, ou
                 sensor=sensor, event_id=event, revision=revision, observed=at, listener=LISTENERS[kind], peer=source,
                 peer_topology=TOPOLOGY[kind], placement=row.ident, action=action, outcome=outcome,
                 exception=exception, provenance=PROVENANCE)
+            candidate.caller = caller  # For incidents.source_of, where the log names no address.
             saved = services.admit(sensor, {event: candidate})
             if len(saved) != 1:  # A fresh event id under the site lock is always new.
                 raise RuntimeError("A canary observation was not admitted")

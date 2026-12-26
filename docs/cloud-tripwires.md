@@ -83,6 +83,7 @@ regions = ["us-east-1", "eu-west-1"]
 
 - CloudTrail's event history is on in every account; no trail needs creating. It records management events. A call the honey user is refused is still recorded for most services, and `sts:GetCallerIdentity`, the first thing most intruders run with a found key, always succeeds and is always recorded.
 - **CloudTrail delivers events some minutes after the call**, typically 5 to 15. The finding appears on the first poll after the event does. To allow for that, every poll reads the last 15 minutes again; an event is counted once, by its CloudTrail event id.
+- Two accounts are two attackers: where the log gives no address, each account has an incident of its own, and within a minute each is a hit of its own.
 - A hit records the event name, the service, the region, the caller's address and user agent as CloudTrail wrote them, the error code if the call was refused, and who CloudTrail says called (`userIdentity`: its type, ARN, account, principal id and, for a role session, the role that issued it). That caller is the honey principal, so the client portal's read-only role does not see it, as it does not see the key id. Calls inside one minute fold into one hit, as URL token hits do.
 
 ## Azure

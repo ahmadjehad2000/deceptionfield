@@ -10,16 +10,19 @@ and writes what it did; in dry run it writes what it would have done instead.
 Packs are off until an MSSP admin turns one on for the organization (every client) or for one client
 (PackEnablement); a client's own row wins over the organization's.
 """
+import logging
 from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
 import yaml
+from django.db import OperationalError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from .rules import RULES, SEVERITIES, rank
 
+log = logging.getLogger(__name__)
 DIR = Path(__file__).resolve().parent / "data" / "packs"
 VERSION = "1.0"
 USE_CASES = ("Ransomware", "Identity", "Lateral movement", "Cloud", "Kubernetes", "Web", "AI", "Insider", "Malware",
@@ -323,27 +326,37 @@ def suppressed(incident, now=None):
 
 
 def tick(now=None):
-    """The worker's pass: run packs on the incidents of findings stored since the cursor; findings read."""
-    from django.db import transaction
+    """The worker's pass: run packs on the incidents of findings stored since the cursor; findings read. An action that
+    ran once is not run again (`run`), so a pass that broke off is done over; an incident that is gone by now, or that
+    cannot be worked on, does not keep the others waiting."""
     from django.utils import timezone
 
+    from . import locks
     from .models import Finding, Incident, PackCursor, PackEnablement
     if not PackEnablement.objects.filter(enabled=True).exists():
         return 0
     now = now or timezone.now()
-    PackCursor.objects.get_or_create(pk=1)
-    with transaction.atomic():
-        cursor = PackCursor.objects.select_for_update(skip_locked=True).filter(pk=1).first()
-        if cursor is None:
+    with locks.alone(locks.PACKS) as mine:
+        if not mine:
             return 0
+        cursor, _ = PackCursor.objects.get_or_create(pk=1)
         rows = list(Finding.objects.filter(pk__gt=cursor.finding, evidence__ingested__lte=now - LAG)
                     .order_by("pk").values_list("pk", "incident_id")[:BATCH])
-        if not rows:
-            return 0
-        cursor.finding = rows[-1][0]
-        cursor.save(update_fields=["finding"])
-    for incident in Incident.objects.filter(pk__in={incident for _, incident in rows}).select_related("client"):
-        run(incident, now)
+        for pk in dict.fromkeys(incident for _, incident in rows):
+            incident = Incident.objects.filter(pk=pk).select_related("client").first()
+            if incident is None:
+                continue
+            try:
+                run(incident, now)
+            except Incident.DoesNotExist:  # A full site let it go in between.
+                continue
+            except OperationalError:
+                raise  # The database: the worker tries again, from this cursor.
+            except Exception:  # noqa: BLE001 - one incident must not stop the rest
+                log.exception("Playbook packs could not be run on incident %s", pk)
+        if rows:
+            cursor.finding = rows[-1][0]
+            cursor.save(update_fields=["finding"])
     return len(rows)
 
 

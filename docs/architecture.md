@@ -139,7 +139,7 @@ Grants, revokes, client and site creation, archiving and unarchiving, client quo
 
 ## How much is kept
 
-Each client has a retention quota (default 1,000,000 observations) on top of the per-site quota. The client quota covers all of the client's sites together. **A new hit is never refused for lack of room** (0.2.5): whoever could fill a site would otherwise be unseen from then on. A full site, or client, makes room by forgetting old hits, the least important first:
+Each client has a retention quota (default 1,000,000 observations) on top of the per-site quota. The client quota covers all of the client's sites together. **A new hit is never refused for lack of room** (0.2.5): whoever could fill a site would otherwise be unseen from then on. A full site makes room at once, and a client that is full over all its sites within a minute, at whichever of its sites the least telling hits are: a quiet site is not emptied for a noisy one. Until then the client may hold up to a twentieth more. Each makes room by forgetting old hits, the least important first:
 
 1. hits that raised no finding, oldest first;
 2. then those with a low, medium, high and, last of all, critical finding. An incident's repeats go before its first finding, so an incident keeps the hit that opened it for as long as possible.

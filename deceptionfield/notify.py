@@ -212,7 +212,8 @@ def enqueue(incident: Incident, event: str) -> int:
 
     if event in ("raised", "reopened"):
         from .packs import suppressed
-        if suppressed(incident):  # A playbook pack holds its repeat notices (suppress-repeats).
+        # A playbook pack holds its repeat notices (suppress-repeats), but never news of a high or critical incident.
+        if rank(incident.severity) < rank("high") and suppressed(incident):
             return 0
     chosen = routes_for(incident, event)
     if chosen:

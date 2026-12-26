@@ -217,11 +217,6 @@ def heartbeat(now) -> int:
                    "every_minutes": every, "sensors": counts}})
 
 
-def destinations(client: str) -> list[dict]:
-    """The configs of the enabled chat, email and webhook destinations a health notice about `client` goes to."""
-    return [revision.config for revision in _revisions(client, NOTICE_TYPES)]
-
-
 def _revisions(client: str | None, types) -> list:
     """The enabled destinations of `types` that `health.notify` lets a change of `client` reach: the organization's,
     unless their filter names other clients, and with "all" the client's own. With no client, the organization's."""
@@ -246,21 +241,13 @@ def _revisions(client: str | None, types) -> list:
 
 
 def notify(row: HealthEvent) -> str:
-    """Send the notice for `row`; a short summary of what happened, kept on the row."""
-    from .channels import _deliver
-
-    configs = destinations(row.client_id)
-    if not configs:
+    """Queue the notice for `row` for every chat, email and webhook destination it goes to; a short summary, kept on the
+    row. The delivery worker sends it, so a destination that does not answer holds up nothing but itself."""
+    routes = [(revision.name, revision) for revision in _revisions(row.client_id, NOTICE_TYPES)]
+    if not routes:
         return "No destination takes health notices"
-    sent = 0
-    for destination in configs:
-        try:
-            outcome = _deliver(destination, [body(row)])[0]
-        except Exception:  # A secret file missing, a name that does not resolve: logged, never raised.
-            log.warning("health notice to a %s destination failed", destination.get("type"), exc_info=True)
-            continue
-        sent += outcome[0] in ("acknowledged", "written")
-    return f"Sent to {sent} of {len(configs)} destinations"
+    _queue(routes, "change", row.pk, body(row))
+    return f"Sent to {len(routes)} destination{'s' * (len(routes) != 1)}"
 
 
 def history(client: str, since, subject_prefix: str | None = None, limit: int = 500) -> list[dict]:

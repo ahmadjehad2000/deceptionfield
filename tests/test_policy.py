@@ -18,7 +18,7 @@ def test_exception_suppresses_finding():
 
 def test_triggered_is_the_canary_rule():
     assert finding_rule("triggered", "", "") == "canary-token-triggered"
-    assert finding_rule("triggered", "", "drill") == "canary-token-triggered"  # No exception covers a token.
+    assert finding_rule("triggered", "", "expected source 3") == ""  # An address the client marked as expected.
 
 
 def test_public_served_is_not_a_finding():

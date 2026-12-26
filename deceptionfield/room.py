@@ -3,8 +3,10 @@
 A site keeps at most `quota` observations, and so does its client over all its sites. A full site never turns a new
 hit away: whoever could fill it would be unseen from then on. It forgets instead, the least telling first (`_order`):
 observations that raised no finding, then those of low, medium, high and critical findings; within each, an incident's
-later findings before its first, and the oldest before the newer. A client that is full through another site's hits
-gives up this site's: the only site whose lock the caller holds.
+later findings before its first, and the oldest before the newer. A client that is full over all its sites gives up
+the least telling of all of them (`relieve`, by the worker within a minute): the site a new hit comes to may be a quiet
+one. Until then it may be over by a twentieth; past that a new hit takes the place of one on its own site that raised
+nothing, or little, but never of a high or critical one.
 
 What was forgotten is counted per site, day and severity (Forgotten), audited once a day (`daily`), and shown as the
 site's health (`state`): over 80 percent, and full while it forgets. With `keep_days` a site also drops what is older
@@ -35,10 +37,10 @@ def retained(**scope) -> int:
     return SensorUsage.objects.filter(**scope).aggregate(total=Sum("retained", default=0))["total"]
 
 
-def _order():
+def _order(severities=SEVERITIES):
     """The levels of findings in the order they are forgotten, as filters: each severity's repeats, then its firsts."""
     earlier = Finding.objects.filter(incident=OuterRef("incident"), pk__lt=OuterRef("pk"))
-    for severity in SEVERITIES:
+    for severity in severities:
         yield Q(severity=severity) & Q(Exists(earlier))
         yield Q(severity=severity)
 
@@ -70,14 +72,17 @@ def make(site, client, incoming: int, now) -> int:
     then the client's (services.admit). It never refuses: with nothing left to forget the new ones are kept all the
     same, and are the next to be weighed."""
     here = retained(sensor__site_id=site.pk)
-    over, limit = max((here + incoming - site.quota, site.quota),
-                      (retained(sensor__site__client_id=client.pk) + incoming - client.quota, client.quota))
-    if over <= 0:
+    over, levels = here + incoming - site.quota, SEVERITIES
+    if over > 0:
+        need = min(over + min(HEADROOM, site.quota // 50), here)
+    else:  # No margin on top, and nothing that matters: this site did not fill the client.
+        need = min(retained(sensor__site__client_id=client.pk) + incoming - client.quota - client.quota // 20, incoming, here)
+        levels = SEVERITIES[:2]
+    if need <= 0:
         return 0
-    need = min(over + min(HEADROOM, limit // 50), here)
     ids = list(Observation.objects.filter(sensor__site=site, finding__isnull=True)
                .order_by("ingested", "pk").values_list("pk", flat=True)[:need])
-    for level in _order():
+    for level in _order(levels):
         if len(ids) >= need:
             break
         ids += Finding.objects.filter(level, evidence__sensor__site=site).exclude(evidence__in=ids).order_by(
@@ -85,6 +90,40 @@ def make(site, client, incoming: int, now) -> int:
     if ids:
         _note(site, _forget(site, ids), now)
     return len(ids)
+
+
+def relieve(now) -> int:
+    """Make room in every client that is over its quota, whichever of its sites holds the least telling hits; how many
+    were forgotten. The worker's, once a minute: it takes one site's lock at a time, in small transactions."""
+    total = 0
+    used = dict(SensorUsage.objects.order_by().values_list("sensor__site__client_id").annotate(Sum("retained")))
+    for client in Client.objects.filter(pk__in=used):
+        need = used[client.pk] - client.quota
+        if need <= 0:
+            continue
+        need += min(HEADROOM, client.quota // 50)
+        while need > 0:
+            step = min(need, BATCH)
+            mine = Observation.objects.filter(sensor__site__client=client)
+            found = list(mine.filter(finding__isnull=True).order_by("ingested", "pk").values_list("pk", "sensor__site_id")[:step])
+            for level in _order():
+                if len(found) >= step:
+                    break
+                found += Finding.objects.filter(level, evidence__sensor__site__client=client).exclude(
+                    evidence__in=[pk for pk, _ in found]).order_by("evidence__ingested", "pk").values_list(
+                    "evidence_id", "evidence__sensor__site_id")[:step - len(found)]
+            if not found:
+                break
+            sites = {}
+            for pk, name in found:
+                sites.setdefault(name, []).append(pk)
+            for name in sorted(sites):
+                with transaction.atomic():
+                    site = Site.objects.select_for_update().get(pk=name)
+                    _note(site, _forget(site, sites[name]), now)
+            total += len(found)
+            need -= len(found)
+    return total
 
 
 def expire(site_name: str, now) -> int:

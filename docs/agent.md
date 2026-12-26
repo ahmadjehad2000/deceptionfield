@@ -249,7 +249,7 @@ Besides the network listeners, the agent places decoy files on the host and repo
 **Findings.** Two rules apply to file events:
 
 - `restricted-file-opened` ("Restricted decoy file opened"): a decoy placed with audience `restricted` was opened, and no automation exception matched.
-- `decoy-drift` ("Decoy file changed"): a decoy was modified, renamed or deleted. The agent restores it.
+- `decoy-drift` ("Decoy file changed"): a decoy was modified, renamed or deleted. The agent restores it. It sees the change, not who made it: within five minutes of an opening it joins the incident of whoever opened that file, so a program that opens and encrypts is one incident with a name.
 
 **Actor.** A file event carries `actor`: `{user, process, pid}`, each as far as the OS reports it. It is stored on the observation and shown with the finding's evidence ("Host actor") and in the API's observation. It never contains file contents. A short-lived opener may be known by its pid only.
 

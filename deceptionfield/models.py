@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models.fields.json import KeyTransform
 from django.utils import timezone
 
 from .ai import AI_STATES, CALL_OUTCOMES
@@ -532,7 +533,11 @@ class Observation(models.Model):
         indexes = [models.Index(fields=["sensor","lineage","observed"], condition=models.Q(lineage__isnull=False),
                                 name="df_lineage_events"),
                    models.Index(fields=["ingested", "sensor"], name="df_observation_ingested"),  # usage.measure counts by day.
-                   models.Index(fields=["peer", "observed"], name="df_observation_peer")]  # sources.py: one address's rows.
+                   models.Index(fields=["peer", "observed"], name="df_observation_peer"),  # sources.py: one address's rows.
+                   # services.sprayed: every sign-in asks where else its password was tried, under the site's lock.
+                   models.Index(KeyTransform("password_digest", KeyTransform("credential", "detail")), "observed",
+                                condition=models.Q(detail__credential__password_digest__isnull=False),
+                                name="df_observation_password")]
 
 
 def _resolution_matches(state_field):
@@ -583,7 +588,8 @@ class Incident(models.Model):
                                               resolved_at__isnull=True)
                                    | models.Q(state="resolved", resolved_at__isnull=False),
                                    name="incident_stamps_match_state"),
-            models.CheckConstraint(condition=~models.Q(source_kind="peer") | models.Q(source_user=""),
+            # But for a provider's log that names an account and no address (tripwires.UNKNOWN_SOURCE).
+            models.CheckConstraint(condition=~models.Q(source_kind="peer") | models.Q(source_user="") | models.Q(source="0.0.0.0"),
                                    name="incident_peer_has_no_user"),
             models.CheckConstraint(condition=models.Q(last_seen__gte=models.F("opened")), name="incident_seen_order"),
         ]

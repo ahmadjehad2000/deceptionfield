@@ -12,7 +12,7 @@ from django.db.models import Sum
 from . import capture, credentials
 from .contracts import CAPABILITIES, HOST_PROTOCOLS, IDENTITIES, IDENTITY_OS, LISTENERS_MAX, STREAM_PROTOCOLS, Manifest
 from .incidents import attach, expected_exception, expected_rows
-from .policy import detail_rule, finding_rule, matched_exception
+from .policy import detail_rule, finding_rule, matched_exception, planted
 from .rules import RULES
 from .models import Change, Client, Commission, Delivery, Finding, Observation, Revision, Sensor, SensorUsage, Site
 from . import config, states
@@ -317,7 +317,7 @@ def sprayed(obs):
                                       detail__credential__password_length=length)
     client = obs.sensor.site.client_id
     users = {credential.get("username")} | set(rows.filter(sensor__site__client_id=client).values_list(
-        "detail__credential__username", flat=True)[:500])
+        "detail__credential__username", flat=True).distinct()[:SPRAY_USERS + 1])
     if len(users - {None, ""}) >= SPRAY_USERS:
         return True
     clients = {client} | set(rows.values_list("sensor__site__client_id", flat=True).distinct()[:SPRAY_CLIENTS])
@@ -325,7 +325,7 @@ def sprayed(obs):
 
 
 def finding_for(obs):
-    slug = finding_rule(obs.outcome, obs.audience, obs.exception)
+    slug = "breadcrumb-followed" if planted(obs.detail) else finding_rule(obs.outcome, obs.audience, obs.exception)
     if not slug and obs.detail and not obs.exception:
         listeners = obs.revision.manifest.get("listeners", [])
         listener = next((row for row in listeners if row.get("id") == obs.listener), {})

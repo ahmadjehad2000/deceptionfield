@@ -42,6 +42,10 @@ def row(body: dict) -> dict:
             "Title": title(body) if found else "Observation", "Summary": "", "Url": None, "Ocsf": found or None}
 
 
+class _Later(Exception):
+    """The sign-in service cannot answer now; its outcome is a delayed one."""
+
+
 def _token(config: dict, client: httpx.Client) -> str | None:
     key = (config["login_url"], config["tenant_id"], config["client_id"])
     with _lock:
@@ -52,6 +56,8 @@ def _token(config: dict, client: httpx.Client) -> str | None:
     check_url(config, url)
     answer = client.post(url, data={"grant_type": "client_credentials", "client_id": config["client_id"],
                                      "client_secret": destconfig.secret(config, "client_secret_file"), "scope": SCOPE})
+    if answer.status_code == 429 or answer.status_code >= 500:  # Its trouble, not a wrong secret: try again.
+        raise _Later(http_outcome(answer))
     if answer.status_code != 200:
         return None
     reply = answer.json()
@@ -87,6 +93,8 @@ def send(config: dict, bodies: list[dict]) -> list:
             token = _token(config, client)
         except (httpx.TransportError, OSError) as error:
             return [unreachable(error)] * len(bodies)
+        except _Later as later:
+            return [later.args[0]] * len(bodies)
         if token is None:
             return [DENIED] * len(bodies)
         for a, b, payload in _chunks([row(body) for body in bodies]):

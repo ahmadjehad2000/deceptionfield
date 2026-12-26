@@ -357,13 +357,17 @@ def _exchange(adapter: Adapter, ticket, job, body: dict, config: dict) -> Outcom
 def deliver(config: dict, job, start: float | None = None) -> Outcome:
     """Put the notice `job` (a Delivery with its incident loaded) on its incident's ticket at the PSA of `config`;
     `start` is when the batch began sending (on channels.clock). See the module docstring for the steps."""
-    from django.db import transaction
+    from django.db import IntegrityError, transaction
 
     from .models import PsaTicket
 
     start = channels.now() if start is None else start
     body = channels.body(job)
-    ticket, _ = PsaTicket.objects.get_or_create(destination=job.destination, incident_id=job.incident_id)
+    try:
+        with transaction.atomic():
+            ticket, _ = PsaTicket.objects.get_or_create(destination=job.destination, incident_id=job.incident_id)
+    except IntegrityError:  # A full site let the incident go since the notice was claimed.
+        return ("rejected", "The incident is no longer kept")
     try:
         with channels.http_client() as client, transaction.atomic():
             ticket = PsaTicket.objects.select_for_update(skip_locked=True).filter(pk=ticket.pk).first()

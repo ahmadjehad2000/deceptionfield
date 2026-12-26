@@ -88,6 +88,23 @@ def test_refused_sign_in_and_bad_answers(hq, azure, tmp_path):
     assert rows("sentinel") == [("rejected", "HTTP 403")]
 
 
+def test_a_sign_in_service_in_trouble_is_asked_again(hq, azure, tmp_path, monkeypatch):
+    import httpx
+
+    from deceptionfield.channels import sentinel
+    destination("sentinel", profile(azure, tmp_path))
+    ingest(hq)
+    post = httpx.Client.post
+
+    def down(self, url, **kwargs):
+        return httpx.Response(503, headers={"Retry-After": "7"}, request=httpx.Request("POST", url)) if "/oauth2/" in str(url) \
+            else post(self, url, **kwargs)
+    monkeypatch.setattr(httpx.Client, "post", down)
+    export.work()
+    (state, reason), = rows("sentinel")
+    assert state == "delayed" and "503" in reason and reason != sentinel.DENIED[1]
+
+
 def test_a_stale_token_is_dropped_and_rows_split_under_a_megabyte(azure, tmp_path):
     config = destconfig.merge(profile(azure, tmp_path), {})
     notice = {"incident": {"uid": "u", "ref": "INC-1", "source": "198.51.100.3", "url": ""}, "event": "opened",

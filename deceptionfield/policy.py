@@ -32,14 +32,21 @@ def matched_exception(rules, placement, peer, topology, observed):
     return ""
 
 
+def planted(detail) -> bool:
+    """Whether a sign-in used a password this install planted (credentials.store matched it). Nobody has a reason to:
+    it goes before every other rule, and no exception covers it."""
+    credential = detail.get("credential") if isinstance(detail, dict) else None
+    return isinstance(credential, dict) and str(credential.get("match", "")).startswith(("breadcrumb:", "honey:", "elsewhere"))
+
+
 # Protocols on which an NTLM sign-in with a domain is a domain account reaching a server.
 LATERAL_PROTOCOLS = ("smb", "rdp", "ldap", "mssql")
 
 
 def detail_rule(protocol, detail, decoys=()):
     """The rule a network observation raises on what the client sent (an observation's `detail`) when its outcome
-    raises none, most telling first: a bait name answered by a poisoner; a known attack; a planted credential used
-    (credentials.store matched it); a Kubernetes API spoken to; a domain account signing in to a decoy server; any
+    raises none, most telling first: a bait name answered by a poisoner; a planted credential used
+    (`planted`); a known attack; a Kubernetes API spoken to; a domain account signing in to a decoy server; any
     other sign-in; a prompt sent to a decoy AI server; a decoy medical system or printer spoken to; a decoy host asked
     for or reached; data sent to a decoy service. `decoys` are the decoy host
     addresses of the observation's manifest: nothing legitimate reaches one, so a connection to it raises
@@ -49,10 +56,10 @@ def detail_rule(protocol, detail, decoys=()):
     if protocol == "poison-watch":
         return "name-poisoning-detected"
     credential = detail.get("credential") if isinstance(detail.get("credential"), dict) else {}
+    if planted(detail):
+        return "breadcrumb-followed"
     if (detail.get("session") or {}).get("exploit"):
         return "decoy-exploit-attempt"
-    if str(credential.get("match", "")).startswith(("breadcrumb:", "honey:", "elsewhere")):
-        return "breadcrumb-followed"
     if protocol == "kube-api" and (detail.get("stream") or {}).get("bytes_in"):
         return "kube-api-probed"
     if (protocol in LATERAL_PROTOCOLS and credential.get("method") in ("ntlm", "sasl") and credential.get("domain")
@@ -80,9 +87,10 @@ def finding_rule(outcome, audience, exception):
     # A changed decoy is never expected: exceptions cover reads by a known scanner, not writes.
     if outcome == "drifted":
         return "decoy-drift"
-    # A canary token lives outside the fleet: no placement, so no automation exception can cover it.
+    # A canary token lives outside the fleet, so no automation exception covers it; an address its client marked as
+    # expected (incidents.expect) does.
     if outcome == "triggered":
-        return "canary-token-triggered"
+        return "" if exception else "canary-token-triggered"
     if outcome == "bait-read" and exception:  # Read by an account its owner named (canaries.record).
         return ""
     if outcome in LOG_RULES:  # A honey credential or identity seen in a provider's log (tripwires.OUTCOMES).

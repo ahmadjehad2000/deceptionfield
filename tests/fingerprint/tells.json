@@ -18,7 +18,6 @@
     {"text": "4Xk2Lm1QpZz9", "source": "the SMTP decoy's fixed queue id"},
     {"text": "Mon Dec  9 08:12:44 2024", "source": "the Telnet shell's fixed last sign-in"},
     {"text": "q8Xl3m2wR1uZkC4bYt7sVA", "source": "the Elasticsearch decoy's fixed cluster uuid"},
-    {"text": "21e6e8e11a45dfbdb7ca6cf95fa8c5f859e2b118", "source": "the MongoDB decoy's fixed git version"},
     {"text": "55019c83b0fd51ef4ced8c29eec2c4847f896e74", "source": "the Kubernetes decoy's fixed commit"},
     {"text": "15.6-0ubuntu0.23.10.1", "source": "the PostgreSQL decoy's fixed version, of an Ubuntu release no persona has"},
     {"text": "1733000000", "source": "the OpenAI-compatible decoy's fixed creation time"},

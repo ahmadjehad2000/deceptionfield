@@ -23,6 +23,12 @@ The Docker sensor relays an SSH decoy to Cowrie byte for byte, so it sees only t
 
 The manager tells each sensor its level in every sync answer. A sensor at `standard` sends no cleartext and no session; if one does, the manager drops it.
 
+## The fake shell (Telnet)
+
+It reads a line as a shell does: quotes, pipes, redirections, `&&` and `||`, variables, `$(...)` and `sh -c`. About 150 commands answer, among them the filters scripts use (`grep`, `cut`, `awk '{print $1}'`, `sort`, `wc`), and what a session writes to a file is there until the connection ends. The host's cores, memory, disk, addresses and processes are the persona's, and so are the notes, scripts, history and settings people left on it: no two decoys hold the same. The URL of every download is kept however it is written, in quotes, through `busybox`, inside `sh -c` or without `http://`.
+
+It runs no program and opens no connection; a line ends after 200 commands and a session may write 64 KB.
+
 ## Setting the level
 
 **Settings, Capture and research, What decoys keep** sets the default for every sensor, or `manager.toml` does:
@@ -77,7 +83,7 @@ On a research deployment, with a self-hosted AI provider set, Telnet's shell, th
 
 ## Decoys never reach out
 
-A decoy that lets a client in never connects anywhere on its behalf: a fake shell's `wget` and `curl` print a time-out and record the URL, Redis `SLAVEOF` records the master it was pointed at, and nothing written to a decoy is run or loaded. With `[fetch] enabled`, the fetch worker fetches those URLs through Tor, so the intruder's server never sees this network's address: see [Payload fetching](payload-fetching.md).
+A decoy that lets a client in never connects anywhere on its behalf: a fake shell's `wget` and `curl` say that the network cannot be reached and record the URL, Redis `SLAVEOF` records the master it was pointed at, and nothing written to a decoy is run or loaded. With `[fetch] enabled`, the fetch worker fetches those URLs through Tor, so the intruder's server never sees this network's address: see [Payload fetching](payload-fetching.md).
 
 ## Privacy
 

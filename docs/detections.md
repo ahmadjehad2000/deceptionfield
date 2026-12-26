@@ -111,6 +111,8 @@ turned off, with the reason on its page and an audit entry; turning it on again 
 
 ## Thresholds
 
+A threshold always counts one client's hits: what happens at another neither raises this one's alert nor uses it up. It weighs up to the newest 20,000 observations of its group in the window.
+
 Without a threshold a detection raises a finding on every observation it matches. With one:
 
 ```yaml

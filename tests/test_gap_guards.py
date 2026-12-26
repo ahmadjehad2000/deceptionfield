@@ -70,7 +70,7 @@ def test_agents_update_themselves_and_health_has_a_memory():
     assert "update" in wire.Report.model_fields
     assert "agentupdate.offer(" in inspect.getsource(wire)
     minute = inspect.getsource(export.minute)
-    assert "healthlog.tick(" in minute and "reports.mail(" in minute
+    assert "healthlog.tick, now)" in minute and "reports.mail, now)" in minute
     go_wire = (root / "agent" / "internal" / "wire" / "wire.go").read_text("utf-8")
     assert 'json:"agent_update,omitempty"' in go_wire and 'json:"update,omitempty"' in go_wire
     loop = (root / "agent" / "internal" / "agent" / "agent.go").read_text("utf-8")
@@ -719,3 +719,57 @@ def test_security_8_an_update_goes_to_a_few_machines_first():
 def test_security_9_a_password_somebody_chose_is_said_to_look_real():
     from deceptionfield import tripwires
     assert tripwires.chosen("Summer2026!!") and not tripwires.chosen("xK7mQ2vRt9LpZs!4")
+
+# --- 0.2.6 -----------------------------------------------------------------------------------------------------------
+
+def _go(name):
+    return (_root() / "agent/internal/listener" / name).read_text("utf-8")
+
+
+def test_026_what_a_client_sends_cannot_unrecord_its_hit():
+    from deceptionfield import capture
+    creds = _go("creds.go")
+    assert f"detailMax       = {capture.DETAIL_MAX}" in creds and "fit(d)" in creds
+    # Files are kept in one place, which bounds them.
+    assert not [n for n in ("ftp.go", "redis.go", "telnet.go", "shell.go") if "s.files = append" in _go(n)]
+
+
+def test_026_every_password_of_a_connection_is_an_event():
+    for name in ("telnet.go", "ftp.go", "redis.go", "maildecoys.go", "httpproto.go", "kubeapi.go", "dbdecoys.go"):
+        assert "cv.signIn(" in _go(name), name
+    assert "cred = protoCredential(" not in _go("ftp.go") + _go("redis.go") + _go("telnet.go") + _go("maildecoys.go")
+
+
+def test_026_no_build_number_is_made_up():
+    assert "versionHash" not in _go("persona.go") + _go("webdecoys.go") + _go("kubeapi.go")
+    assert "http.TimeFormat" in _go("httpproto.go") and "time.RFC1123)" not in _go("httpproto.go")
+
+
+def test_026_a_threshold_is_one_clients():
+    from types import SimpleNamespace
+
+    from deceptionfield import detections
+    obs = SimpleNamespace(peer="203.0.113.9", sensor=SimpleNamespace(site_id="a1", site=SimpleNamespace(client_id="a")))
+    assert all("sensor__site__client_id" in group(obs) for group in detections.GROUPS.values())
+
+
+def test_026_a_planted_password_goes_before_every_rule_and_exception():
+    from inspect import getsource
+
+    from deceptionfield import services
+    assert '"breadcrumb-followed" if planted(obs.detail) else finding_rule(' in getsource(services.finding_for)
+
+
+def test_026_the_workers_jobs_stand_alone():
+    from inspect import getsource
+
+    from deceptionfield import export
+    jobs = [line for line in getsource(export.minute).splitlines() if "(now" in line or ", now" in line]
+    assert len(jobs) >= 10 and all(line.strip().startswith(("step(", "def ")) for line in jobs)
+
+
+def test_026_health_notices_wait_in_the_queue():
+    from inspect import getsource
+
+    from deceptionfield import healthlog
+    assert "_queue(" in getsource(healthlog.notify) and "_deliver" not in getsource(healthlog)

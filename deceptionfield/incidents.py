@@ -33,6 +33,7 @@ from . import audit, notify
 from .ai import summaries
 from .models import ExpectedSource, Finding, Incident, IncidentMove, IncidentNote, Observation, Review, Site
 from .rules import JOIN_WINDOW, REOPEN_WINDOW, Rule, highest, lookup, rank
+from .tripwires import UNKNOWN_SOURCE
 from .states import EVENTS, RESOLVE_REASONS, SOURCE_KINDS, STATES, source_user
 
 __all__ = ["STATES", "EVENTS", "RESOLVE_REASONS", "SOURCE_KINDS", "FINDING_TRANSITIONS", "INCIDENT_TRANSITIONS",
@@ -76,7 +77,8 @@ def source_of(obs: Observation, rule: Rule | None) -> tuple[str, str, str]:
 
     A rule that rules.lookup does not know (a row from before 3A) groups by peer."""
     if rule is None or rule.group_by == "peer":
-        return "peer", obs.peer, ""
+        # A provider's log that names no address names an account: two of them are two sources (canaries.record).
+        return "peer", obs.peer, getattr(obs, "caller", "")[:120] if obs.peer == UNKNOWN_SOURCE else ""
     return "host", obs.sensor_id, source_user(obs.actor)
 
 
@@ -175,6 +177,12 @@ def expect(actor: str, incident_id: int, scope: str, duration: str, reason: str)
         incident = Incident.objects.select_for_update().get(pk=incident_id)
         if incident.source_kind != "peer":
             raise ValueError("Only a network source can be marked as expected")
+        if incident.source == UNKNOWN_SOURCE:
+            raise ValueError("The provider's log names no address, so there is none to expect")
+        if not incident.findings.exclude(evidence__provenance="canary-token", evidence__action="query").exists():
+            # A name is asked for by a resolver: marking it would silence everyone who uses it.
+            raise ValueError("This address is a DNS resolver that many people share. Disable the token instead, or "
+                             "make a new one.")
         if not incident.findings.exclude(evidence__peer_topology="intermediary").exists():
             # Through a proxy the address is the proxy's: marking it would silence everyone behind it.
             raise ValueError("This source reached the decoys through a proxy, so its address is the proxy's. "
@@ -222,15 +230,17 @@ def expected_rows(site: Site) -> list[ExpectedSource]:
         Q(until__isnull=True) | Q(until__gt=now - timedelta(days=1))))  # A day back: events arrive late.
 
 
+FILE_ACTIONS = ("read", "modify", "rename", "delete")
 NAMELESS = timedelta(minutes=5)  # An agent sums up a minute's openings within two minutes, and then every two.
 
 
 def _reader(obs: Observation, seen: dict) -> str | None:
-    """Whose incident an opening of a decoy file belongs to when nobody is named: that of whoever opened the same file
-    last, within NAMELESS. An agent before 0.2.5-hotfix sums up repeats without a name, and a program may end before it can be
+    """Whose incident an opening or a change of a decoy file belongs to when nobody is named: that of whoever opened the
+    same file last, within NAMELESS. The agent sees a change by its result, so it never names who made it: a program that
+    opens, then encrypts is one act. An agent before 0.2.5-hotfix sums up repeats without a name, and a program may end before it can be
     looked at. It joins their incident; the finding itself goes on saying that nobody is known. None when there is no
     such opening. `seen` is {(sensor, placement): (when, user)} of the openings in this very batch."""
-    if obs.action != "read" or not obs.placement or source_user(obs.actor):
+    if obs.action not in FILE_ACTIONS or not obs.placement or source_user(obs.actor):
         return None
     when, user = seen.get((obs.sensor_id, obs.placement), (None, None))
     if when is not None and when > obs.observed - NAMELESS:
@@ -256,9 +266,10 @@ def attach(site: Site, findings: list[Finding]) -> None:
     for finding in sorted(findings, key=lambda f: (f.evidence.observed, str(f.evidence.event_id))):
         obs = finding.evidence
         key = source_of(obs, lookup(finding.rule))
-        if key[0] == "host" and obs.action == "read":
+        if key[0] == "host" and obs.action in FILE_ACTIONS:
             key = (*key[:2], _reader(obs, readers) or key[2])
-            readers[obs.sensor_id, obs.placement] = (obs.observed, key[2])
+            if obs.action == "read":
+                readers[obs.sensor_id, obs.placement] = (obs.observed, key[2])
         if key not in current:
             kind, source, user = key
             current[key] = (Incident.objects.select_for_update()

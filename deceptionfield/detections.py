@@ -39,6 +39,7 @@ from datetime import timedelta
 from typing import Literal
 
 import yaml
+from django.db import IntegrityError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .rules import SEVERITIES
@@ -584,24 +585,52 @@ def in_scope(spec, client_slug):
     return spec.scope.clients == "all" or client_slug in spec.scope.clients
 
 
-GROUPS = {"peer": lambda obs: {"peer": obs.peer}, "site": lambda obs: {"sensor__site_id": obs.sensor.site_id},
-          "client": lambda obs: {"sensor__site__client_id": obs.sensor.site.client_id}}
+def _mine(obs):
+    return {"sensor__site__client_id": obs.sensor.site.client_id}
 
 
-def threshold_met(compiled, obs, budget=None):
-    """Whether `obs` brings its group's matches within the window to the threshold, and the detection has not
-    already fired for the group in that window (once per window, however many more match)."""
-    from .models import Finding, Observation
-    spec = compiled.spec
-    since = obs.observed - spec.threshold.window
-    group = GROUPS[spec.threshold.by](obs)
-    if Finding.objects.filter(rule=spec.rule, evidence__observed__gte=since, evidence__observed__lte=obs.observed,
-                              **{f"evidence__{k}": v for k, v in group.items()}).exists():
-        return False
-    window = list(Observation.objects.filter(observed__gte=since, observed__lte=obs.observed, exception="", **group)
-                  .exclude(provenance="detection").select_related("revision", "sensor__site")
-                  .order_by("-observed")[:spec.threshold.count * 20])
-    return sum(1 for context in contexts(window) if compiled.matches(context, budget)) >= spec.threshold.count
+# What a threshold counts together. Always one client's: what happens at another neither raises this one's alert nor
+# uses it up.
+GROUPS = {"peer": lambda obs: {"peer": obs.peer, **_mine(obs)}, "site": lambda obs: {"sensor__site_id": obs.sensor.site_id, **_mine(obs)},
+          "client": _mine}
+WINDOW_SCAN = 20000  # Observations of one group's window read for a threshold, the newest first.
+
+
+class Tally:
+    """How often detections matched in the windows of one pass. A group's window is read once, however many of its
+    observations the pass holds."""
+
+    def __init__(self, until=None, budget=None):
+        self.until, self.budget, self.read = until, budget, {}
+
+    def met(self, compiled, obs):
+        """Whether `obs` brings its group's matches within the window to the threshold, and the detection has not
+        already fired for the group in that window (once per window, however many more match)."""
+        from .models import Finding
+        spec = compiled.spec
+        since = obs.observed - spec.threshold.window
+        group = GROUPS[spec.threshold.by](obs)
+        if Finding.objects.filter(rule=spec.rule, evidence__observed__gte=since, evidence__observed__lte=obs.observed,
+                                  **{f"evidence__{k}": v for k, v in group.items()}).exists():
+            return False
+        key = (spec.rule, tuple(group.values()))
+        start, times = self.read.get(key, (None, ()))
+        if start is None or since < start:
+            times = self._matches(compiled, group, since)
+            self.read[key] = (since, times)
+        return sum(1 for at in times if since <= at <= obs.observed) >= spec.threshold.count
+
+    def _matches(self, compiled, group, since):
+        from .models import Observation
+        rows = Observation.objects.filter(observed__gte=since, exception="", **group).exclude(provenance="detection")
+        if self.until:
+            rows = rows.filter(ingested__lte=self.until)
+        ids = list(rows.order_by("-observed", "-pk").values_list("pk", flat=True)[:WINDOW_SCAN])
+        times = []
+        for at in range(0, len(ids), BATCH):
+            chunk = Observation.objects.filter(pk__in=ids[at:at + BATCH]).select_related("revision", "sensor__site__client")
+            times += [context.obs.observed for context in contexts(chunk) if compiled.matches(context, self.budget)]
+        return times
 
 
 def derived(obs, spec):
@@ -652,21 +681,23 @@ def strike(row):
 
 def evaluate(now=None, budget=regex_budget):
     """Run the enabled detections over the observations ingested since the cursor; the number read. The worker's
-    loop (export.worker) calls it after each delivery pass; a second worker finds the cursor locked and returns 0."""
+    loop (export.worker) calls it after each delivery pass; a second worker finds the lock taken and returns 0. Each
+    finding is stored in a transaction of its own, so no site's intake waits for the rest of the pass, and storing one
+    twice stores it once (`derived`): a pass that broke off is done over."""
     from django.db import transaction
     from django.db.models import Q
     from django.utils import timezone
 
+    from . import locks
     from .models import DetectionCursor, Observation
     detections = active()
     if not detections:
         return 0
     now = now or timezone.now()
-    DetectionCursor.objects.get_or_create(pk=1)
-    with transaction.atomic():
-        cursor = DetectionCursor.objects.select_for_update(skip_locked=True).filter(pk=1).first()
-        if cursor is None:
-            return 0  # Another worker holds it.
+    with locks.alone(locks.DETECTIONS) as mine:
+        if not mine:
+            return 0
+        cursor, _ = DetectionCursor.objects.get_or_create(pk=1)
         since = now - LAG - LOOKBACK
         if cursor.ingested and cursor.ingested >= since:
             after = Q(ingested__gt=cursor.ingested) | Q(ingested=cursor.ingested, pk__gt=cursor.observation)
@@ -683,6 +714,7 @@ def evaluate(now=None, budget=regex_budget):
                             if ctx.profile is None and ctx.obs.ingested > now - PROFILE_WAIT), None)
             if waiting is not None:
                 found = found[:waiting]
+        tally = Tally(now - LAG, budget)
         for context in found:
             obs = context.obs
             if obs.exception:  # An automation exception covers it, as it covers the built-in rules.
@@ -693,7 +725,7 @@ def evaluate(now=None, budget=regex_budget):
                 try:
                     hit = compiled.matches(context, budget)
                     if hit and compiled.spec.threshold:
-                        hit = threshold_met(compiled, obs, budget)
+                        hit = tally.met(compiled, obs)
                 except OutOfTime:
                     strike(row)
                     continue
@@ -701,7 +733,7 @@ def evaluate(now=None, budget=regex_budget):
                     try:
                         with transaction.atomic():
                             fire(compiled.spec, obs)
-                    except ValueError as error:  # A retention quota reached: the built-in findings still stand.
+                    except (ValueError, IntegrityError) as error:  # The hit is gone by now; the built-in findings stand.
                         log.warning("Detection %s not stored for observation %s: %s", row.slug, obs.pk, error)
         if found:
             cursor.ingested, cursor.observation = found[-1].obs.ingested, found[-1].obs.pk

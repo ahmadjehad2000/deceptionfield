@@ -457,10 +457,27 @@ class Session(Contract):
     logged_in: bool = False
     cast: list[CastFrame] = Field(default_factory=list, max_length=capture.CAST_FRAMES)
 
+    @model_validator(mode="before")
+    @classmethod
+    def cut(cls, value):
+        """More than is kept is cut, not refused: refusing would lose the hit, and what the client sent decides how
+        much there is (an agent before 0.2.6 did not bound the files)."""
+        if isinstance(value, dict):
+            value = {**value}
+            for name, most in (("commands", capture.COMMANDS_MAX), ("urls", capture.URLS_MAX), ("files", capture.FILES_MAX),
+                               ("cast", capture.CAST_FRAMES)):
+                if isinstance(value.get(name), list):
+                    value[name] = value[name][:most]
+        return value
+
     @model_validator(mode="after")
     def cast_in_order(self):
-        if sum(len(frame.d) for frame in self.cast) > capture.CAST_TOTAL:
-            raise ValueError("cast too large")
+        total = 0
+        for at, frame in enumerate(self.cast):
+            total += len(frame.d)
+            if total > capture.CAST_TOTAL:
+                self.cast = self.cast[:at]
+                break
         if any(b.t < a.t for a, b in zip(self.cast, self.cast[1:])):
             raise ValueError("cast frames out of order")
         return self
@@ -482,9 +499,20 @@ class Detail(Contract):
             raise ValueError("a detail is one HTTP request or one TCP connection")
         if self.v == 1 and (self.session or (self.credential and not self.http) or self._newer()):
             raise ValueError("a version 1 detail has no protocol decoy fields")
-        if len(self.model_dump_json(exclude_none=True, exclude_defaults=True)) > capture.DETAIL_MAX:
-            raise ValueError("detail too large")
+        while self._size() > capture.DETAIL_MAX:  # The recording goes first, from its end; then commands.
+            session = self.session
+            if session is None:
+                raise ValueError("detail too large")
+            if session.cast:
+                session.cast = session.cast[:len(session.cast) * 3 // 4]
+            elif len(session.commands) > 1:
+                session.commands = session.commands[:len(session.commands) * 3 // 4]
+            else:
+                self.session = None
         return self
+
+    def _size(self):
+        return len(self.model_dump_json(exclude_none=True, exclude_defaults=True))
 
     def _newer(self):
         credential, stream = self.credential, self.stream

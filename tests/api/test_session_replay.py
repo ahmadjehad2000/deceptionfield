@@ -32,11 +32,13 @@ def test_the_contract_bounds_the_frames():
     for bad in ([{"t": 9, "k": "o", "d": "a"}, {"t": 1, "k": "o", "d": "b"}],  # Out of order.
                 [{"t": 0, "k": "x", "d": "a"}], [{"t": 0, "k": "o", "d": ""}], [{"t": -1, "k": "o", "d": "a"}],
                 [{"t": 0, "k": "o", "d": "\x1b[2J"}],  # No escape sequences: a player never interprets them.
-                [{"t": 0, "k": "o", "d": "x" * (capture.CAST_TEXT + 1)}],
-                [{"t": i, "k": "o", "d": "x" * 200} for i in range(100)],  # 20,000 characters.
-                [{"t": i, "k": "o", "d": "x"} for i in range(capture.CAST_FRAMES + 1)]):
+                [{"t": 0, "k": "o", "d": "x" * (capture.CAST_TEXT + 1)}]):
         with pytest.raises(ValidationError):
             contracts.Detail.model_validate(stream(bad))
+    for long, kept in (([{"t": i, "k": "o", "d": "x" * 200} for i in range(100)], 81),  # 20,000 characters.
+                       ([{"t": i, "k": "o", "d": "x"} for i in range(capture.CAST_FRAMES + 1)], capture.CAST_FRAMES)):
+        # Cut, not refused: the hit it belongs to must not be lost.
+        assert len(contracts.Detail.model_validate(stream(long)).session.cast) == kept
     kept = capture.cast([(0, "o", "a\x1b[31m\x00b"), (5, "q", "dropped"), (9, "i", "")])
     assert kept == [{"t": 0, "k": "o", "d": "a[31mb"}]
 
