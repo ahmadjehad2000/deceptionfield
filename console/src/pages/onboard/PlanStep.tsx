@@ -195,7 +195,7 @@ export function PlanStep({ slug, plan, template, onSaved, onBack }: { slug: stri
     <div ref={root}>
       <h2 ref={heading} tabIndex={-1}>Review the decoys</h2>
       <p className="muted">
-        {plan.saved ? "These are the saved decoys." : "These are suggested for the industry."} {included} of {rows.length} included. Untick one to leave it out, or open it to change its words. Machines already installed take a change from their Agents page.
+        {plan.saved ? "These are the saved decoys." : "These are suggested for the industry."} {included} of {rows.length} included. Untick one to leave it out, or open it to change its words. Machines already installed keep what they have until you apply the plan to them, on the client's Decoys tab.
       </p>
       <p>
         <button type="button" onClick={recommend} disabled={busy}>Recommend order</button>{" "}

@@ -19,6 +19,7 @@ import { CanaryAddress } from "./client/CanaryAddress";
 import { LlmReplies } from "./client/LlmReplies";
 import { KeepSection } from "./client/KeepSection";
 import { PersonaSection } from "./client/Persona";
+import { PlanSection } from "./client/PlanApply";
 import { CanariesSection } from "./client/CanariesSection";
 import { Checklist } from "./client/Checklist";
 import { ConnectorsSection } from "./client/Tripwires";
@@ -208,10 +209,7 @@ function ClientPage({ slug }: { slug: string }) {
       {tab === "decoys" && (
         <>
           {canAct && !c.archived && (
-            <section id="plan" className="strip">
-              <div><h2>Decoy plan</h2><p className="muted">The documents and files every agent of this client serves.</p></div>
-              <Link className="button" to={`/clients/${c.slug}/onboard?step=plan`}>Edit the plan</Link>
-            </section>
+            <PlanSection key={c.slug} slug={c.slug} />
           )}
           {canAct && <BreadcrumbsSection slug={c.slug} canAct={canAct && !c.archived} />}
           <CanariesSection slug={c.slug} canAct={canAct} sites={sites.result.state === "ready" ? sites.result.data.map((s) => s.name) : []} connectors={connectors.result.state === "ready" ? connectors.result.data : null} />

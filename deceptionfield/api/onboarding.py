@@ -7,8 +7,8 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import AwareDatetime, Field, ValidationError
 
-from .. import access, agentdownload, agentkit, deploykit, enrollment, onboarding
-from ..contracts import NAME_PATTERN
+from .. import access, agentdownload, agentkit, deploykit, enrollment, onboarding, planapply
+from ..contracts import NAME_PATTERN, Name
 from .clients import ADMIN, _admin_client, _client
 from .common import service_errors
 from .. import config
@@ -168,6 +168,86 @@ def recommend_plan(request, slug: str):
     """The plan's items in recommended order, each with a reason. Stores nothing; never fails over AI."""
     _admin_client(request.auth, slug)
     return onboarding.recommend(_client(request.auth, slug))
+
+
+class PlannedOut(Schema):
+    id: str
+    title: str
+    where: str  # The web address, or the file and its folder.
+
+
+class DifferenceOut(Schema):
+    name: str
+    before: str  # Both empty where the text is bait that is different on every host.
+    after: str
+
+
+class PlannedChangeOut(PlannedOut):
+    differs: list[DifferenceOut]
+
+
+class NotPlannedOut(PlannedOut):
+    why: str
+
+
+class PlanAgentOut(Schema):
+    """What applying the client's plan to one sensor would do."""
+    sensor: str
+    site: str
+    group: str
+    generation: int
+    agent: bool  # An agent; else a Docker sensor.
+    starts: bool  # It serves nothing yet.
+    add: list[PlannedOut]
+    change: list[PlannedChangeOut]
+    remove: list[PlannedOut]  # Of an earlier plan, and in this one no longer.
+    keep: list[PlannedOut]  # Its own, never the plan's: untouched.
+    cannot: list[NotPlannedOut]
+
+
+class PlanAgentsOut(Schema):
+    plan: str  # A digest of the plan compared with, for the apply.
+    saved: bool
+    sensors: list[PlanAgentOut]
+
+
+class PlanApplyRow(Schema):
+    sensor: Name
+    generation: int
+
+
+class PlanApplyIn(Schema):
+    plan: str = Field(max_length=64)
+    sensors: list[PlanApplyRow] = Field(min_length=1, max_length=50)
+
+
+class PlanLeftOut(Schema):
+    sensor: str
+    why: str
+
+
+class PlanAppliedOut(Schema):
+    applied: list[str]
+    left: list[PlanLeftOut]
+
+
+@router.get("/clients/{slug}/plan/agents", response=PlanAgentsOut)
+def compare_plan(request, slug: str):
+    """What the client's plan would change on each agent and Docker sensor that already runs, and what of their own
+    stays. Changes nothing."""
+    _admin_client(request.auth, slug)
+    return planapply.preview(_client(request.auth, slug))
+
+
+@router.post("/clients/{slug}/plan/agents", response=PlanAppliedOut)
+def apply_plan(request, slug: str, body: PlanApplyIn):
+    """Apply the plan to the sensors named, at most 50 a call. `plan` and each `generation` are those of the GET: 409
+    when the plan changed since, and a sensor that changed is answered in `left`. Audited (`client.plan.apply`)."""
+    _admin_client(request.auth, slug)
+    try:
+        return planapply.apply(request.auth, _client(request.auth, slug), body.plan, {row.sensor: row.generation for row in body.sensors})
+    except planapply.Changed as error:
+        raise HttpError(409, str(error)) from None
 
 
 @router.post("/clients/{slug}/deployment", response={201: DeploymentOut})

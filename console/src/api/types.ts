@@ -14,6 +14,8 @@ export interface Me {
   version?: string | null;
   /** A newer release, for an MSSP admin; null when there is none. */
   update?: string | null;
+  /** Requests of other MSSP admins that wait for this one's answer; null for anyone else, and while no second admin has to approve. */
+  approvals?: number | null;
   preferences?: Preferences;
 }
 
@@ -504,7 +506,9 @@ export interface SourceDetail {
   incidents: { id: number; client: string; client_name: string; severity: Severity; state: IncidentState; opened: string; last_seen: string }[];
   rules: { rule: string; title: string; findings: number }[];
   attack: { technique: string; findings: number }[];
+  /** The 20 it touched most; `decoys_touched` is how many there are. */
   decoys: { sensor: string; listener: string; protocol: string; hits: number }[];
+  decoys_touched: number;
   usernames: { username: string; tries: number }[];
   methods: { method: string; tries: number }[];
   passwords: number;
@@ -1092,4 +1096,35 @@ export interface LlmReplies {
   active: boolean;
   provider: string | null;
   reason: string;
+}
+
+export interface PlannedDecoy {
+  id: string;
+  title: string;
+  where: string;
+}
+/** What applying the client's plan would do to one agent or Docker sensor (GET /clients/{slug}/plan/agents). */
+export interface PlanAgent {
+  sensor: string;
+  site: string;
+  group: string;
+  generation: number;
+  agent: boolean;
+  /** It serves nothing yet, so it gets what a new agent gets. */
+  starts: boolean;
+  add: PlannedDecoy[];
+  change: (PlannedDecoy & { differs: { name: string; before: string; after: string }[] })[];
+  remove: PlannedDecoy[];
+  /** Its own, never the plan's: untouched. */
+  keep: PlannedDecoy[];
+  cannot: (PlannedDecoy & { why: string })[];
+}
+export interface PlanAgents {
+  plan: string;
+  saved: boolean;
+  sensors: PlanAgent[];
+}
+export interface PlanApplied {
+  applied: string[];
+  left: { sensor: string; why: string }[];
 }

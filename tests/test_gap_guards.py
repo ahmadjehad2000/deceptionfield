@@ -893,3 +893,15 @@ def test_a_day_of_incidents_can_be_worked_through():
     assert f"const PER_CALL = {incidents.AT_ONCE_MAX};" in _console("pages", "incidents", "ResolveMany.tsx")
     assert "transaction.atomic()" in inspect.getsource(incidents.resolve_many)
     assert not set(notify.PEOPLE_TYPES) & set(notify.MIRRORING_TYPES)
+
+
+def test_a_changed_plan_can_be_applied_to_running_agents():
+    """0.2.6, C2: shown first, applied to the agents picked, audited, and the console says no more than is true."""
+    import inspect
+
+    from deceptionfield import planapply
+    apply = inspect.getsource(planapply.apply)
+    assert "sensor.generation != generation" in apply and '"client.plan.apply"' in apply and "select_for_update()" in apply
+    assert "services.change(" not in inspect.getsource(planapply.preview) + inspect.getsource(planapply.compare)
+    assert "<PlanSection" in _console("pages", "ClientDetail.tsx")
+    assert "from their Agents page" not in _console("pages", "onboard", "PlanStep.tsx")

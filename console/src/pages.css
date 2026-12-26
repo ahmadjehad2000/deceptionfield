@@ -244,3 +244,13 @@ header nav a.group::before { content: ""; position: absolute; inset-inline-start
 .page .inline-field.certificate { align-items: flex-start; flex-wrap: wrap; width: 100%; }
 .page .inline-field.certificate textarea { flex: 1 1 100%; min-width: 0; width: 100%; box-sizing: border-box; font-size: 0.8125rem; }
 .page .setting dd > p { overflow-wrap: anywhere; }
+
+/* Applying the decoy plan: one agent a line, what changes under it, now and then side by side where there is room. */
+.page .plan-agents { list-style: none; margin: 0.5rem 0 1rem; padding: 0; border-top: 1px solid var(--df-line); }
+.page .plan-agent { padding: 0.6rem 0; border-bottom: 1px solid var(--df-line); }
+.page .plan-agent > label { margin: 0; flex-wrap: wrap; }
+.page .plan-agent details { margin: 0.35rem 0 0 1.75rem; }
+.page .plan-diff { margin: 0 0 0.75rem; }
+.page .plan-diff > div { display: grid; grid-template-columns: 8rem minmax(0, 1fr) minmax(0, 1fr); gap: 0.25rem 1rem; }
+.page .plan-diff dd { margin: 0; min-width: 0; }
+@media (max-width: 40rem) { .page .plan-agent details { margin-inline-start: 0; } .page .plan-diff > div { grid-template-columns: minmax(0, 1fr); } }
