@@ -23,6 +23,7 @@ from datetime import datetime, timezone
 import httpx
 
 from .. import destconfig, netguard
+from ..tripwires import UNKNOWN_SOURCE
 
 Outcome = tuple[str, str]
 TIMEOUT = 10
@@ -169,6 +170,8 @@ def headline(item: dict) -> str:
 def source(item: dict) -> str:
     incident = item["incident"]
     if incident["source_kind"] == "peer":
+        if incident["source"] == UNKNOWN_SOURCE:  # A provider's log that names at most the account.
+            return f"{incident['source_user']} (no address in the log)" if incident["source_user"] else "no address in the log"
         return incident["source"]
     return f"{incident['source_user']} on {incident['source']}" if incident["source_user"] else incident["source"]
 

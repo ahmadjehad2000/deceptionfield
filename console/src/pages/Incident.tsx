@@ -12,7 +12,7 @@ import { useFindings } from "./incident/useFindings";
 import { Assignee, MarkExpected, Notes, techniqueLabel } from "./incident/Workflow";
 import { IncidentStateBadge, SeverityBadge } from "../components/Badge";
 import { useHashScroll } from "../hash";
-import { RESOLVE_REASON, siteName, sourceOf } from "../labels";
+import { RESOLVE_REASON, siteName, hasAddress, sourceOf } from "../labels";
 import { SourceChip } from "../components/SourceChip";
 import { sourcePath } from "./Sources";
 import { Time } from "../time";
@@ -100,7 +100,7 @@ function IncidentPage({ id }: { id: string }) {
           {i.can_act && <Actions incident={i} state={action} dispatch={dispatch} reload={reload} seen={result} />}
           <dl className="facts-panel">
             <div><dt>Assigned to</dt><dd><Assignee incident={i} reload={reload} /></dd></div>
-            <div><dt>Source</dt><dd className="source-cell">{i.source_kind === "peer" ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} detail /></dd></div>
+            <div><dt>Source</dt><dd className="source-cell">{hasAddress(i) ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} detail /></dd></div>
             <div><dt>Client</dt><dd><Link to={`/clients/${encodeURIComponent(i.client)}`}>{i.client_name}</Link></dd></div>
             <div><dt>Site</dt><dd>{siteName(i.site, i.client)}</dd></div>
             <div><dt>Opened</dt><dd><Time at={i.opened} /></dd></div>
@@ -108,7 +108,7 @@ function IncidentPage({ id }: { id: string }) {
             <div><dt>Findings</dt><dd>{i.findings}</dd></div>
             <div><dt>Reopened</dt><dd>{i.reopened === 0 ? "Never" : i.reopened === 1 ? "Once" : `${i.reopened} times`}</dd></div>
           </dl>
-          {i.can_act && i.source_kind === "peer" && <div className="expected-action"><MarkExpected incident={i} reload={reload} /></div>}
+          {i.can_act && hasAddress(i) && <div className="expected-action"><MarkExpected incident={i} reload={reload} /></div>}
           <section>
             <h2>ATT&amp;CK techniques</h2>
             {i.attack.length ? (

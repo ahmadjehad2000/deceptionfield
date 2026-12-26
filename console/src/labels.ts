@@ -86,8 +86,16 @@ export const DELIVERY_ATTENTION: DeliveryHealthState[] = ["failing", "backlog"];
 /** A sensor's name for people: the stand-in a site's canary tokens belong to has an id for a name. */
 export const sensorName = (name: string): string => (/^canary-[0-9a-f]{24}$/.test(name) ? "Canary tokens" : name);
 
-/** The place an incident came from: a network peer, or a sensor's host and its user. */
-export const sourceOf = (i: { source: string; source_user: string }) => (i.source_user ? `${i.source} (${i.source_user})` : i.source);
+const NO_ADDRESS = "0.0.0.0"; // What the server keeps for a provider's log that names no address.
+
+/** Whether an incident came from a network address, which has a page of its own. */
+export const hasAddress = (i: { source_kind: string; source: string }): boolean => i.source_kind === "peer" && i.source !== NO_ADDRESS;
+
+/** The place an incident came from: a network peer, a sensor's host and its user, or only the account a cloud log names. */
+export const sourceOf = (i: { source: string; source_user: string }) => {
+  if (i.source === NO_ADDRESS) return i.source_user ? `${i.source_user} (no address in the log)` : "No address in the log";
+  return i.source_user ? `${i.source} (${i.source_user})` : i.source;
+};
 
 /**
  * A site as its client knows it. The server names a site "<client>-<site>" so that names are unique across

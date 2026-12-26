@@ -296,3 +296,17 @@ def test_a_health_notice_is_queued_not_sent_in_the_workers_loop(clients, monkeyp
     export.work()
     queued.refresh_from_db()
     assert queued.state == "acknowledged" and got[0]["incident"]["ref"] == "HEALTH"
+
+
+def test_a_caller_without_an_address_is_named_in_notices():
+    from deceptionfield import channels
+    from deceptionfield.channels import siem
+
+    body = {"schema": "deceptionfield.notice/1", "event": "opened", "incident": {
+        "uid": str(uuid.uuid4()), "ref": "INC-7", "client": "acme", "site": "acme-hq", "source_kind": "peer",
+        "source": "0.0.0.0", "source_user": "svc-build@acme.test", "url": ""}, "snapshot": {"severity": "critical"}}
+    assert channels.source(body) == "svc-build@acme.test (no address in the log)"
+    line = siem.cef(body)
+    assert "suser=svc-build@acme.test" in line and "0.0.0.0" not in line
+    body["incident"]["source_user"] = ""
+    assert channels.source(body) == "no address in the log"

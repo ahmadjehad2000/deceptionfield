@@ -14,6 +14,7 @@ from datetime import datetime, timezone
 import httpx
 
 from .. import destconfig, ocsf
+from ..tripwires import UNKNOWN_SOURCE
 FINISH = 10  # Seconds to wait for a syslog receiver to close after everything is sent.
 
 from . import HEALTH, check_host, check_url, headline, http_client, http_outcome, link, title, unreachable
@@ -51,12 +52,12 @@ def cef(body: dict) -> str:
         signature, name = f"incident-{body['event']}", title(body)
         fields = {"rt": found.get("time"), "externalId": incident["uid"], "act": body["event"],
                   "cs1Label": "incident", "cs1": incident["ref"], "msg": headline(body)}
-        if incident["source_kind"] == "peer":
-            fields["src"] = incident["source"]
-        else:
+        if incident["source_kind"] != "peer":
             fields["dvchost"] = incident["source"]
-            if incident["source_user"]:
-                fields["suser"] = incident["source_user"]
+        elif incident["source"] != UNKNOWN_SOURCE:
+            fields["src"] = incident["source"]
+        if incident["source_user"]:
+            fields["suser"] = incident["source_user"]
         url = link(body)
         if url:
             fields["request"] = url
