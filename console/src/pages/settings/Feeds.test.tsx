@@ -25,7 +25,7 @@ test("an admin adds a blocklist and makes a feed token, shown once", async () =>
   fireEvent.change(screen.getByLabelText("Clients"), { target: { value: "acme, globex" } });
   fireEvent.click(screen.getByRole("button", { name: "Add blocklist" }));
   expect(await screen.findByText(/\/api\/v1\/feeds\/blocklist\/edge\.txt/)).toBeTruthy();
-  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ slug: "edge", min_severity: "high", days: 30, clients: ["acme", "globex"] });
+  expect(calls.find((c) => c.method === "POST")?.body).toEqual({ slug: "edge", min_severity: "high", days: 30, limit: 10000, clients: ["acme", "globex"] });
   fireEvent.change(screen.getByLabelText("Token name"), { target: { value: "palo alto" } });
   fireEvent.click(screen.getByRole("button", { name: "Make a feed token" }));
   await waitFor(() => expect(screen.getByDisplayValue("dft_secret")).toBeTruthy());
@@ -91,4 +91,24 @@ test("delete and revoke ask first; a revoked token leaves the screen (UI-153, UI
   fireEvent.click(await screen.findByRole("button", { name: "Revoke feed token pa" }));
   await waitFor(() => expect(screen.queryByDisplayValue("dft_once")).toBeNull());
   expect(calls.some((c) => c.method === "DELETE" && c.path === "/feeds/settings/tokens/7")).toBe(true);
+});
+
+test("a blocklist's settings, its maximum among them, are changed in place (C12)", async () => {
+  let list = { slug: "edge", clients: ["acme"], min_severity: "high", days: 30, limit: 10000, count: 3, created_by: "boss", updated: "" };
+  const calls = stub((c) => {
+    if (c.method === "PUT") { list = { ...list, ...c.body }; return json(200, list); }
+    if (c.path === "/feeds/settings/blocklists") return json(200, [list]);
+    return c.path === "/feeds/settings/tokens" ? json(200, []) : undefined;
+  });
+  render(<Feeds />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit blocklist edge" }));
+  expect((screen.getByLabelText("Name") as HTMLInputElement).disabled).toBe(true);
+  fireEvent.change(screen.getByLabelText("At most (addresses)"), { target: { value: "0" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save edge" }));
+  expect(await screen.findByText("At most: a whole number from 1 to 50,000.")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("At most (addresses)"), { target: { value: "500" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save edge" }));
+  expect(await screen.findByRole("cell", { name: "500" })).toBeTruthy();
+  expect(calls.find((c) => c.method === "PUT")).toMatchObject({ path: "/feeds/settings/blocklists/edge", body: { min_severity: "high", days: 30, limit: 500, clients: ["acme"] } });
+  expect(screen.getByRole("button", { name: "Add blocklist" })).toBeTruthy();
 });

@@ -10,8 +10,9 @@ from datetime import timedelta
 import yaml
 from django.core import signing
 from django.core.paginator import Paginator
-from django.db import IntegrityError, transaction
-from django.db.models import BooleanField, Count, Func, Max, Min, Q, Value
+from django.db import IntegrityError, connection, transaction
+from django.db.models import BooleanField, Count, F, Func, Max, Min, Q, Value, Window
+from django.db.models.functions import RowNumber
 from django.http import Http404
 from django.utils import timezone
 from ninja import Query, Router, Schema, Status
@@ -214,33 +215,47 @@ def _withhold_label(user, site_id, canary):
                                 if name not in evidence.CALLER_FIELDS}
 
 
-def _history(sensor, key):
-    return [{"revision": rev.pk, "owner": item.get("owner"), "created": rev.created}
-            for rev in sensor.revision_set.order_by("-pk") if (item := placement(rev, key))]
+# The placements the sensors named have had, each once: as the desired revision has it, else as the last one that had it
+# did. The database opens the manifests; read here, 100 agents with 10 placements each took 2,100 queries (C10).
+_PLACEMENTS = f"""
+    WITH had AS (
+      SELECT DISTINCT ON (r.sensor_id, p.item->>'id') s.site_id, r.sensor_id, p.item, p.place,
+             r.id = s.desired_id AND NOT s.retired AS current
+      FROM {Revision._meta.db_table} r JOIN {Sensor._meta.db_table} s ON s.name = r.sensor_id
+      CROSS JOIN LATERAL jsonb_array_elements(r.manifest->'placements') WITH ORDINALITY AS p(item, place)
+      WHERE r.sensor_id = ANY(%(sensors)s)
+      ORDER BY r.sensor_id, p.item->>'id', (r.id = s.desired_id AND NOT s.retired) DESC, r.id DESC),
+    found AS (
+      SELECT * FROM had WHERE %(q)s = '' OR strpos(lower(concat_ws(' ', sensor_id, site_id, item->>'id', item->>'title', item->>'owner')), %(q)s) > 0)
+    SELECT site_id, sensor_id, item, current, (SELECT count(*) FROM found) FROM found
+    ORDER BY site_id, sensor_id, current DESC, place, item->>'id' LIMIT {PAGE} OFFSET %(offset)s"""
+_LATEST = 10  # Findings listed with a placement.
 
 
 @router.get("/operations/placements")
-def placements(request):
-    """Every placement your sensors have had: its current definition (or its last), whether the desired revision
-    still has it, its owner history and its latest findings."""
-    items = []
-    for s in _sensors(request.auth).order_by("site_id", "pk"):
-        seen = set()
-        for rev in s.revision_set.order_by("-pk"):
-            for item in rev.manifest["placements"]:
-                if item["id"] in seen:
-                    continue
-                seen.add(item["id"])
-                current = placement(s.desired, item["id"]) if s.desired and not s.retired else {}
-                shown = current or item
-                links = Finding.objects.filter(evidence__sensor=s, evidence__placement=item["id"]).order_by("-pk")[:10]
-                items.append({"sensor": s.pk, "site": s.site_id, "id": item["id"], "title": shown.get("title"),
-                              "audience": shown.get("audience"), "owner": shown.get("owner"),
-                              "listener": shown.get("listener"), "valid_from": shown.get("valid_from"),
-                              "expires": shown.get("expires"), "current": bool(current),
-                              "history": _history(s, item["id"]),
-                              "findings": [{"id": f.pk, "incident": f.incident_id} for f in links]})
-    return {"items": items}
+def placements(request, q: str = Query("", max_length=100), page: int = 1):
+    """The placements your sensors have had, a page at a time: each one's current definition (or its last), whether the
+    desired revision still has it, and its latest ten findings. `q` looks in the sensor, site, id, title and owner."""
+    names = list(_sensors(request.auth).values_list("pk", flat=True))
+    number, rows = max(page, 1), []
+    with connection.cursor() as cursor:
+        for number in dict.fromkeys((min(number, 10 ** 6), 1)):  # A page past the end is the first one.
+            cursor.execute(_PLACEMENTS, {"sensors": names, "q": q.strip().lower(), "offset": (number - 1) * PAGE})
+            rows = cursor.fetchall()
+            if rows:
+                break
+    count = rows[0][4] if rows else 0
+    rows = [(site, sensor, json.loads(item) if isinstance(item, str) else item, current) for site, sensor, item, current, _ in rows]
+    links: dict[tuple, list] = {}
+    for pk, incident, sensor, key in (
+            Finding.objects.filter(evidence__sensor__in={r[1] for r in rows}, evidence__placement__in={r[2]["id"] for r in rows})
+            .annotate(nth=Window(RowNumber(), partition_by=["evidence__sensor", "evidence__placement"], order_by=F("pk").desc()))
+            .filter(nth__lte=_LATEST).order_by("-pk").values_list("pk", "incident", "evidence__sensor", "evidence__placement")):
+        links.setdefault((sensor, key), []).append({"id": pk, "incident": incident})
+    items = [{"sensor": sensor, "site": site, "id": item["id"], **{key: item.get(key) for key in (
+        "title", "audience", "owner", "listener", "valid_from", "expires")}, "current": current,
+        "findings": links.get((sensor, item["id"]), [])} for site, sensor, item, current in rows]
+    return {"items": items, "page": number, "pages": max(1, -(-count // PAGE)), "count": count}
 
 
 # --- Deployments -------------------------------------------------------------------------------------------------

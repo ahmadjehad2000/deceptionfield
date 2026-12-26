@@ -848,11 +848,6 @@ def test_s10_s11_s12_what_a_manager_or_a_decoy_in_the_wrong_hands_still_cannot_d
     assert "refuses an image whose signature does not verify" not in threat and "NOT VERIFIED" in threat
 
 
-def _root():
-    from pathlib import Path
-    return Path(__file__).resolve().parents[1]
-
-
 def _console(*parts):
     return _root().joinpath("console", "src", *parts).read_text("utf-8")
 
@@ -905,3 +900,53 @@ def test_a_changed_plan_can_be_applied_to_running_agents():
     assert "services.change(" not in inspect.getsource(planapply.preview) + inspect.getsource(planapply.compare)
     assert "<PlanSection" in _console("pages", "ClientDetail.tsx")
     assert "from their Agents page" not in _console("pages", "onboard", "PlanStep.tsx")
+
+
+def test_an_upgrade_takes_the_deploy_files():
+    """0.2.6, C5: the steps in the documentation and in the console bring backup.sh with them, and health notices a
+    certificate that changes nothing."""
+    import inspect
+
+    from deceptionfield import upkeep
+    docs = (_root() / "docs" / "backups.md").read_text("utf-8")
+    upgrade, console = docs[docs.index("### Upgrade"):], _console("pages", "settings", "Updates.tsx")
+    for text in ('DF_HOME="$PWD" DF_UPDATE_FILES=1 sh install.sh', "docker compose up -d --force-recreate", "backup now"):
+        assert text in upgrade and text in console, text
+    assert "_readable(" in inspect.getsource(upkeep.status)
+
+
+def test_waiting_for_a_second_admin_is_said():
+    """0.2.6, C6: whoever is refused reads why, and whoever can approve is told."""
+    from deceptionfield.api import me
+    assert "approvals.waiting_for(" in (_root() / "deceptionfield" / "api" / "me.py").read_text("utf-8") and me.router
+    assert "reason(e," in _console("pages", "incident", "Evidence.tsx")
+    capture = _console("pages", "incident", "Capture.tsx")
+    assert "download(`/captures/" in capture and "href={`/api/v1/captures" not in capture
+    assert "/approvals/waiting" in _console("components", "Layout.tsx")
+
+
+def test_operations_and_sources_count_in_the_database():
+    """0.2.6, C10 and C11: placements by the page, and a source's figures from all of its hits."""
+    import inspect
+
+    from deceptionfield import sources
+    from deceptionfield.api import operations
+    placements = inspect.getsource(operations.placements)
+    assert "revision_set" not in placements and "PAGE" in placements
+    assert "[:5000]" not in inspect.getsource(sources) and "MATERIALIZED" in inspect.getsource(sources._tried)
+    assert "<Pager" in _console("pages", "ops", "Lists.tsx").split("export function OpsPlacements")[1]
+
+
+def test_a_blocklist_and_a_membership_can_be_changed_in_the_console():
+    """0.2.6, C12: what the API does and the documentation says, the console does too."""
+    from deceptionfield import feeds
+    page = _console("pages", "settings", "Feeds.tsx")
+    assert f"const LIMIT_MAX = {feeds.LIMIT_MAX:_};" in page and 'api("PUT", `/feeds/settings/blocklists/' in page
+    assert 'api("DELETE", `${base}/members/' in _console("pages", "ClientDetail.tsx")
+
+
+def test_connectors_are_added_in_settings():
+    """0.2.6, C4: the console sends nobody to manager.toml for a connector, and says what a block there hides."""
+    assert "[cloud." not in _console("pages", "client", "Tripwires.tsx") and "/settings?tab=cloud" in _console("pages", "client", "Tripwires.tsx")
+    assert "view.hidden" in _console("pages", "settings", "Settings.tsx")
+    assert 'hidden_names("cloud")' in (_root() / "deceptionfield" / "upkeep.py").read_text("utf-8")

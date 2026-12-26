@@ -178,4 +178,4 @@ A health notice has the shape of an incident notice (`deceptionfield.notice/1`) 
 - **History is per minute.** A state that came and went between two of the worker's passes is not recorded, and the states themselves are the thresholds below. Only health notices and incident notices are sent; there are no trends beyond the 7-day strip.
 - **Delivery health reads the delivery table.** Each request counts all of the client's deliveries, with no time limit. This is fine at expected volumes and will slow down on installations with a very large delivery history.
 - **A waiting notice's age is the incident event's time.** The age of a waiting notice is counted from when the incident was opened, raised, acknowledged or resolved, not from when the notice was queued. A notice queued late, such as a replay of an old one, shows as `backlog` at once. A waiting record's age is counted from when its observation arrived.
-- **The 24-hour window for rejections is fixed**, as are the 30-second, 15-minute and 5-minute thresholds.
+- **The 24-hour window for rejections is fixed**, as are the 90-second, 15-minute and 5-minute thresholds.

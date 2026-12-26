@@ -443,12 +443,12 @@ test("cloud connectors show each state in words with the reason of a failing one
   expect(cells("acme-old")[2]).toBe("Disabled");
   first.unmount();
 
-  // An empty list says where connectors come from, and links nowhere.
+  // An empty list says where connectors come from: Settings, and never the host's file, which switches the others off (C4).
   stub(base((c) => (c.path === "/clients/acme/connectors" ? json(200, []) : undefined)));
   const second = renderPage("decoys");
-  const empty = await screen.findByText(/configured on the manager host/);
-  expect(empty.textContent).toContain("[cloud.<name>]");
-  expect(empty.querySelector("a")).toBeNull();
+  const empty = await screen.findByText(/No cloud connectors for this client/);
+  expect(empty.querySelector("a")!.getAttribute("href")).toBe("/settings?tab=cloud");
+  expect(empty.textContent).toContain("one block there switches off every connector set in Settings");
   second.unmount();
 
   stub(base((c) => (c.path === "/clients/acme/connectors" ? json(403, { detail: "Forbidden" }) : undefined)), { ...ADMIN, org_role: "mssp_analyst" });
@@ -456,4 +456,20 @@ test("cloud connectors show each state in words with the reason of a failing one
   await screen.findByRole("heading", { name: "Decoys of Acme Corp" });
   expect(screen.queryByRole("heading", { name: "Cloud connectors" })).toBeNull();
   expect(screen.queryByText(/Cloud connectors could not be loaded/)).toBeNull();
+});
+
+test("a member is removed after a question, and nobody removes themselves (C12)", async () => {
+  const calls = stub(base((c) => (c.path === "/clients/acme/members" ? json(200, [{ username: "boss", role: "client_admin" }, { username: "pat", role: "client_admin" }])
+    : c.method === "DELETE" && c.path === "/clients/acme/members/pat" ? noContent() : undefined)));
+  const ask = vi.spyOn(window, "confirm").mockReturnValue(false);
+  renderPage("settings");
+  const remove = await screen.findByRole("button", { name: "Remove pat from this client" });
+  expect(screen.queryByRole("button", { name: "Remove boss from this client" })).toBeNull();
+  fireEvent.click(remove);
+  expect(calls.some((c) => c.method === "DELETE")).toBe(false);
+  ask.mockReturnValue(true);
+  fireEvent.click(remove);
+  await waitFor(() => expect(screen.queryByText("pat")).toBeNull());
+  expect(calls.filter((c) => c.method === "DELETE").map((c) => c.path)).toEqual(["/clients/acme/members/pat"]);
+  ask.mockRestore();
 });

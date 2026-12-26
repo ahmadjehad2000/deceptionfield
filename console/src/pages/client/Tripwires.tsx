@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { api, ApiError } from "../../api/client";
 import type { AdKit, Canary, Connector } from "../../api/types";
 import { CopyBox } from "../../components/CopyBox";
@@ -6,6 +7,7 @@ import type { Loaded } from "../../useLoad";
 import { StateBadge } from "../../components/Badge";
 import { Table } from "../../components/Table";
 import { CONNECTOR_LABEL, CONNECTOR_TONE, CONNECTOR_TYPE } from "../../labels";
+import { useSession } from "../../session";
 import { Time } from "../../time";
 
 /** Hand `text` to the browser as a file called `filename`. */
@@ -91,6 +93,7 @@ export function AdKitDownloads({ token }: { token: Canary }) {
 
 /** The client's cloud connectors and how their last poll went. Absent for a role the server refuses. */
 export function ConnectorsSection({ result }: { result: Loaded<Connector[]> }) {
+  const { me } = useSession();
   if (result.state === "loading") return null;
   if (result.state === "error" && (result.status === 403 || result.status === 404)) return null;
   return (
@@ -117,7 +120,8 @@ export function ConnectorsSection({ result }: { result: Loaded<Connector[]> }) {
         </Table>
       ) : (
         <p className="muted">
-          No cloud connectors for this client. A connector reads a provider's log for uses of cloud and Entra tokens. It is configured on the manager host, as a <code>[cloud.&lt;name&gt;]</code> block in the manager config; see docs/cloud-tripwires.md in the Deceptionfield repository.
+          No cloud connectors for this client. A connector reads a provider's log for uses of cloud and Entra tokens.{" "}
+          {me?.org_role === "mssp_admin" ? <>Add one under <Link to="/settings?tab=cloud">Settings, Cloud connectors</Link>, not in manager.toml: one block there switches off every connector set in Settings.</> : "An administrator of the organization adds it."}
         </p>
       )}
     </section>

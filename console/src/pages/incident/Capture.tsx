@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, ApiError } from "../../api/client";
+import { api, ApiError, download, reason } from "../../api/client";
 import type { CaptureOut, Transcript } from "../../api/types";
 import { useLoad } from "../../useLoad";
 import { bytes } from "../agent/format";
@@ -50,10 +50,13 @@ function TranscriptView({ transcript }: { transcript: Transcript }) {
   );
 }
 
+const said = (e: unknown, fallback: string) => (e instanceof ApiError && e.status === 404 ? "The capture is no longer kept: retention removed it." : reason(e, fallback));
+
 /** A finding's packet capture: that it exists for anyone who reads the finding; download and transcript for an MSSP admin. */
 export function CapturePanel({ finding, admin }: { finding: number; admin: boolean }) {
   const { result } = useLoad<CaptureOut[]>(`/findings/${finding}/captures`);
   const [transcript, setTranscript] = useState<{ step: "hidden" } | { step: "loading" } | { step: "shown"; data: Transcript } | { step: "failed"; message: string }>({ step: "hidden" });
+  const [saving, setSaving] = useState(false);
   if (result.state !== "ready" || result.data.length === 0) return null;
   const capture = result.data[0];
   async function show() {
@@ -61,7 +64,18 @@ export function CapturePanel({ finding, admin }: { finding: number; admin: boole
     try {
       setTranscript({ step: "shown", data: await api<Transcript>("GET", `/captures/${capture.id}/transcript`) });
     } catch (e) {
-      setTranscript({ step: "failed", message: e instanceof ApiError && e.status === 404 ? "The capture is no longer kept: retention removed it." : "The transcript could not be loaded." });
+      setTranscript({ step: "failed", message: said(e, "The transcript could not be loaded.") });
+    }
+  }
+  async function save() {
+    setTranscript({ step: "hidden" });
+    setSaving(true);
+    try {
+      await download(`/captures/${capture.id}`, `capture-${capture.id}.pcapng`);
+    } catch (e) {
+      setTranscript({ step: "failed", message: said(e, "The capture could not be downloaded.") });
+    } finally {
+      setSaving(false);
     }
   }
   return (
@@ -74,7 +88,7 @@ export function CapturePanel({ finding, admin }: { finding: number; admin: boole
       {admin ? (
         <>
           <p className="handoff">
-            <a className="button" href={`/api/v1/captures/${capture.id}`} download={`capture-${capture.id}.pcapng`}>Download pcapng</a>
+            <button type="button" aria-disabled={saving} onClick={() => !saving && void save()}>{saving ? "Downloading" : "Download pcapng"}</button>
             {transcript.step === "shown"
               ? <button type="button" onClick={() => setTranscript({ step: "hidden" })}>Hide transcript</button>
               : <button type="button" aria-disabled={transcript.step === "loading"} onClick={() => transcript.step !== "loading" && show()}>Show transcript</button>}

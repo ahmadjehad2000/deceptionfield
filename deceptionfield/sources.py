@@ -9,7 +9,9 @@ import ipaddress
 from collections import Counter
 from datetime import timedelta
 
+from django.db import connection
 from django.db.models import CharField, Count, F, Func, IntegerField, Max, Min, OuterRef, Subquery, Value
+from django.db.models.fields.json import KeyTextTransform, KeyTransform
 from django.db.models.functions import Coalesce, TruncDay, TruncHour
 from django.utils import timezone
 
@@ -202,22 +204,16 @@ def detail(user, address, range_="30d", now=None):
         activity.setdefault(slug, []).append((at, n))
     timeline = [{"client": slug, "points": _series(rows, since, now, unit)} for slug, rows in sorted(activity.items())]
 
-    rules = Counter(Finding.objects.filter(incident__in=[i.pk for i in incidents]).values_list("rule", flat=True))
+    rules = Counter(dict(Finding.objects.filter(incident__site__in=sites, incident__source_kind="peer", incident__source=ip)
+                         .order_by().values("rule").annotate(n=Count("pk")).values_list("rule", "n")))
     techniques = Counter()
     for slug, n in rules.items():
         rule = lookup(slug)
         for technique in (rule.attack if rule else ()):
             techniques[technique] += n
 
-    decoys = Counter()
-    for sensor, listener in seen.values_list("sensor_id", "listener")[:5000]:
-        decoys[(sensor, listener)] += 1
-    protocols = _protocols({sensor for sensor, _ in decoys})
-    credentials = seen.exclude(detail__credential__isnull=True)
-    users = Counter(name for name in credentials.values_list("detail__credential__username", flat=True)[:5000] if name)
-    methods = Counter(m for m in credentials.values_list("detail__credential__method", flat=True)[:5000] if m)
-    digests = {d for d in credentials.values_list("detail__credential__password_digest", flat=True)[:5000] if d}
-    tool_fps = Counter(fp for fp in seen.values_list("detail__stream__tool_fp", flat=True)[:5000] if fp)
+    tried = _tried(seen)
+    protocols = _protocols({sensor for sensor, _, _ in tried["decoy"]})
     known = credentials_module.tools()
     payloads = [{"sha256": fetch.payload.sha256, "kind": fetch.payload.kind, "arch": fetch.payload.arch,
                  "size": fetch.payload.size, "url": fetch.url, "fetched": fetch.finished}
@@ -233,15 +229,49 @@ def detail(user, address, range_="30d", now=None):
                   for slug, n in rules.most_common()],
         "attack": [{"technique": t, "findings": n} for t, n in techniques.most_common()],
         "decoys": [{"sensor": sensor, "listener": listener, "protocol": protocols.get((sensor, listener), ""),
-                    "hits": n} for (sensor, listener), n in decoys.most_common(RELATED_MAX * 2)],
-        "usernames": [{"username": name, "tries": n} for name, n in users.most_common(20)],
-        "methods": [{"method": name, "tries": n} for name, n in methods.most_common()],
-        "passwords": len(digests),
-        "tools": [{"fingerprint": fp, "tool": known.get(fp), "hits": n} for fp, n in tool_fps.most_common(RELATED_MAX)],
+                    "hits": n} for sensor, listener, n in tried["decoy"]],
+        "decoys_touched": tried["decoys"],
+        "usernames": [{"username": name, "tries": n} for name, _, n in tried["username"]],
+        "methods": [{"method": name, "tries": n} for name, _, n in tried["method"]],
+        "passwords": tried["passwords"],
+        "tools": [{"fingerprint": fp, "tool": known.get(fp), "hits": n} for fp, _, n in tried["tool"][:RELATED_MAX]],
         "payloads": payloads,
-        "related": related(sites, ip, digests, set(tool_fps), (profile(ip) or {}).get("asn")),
+        "related": related(sites, ip, {d for d, _, _ in tried["digest"]}, {fp for fp, _, _ in tried["tool"]}, (profile(ip) or {}).get("asn")),
         "hosts": owners(ip, sites),  # An internal address one of the caller's agents reports as its own.
     }
+
+
+SHARED_MAX = 5000  # Passwords of a source looked for at others (related): the most tried.
+
+
+def _tried(seen) -> dict:
+    """What a source touched and tried, counted over every one of its rows: {decoy, username, method, tool, digest:
+    [(value, second value, count)], most first; decoys, passwords: how many different ones}.
+
+    One statement: the rows are read once, their JSON opened once, and only the counts leave the database. Counted here
+    they were counted from the first 5,000 rows, so the figures of a brute-forcer stopped there without a word (C11)."""
+    detail = [("username", ("credential", "username")), ("method", ("credential", "method")),
+              ("digest", ("credential", "password_digest")), ("tool", ("stream", "tool_fp"))]
+    rows = seen.order_by().annotate(**{f"t_{name}": KeyTextTransform(key, KeyTransform(part, "detail")) for name, (part, key) in detail})
+    sql, params = rows.values_list("sensor_id", "listener", *(f"t_{name}" for name, _ in detail)).query.sql_with_params()
+    limits = {"username": 20, "method": 100, "digest": SHARED_MAX, "tool": 100}
+    counted = " ".join(f"""UNION ALL (SELECT '{name}', {name}, NULL, count(*) FROM seen WHERE {name} <> '' GROUP BY {name}
+                           ORDER BY 4 DESC, 2 LIMIT {limits[name]})""" for name, _ in detail)
+    out = {"decoy": [], "decoys": 0, "passwords": 0, **{name: [] for name, _ in detail}}
+    with connection.cursor() as cursor:
+        cursor.execute(f"""
+            WITH seen (sensor, listener, username, method, digest, tool) AS MATERIALIZED ({sql}),
+                 decoys AS MATERIALIZED (SELECT sensor, listener, count(*) AS n FROM seen GROUP BY sensor, listener)
+            (SELECT 'decoy', sensor, listener, n FROM decoys ORDER BY n DESC, sensor, listener LIMIT {RELATED_MAX * 2})
+            {counted}
+            UNION ALL SELECT 'decoys', NULL, NULL, count(*) FROM decoys
+            UNION ALL SELECT 'passwords', NULL, NULL, count(*) FROM (SELECT DISTINCT digest FROM seen WHERE digest <> '') d""", params)
+        for kind, value, second, n in cursor.fetchall():
+            if kind in ("decoys", "passwords"):
+                out[kind] = n
+            else:
+                out[kind].append((value, second, n))
+    return out
 
 
 def _protocols(sensors):

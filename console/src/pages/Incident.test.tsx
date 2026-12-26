@@ -564,3 +564,13 @@ test("a link to a finding beyond the first page brings that finding (C3)", async
   expect(await screen.findByText("Try 700")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Evidence for finding 700" }).getAttribute("aria-expanded")).toBe("true");
 });
+
+test("a password a second admin has to approve says so, with the request (C6)", async () => {
+  const detail = "Another MSSP admin has to approve this first (request 12, Settings, Approvals). Then do it again within an hour";
+  stub(serve(() => DETAIL, (c) => (c.path === "/findings/41/evidence" ? json(200, { ...SIGN_IN, finding: 41, credential: { ...SIGN_IN.credential!, cleartext_held: true } })
+    : c.path === "/findings/41/reveal-password" ? json(409, { detail, code: "approval_required", approval: 12 }) : undefined)));
+  renderPage();
+  fireEvent.click(await screen.findByRole("button", { name: "Evidence for finding 41" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Reveal password" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(detail);
+});

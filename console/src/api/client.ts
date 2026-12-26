@@ -55,9 +55,33 @@ const isStepUp = (error: unknown) =>
   error instanceof ApiError && error.status === 403 && !!error.body && typeof error.body === "object" && (error.body as { code?: unknown }).code === "step_up_required";
 
 /** A request to the manager; a change refused for want of a recent second factor asks for it once and is retried. */
-export async function api<T>(method: string, path: string, body?: unknown): Promise<T> {
+export const api = <T>(method: string, path: string, body?: unknown): Promise<T> => confirmed(() => send<T>(method, path, body));
+
+/** What a failed request says to a person: the manager's own reason when it gives one ("Another MSSP admin has to
+ * approve this first (request 12, ...)"), else `fallback`. */
+export const reason = (error: unknown, fallback: string) => (error instanceof ApiError && typeof error.detail === "string" && error.detail ? error.detail : fallback);
+
+/** Fetches a file and hands it to the browser as `name`. A plain link to a file that is refused saves the refusal, or
+ * nothing, and says no word about why. */
+export async function download(path: string, name: string): Promise<void> {
+  const file = await confirmed(async () => {
+    const response = await fetch("/api/v1" + path, { method: "GET", credentials: "same-origin" });
+    if (!response.ok) await read(response, "GET", path);
+    return response.blob();
+  });
+  const url = URL.createObjectURL(file);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+async function confirmed<T>(work: () => Promise<T>): Promise<T> {
   try {
-    return await send<T>(method, path, body);
+    return await work();
   } catch (error) {
     if (!isStepUp(error) || !stepUpPrompt) throw error;
     if (!stepUpOpen) {
@@ -66,7 +90,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
       });
     }
     if (!(await stepUpOpen)) throw error;
-    return send<T>(method, path, body);
+    return work();
   }
 }
 
@@ -80,7 +104,12 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
     credentials: "same-origin",
     body: body === undefined ? undefined : JSON.stringify(body),
   });
-  if (response.status === 204) return undefined as T;
+  return (await read(response, method, path)) as T;
+}
+
+/** A response's JSON (or text); an ApiError when it is not a success. */
+async function read(response: Response, method: string, path: string): Promise<unknown> {
+  if (response.status === 204) return undefined;
   const text = await response.text();
   let data: unknown = text;
   try {
@@ -95,5 +124,5 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
     const detail = data && typeof data === "object" && "detail" in data ? (data as { detail: unknown }).detail : data;
     throw new ApiError(response.status, typeof detail === "string" || (detail && typeof detail === "object") ? detail : response.statusText || `HTTP ${response.status}`, data);
   }
-  return data as T;
+  return data;
 }

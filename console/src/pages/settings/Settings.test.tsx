@@ -208,3 +208,9 @@ test("known peers from a file on the host are shown by its name (C9)", async () 
   expect(await screen.findByText("peers/north.txt")).toBeTruthy();
   expect((screen.getByLabelText("Addresses, one per line") as HTMLTextAreaElement).value).toBe("10.0.0.1");
 });
+
+test("a section the host's file took over names what it hides (C4)", async () => {
+  const cloud = FORMS.sections[3];
+  open("/settings?tab=cloud", { ...FORMS, sections: [{ ...cloud, source: "host", editable: false, hidden: ["acme-aws", "beta-entra"] }] });
+  expect((await screen.findByText(/Saved here, but not in use/)).textContent).toBe("Saved here, but not in use: acme-aws, beta-entra.");
+});

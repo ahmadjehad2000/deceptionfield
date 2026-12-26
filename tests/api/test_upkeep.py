@@ -6,6 +6,7 @@ import json
 import time
 import zipfile
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from django.test import Client as HttpClient
@@ -179,3 +180,27 @@ def test_recent_errors_hold_every_service_s_faults_and_no_refused_requests(tenan
     archive = zipfile.ZipFile(io.BytesIO(as_user(tenants, "boss").get(f"{API}/settings/diagnostics").content))
     recent = archive.read("recent-errors.txt").decode()
     assert "[worker on " in recent and "Delivery to chat: 3 delayed" in recent
+
+
+def test_a_certificate_and_a_readable_backup_are_a_problem(tmp_path):
+    """C5: whoever upgraded without the new backup.sh sets a certificate and goes on getting readable backups. Health
+    called them fine."""
+    from deceptionfield import config
+    now = timezone.now()
+    pem = (Path(__file__).resolve().parents[1] / "backup-certificate.pem").read_text("ascii")
+
+    def problems(name):
+        for old in tmp_path.glob("df-*"):
+            old.unlink()
+        (tmp_path / name).write_bytes(b"x")
+        (tmp_path / "status.json").write_text(json.dumps({"at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "ok": True, "file": name, "bytes": 1, "error": ""}))
+        return [(p["level"], p["text"]) for p in upkeep.status(now)["problems"] if "backup" in p["text"]]
+    after, before = (f"df-{now + timedelta(minutes=m):%Y%m%dT%H%M%SZ}.tar.gz" for m in (5, -60))
+    with override_settings(BACKUPS_DIR=str(tmp_path)):
+        assert problems(after) == []  # No certificate: a readable backup is what was asked for.
+        config.save("boss", "backups.certificate", pem)
+        level, text = problems(after)[0]
+        assert level == "fail" and after in text and "backup.sh" in text
+        level, text = problems(before)[0]
+        assert level == "warn" and "Back up now" in text
+        assert problems(after + ".enc") == []

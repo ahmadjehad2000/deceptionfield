@@ -41,7 +41,8 @@ def test_me_session(world):
     http.force_login(user)
     body = http.get("/api/v1/me").json()
     assert body == {"username": "alice", "org_role": None, "clients": {"acme": "client_admin"}, "sites": {"acme-hq": "operator"},
-                    "portal": False, "version": upkeep.version(), "update": None, "preferences": preferences.DEFAULTS}
+                    "portal": False, "version": upkeep.version(), "update": None, "approvals": None,
+                    "preferences": preferences.DEFAULTS}
 
 
 def test_me_token(world):

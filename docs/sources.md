@@ -30,7 +30,7 @@ You can filter by client, kind of network (Tor exit, hosting or cloud, ISP or ot
   - location, network, kind of network;
   - reverse DNS (looked up through Tor, see [enrichment](enrichment.md)) and the blocklists that list it;
   - first and last seen.
-- **Figures**: clients reached, incidents, hits, decoys touched, and how many different passwords it tried. Passwords are counted by their keyed digest, and neither a password nor a digest is shown.
+- **Figures**: clients reached, incidents, hits, decoys touched, and how many different passwords it tried. All of its hits are counted, however many they are. Passwords are counted by their keyed digest, and neither a password nor a digest is shown.
 - **Activity**: hits over the range, stacked per client, with a heatmap of clients by day for an MSSP. Each chart has a **Table** button that shows the same numbers as a table.
 - **Clients**: each client it reached, with incidents, highest severity, hits, and first and last seen.
 - **ATT&CK techniques** from its findings, each linking to MITRE ATT&CK, and the rules that raised them.

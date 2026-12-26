@@ -41,6 +41,8 @@ class MeOut(Schema):
     portal: bool  # access.is_portal: every grant is client_viewer, so the console shows the read-only portal.
     version: str | None  # What this install runs; null for a portal user.
     update: str | None  # A newer release, for an MSSP admin; null when there is none.
+    # Requests of other MSSP admins this one could answer; null for anyone else, and while nothing needs a second admin.
+    approvals: int | None = None
     preferences: PreferencesOut
 
 
@@ -843,7 +845,8 @@ class SourceDetailOut(Schema):
     incidents: list[SourceIncidentOut]
     rules: list[SourceRuleOut]
     attack: list[SourceTechniqueOut]
-    decoys: list[SourceDecoyOut]
+    decoys: list[SourceDecoyOut]  # The 20 it touched most.
+    decoys_touched: int  # How many there are.
     usernames: list[SourceUserOut]
     methods: list[SourceMethodOut]
     passwords: int  # How many different passwords it tried (by keyed digest); never the passwords.

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 import type { CaptureOut, Transcript } from "../../api/types";
 import { json, stub } from "../../test/stub";
@@ -24,10 +24,16 @@ test("a dump shows offsets, hex and printable text", () => {
 });
 
 test("an MSSP admin downloads the capture and reads its transcript", async () => {
-  const calls = stub((c) => (c.path === "/findings/3/captures" ? json(200, [CAPTURE]) : c.path === "/captures/7/transcript" ? json(200, TRANSCRIPT) : undefined));
+  const calls = stub((c) => (c.path === "/findings/3/captures" ? json(200, [CAPTURE]) : c.path === "/captures/7/transcript" ? json(200, TRANSCRIPT) : c.path === "/captures/7" ? json(200, "pcapng") : undefined));
   render(<CapturePanel finding={3} admin />);
   expect(await screen.findByText(/6 packets/)).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Download pcapng" }).getAttribute("href")).toBe("/api/v1/captures/7");
+  vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: vi.fn(() => "blob:x"), revokeObjectURL: vi.fn() }));
+  const saved = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+  fireEvent.click(screen.getByRole("button", { name: "Download pcapng" }));
+  await waitFor(() => expect(saved).toHaveBeenCalled());
+  expect((saved.mock.contexts[0] as HTMLAnchorElement).download).toBe("capture-7.pcapng");
+  expect(screen.queryByRole("alert")).toBeNull();
+  saved.mockRestore();
   fireEvent.click(screen.getByRole("button", { name: "Show transcript" }));
   expect(await screen.findByText("Attacker")).toBeTruthy();
   expect(screen.getByLabelText("Attacker bytes, turn 1").textContent).toContain("helloworld");
@@ -39,9 +45,20 @@ test("anyone else sees only that a capture exists, and a finding without one sho
   stub((c) => (c.path === "/findings/3/captures" ? json(200, [CAPTURE]) : c.path === "/findings/4/captures" ? json(200, []) : undefined));
   render(<CapturePanel finding={3} admin={false} />);
   expect(await screen.findByText(/An MSSP admin can download it/)).toBeTruthy();
-  expect(screen.queryByRole("link", { name: "Download pcapng" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Download pcapng" })).toBeNull();
   cleanup();
   const { container } = render(<CapturePanel finding={4} admin />);
   await new Promise((r) => setTimeout(r, 20));
   expect(container.innerHTML).toBe("");
+});
+
+test("a capture a second admin has to approve says so, on the transcript and on the download (C6)", async () => {
+  const detail = "Another MSSP admin has to approve this first (request 12, Settings, Approvals). Then do it again within an hour";
+  stub((c) => (c.path === "/findings/3/captures" ? json(200, [CAPTURE]) : c.path.startsWith("/captures/7") ? json(409, { detail, code: "approval_required", approval: 12 }) : undefined));
+  render(<CapturePanel finding={3} admin />);
+  fireEvent.click(await screen.findByRole("button", { name: "Show transcript" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(detail);
+  fireEvent.click(screen.getByRole("button", { name: "Download pcapng" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull()); // The old answer goes while the new one is asked for.
+  expect((await screen.findByRole("alert")).textContent).toBe(detail);
 });

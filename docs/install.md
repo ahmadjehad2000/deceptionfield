@@ -114,7 +114,7 @@ To upgrade the deploy files, run the new release's installer again. On a finishe
   compose.yaml: differs from 0.2.4. The release's is beside it: compose.yaml.new
 ```
 
-Compare the two, move what is yours into `compose.override.yaml`, and run it once more with `DF_UPDATE_FILES=1`: each file that differs is replaced, and yours is kept as `FILE.old-DATE`. Then `docker compose up -d`.
+Compare the two, move what is yours into `compose.override.yaml`, and run it once more with `DF_UPDATE_FILES=1`: each file that differs is replaced, and yours is kept as `FILE.old-DATE`. Then `docker compose up -d --force-recreate`, so that every service reads the new files. All steps of an upgrade are in [Upgrade](backups.md#upgrade).
 
 ## Demo data
 

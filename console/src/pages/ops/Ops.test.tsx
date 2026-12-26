@@ -187,3 +187,16 @@ test("an observation on someone else's site reads as not found", async () => {
   renderAt("/ops/observations/77");
   expect((await screen.findByRole("alert")).textContent).toContain("No such observation");
 });
+
+test("placements come a page at a time, with the search in the address (C10)", async () => {
+  const row = (id: string) => ({ sensor: "web-01", site: "hq", id, title: `Page ${id}`, audience: "public", owner: "Ops", listener: "web", valid_from: null, expires: null, current: true, findings: [] });
+  const calls = stub((c) => base(c) ?? (c.path.startsWith("/operations/placements") ? json(200, { items: [row(c.path.includes("page=2") ? "p31" : "p1")], page: c.path.includes("page=2") ? 2 : 1, pages: 2, count: 31 }) : undefined), OPERATOR);
+  renderAt("/ops/placements");
+  expect(await screen.findByText("Page p1")).toBeTruthy();
+  expect(screen.getByText("31 placements")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Next" }));
+  expect(await screen.findByText("Page p31")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Search"), { target: { value: "web-01" } });
+  fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+  await waitFor(() => expect(calls.at(-1)!.path).toBe("/operations/placements?q=web-01&page=1"));
+});

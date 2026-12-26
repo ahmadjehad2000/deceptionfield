@@ -21,6 +21,28 @@ function Version({ me }: { me: Me }) {
   );
 }
 
+const LOOK_MS = 60_000;
+
+/** For an MSSP admin where a second one has to approve: that somebody waits for them, wherever they are in the console
+ * (C6). Asked again each minute, and as soon as a request was answered. */
+function Waiting({ first }: { first: number }) {
+  const [count, setCount] = useState(first);
+  useEffect(() => {
+    const look = () => document.visibilityState !== "hidden" && void api<{ waiting: number }>("GET", "/approvals/waiting").then((r) => setCount(r.waiting), () => {});
+    const timer = setInterval(look, LOOK_MS);
+    window.addEventListener("df:approvals", look);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("df:approvals", look);
+    };
+  }, []);
+  return (
+    <span role="status" className="waiting-status">
+      {count > 0 && <Link className="waiting" to="/settings?tab=approvals" aria-label={`${count} request${count === 1 ? "" : "s"} of another admin wait${count === 1 ? "s" : ""} for your approval`}>{count} to approve</Link>}
+    </span>
+  );
+}
+
 /** A menu item that begins a group: a line stands before it. */
 const group = ({ isActive }: { isActive: boolean }) => (isActive ? "group active" : "group");
 
@@ -67,6 +89,7 @@ export function Layout() {
                 {me && seesUsage(me) && <NavLink to="/usage">Usage</NavLink>}
                 {me?.org_role === "mssp_admin" && <NavLink to="/settings">Settings</NavLink>}
               </nav>
+              {typeof me?.approvals === "number" && <Waiting first={me.approvals} />}
               <Link className={`account${pathname === "/account" ? " active" : ""}`} to="/account" title="Your settings">
                 <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="5" r="3" /><path d="M2.5 14a5.5 5.5 0 0 1 11 0" /></svg>
                 <span className="sr">Your settings: </span>{me?.username}

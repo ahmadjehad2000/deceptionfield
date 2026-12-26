@@ -44,13 +44,13 @@ export function Show<T>({ result, what, children }: { result: Loaded<T>; what: s
   return <>{children(result.data)}</>;
 }
 
-export function Pager({ page, pages, go }: { page: number; pages: number; go: (page: number) => void }) {
+export function Pager({ page, pages, go, words = ["Newer", "Older"] }: { page: number; pages: number; go: (page: number) => void; words?: [string, string] }) {
   if (pages <= 1) return null;
   return (
     <p className="actions">
-      <button type="button" disabled={page <= 1} onClick={() => go(page - 1)}>Newer</button>
+      <button type="button" disabled={page <= 1} onClick={() => go(page - 1)}>{words[0]}</button>
       <span className="muted">Page {page} of {pages}</span>
-      <button type="button" disabled={page >= pages} onClick={() => go(page + 1)}>Older</button>
+      <button type="button" disabled={page >= pages} onClick={() => go(page + 1)}>{words[1]}</button>
     </p>
   );
 }

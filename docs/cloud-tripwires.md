@@ -169,6 +169,8 @@ Once you gave the token its secret (the AWS secret key, the Azure client secret,
 
 ## Connector settings and states
 
+**Keep every connector in one place.** Add them in **Settings, Cloud connectors**. As soon as `manager.toml` holds one `[cloud.<name>]` block, only the blocks in the file run, and those saved in Settings, of every client, stop. Settings names the ones it hides, and install health reports it.
+
 Every block has `type`, `client` (the client slug) and the provider's fields above. `enabled = false` switches a connector off without removing it. `allow_private` and `allow_http` are off by default and mean what they mean for a [destination profile](configuration.md): leave them off. The cloud worker reads a credential file at each poll, so a rotated credential is picked up within a minute; a connector changed in Settings is picked up at the next poll, and a block changed in `manager.toml` needs a `cloud-worker` restart.
 
 **The cursor rule.** A connector's cursor is a watermark: everything before it has been read and recorded. A successful poll moves it to 15 minutes before that poll began, and nothing else moves it. So every poll reads the last 15 minutes again, to catch events the provider delivered late, and an event is counted once by its provider event id however often it is read. A failed poll leaves the cursor where it was. For AWS a round of queries (every region and key) may take several polls: the cursor moves when the round is complete, to 15 minutes before the round began. A fault in the connector itself is logged by the cloud worker, shows as `Provider answer malformed`, and stops neither the worker nor the other connectors.

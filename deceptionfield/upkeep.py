@@ -167,6 +167,23 @@ def backup_status(now=None) -> dict:
             "requested": waiting and {"id": waiting.pk, "actor": waiting.actor, "requested": waiting.requested}}
 
 
+def _readable(backups) -> tuple[str, str] | None:
+    """(level, what is wrong) when a certificate is set and the newest backup is not encrypted to it (C5). backup.sh is
+    a file of the host: one from before 0.2.5-hotfix knows no certificate and went on writing readable backups that
+    health called fine."""
+    from . import config
+    newest = next(iter(backups["files"]), None)
+    if not config.value("backups.certificate") or newest is None or newest["encrypted"]:
+        return None
+    since = config.changed("backups.certificate")
+    if since and newest["name"] < f"df-{since:%Y%m%dT%H%M%SZ}":
+        return "warn", ("The newest backup is from before the backup certificate was set, so anyone who has it can read it: "
+                        "press Back up now.")
+    return "fail", (f"A backup certificate is set, but the newest backup ({newest['name']}) is not encrypted: backup.sh on this "
+                    "host is from an older release. Take this release's deploy files (Upgrade, in the documentation of "
+                    "backups), recreate the backup service, and delete the readable backups.")
+
+
 def request_backup(actor):
     from .models import BackupRequest
     return BackupRequest.objects.filter(done__isnull=True).first() or BackupRequest.objects.create(actor=actor)
@@ -255,6 +272,9 @@ def status(now=None) -> dict:
     from . import config, replies
     if config.value("replies.mode") != "off" and replies.provider_name() and replies.relay_down():
         problems.append(("warn", replies.RELAY_DOWN + "."))
+    if hidden := config.hidden_names("cloud"):
+        problems.append(("fail", f"manager.toml has a [cloud] table, so the cloud connectors set in Settings do not run: "
+                         f"{', '.join(hidden)}. Keep all of them in one place."))
     from . import rollout
     update = rollout.state(now)
     if update and update["held"]:
@@ -277,6 +297,8 @@ def status(now=None) -> dict:
             "stale": "No backup in the last day: is the backup service running?",
             "none": "No backup yet: the backup service writes the first one at the next scheduled hour.",
             "unavailable": "The backups folder is not mounted here: take the release's compose.yaml."}[backup]))
+    if readable := _readable(result["backups"]):
+        problems.append(readable)
     result["problems"] = [{"level": level, "text": text} for level, text in sorted(problems, key=lambda p: p[0] != "fail")]
     return result
 

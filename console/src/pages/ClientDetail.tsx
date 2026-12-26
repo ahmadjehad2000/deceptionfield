@@ -262,6 +262,8 @@ function Fleet({ load, to }: { load: Loaded<SensorOut[]>; to: string }) {
 function Invites({ slug, members, initial }: { slug: string; members: Member[]; initial: Invitation[] }) {
   const base = `/clients/${encodeURIComponent(slug)}`;
   const [rows, setRows] = useState(initial.filter((i) => i.accepted === null));
+  const { me } = useSession();
+  const [people, setPeople] = useState(members);
   const [role, setRole] = useState<ClientRole>("client_viewer");
   const [token, setToken] = useState<InvitationCreated | null>(null);
   const [error, setError] = useState("");
@@ -284,6 +286,18 @@ function Invites({ slug, members, initial }: { slug: string; members: Member[]; 
       }
     });
   }
+  async function remove(username: string) {
+    if (!window.confirm(`Remove ${username} from this client? They lose access at once; what they did stays in the history.`)) return;
+    setError("");
+    await run(async () => {
+      try {
+        await api("DELETE", `${base}/members/${encodeURIComponent(username)}`);
+        setPeople((p) => p.filter((m) => m.username !== username));
+      } catch (e) {
+        setError(words(e, "The person could not be removed."));
+      }
+    });
+  }
   async function revoke(id: number) {
     setError("");
     await run(async () => {
@@ -299,9 +313,14 @@ function Invites({ slug, members, initial }: { slug: string; members: Member[]; 
   return (
     <>
       <h3>Members</h3>
-      {members.length ? (
+      {people.length ? (
         <ul className="rows" aria-label="Members">
-          {members.map((m) => <li key={m.username}><span>{m.username}</span> <Badge kind="tag" tone="muted">{CLIENT_ROLE[m.role as ClientRole] ?? m.role}</Badge></li>)}
+          {people.map((m) => (
+            <li key={m.username}>
+              <span>{m.username}</span> <Badge kind="tag" tone="muted">{CLIENT_ROLE[m.role as ClientRole] ?? m.role}</Badge>
+              {m.username !== me?.username && <button type="button" className="danger push" disabled={busy} onClick={() => void remove(m.username)} aria-label={`Remove ${m.username} from this client`}>Remove</button>}
+            </li>
+          ))}
         </ul>
       ) : (
         <p className="muted">No one at this client has an account yet. Your organization's own staff reach this client through their organization role and are not listed here. Invite a person below to give them access.</p>

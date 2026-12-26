@@ -9,7 +9,7 @@ type Service = { service: string; profile: string | null; state: "ok" | "stale" 
 type Backups = {
   state: "ok" | "stale" | "failed" | "none" | "unavailable"; dir: string;
   last: { at: string; ok: boolean; file: string; bytes: number; error: string; keep: number } | null;
-  files: { name: string; bytes: number }[];
+  files: { name: string; bytes: number; encrypted?: boolean }[];
   requested: { id: number; actor: string; requested: string } | null;
 };
 export type HealthView = {
@@ -89,7 +89,7 @@ export function Health() {
         {b.files.length > 0 && (
           <details>
             <summary>{b.files.length} backups on disk</summary>
-            <ul>{b.files.map((f) => <li key={f.name}><code>{f.name}</code> {size(f.bytes)}</li>)}</ul>
+            <ul>{b.files.map((f) => <li key={f.name}><code>{f.name}</code> {size(f.bytes)}{f.encrypted && ", encrypted"}</li>)}</ul>
           </details>
         )}
       </section>

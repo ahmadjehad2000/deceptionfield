@@ -60,7 +60,6 @@ export function Source() {
     }
     return { t, values };
   });
-  const decoys = new Set(s.decoys.map((d) => `${d.sensor}/${d.listener}`)).size;
   const incidentsTotal = s.clients.reduce((n, c) => n + c.incidents, 0);
 
   return (
@@ -106,7 +105,7 @@ export function Source() {
         {many && <Kpi label="Clients" value={s.clients.length} />}
         <Kpi label="Incidents" value={incidentsTotal} />
         <Kpi label="Hits" value={s.hits} />
-        <Kpi label="Decoys touched" value={decoys} />
+        <Kpi label="Decoys touched" value={s.decoys_touched} />
         <Kpi label="Passwords tried" value={s.passwords} />
       </div>
 
@@ -136,7 +135,7 @@ export function Source() {
               cellLabel={(row, c) => `${row.label}, ${bucketLabel(bucketTimes[c], s.bucket, false)}`}
             />
           </Figure>
-          <Figure title="Decoys touched" columns={[{ key: "decoy", label: "Decoy" }, { key: "hits", label: "Hits", numeric: true }]}
+          <Figure title="Decoys touched" subtitle={s.decoys_touched > s.decoys.length ? `The ${s.decoys.length} it touched most, of ${count(s.decoys_touched)}` : undefined} columns={[{ key: "decoy", label: "Decoy" }, { key: "hits", label: "Hits", numeric: true }]}
             rows={s.decoys.map((d) => ({ decoy: `${d.sensor} ${d.listener}`, hits: d.hits }))}>
             <BarList label="Decoys touched" items={s.decoys.slice(0, 10).map((d) => ({ key: `${d.sensor}/${d.listener}`, label: `${d.sensor} · ${d.protocol || d.listener}`, value: d.hits }))} />
           </Figure>

@@ -270,7 +270,8 @@ def _keeps_you(request, networks):
 def _sections():
     return [{"name": name, "label": spec["label"], "tab": spec["tab"], "source": config.section_source(name),
              "editable": spec.get("editable", True) and config.section_source(name) != "host",
-             "named": spec.get("named", False), "value": config.section(name), "form": form(name)}
+             "named": spec.get("named", False), "value": config.section(name), "form": form(name),
+             "hidden": config.hidden_names(name) if spec.get("named") else []}
             for name, spec in config.SECTIONS.items()]
 
 
@@ -424,6 +425,13 @@ def list_approvals(request):
     """What MSSP admins asked for and another one has to agree to, open requests first."""
     _admin(request)
     return approvals.listing()
+
+
+@router.get("/approvals/waiting")
+def approvals_waiting(request):
+    """`{waiting}`: how many open requests of other admins you could answer; 0 while no second admin is needed."""
+    _admin(request)
+    return {"waiting": approvals.waiting_for(request.auth)}
 
 
 def _decide(request, approval_id, approve):

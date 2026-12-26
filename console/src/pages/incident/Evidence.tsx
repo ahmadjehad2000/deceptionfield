@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { techniqueLabel } from "./Workflow";
 import { useState, type ReactNode } from "react";
-import { api, ApiError } from "../../api/client";
+import { api, ApiError, reason } from "../../api/client";
 import type { CanaryForm, EvidenceToken, FindingEvidence, LogProvider } from "../../api/types";
 import { zonedTime } from "../../time";
 import { useLoad } from "../../useLoad";
@@ -331,7 +331,7 @@ function RevealPassword({ finding }: { finding: number }) {
       const { password } = await api<{ password: string }>("POST", `/findings/${finding}/reveal-password`);
       setState({ step: "shown", password });
     } catch (e) {
-      setState({ step: "failed", message: e instanceof ApiError && e.status === 404 ? "The password is no longer held: research retention removed it." : "The password could not be revealed." });
+      setState({ step: "failed", message: e instanceof ApiError && e.status === 404 ? "The password is no longer held: research retention removed it." : reason(e, "The password could not be revealed.") });
     }
   }
   return (

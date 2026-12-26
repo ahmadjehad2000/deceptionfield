@@ -31,6 +31,8 @@ export type KeyView = {
 export type SectionView = {
   name: string; label: string; tab: string; source: "host" | "console" | "default"; editable: boolean; named: boolean;
   value: Record<string, unknown>; form: Form;
+  /** Entries saved here that do not apply, because manager.toml has the table. */
+  hidden?: string[];
 };
 type Loaded = { tabs: { id: string; label: string }[]; keys: KeyView[]; sections: SectionView[] };
 type Item = Record<string, unknown>;
@@ -315,6 +317,9 @@ export function SectionEditor({ view, reload }: { view: SectionView; reload: () 
     <section className="settings-section" aria-labelledby={`section-${view.name}`}>
       <h2 id={`section-${view.name}`}>{view.label} <span className={`badge is-tag small source-${view.source}`}>{SOURCE[view.source]}</span></h2>
       {locked && view.source === "host" && <p className="muted small">Set in manager.toml: remove the table there to manage it here.</p>}
+      {(view.hidden?.length ?? 0) > 0 && (
+        <p className="note"><strong>Saved here, but not in use: {view.hidden!.join(", ")}.</strong> While manager.toml has a table for this, only what stands there applies. Take that table out of the file and restart the manager and the workers, or add these to it.</p>
+      )}
       {body}
       {!locked && (
         <div className="actions">

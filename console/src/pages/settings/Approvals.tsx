@@ -53,6 +53,7 @@ export function Approvals() {
     try {
       await api("POST", `/approvals/${id}/${verb}`);
       reload();
+      window.dispatchEvent(new Event("df:approvals")); // The header counts what waits (Layout).
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "That did not work. Try again.");
     } finally {

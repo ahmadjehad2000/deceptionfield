@@ -19,7 +19,7 @@ Each answer carries `Cache-Control: no-store`. Revoke a token in the same place;
 
 ## Firewall blocklists
 
-Define a list in Settings → Threat intel → Blocklists: a name (lower case, digits and dashes), the clients it draws on (all, or at least one named; an empty list is refused), the lowest severity, the days back and the most addresses. Each list is served in three forms:
+Define a list in Settings → Threat intel → Blocklists: a name (lower case, digits and dashes), the clients it draws on (all, or at least one named; an empty list is refused), the lowest severity, the days back and the most addresses (10,000 unless you say otherwise). **Edit** changes them; the name, and so the address firewalls read, stays. Each list is served in three forms:
 
 | URL | Content |
 |---|---|

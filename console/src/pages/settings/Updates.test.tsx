@@ -29,8 +29,11 @@ test("a newer release: the header says so and leads to the steps, which name the
   expect(badge.getAttribute("href")).toBe("/settings?tab=maintenance#updates");
   const steps = (screen.getByLabelText(/^Read what is new/) as HTMLTextAreaElement).value.split("\n");
   expect(steps[0]).toContain("backup now");
-  expect(steps[1]).toBe("sed -i 's/^DF_VERSION=.*/DF_VERSION=0.2.5/' .env");
-  expect(steps.at(-1)).toBe("docker compose up -d");
+  // The deploy files first: an old backup.sh knows no certificate (C5).
+  expect(steps[1]).toContain("/v0.2.5/install.sh");
+  expect(steps[2]).toBe('DF_HOME="$PWD" DF_UPDATE_FILES=1 sh install.sh');
+  expect(steps[3]).toBe("sed -i 's/^DF_VERSION=.*/DF_VERSION=0.2.5/' .env");
+  expect(steps.at(-1)).toBe("docker compose up -d --force-recreate");
   expect(screen.getByRole("link", { name: /What is new/ }).getAttribute("href")).toBe(VIEW.notes);
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Updates" })));
 });

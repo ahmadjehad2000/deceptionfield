@@ -189,7 +189,7 @@ export function CanariesSection({ slug, canAct, sites, connectors = null }: { sl
           {(KIND_HELP[draft.kind] || unread) && (
             <div className="wide">
               {KIND_HELP[draft.kind] && <p className="muted">{KIND_HELP[draft.kind]}</p>}
-              {unread && reader && <p className="note">No {CONNECTOR_TYPE[reader]} connector reads this client's logs yet, so this token cannot fire until one is configured on the manager host.</p>}
+              {unread && reader && <p className="note">No {CONNECTOR_TYPE[reader]} connector reads this client's logs yet, so this token cannot fire until an administrator adds one under Settings, Cloud connectors.</p>}
             </div>
           )}
           {draft.kind === "url" && (

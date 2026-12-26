@@ -52,7 +52,7 @@ const DETAIL: SourceDetail = {
   incidents: [{ id: 7, client: "beta", client_name: "Beta Law", severity: "critical", state: "open", opened: "2026-12-19T11:00:00Z", last_seen: "2026-12-19T11:00:00Z" }],
   rules: [{ rule: "decoy-lateral-movement", title: "Lateral movement to a decoy", findings: 2 }],
   attack: [{ technique: "T1021.002", findings: 2 }],
-  decoys: [{ sensor: "fs1", listener: "smb", protocol: "smb", hits: 3 }],
+  decoys: [{ sensor: "fs1", listener: "smb", protocol: "smb", hits: 3 }], decoys_touched: 25,
   usernames: [{ username: "administrator", tries: 2 }], methods: [{ method: "ntlm", tries: 2 }], passwords: 1,
   tools: [{ fingerprint: "feedfacefeedface", tool: "impacket", hits: 2 }], payloads: [],
   related: [{ ip: "185.220.101.4", why: "password", hits: 4, profile: null }],
@@ -93,6 +93,7 @@ test("the portal sees no client column and no client filter", async () => {
 
 test("one source: where, whose network, the clients it reached and what it tried", async () => {
   renderAt("/sources/45.155.205.7");
+  expect(await screen.findByText(/The 1 it touched most, of 25/)).toBeTruthy(); // Not the number of rows shown (C11).
   expect(await screen.findByRole("heading", { name: "45.155.205.7" })).toBeTruthy();
   expect(screen.getByText("Amsterdam, Netherlands")).toBeTruthy();
   expect(screen.getAllByText("AS64500 Example Hosting")).toHaveLength(2); // the chip and the Network fact

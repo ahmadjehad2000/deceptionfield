@@ -260,16 +260,26 @@ type PlacementRow = {
   valid_from: string | null; expires: string | null; current: boolean; findings: { id: number; incident: number | null }[];
 };
 
-/** /ops/placements: every placement your sensors have had. */
+/** /ops/placements: every placement your sensors have had, a page at a time, with the search in the address. */
 export function OpsPlacements() {
   usePageTitle("Placements");
-  const { result } = useLoad<{ items: PlacementRow[] }>("/operations/placements");
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("q") ?? "";
+  const page = params.get("page") ?? "1";
+  const { result } = useLoad<Paged<PlacementRow>>(`/operations/placements?q=${encodeURIComponent(asked)}&page=${encodeURIComponent(page)}`);
+  const [q, setQ] = useState(asked);
   return (
     <>
       <h1>Placements</h1>
       <OpsNav />
+      <form className="filters" role="search" onSubmit={(e: FormEvent) => { e.preventDefault(); setParams(q.trim() ? { q: q.trim() } : {}); }}>
+        <Field label="Search">{(id) => <input id={id} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Placement, sensor, site or owner" />}</Field>
+        <button type="submit">Filter</button>
+      </form>
       <Show result={result} what="placements">
-        {({ items }) => items.length === 0 ? <Empty>No placements yet. A deployment's manifest defines them.</Empty> : (
+        {({ items, page: at, pages, count }) => items.length === 0 ? <Empty>{asked ? "No placement matches this." : "No placements yet. A deployment's manifest defines them."}</Empty> : (
+          <>
+          <p className="muted">{count.toLocaleString("en-US")} placement{count === 1 ? "" : "s"}</p>
           <Table label="Placements">
             <thead><tr><th>Placement</th><th>Sensor</th><th>Audience</th><th>Owner</th><th>Valid</th><th>Findings</th></tr></thead>
             <tbody>
@@ -284,6 +294,8 @@ export function OpsPlacements() {
               ))}
             </tbody>
           </Table>
+          <Pager page={at} pages={pages} words={["Back", "Next"]} go={(n) => setParams({ ...(asked ? { q: asked } : {}), page: String(n) })} />
+          </>
         )}
       </Show>
     </>

@@ -28,7 +28,7 @@ A backup holds everything the install knows, so whoever takes one has it all. Gi
    ```
 
    It asks for a passphrase. Keep `backup.key` offline, in two places: **without it no encrypted backup can ever be opened**.
-2. Paste the content of `backup.pem` into **Settings, Health and backups, Encrypt backups to this certificate**, and press **Back up now**. The new file ends in `.tar.gz.enc`.
+2. Paste the content of `backup.pem` into **Settings, Health and backups, Encrypt backups to this certificate**, and press **Back up now**. The new file ends in `.tar.gz.enc`. If it does not, `backup.sh` on this host is from an older release: [take the release's files](#upgrade). Install health reports a readable backup as a problem while a certificate is set.
 3. Try a restore on another host. Then delete the older, readable `df-*.tar.gz` files, there and wherever you copied them: they are not encrypted afterwards.
 
 A backup that cannot be encrypted is not written at all, and health says why. While one is being made, its content is readable for a moment in the backups folder on this host.
@@ -59,14 +59,25 @@ A sensor whose key the manager refuses (HTTP 403) stops its decoys and logs it o
 
 ### Upgrade
 
-Read what is new in the [changelog](../CHANGELOG.md), back up, set `DF_VERSION` in `~/deceptionfield/.env`, then:
+Read what is new in the [changelog](../CHANGELOG.md). Then, with the release you upgrade to as `VERSION`:
 
 ```sh
 cd ~/deceptionfield
+VERSION=0.2.5-hotfix
+docker compose run --rm backup now
+FROM=https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v$VERSION
+curl -fsSL -o install.sh "$FROM/install.sh"
+DF_HOME="$PWD" DF_UPDATE_FILES=1 sh install.sh
+sed -i "s/^DF_VERSION=.*/DF_VERSION=$VERSION/" .env
 docker compose pull
 docker compose run --rm manager --config /config/manager.toml migrate
-docker compose up -d
+docker compose up -d --force-recreate
 ```
+
+- **The installer takes the deploy files over**: `compose.yaml`, `backup.sh`, `ingress.conf`, the `caddy/` folder and the SSH decoy's files are files on this host, not part of the image. On a finished install it does nothing else. With `DF_UPDATE_FILES=1` each file that differs is replaced and yours is kept as `FILE.old-DATE`; without it the new one is put beside yours as `FILE.new`, to compare. Changes of your own belong in `compose.override.yaml` ([Your own changes and the release's files](install.md#your-own-changes-and-the-releases-files)).
+- **Do not leave them out.** With an old `backup.sh`, for example, a backup certificate changes nothing and backups stay readable. Install health says so.
+- **`--force-recreate`** makes every service read the new files. Compose alone leaves a container running whose settings are the same, and the backup service would go on with the script it started with.
+- No internet on this host: copy `install.sh` and the `deploy/` folder of the release's source there, side by side, and run `install.sh` from that folder, with `DF_HOME` set to this one.
 
 Agents follow by themselves. From 0.2.3, read [Upgrading from 0.2.3](../CHANGELOG.md#upgrading-from-023) first: accounts need a second factor, and those agents are replaced once by hand.
 
@@ -81,7 +92,7 @@ Agents follow by themselves. From 0.2.3, read [Upgrading from 0.2.3](../CHANGELO
 | Disks | free space of the volumes the manager sees (configuration, captures, samples, enrichment data, backups) | under 15% free (warning) or 5% (failure) |
 | Delivery queue | deliveries due and not sent | the oldest has waited more than five minutes |
 | Certificate | the last [reachability self-test](reachability.md#the-self-test) | it is not valid or expires within 14 days |
-| Backups | `status.json` | the last one failed, is more than a day old, or none exists yet |
+| Backups | `status.json` | the last one failed, is more than a day old, or none exists yet; or a [backup certificate](#encrypt-them) is set and the newest backup is not encrypted: made before the certificate (warning: press **Back up now**), or after it by an old `backup.sh` (failure: [take the release's files](#upgrade)) |
 
 ## Diagnostics
 

@@ -410,6 +410,12 @@ def fallback(key: str):
     return raw if found else spec.default
 
 
+def changed(key: str):
+    """When the console's value of a key was saved; None while the host or the default decides."""
+    row = None if pinned(key) else _rows().get(key)
+    return row and row.updated
+
+
 def secret(key_or_ref: str) -> str | None:
     """A secret's text: a console secret (by key, or a `db:` ref), or the file a host key names. None when unset."""
     ref = key_or_ref[len(SECRET_REF):] if key_or_ref.startswith(SECRET_REF) else key_or_ref
@@ -470,6 +476,14 @@ def section_source(name: str) -> str:
     if name in settings.CONFIG:
         return "host"
     return "console" if f"section:{name}" in _rows() else "default"
+
+
+def hidden_names(name: str) -> list[str]:
+    """The entries of a section saved in the console that do not apply because manager.toml has the table: one
+    `[cloud.x]` block there switches every connector set here off (C4)."""
+    row = _rows().get(f"section:{name}") if name in settings.CONFIG else None
+    held = settings.CONFIG.get(name)
+    return sorted(set(row.value) - set(held if isinstance(held, dict) else ())) if row is not None and isinstance(row.value, dict) else []
 
 
 def file_bytes(key: str) -> tuple[str, bytes] | None:

@@ -6,7 +6,7 @@ from ninja.errors import HttpError
 from pydantic import Field
 from django.utils import timezone
 
-from .. import access, devices, mfa, preferences, releases, upkeep
+from .. import access, approvals, devices, mfa, preferences, releases, upkeep
 from ..models import ApiToken, OrgMembership
 from .auth import SessionAuth, issue_token, revoke_token
 from .schemas import MeOut, PreferencesOut, TokenInfo, TokenOut
@@ -44,7 +44,8 @@ def me(request):
     portal = access.is_portal(user)
     return {"username": user.get_username(), "org_role": org, "clients": access.client_roles(user),
             "sites": access.site_roles(user), "portal": portal, "version": None if portal else upkeep.version(),
-            "update": releases.available() if org == "mssp_admin" else None, "preferences": preferences.of(user)}
+            "update": releases.available() if org == "mssp_admin" else None,
+            "approvals": approvals.waiting_for(user) if org == "mssp_admin" and approvals.on() else None, "preferences": preferences.of(user)}
 
 
 @router.get("/preferences", response=PreferencesOut)

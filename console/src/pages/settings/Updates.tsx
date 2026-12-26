@@ -11,13 +11,18 @@ export type UpdatesView = {
   notes: string | null; checked: string | null; error: string; waiting: boolean;
 };
 
-/** The upgrade as the documentation has it, for the folder deceptionfield is installed in. */
+/** The upgrade as the documentation has it (docs/backups.md, "Upgrade"), for the folder deceptionfield is installed in.
+ * The installer brings the deploy files: without them the image is new and compose.yaml and backup.sh are old, and a
+ * backup certificate changes nothing (C5). Recreated by force: Compose leaves a container alone whose file changed
+ * only inside. */
 export const steps = (version: string) => [
   "docker compose run --rm backup now",
+  `curl -fsSL -o install.sh https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v${version}/install.sh`,
+  'DF_HOME="$PWD" DF_UPDATE_FILES=1 sh install.sh',
   `sed -i 's/^DF_VERSION=.*/DF_VERSION=${version}/' .env`,
   "docker compose pull",
   "docker compose run --rm manager --config /config/manager.toml migrate",
-  "docker compose up -d",
+  "docker compose up -d --force-recreate",
 ].join("\n");
 
 /** Settings, Health and backups: what runs, whether a newer release is out, and how to get it. */
@@ -63,8 +68,8 @@ export function Updates() {
             ? <button type="button" onClick={() => void doing(() => prefer({ hide_update: "" }))}>Show in the header again</button>
             : <button type="button" onClick={() => void doing(() => prefer({ hide_update: data.available! }))}>Hide until the next version</button>}
           <div className="update-steps">
-            <CopyBox label="Read what is new, then run this in the folder deceptionfield is installed in" value={steps(data.available)} rows={5} />
-            <p className="muted">It takes a backup first. Agents update themselves once the manager runs the new version. The console cannot do this for you: it would need control of Docker, and so would whoever got into the console.</p>
+            <CopyBox label="Read what is new, then run this in the folder deceptionfield is installed in" value={steps(data.available)} rows={7} />
+            <p className="muted">It takes a backup first. The installer changes nothing but the files it brought (<code>compose.yaml</code>, <code>backup.sh</code>, the entry point&apos;s): it puts this release&apos;s in place and keeps yours as <code>FILE.old-DATE</code>. If you edited one of them, move your changes into <code>compose.override.yaml</code> first, which no upgrade touches. Agents update themselves once the manager runs the new version. The console cannot do this for you: it would need control of Docker, and so would whoever got into the console.</p>
           </div>
         </div>
       ) : (

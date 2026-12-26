@@ -1,6 +1,6 @@
 # Agent
 
-The agent is a single static Go binary, `deceptionfield-agent`, with no dependencies beyond the standard library. In network mode it enrols with the manager, serves the decoy listeners the manager assigns to it, and ships what it sees back as events. It plays the same part as a sensor and appears in the console as one, in the group `agent`. The Python sensor is unchanged and still the only way to serve SSH decoys.
+The agent is a single static Go binary, `deceptionfield-agent`, with no dependencies beyond the standard library. In network mode it enrols with the manager, serves the decoy listeners the manager assigns to it, and ships what it sees back as events. It plays the same part as a sensor and appears in the console as one, in the group `agent`. Since 0.2.4 it serves [SSH decoys](protocol-decoys.md#ssh) itself; the Python sensor relays them to Cowrie.
 
 Endpoint mode (decoy files) is described in [Endpoint mode](#endpoint-mode-decoy-files). On Windows the agent runs as a native service ([The Windows service](#the-windows-service)). Fleet-wide deployment from an RMM is described in [Deploy with an RMM](rmm.md). Registry decoys are a later phase.
 
