@@ -30,6 +30,10 @@ const (
 	reasonRestarting = "The decoys are being started again"
 	// skewMax is how far an event's time may be from the agent's clock.
 	skewMax = time.Minute
+	// newKeysMax is how many keys the decoys may add while the agent runs. They
+	// need one or two for each server they play; a process taken over must not
+	// fill the host's disk with them. listener.KeepKeys tidies up at a start.
+	newKeysMax = 1024
 )
 
 // Options are what the decoys' process is started with.
@@ -55,6 +59,9 @@ type Remote struct {
 	raw     []byte // the plan sent last, as JSON
 	plan    *wire.Manifest
 	rev     int
+
+	keysMu  sync.Mutex
+	newKeys int // files the decoys added, whichever process of theirs it was
 
 	childMu sync.Mutex
 	child   *child
@@ -500,7 +507,7 @@ func (r *Remote) serve(c *child, op string, body json.RawMessage) (any, error) {
 			if len(f.Data) > 64<<10 || !strings.Contains(string(f.Data), "-----BEGIN ") {
 				return nil, errors.New("not a key")
 			}
-			return nil, r.o.Files.Write(f.Name, f.Data)
+			return nil, r.keep(f)
 		}
 		data, stamp, err := r.o.Files.Read(f.Name)
 		if errors.Is(err, fs.ErrNotExist) {
@@ -509,6 +516,20 @@ func (r *Remote) serve(c *child, op string, body json.RawMessage) (any, error) {
 		return keyFile{Data: data, Stamp: stamp}, err
 	}
 	return nil, errors.New("apart: unknown request")
+}
+
+// keep writes a key of the decoys: over one that is there, or as one of the
+// newKeysMax they may add.
+func (r *Remote) keep(f keyFile) error {
+	r.keysMu.Lock()
+	defer r.keysMu.Unlock()
+	if _, _, err := r.o.Files.Read(f.Name); err != nil {
+		if r.newKeys >= newKeysMax {
+			return errors.New("too many keys")
+		}
+		r.newKeys++
+	}
+	return r.o.Files.Write(f.Name, f.Data)
 }
 
 // self is the program to run: on Linux the one running now, also when an

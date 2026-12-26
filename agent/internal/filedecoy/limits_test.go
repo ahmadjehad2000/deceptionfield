@@ -33,7 +33,16 @@ func TestAFileThatCanRunAProgramIsRefused(t *testing.T) {
 			t.Errorf("%s is allowed", name)
 		}
 	}
-	for _, name := range []string{"config.ini", "Payroll 2026.xlsx", "exe", "notes.exe.txt", "passwords.kdbx"} {
+	// S10: each of these runs, installs or opens a sandbox with a script when somebody opens it.
+	for _, name := range []string{"Report.pyzw", "Report.PYZW", "Test bench.wsb", "Wi-Fi.mobileconfig", "Setup.ppkg", "Fix.diagcfg",
+		"Fix.msu", "Add-in.vsto", "Add-in.vsix", "Report.pdf.appcontent-ms", "Shares.xbap", "Report.rbw", "Report.shb",
+		"Report.maf", "tool.AppImage", "tool.deb", "tool.flatpakref", "Profile.provisionprofile"} {
+		if harmless(name, nil) {
+			t.Errorf("%s is allowed", name)
+		}
+	}
+	for _, name := range []string{"config.ini", "Payroll 2026.xlsx", "exe", "notes.exe.txt", "passwords.kdbx",
+		"customers.mdb", "customers.accdb", "backup.zip", "deploy.sh", "rotate.ps1", "id_rsa", "vpn.ovpn", "prod.env", "db.sql", "cert.pem"} {
 		if !harmless(name, nil) {
 			t.Errorf("%s is refused", name)
 		}

@@ -293,6 +293,26 @@ func TestTheAgentGivesADecoyTakenOverNothingMore(t *testing.T) {
 			t.Errorf("wrote %q", f.Name)
 		}
 	}
+	// Nor the host's disk: keys that were not there before end somewhere, and those that were can still be written.
+	made := func(n int) string { return fmt.Sprintf("%024x.pem", n) }
+	for n := range newKeysMax {
+		if _, err := say("write", keyFile{Name: made(n), Data: key}); err != nil {
+			t.Fatalf("key %d: %v", n, err)
+		}
+	}
+	if _, err := say("write", keyFile{Name: made(newKeysMax), Data: key}); err == nil {
+		t.Error("a decoy may write keys without end")
+	}
+	c.link = nil // Another process of the same agent, after this one was killed.
+	if _, err := say("write", keyFile{Name: made(newKeysMax + 1), Data: key}); err == nil {
+		t.Error("a new process begins to count again")
+	}
+	if _, err := say("write", keyFile{Name: made(3), Data: append(key, "\nrenewed"...)}); err != nil {
+		t.Errorf("a renewed key: %v", err)
+	}
+	if left, _ := os.ReadDir(filepath.Join(dir, "tls")); len(left) != newKeysMax+1 { // And the folder "own".
+		t.Errorf("%d files", len(left))
+	}
 	id := "01234567-89ab-4cde-8f01-23456789abcd"
 	for _, ev := range []wire.Event{{ID: id, Listener: "files"}, {ID: id, Listener: "other"}, {ID: "x", Listener: "web"},
 		{ID: id, Listener: "web", Actor: &wire.Actor{User: "ceo"}}} {

@@ -12,7 +12,9 @@ import (
 // Where decoys go is set on the machine (SharedDir in agent.json, and the
 // usual documents folder), and a file somebody else made is never written
 // over. This is the third limit a manager cannot lift, whoever runs it: no
-// file that starts a program when a person opens it, or opens its folder.
+// file that starts a program when a person opens it, or opens its folder, nor
+// one that installs something or changes the machine's settings. Only the last
+// ending counts, as it does for the system, so Payroll.pdf.exe is an exe.
 
 var errNotAllowed = errors.New("filedecoy: a file that can run a program")
 
@@ -20,9 +22,12 @@ var programs = func() map[string]bool {
 	out := map[string]bool{}
 	for _, e := range strings.Fields(`exe com scr pif bat cmd msi msp mst msix msixbundle appx appxbundle appinstaller application
 		appref-ms dll cpl ocx sys drv lnk url website scf inf library-ms search-ms searchconnector-ms settingcontent-ms
-		theme themepack deskthemepack hta js jse vbs vbe wsf wsh wsc sct reg chm hlp msc gadget diagcab cab jar jnlp py pyw pyz
+		appcontent-ms theme themepack deskthemepack hta js jse vbs vbe wsf wsh wsc ws sct shb shs reg chm hlp msc gadget diagcab
+		diagcfg msu ppkg wsb xbap cab jar jnlp py pyw pyz pyzw rb rbw pl tcl ahk au3 vsto vsix oxt xpi
 		iso img vhd vhdx docm dotm xlsm xltm xlam xla xll xlw slk iqy dqy oqy rqy pptm potm ppsm ppam sldm mde ade accde
-		desktop command workflow terminal tool webloc fileloc inetloc app pkg mpkg dmg action scpt applescript`) {
+		mda mam maf maq mar mat mau mav maw appimage deb rpm flatpak flatpakref flatpakrepo snap
+		desktop command workflow terminal tool webloc fileloc inetloc app pkg mpkg dmg action scpt applescript mobileconfig
+		provisionprofile`) {
 		out["."+e] = true
 	}
 	return out
