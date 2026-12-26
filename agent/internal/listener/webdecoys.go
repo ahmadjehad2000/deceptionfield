@@ -38,9 +38,11 @@ var esBuilds = map[string][5]string{
 // esRoot is GET / of the persona's node.
 func esRoot(p *Persona) string {
 	b := esBuilds[p.Elastic]
-	return fmt.Sprintf(`{"name":"%s","cluster_name":"%s","cluster_uuid":"%s","version":{"number":"%s","build_flavor":"default",`+
-		`"build_type":"deb","build_hash":"%s","build_date":"%s","build_snapshot":false,"lucene_version":"%s",`+
-		`"minimum_wire_compatibility_version":"%s","minimum_index_compatibility_version":"%s"},"tagline":"You Know, for Search"}`,
+	return fmt.Sprintf("{\n  \"name\" : \"%s\",\n  \"cluster_name\" : \"%s\",\n  \"cluster_uuid\" : \"%s\",\n  \"version\" : {\n"+
+		"    \"number\" : \"%s\",\n    \"build_flavor\" : \"default\",\n    \"build_type\" : \"deb\",\n    \"build_hash\" : \"%s\",\n"+
+		"    \"build_date\" : \"%s\",\n    \"build_snapshot\" : false,\n    \"lucene_version\" : \"%s\",\n"+
+		"    \"minimum_wire_compatibility_version\" : \"%s\",\n    \"minimum_index_compatibility_version\" : \"%s\"\n  },\n"+
+		"  \"tagline\" : \"You Know, for Search\"\n}\n",
 		p.ESNode, p.ESCluster, base64.RawURLEncoding.EncodeToString([]byte(p.ESUUID))[:22], p.Elastic,
 		b[3], b[4], b[0], b[1], b[2])
 }

@@ -218,19 +218,21 @@ func pgDescribed(low string, p *Persona) []byte {
 // pgParts is a query's columns (or that it has none) and its rows with the
 // tag that ends them.
 func pgParts(low string, p *Persona) (columns, rows []byte) {
-	value := ""
+	value, column := "", "?column?"
 	switch {
 	case strings.Contains(low, "version()"):
-		value = p.PostgresLong
-	case strings.Contains(low, "current_user") || strings.Contains(low, "session_user"):
-		value = "postgres"
+		value, column = p.PostgresLong, "version"
+	case strings.Contains(low, "session_user"):
+		value, column = "postgres", "session_user"
+	case strings.Contains(low, "current_user"):
+		value, column = "postgres", "current_user"
 	case strings.Contains(low, "current_database"):
-		value = "postgres"
+		value, column = "postgres", "current_database"
 	}
 	tag := "SELECT 0"
 	if value != "" {
 		col := []byte{0, 1}
-		col = append(col, "?column?\x00"...)
+		col = append(col, column+"\x00"...)
 		col = append(col, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0)
 		columns = pgMessage('T', col)
 		row := []byte{0, 1}

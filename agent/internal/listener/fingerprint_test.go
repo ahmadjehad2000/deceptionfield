@@ -555,3 +555,21 @@ func TestLDAPSpeaksForItsOwnWindows(t *testing.T) {
 		}
 	}
 }
+
+// What nmap -sV asks first, and what it knows each server by.
+func TestAnHTTP10RequestIsAnsweredAsTheServerDoes(t *testing.T) {
+	for protocol, want := range map[string]string{
+		"elasticsearch": `(?s)^HTTP/1\.0 200 OK\r\n.*[Cc]ontent-[Tt]ype: application/json; charset=UTF-8\r\n[Cc]ontent-[Ll]ength: \d+\r\n\r\n\{.*"name" : "[^"]+",\n  "cluster_name" : "[^"]+",` +
+			`\n  "cluster_uuid" : "[^"]*",\n  "version" : \{\n    "number" : "[\w._-]+",.*"lucene_version" : "[^"]+".*"tagline" : "You Know, for Search"\n\}\n$`,
+		"docker-api": `^HTTP/1\.0 \d{3} `, "ollama": `^HTTP/1\.0 200 OK`, "comfyui": `^HTTP/1\.1 `,
+	} {
+		addr, _ := protoEngine(t, protocol, "research")
+		began := time.Now()
+		if got := exchange(t, addr, "GET / HTTP/1.0\r\n\r\n"); !regexp.MustCompile(want).MatchString(got) {
+			t.Errorf("%s: %q", protocol, got)
+		}
+		if time.Since(began) > 2*time.Second {
+			t.Errorf("%s keeps an HTTP/1.0 connection open", protocol)
+		}
+	}
+}

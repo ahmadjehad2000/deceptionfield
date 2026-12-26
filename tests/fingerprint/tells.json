@@ -96,6 +96,8 @@
     "elasticsearch": {
       "reason": "the field names of the root, search and health endpoints, and the product header",
       "tokens": [
+        "content-type:",
+        "content-length:",
         "active_primary_shards",
         "active_shards",
         "initializing_shards",

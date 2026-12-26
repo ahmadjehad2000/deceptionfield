@@ -20,6 +20,7 @@ import (
 // webRequest is one request as a decoy reads it.
 type webRequest struct {
 	method, path, query string
+	old                 bool              // HTTP/1.0: one answer, then the connection ends
 	headers             map[string]string // lower-case name -> first value
 	body                []byte            // its first webBodyMax bytes
 	size                int               // of the body, as far as it was read
@@ -63,6 +64,10 @@ var statusText = map[int]string{200: "OK", 201: "Created", 204: "No Content", 40
 	401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
 	500: "Internal Server Error", 503: "Service Unavailable"}
 
+// answersInKind are the servers that answer an HTTP/1.0 request as HTTP/1.0;
+// the others say 1.1 whatever they are asked.
+var answersInKind = map[string]bool{"elasticsearch": true, "docker-api": true, "ollama": true}
+
 // serveWeb runs an HTTP decoy named name; server is its Server header ("" for
 // none).
 func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webState) webReply) *wire.Detail {
@@ -94,7 +99,11 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 		if err != nil { // Its body broke off: it was asked all the same.
 			return finish()
 		}
-		head := fmt.Sprintf("HTTP/1.1 %d %s\r\n", rep.status, statusText[rep.status])
+		version := "HTTP/1.1"
+		if r.old && answersInKind[name] {
+			version = "HTTP/1.0"
+		}
+		head := fmt.Sprintf("%s %d %s\r\n", version, rep.status, statusText[rep.status])
 		if server != "" {
 			head += "Server: " + server + "\r\n"
 		}
@@ -104,15 +113,20 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 		for _, h := range rep.headers {
 			head += h + "\r\n"
 		}
-		if rep.ctype != "" {
-			head += "Content-Type: " + rep.ctype + "\r\n"
+		ctype, length := "Content-Type: ", "Content-Length: "
+		if name == "elasticsearch" { // As its web server, Netty, writes them.
+			ctype, length = "content-type: ", "content-length: "
 		}
-		head += "Content-Length: " + strconv.Itoa(len(rep.body)) + "\r\n\r\n"
+		if rep.ctype != "" {
+			head += ctype + rep.ctype + "\r\n"
+		}
+		head += length + strconv.Itoa(len(rep.body)) + "\r\n\r\n"
 		body := rep.body
 		if r.method == "HEAD" {
 			body = ""
 		}
-		if cv.write([]byte(head+body)) != nil || strings.EqualFold(r.headers["connection"], "close") {
+		if cv.write([]byte(head+body)) != nil || strings.EqualFold(r.headers["connection"], "close") ||
+			r.old && !strings.EqualFold(r.headers["connection"], "keep-alive") {
 			return finish()
 		}
 	}
@@ -137,7 +151,7 @@ func readWebRequest(cv *conv) (*webRequest, error) {
 		return nil, errLimit
 	}
 	path, query, _ := strings.Cut(target, "?")
-	r := &webRequest{method: strings.ToUpper(method), path: path, query: query, headers: map[string]string{}}
+	r := &webRequest{old: version == "HTTP/1.0", method: strings.ToUpper(method), path: path, query: query, headers: map[string]string{}}
 	for i := 0; ; i++ {
 		if i == 64 {
 			return nil, errLimit

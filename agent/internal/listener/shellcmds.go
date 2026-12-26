@@ -1304,7 +1304,7 @@ func shBase64(sh *fakeShell, args []string, stdin string, _ int) (string, string
 // remote says what a client says of a host it cannot reach: a name does not
 // resolve, an address has no route.
 func (sh *fakeShell) seen(scheme, target string) (host, port string) {
-	u := target
+	u := strings.Trim(target, "\"'`")
 	if !strings.Contains(u, "://") {
 		u = scheme + "://" + strings.TrimLeft(u, "/")
 	}
