@@ -64,7 +64,7 @@ jobs:
             *) echo "Run this workflow on a version tag (v1.2.3), not on $REF_TYPE $TAG." >&2; exit 1 ;;
           esac
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: true
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -464,7 +464,7 @@ jobs:
       - name: Ed25519 signature is not configured
         if: env.HAVE_ED25519_KEY != 'true'
         run: echo "::notice::DF_RELEASE_ED25519_PEM is not set, so SHA256SUMS.sig is not published. The cosign bundles are."
-      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5.4.2
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         if: env.HAVE_ED25519_KEY == 'true'
       - name: Sign the checksum lists with the Ed25519 release key and verify
         if: env.HAVE_ED25519_KEY == 'true'
