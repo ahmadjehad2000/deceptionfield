@@ -188,7 +188,7 @@ jobs:
       # a skip for missing privileges into a failure.
       - name: Fanotify tests as root
         if: runner.os == 'Linux'
-        run: sudo -E env "PATH=$PATH" DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/filedecoy/ -run Fanotify
+        run: sudo -E env "PATH=$PATH" DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/filedecoy/
       # The decoys' process gives its rights up only when it has some.
       - name: Decoys apart, as root
         if: runner.os == 'Linux'

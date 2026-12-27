@@ -961,6 +961,9 @@ def test_mssp_039_only_bait_is_held_and_every_opening_is_answered():
     answer = hold.split("func (h *holder) answer(")[1].split("\n}\n")[0]
     assert "return" not in answer.split("f.Write(reply[:])")[0] and "userName" not in answer and "fanAllow" in answer
     assert "w.hold.add(tmpPath)" in _agent("filedecoy/watch_linux.go")
+    # Its tests need root, and are skipped without: CI runs all of the package's as root, whatever they are called.
+    ci = (_root() / ".github/workflows/ci.yml").read_text("utf-8")
+    assert "DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/filedecoy/\n" in ci
 
 
 def test_mssp_040_what_waits_follows_its_destination():
