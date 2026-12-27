@@ -574,3 +574,10 @@ test("a password a second admin has to approve says so, with the request (C6)", 
   fireEvent.click(await screen.findByRole("button", { name: "Reveal password" }));
   expect((await screen.findByRole("alert")).textContent).toBe(detail);
 });
+
+test("commands stand one on a line, and a program that ended too soon is said to have", () => {
+  const session = { commands: ["id", "uname -a"], urls: [], files: [], exploit: "", logged_in: true };
+  expect(factsOf({ ...PROBE, session }).find((f) => f.term === "Commands")).toMatchObject({ text: "id\nuname -a", mono: true });
+  const gone = Object.fromEntries(factsOf({ ...PROBE, family: "endpoint", actor: { user: null, process: null, pid: 4711 } }).map((f) => [f.term, f.text]));
+  expect([gone["Local user"], gone["Process"]]).toEqual(["Unknown: the program ended before it could be named", "Unknown (process id 4711)"]);
+});

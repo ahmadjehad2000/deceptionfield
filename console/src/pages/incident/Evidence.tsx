@@ -128,7 +128,10 @@ export function factsOf(e: FindingEvidence): Fact[] {
     add("Operation", words(FILE_ACTION, e.action));
     add("Result", words(OUTCOME, e.outcome));
     if (actor) {
-      add("Local user", actor.user ?? "Unknown", true);
+      // Seen, but gone before it could be looked at: say so, or "Unknown" twice reads like a fault.
+      const gone = !actor.user && !actor.process && actor.pid !== null;
+      if (gone) add("Local user", "Unknown: the program ended before it could be named");
+      else add("Local user", actor.user ?? "Unknown", true);
       const again = /^\+(\d+) more$/.exec(actor.process ?? "");
       if (again) add("Opened again", `${count(Number(again[1]), "more time")} within a minute or so of the last alert for this file${actor.user === null ? ". The agent could not tell by whom" : ", by the same user"}`);
       else add("Process", `${actor.process ?? "Unknown"}${actor.pid !== null ? ` (process id ${actor.pid})` : ""}`, true);
@@ -375,7 +378,7 @@ export function EvidencePanel({ finding, incident, packet, canReveal = false }: 
           {factsOf(e).map((f, n) => (
             <div key={n}>
               <dt>{f.term}</dt>
-              <dd><span className={f.mono ? "mono" : undefined}>{f.text}</span>{f.note && <span className="muted"> ({f.note})</span>}</dd>
+              <dd><span className={f.mono ? "mono lines" : undefined}>{f.text}</span>{f.note && <span className="muted"> ({f.note})</span>}</dd>
             </div>
           ))}
         </dl>

@@ -92,8 +92,8 @@ PLAYBOOKS = {
         "in what it reads, which is how prompt injection works.",
         ("identify-source", "identify-agent", "check-authorised", "review-agent-inputs", "find-token-exposure")),
     "decoy-credential-tried": Playbook(
-        "Someone tried to sign in to a decoy. A decoy has no accounts: the sign-in was refused and nothing was "
-        "reached.",
+        "Someone tried to sign in to a decoy. A decoy has no accounts, so nobody has a reason to. Nothing real was "
+        "reached; a decoy that captures for research may have let them in to see what they do, and the evidence says so.",
         "High. Someone is trying credentials against services on this network. If the user name tried is a real "
         "account's, treat that account's password as possibly known to them.",
         ("acknowledge", "identify-source", "check-authorised", "review-source-activity", "reset-credentials",
