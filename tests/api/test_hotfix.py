@@ -27,7 +27,9 @@ def test_a_hotfix_follows_its_release_and_precedes_the_next(monkeypatch):
     rank = agentupdate.parse
     assert rank("0.2.5") < rank("0.2.5-hotfix") < rank("0.2.5-hotfix.2") < rank("0.2.6-rc.1") < rank("0.2.6")
     assert rank("0.2.5.post1") == rank("0.2.5-hotfix") and rank("0.2.5-hotfixes") is None
-    for package, said in (("0.2.5.post1", "0.2.5-hotfix"), ("0.2.5.post2", "0.2.5-hotfix.2"), ("0.2.5", "0.2.5"), ("0.2.6rc1", "0.2.6rc1")):
+    assert rank("0.2.6") < rank("0.2.6-hf") == rank("v0.2.6-hf") == rank("0.2.6-hotfix") < rank("0.2.6-hf.2") < rank("0.2.7")
+    for package, said in (("0.2.5.post1", "0.2.5-hotfix"), ("0.2.5.post2", "0.2.5-hotfix.2"), ("0.2.5", "0.2.5"), ("0.2.6rc1", "0.2.6rc1"),
+                          ("0.2.6.post1", "0.2.6-hf"), ("0.2.6.post2", "0.2.6-hf.2"), ("0.10.0.post1", "0.10.0-hf")):
         monkeypatch.setattr(metadata, "version", lambda name, package=package: package)
         assert upkeep.version() == said
 

@@ -11,6 +11,8 @@
 #
 # Needs openssl 3 and base64 (Git for Windows brings both) and, for sums and prove, Go 1.21 or later, or Docker.
 set -eu
+# The agents of a release named -hf carry -hotfix, which the installed ones can read (scripts/sign_release.py).
+case "${1:-}:${2:-}" in sums:*-hf*|check:*-hf*|prove:*-hf*) set -- "$1" "$(printf '%s' "$2" | sed 's/-hf/-hotfix/')" ;; esac
 ROOT=${DF_ROOT:-$(cd "$(dirname "$0")/.." && pwd)}
 KEYS=$ROOT/agent/internal/update/release.keys
 LIST=$ROOT/keys/agent-SHA256SUMS

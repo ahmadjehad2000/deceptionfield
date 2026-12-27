@@ -41,7 +41,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: python3 scripts/release_guard.py "$TAG" "$GITHUB_SHA"
+        run: |
+          set -eu
+          python3 scripts/release_guard.py "$TAG" "$GITHUB_SHA"
+          python3 scripts/release_notes.py "$TAG"
 
   build:
     needs: guard
@@ -51,6 +54,7 @@ jobs:
     outputs:
       pep440: ${{ steps.ver.outputs.pep440 }}
       image_tag: ${{ steps.ver.outputs.image_tag }}
+      agent_version: ${{ steps.ver.outputs.agent_version }}
       prerelease: ${{ steps.ver.outputs.prerelease }}
     steps:
       - name: Only a version tag can be released
@@ -90,6 +94,8 @@ jobs:
           fi
           echo "pep440=$pep" >> "$GITHUB_OUTPUT"
           echo "image_tag=${TAG#v}" >> "$GITHUB_OUTPUT"
+          # -hotfix for a release named -hf: the word that installed agents know as a later version.
+          echo "agent_version=$(uv run --no-sync python scripts/sign_release.py agent-version "${TAG#v}")" >> "$GITHUB_OUTPUT"
           # install.sh and deploy/ must default to the version being released.
           uv run --no-sync python scripts/sign_release.py check-versions "${TAG#v}"
           # Agents take no update that is not signed with a key kept offline, which this workflow never sees.
@@ -145,7 +151,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           push: true
           build-args: |
-            AGENT_VERSION=${{ needs.build.outputs.image_tag }}
+            AGENT_VERSION=${{ needs.build.outputs.agent_version }}
             DF_BUILD=${{ github.sha }}
           tags: ${{ env.IMAGE }}:${{ needs.build.outputs.image_tag }}
           labels: |
@@ -264,7 +270,7 @@ jobs:
       - name: Take the five binaries out of the image
         env:
           DIGEST: ${{ needs.image.outputs.digest }}
-          VERSION: ${{ needs.build.outputs.image_tag }}
+          VERSION: ${{ needs.build.outputs.agent_version }}
         run: |
           set -euo pipefail
           mkdir agent-dist
@@ -495,8 +501,9 @@ jobs:
           cp keys/release.pub release/release.pub
           # Refuse to publish anything that does not verify against the committed key.
           uv run --no-sync deceptionfield-verify-update release --trusted-key keys/release.pub --version "$VERSION"
-      # A draft that is there already (written by hand, or left by a run that failed) keeps its text. Publishing comes
-      # after the last file: a published release may be locked, and then takes no more.
+      # The text is the changelog's, so nobody opens the Releases page before this is done: a release published there by
+      # hand is locked at once, without a file, and its version is lost (0.2.6-hotfix). A draft left by a run that failed
+      # keeps its text. Publishing comes after the last file.
       - name: Attach the files to a draft release, then publish it
         env:
           GH_TOKEN: ${{ github.token }}
@@ -504,7 +511,8 @@ jobs:
         run: |
           set -eu
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes --title "deceptionfield ${TAG#v}"
+            python3 scripts/release_notes.py "$TAG" > "$RUNNER_TEMP/notes.md"
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --notes-file "$RUNNER_TEMP/notes.md" --title "deceptionfield ${TAG#v}"
           fi
           ls -l release
           gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber release/*

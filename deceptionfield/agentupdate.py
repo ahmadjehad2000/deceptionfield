@@ -13,17 +13,19 @@ from django.conf import settings
 
 from . import agentdownload, config
 
-_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-?(a|alpha|b|beta|rc)\.?(\d+)|-(hotfix)(?:\.(\d+))?|\.(post)(\d+))?")
+_VERSION = re.compile(r"v?(\d+)\.(\d+)\.(\d+)(?:-?(a|alpha|b|beta|rc)\.?(\d+)|-(hotfix|hf)(?:\.(\d+))?|\.(post)(\d+))?")
 _PRE = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "rc": 2}
 # The capability of an agent that tries a version again it put back. It decides when, by its own clock; `again` in the
 # offer changes each time an admin asks. An older agent refuses that version for good, so it is not offered it.
 AGAIN = "update-again"
 FINAL = 3
-HOTFIX = 4  # After the release it mends, before the next one. The package spells 0.2.5-hotfix as 0.2.5.post1.
+# After the release it mends, before the next one. The package spells 0.2.6-hf as 0.2.6.post1; the agents in it carry
+# 0.2.6-hotfix, because those installed earlier know no other word and would not take it as later (scripts/sign_release.py).
+HOTFIX = 4
 
 
 def parse(text):
-    """A comparable key for an agent version such as 0.2.5, 0.2.5-hotfix, 0.2.4-rc.1 or 0.2.4rc1; None for dev and other builds."""
+    """A comparable key for an agent version such as 0.2.5, 0.2.5-hotfix, 0.2.6-hf, 0.2.4-rc.1 or 0.2.4rc1; None for dev and other builds."""
     match = _VERSION.fullmatch((text or "").strip())
     if not match:
         return None

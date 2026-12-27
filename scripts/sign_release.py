@@ -19,8 +19,19 @@ import sys
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, load_pem_private_key
 
-TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)(?:-(alpha|beta|rc)\.([0-9]+)|-(hotfix)(?:\.([2-9]|[1-9][0-9]+))?)?")
+TAG = re.compile(r"v([0-9]+\.[0-9]+\.[0-9]+)(?:-(alpha|beta|rc)\.([0-9]+)|-(hotfix|hf)(?:\.([2-9]|[1-9][0-9]+))?)?")
 SUFFIX = {"alpha": "a", "beta": "b", "rc": "rc"}
+
+
+def spelling(base: str) -> str:
+    """The word for a release after the release `base`: `hotfix` for 0.2.5, `hf` from 0.2.6 on."""
+    return "hotfix" if tuple(int(n) for n in base.split(".")) < (0, 2, 6) else "hf"
+
+
+def agent_version(image_tag: str) -> str:
+    """The version the agents of a release carry: `hotfix` where the release says `hf`. An agent takes only a version it
+    can read as a later one, and those installed since 0.2.5-hotfix know no `hf`."""
+    return image_tag.replace("-hf", "-hotfix")
 
 
 def pep440_from_tag(tag: str) -> str:
@@ -28,7 +39,9 @@ def pep440_from_tag(tag: str) -> str:
     if not match:
         raise ValueError(f"Unsupported release tag: {tag!r}")
     base, kind, number, hotfix, again = match.groups()
-    if hotfix:  # A release after the release: 0.2.5-hotfix is 0.2.5.post1, 0.2.5-hotfix.2 is 0.2.5.post2.
+    if hotfix:  # A release after the release: 0.2.6-hf is 0.2.6.post1, 0.2.6-hf.2 is 0.2.6.post2.
+        if hotfix != spelling(base):
+            raise ValueError(f"Unsupported release tag: {tag!r} (a hotfix of {base} is -{spelling(base)})")
         return f"{base}.post{again or 1}"
     return base if kind is None else f"{base}{SUFFIX[kind]}{number}"
 
@@ -44,7 +57,7 @@ def tag_from_pep440(version: str) -> str:
         raise ValueError(f"Unsupported package version: {version!r}")
     base, kind, number, post = match.groups()
     if post:
-        return f"v{base}-hotfix" + ("" if post == "1" else f".{post}")
+        return f"v{base}-{spelling(base)}" + ("" if post == "1" else f".{post}")
     return f"v{base}" if kind is None else f"v{base}-{KIND[kind]}.{number}"
 
 
@@ -72,7 +85,7 @@ def check_versions(repo_root: Path, image_tag: str) -> list[str]:
 
 def is_prerelease(tag: str) -> bool:
     pep440_from_tag(tag)
-    return "-" in tag and "-hotfix" not in tag
+    return "-" in tag and "-hotfix" not in tag and "-hf" not in tag
 
 
 def _load_key(private_pem: bytes) -> Ed25519PrivateKey:
@@ -117,6 +130,8 @@ def main(argv=None) -> int:
     s.add_argument("--public-key-out", type=Path)
     p = sub.add_parser("pep440")
     p.add_argument("tag")
+    a = sub.add_parser("agent-version")
+    a.add_argument("image_tag")
     q = sub.add_parser("is-prerelease")
     q.add_argument("tag")
     k = sub.add_parser("public-key")
@@ -129,6 +144,8 @@ def main(argv=None) -> int:
     try:
         if args.command == "pep440":
             print(pep440_from_tag(args.tag))
+        elif args.command == "agent-version":
+            print(agent_version(args.image_tag))
         elif args.command == "public-key":
             args.out.write_bytes(public_pem(args.key_file.read_bytes()))
         elif args.command == "check-versions":

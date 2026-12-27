@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.6-hotfix
+## 0.2.6-hf
 
 Two gaps in 0.2.6, and small faults found while working with it. The database does not change.
 
@@ -13,11 +13,11 @@ Two gaps in 0.2.6, and small faults found while working with it. The database do
 
 ### Upgrading from 0.2.6
 
-1. The console announces this release. Back up: `docker compose run --rm backup now`.
-2. Set `DF_VERSION=0.2.6-hotfix`, `docker compose pull`, `docker compose up -d`. No migration and no new deploy file.
+1. **0.2.6 does not announce this release**: it cannot read the name. Back up: `docker compose run --rm backup now`.
+2. Set `DF_VERSION=0.2.6-hf`, `docker compose pull`, `docker compose up -d`. No migration and no new deploy file.
 3. **What waits for a destination that is switched off is put aside** in the first seconds after the start. To have it sent instead, switch the destination on before you upgrade.
 4. **What waits for a destination you have edited** goes to its new address then.
-5. Agents update themselves, a few first and the others a day later. Bait files are held from then on; nothing is to be set.
+5. Agents update themselves, a few first and the others a day later. They say **0.2.6-hotfix**: the ones installed today know that word, and would not take `hf` for a later version. It is the same release. Bait files are held from then on; nothing is to be set.
 
 **Rolling back**: set `DF_VERSION=0.2.6` and run `docker compose up -d`. Agents can stay.
 

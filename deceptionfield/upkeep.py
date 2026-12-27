@@ -35,10 +35,20 @@ _last_beat: dict[str, float] = {}
 _beat_lock = threading.Lock()
 
 
+def spelled(package: str) -> str:
+    """A hotfix as its tag, its image and DF_VERSION spell it: Python packages know no such word. `-hotfix` for 0.2.5, `-hf`
+    from 0.2.6 on (scripts/sign_release.py says the same)."""
+    found = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)\.post(\d+)", package)
+    if not found:
+        return package
+    base = tuple(int(n) for n in found.groups()[:3])
+    word = "hotfix" if base < (0, 2, 6) else "hf"
+    return ".".join(str(n) for n in base) + f"-{word}" + ("" if found[4] == "1" else f".{found[4]}")
+
+
 def version() -> str:
     try:
-        # A hotfix as its tag, its image and DF_VERSION spell it: Python packages know no such word.
-        return re.sub(r"\.post(\d+)$", lambda m: "-hotfix" + ("" if m[1] == "1" else f".{m[1]}"), metadata.version("deceptionfield"))
+        return spelled(metadata.version("deceptionfield"))
     except metadata.PackageNotFoundError:
         return "unknown"
 
