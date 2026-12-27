@@ -241,22 +241,35 @@ func shPs(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 		{"root", "-bash", p.PIDs[2]}, {"root", strings.Join(args, " "), p.PIDs[2] + 40 + sh.steps + len(sh.typed)}}
 	sort.Slice(list, func(i, j int) bool { return list[i].pid < list[j].pid })
 	long := strings.Join(args[1:], "")
+	// The services began with the server, this session's own programs with it.
+	when := func(pid int) (start, tty, stat string, seconds int) {
+		if pid < p.PIDs[2] {
+			return p.LastLogin.AddDate(0, 0, -p.UptimeDays).Format("Jan02"), "?", "Ss", pid % 50
+		}
+		if stat = "Ss"; pid > p.PIDs[2] {
+			stat = "R+"
+		}
+		return sh.began.UTC().Format("15:04"), "pts/0", stat, 0
+	}
 	var b strings.Builder
 	switch {
 	case strings.Contains(long, "u") && strings.Contains(long, "a"):
 		b.WriteString("USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND\n")
 		for i, x := range list {
-			tty, stat := "?", "Ss"
-			if strings.HasPrefix(x.cmd, "-bash") || x.pid > p.PIDs[2] {
-				tty, stat = "pts/0", "R+"
-			}
-			fmt.Fprintf(&b, "%-8s %7d  0.%d  0.%d %6d %5d %-8s %-4s %s   0:%02d %s\n", x.user, x.pid, i%3, 1+i%9, 9000+x.pid*7%90000, 3000+x.pid%9000, tty, stat,
-				p.LastLogin.AddDate(0, 0, -p.UptimeDays).Format("Jan02"), x.pid%50, x.cmd)
+			start, tty, stat, seconds := when(x.pid)
+			fmt.Fprintf(&b, "%-8s %7d  0.%d  0.%d %6d %5d %-8s %-4s %s   0:%02d %s\n", x.user, x.pid, i%3, 1+i%9, 9000+x.pid*7%90000, 3000+x.pid%9000, tty, stat, start, seconds, x.cmd)
 		}
 	case strings.Contains(long, "e") || strings.Contains(long, "A"):
 		b.WriteString("UID          PID    PPID  C STIME TTY          TIME CMD\n")
 		for _, x := range list {
-			fmt.Fprintf(&b, "%-8s %7d       1  0 %s ?        00:00:%02d %s\n", x.user, x.pid, p.LastLogin.AddDate(0, 0, -p.UptimeDays).Format("Jan02"), x.pid%50, x.cmd)
+			start, tty, _, seconds := when(x.pid)
+			parent := 1
+			if x.pid == 1 || x.pid == 2 {
+				parent = 0
+			} else if x.pid > p.PIDs[2] {
+				parent = p.PIDs[2]
+			}
+			fmt.Fprintf(&b, "%-8s %7d %7d  0 %s %-8s 00:00:%02d %s\n", x.user, x.pid, parent, start, tty, seconds, x.cmd)
 		}
 	default:
 		fmt.Fprintf(&b, "    PID TTY          TIME CMD\n%7d pts/0    00:00:00 bash\n%7d pts/0    00:00:00 ps\n", p.PIDs[2], p.PIDs[2]+40+sh.steps+len(sh.typed))
@@ -471,7 +484,10 @@ func shLs(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 			continue
 		}
 		if len(names) > 1 {
-			out.WriteString("\n" + n + ":\n")
+			if out.Len() > 0 {
+				out.WriteByte('\n')
+			}
+			out.WriteString(n + ":\n")
 		}
 		var list []string
 		blocks := 0
@@ -1458,8 +1474,7 @@ func shReach(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 func shSh(sh *fakeShell, args []string, stdin string, depth int) (string, string) {
 	for i, a := range args[1:] {
 		if strings.HasPrefix(a, "-") && strings.HasSuffix(a, "c") && i+2 < len(args) {
-			out, _ := sh.line(args[i+2], depth+1)
-			return out, ""
+			return sh.split(args[i+2], depth+1)
 		}
 	}
 	if _, rest := options(args, ""); len(rest) > 0 {
@@ -1467,12 +1482,10 @@ func shSh(sh *fakeShell, args []string, stdin string, depth int) (string, string
 		if f == nil {
 			return sh.fail(127, "%s: %s: No such file or directory\n", args[0], rest[0])
 		}
-		out, _ := sh.line(f.data, depth+1)
-		return out, ""
+		return sh.split(f.data, depth+1)
 	}
 	if stdin != "" {
-		out, _ := sh.line(stdin, depth+1)
-		return out, ""
+		return sh.split(stdin, depth+1)
 	}
 	if depth == 0 && len(sh.nested) < 8 {
 		sh.nested = append(sh.nested, args[0])
@@ -1504,8 +1517,7 @@ func shBusybox(sh *fakeShell, args []string, stdin string, depth int) (string, s
 }
 
 func shEval(sh *fakeShell, args []string, _ string, depth int) (string, string) {
-	out, _ := sh.line(strings.Join(args[1:], " "), depth+1)
-	return out, ""
+	return sh.split(strings.Join(args[1:], " "), depth+1)
 }
 
 func shSource(sh *fakeShell, args []string, _ string, depth int) (string, string) {
@@ -1516,8 +1528,7 @@ func shSource(sh *fakeShell, args []string, _ string, depth int) (string, string
 	if f == nil {
 		return sh.fail(1, "bash: %s: No such file or directory\n", args[1])
 	}
-	out, _ := sh.line(f.data, depth+1)
-	return out, ""
+	return sh.split(f.data, depth+1)
 }
 
 func shTimeout(sh *fakeShell, args []string, stdin string, depth int) (string, string) {

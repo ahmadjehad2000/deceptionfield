@@ -32,6 +32,7 @@ type Persona struct {
 	OSVersion    string // os-release VERSION_ID
 	Kernel       string // uname -r
 	KernelBuild  string // uname -v
+	ProcVersion  string // /proc/version
 	SSH          string // OpenSSH version, as in an SSH banner (no "SSH-2.0-")
 	HTTPServer   string // the Server header of the web decoys
 	MySQL        string
@@ -93,8 +94,8 @@ type Persona struct {
 
 type distro struct {
 	os, id, version             string
-	kernels                     []string
-	build                       string
+	kernels                     []kernel
+	compiler                    string // as /proc/version names it
 	ssh, http                   []string
 	mysql, redis, pg, memcached []string
 	pgLong                      string
@@ -102,11 +103,20 @@ type distro struct {
 	issue, motd                 string // motd: %[1]s OS, %[2]s kernel, %[3]s host, %[4]s build
 }
 
+// kernel is a real build of a kernel, as its package holds it: uname -r, who
+// built it, and uname -v. A build date is a fact anyone can look up, so none
+// is made up.
+type kernel struct{ release, by, build string }
+
 // distros are real releases with versions from their own package archives.
 var distros = []distro{
 	{os: "Ubuntu 22.04.4 LTS", id: "ubuntu", version: "22.04",
-		kernels: []string{"5.15.0-105-generic", "5.15.0-107-generic", "5.15.0-112-generic", "5.15.0-117-generic"},
-		build:   "#%d-Ubuntu SMP %s", ssh: []string{"OpenSSH_8.9p1 Ubuntu-3ubuntu0.7", "OpenSSH_8.9p1 Ubuntu-3ubuntu0.10"},
+		kernels: []kernel{
+			{"5.15.0-105-generic", "buildd@lcy02-amd64-007", "#115-Ubuntu SMP Mon Apr 15 09:52:04 UTC 2024"},
+			{"5.15.0-107-generic", "buildd@lcy02-amd64-012", "#117-Ubuntu SMP Fri Apr 26 12:26:49 UTC 2024"},
+			{"5.15.0-112-generic", "buildd@lcy02-amd64-051", "#122-Ubuntu SMP Thu May 23 07:48:21 UTC 2024"},
+			{"5.15.0-117-generic", "buildd@lcy02-amd64-102", "#127-Ubuntu SMP Fri Jul 5 20:13:28 UTC 2024"}},
+		compiler: "gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0, GNU ld (GNU Binutils for Ubuntu) 2.38", ssh: []string{"OpenSSH_8.9p1 Ubuntu-3ubuntu0.7", "OpenSSH_8.9p1 Ubuntu-3ubuntu0.10"},
 		http:  []string{"nginx/1.18.0 (Ubuntu)", "Apache/2.4.52 (Ubuntu)"},
 		mysql: []string{"8.0.36-0ubuntu0.22.04.1", "8.0.37-0ubuntu0.22.04.3", "8.0.39-0ubuntu0.22.04.1"},
 		redis: []string{"6.0.16"}, pg: []string{"14.11", "14.12", "14.13"}, memcached: []string{"1.6.14"},
@@ -114,8 +124,12 @@ var distros = []distro{
 		ftp:    "(vsFTPd 3.0.5)", smtp: "ESMTP Postfix (Ubuntu)", pop3: "Dovecot (Ubuntu) ready.",
 		issue: "Ubuntu 22.04.4 LTS", motd: ubuntuMotd},
 	{os: "Ubuntu 24.04.1 LTS", id: "ubuntu", version: "24.04",
-		kernels: []string{"6.8.0-41-generic", "6.8.0-45-generic", "6.8.0-48-generic", "6.8.0-49-generic"},
-		build:   "#%d-Ubuntu SMP PREEMPT_DYNAMIC %s", ssh: []string{"OpenSSH_9.6p1 Ubuntu-3ubuntu13.4", "OpenSSH_9.6p1 Ubuntu-3ubuntu13.5"},
+		kernels: []kernel{
+			{"6.8.0-41-generic", "buildd@lcy02-amd64-100", "#41-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug  2 20:41:06 UTC 2024"},
+			{"6.8.0-45-generic", "buildd@lcy02-amd64-115", "#45-Ubuntu SMP PREEMPT_DYNAMIC Fri Aug 30 12:02:04 UTC 2024"},
+			{"6.8.0-48-generic", "buildd@lcy02-amd64-010", "#48-Ubuntu SMP PREEMPT_DYNAMIC Fri Sep 27 14:04:52 UTC 2024"},
+			{"6.8.0-49-generic", "buildd@lcy02-amd64-028", "#49-Ubuntu SMP PREEMPT_DYNAMIC Mon Nov  4 02:06:24 UTC 2024"}},
+		compiler: "x86_64-linux-gnu-gcc-13 (Ubuntu 13.2.0-23ubuntu4) 13.2.0, GNU ld (GNU Binutils for Ubuntu) 2.42", ssh: []string{"OpenSSH_9.6p1 Ubuntu-3ubuntu13.4", "OpenSSH_9.6p1 Ubuntu-3ubuntu13.5"},
 		http:  []string{"nginx/1.24.0 (Ubuntu)", "Apache/2.4.58 (Ubuntu)"},
 		mysql: []string{"8.0.39-0ubuntu0.24.04.2", "8.0.40-0ubuntu0.24.04.1"},
 		redis: []string{"7.0.15"}, pg: []string{"16.3", "16.4"}, memcached: []string{"1.6.24"},
@@ -123,8 +137,12 @@ var distros = []distro{
 		ftp:    "(vsFTPd 3.0.5)", smtp: "ESMTP Postfix (Ubuntu)", pop3: "Dovecot (Ubuntu) ready.",
 		issue: "Ubuntu 24.04.1 LTS", motd: ubuntuMotd},
 	{os: "Debian GNU/Linux 12 (bookworm)", id: "debian", version: "12",
-		kernels: []string{"6.1.0-21-amd64", "6.1.0-23-amd64", "6.1.0-25-amd64", "6.1.0-26-amd64"},
-		build:   "#1 SMP PREEMPT_DYNAMIC Debian 6.1.%d-1 %s", ssh: []string{"OpenSSH_9.2p1 Debian-2+deb12u2", "OpenSSH_9.2p1 Debian-2+deb12u3"},
+		kernels: []kernel{
+			{"6.1.0-21-amd64", debianBuild, "#1 SMP PREEMPT_DYNAMIC Debian 6.1.90-1 (2024-05-03)"},
+			{"6.1.0-23-amd64", debianBuild, "#1 SMP PREEMPT_DYNAMIC Debian 6.1.99-1 (2024-07-15)"},
+			{"6.1.0-25-amd64", debianBuild, "#1 SMP PREEMPT_DYNAMIC Debian 6.1.106-3 (2024-08-26)"},
+			{"6.1.0-26-amd64", debianBuild, "#1 SMP PREEMPT_DYNAMIC Debian 6.1.112-1 (2024-09-30)"}},
+		compiler: "gcc-12 (Debian 12.2.0-14) 12.2.0, GNU ld (GNU Binutils for Debian) 2.40", ssh: []string{"OpenSSH_9.2p1 Debian-2+deb12u2", "OpenSSH_9.2p1 Debian-2+deb12u3"},
 		http:  []string{"nginx/1.22.1", "Apache/2.4.62 (Debian)"},
 		mysql: []string{"10.11.6-MariaDB-0+deb12u1", "8.0.39"},
 		redis: []string{"7.0.15"}, pg: []string{"15.7", "15.8"}, memcached: []string{"1.6.18"},
@@ -132,8 +150,11 @@ var distros = []distro{
 		ftp:    "(vsFTPd 3.0.3)", smtp: "ESMTP Postfix (Debian/GNU)", pop3: "Dovecot (Debian) ready.",
 		issue: "Debian GNU/Linux 12", motd: debianMotd},
 	{os: "Rocky Linux 9.4 (Blue Onyx)", id: "rocky", version: "9.4",
-		kernels: []string{"5.14.0-427.13.1.el9_4.x86_64", "5.14.0-427.22.1.el9_4.x86_64", "5.14.0-427.33.1.el9_4.x86_64"},
-		build:   "#1 SMP PREEMPT_DYNAMIC %[2]s", ssh: []string{"OpenSSH_8.7"},
+		kernels: []kernel{
+			{"5.14.0-427.13.1.el9_4.x86_64", rockyBuild, "#1 SMP PREEMPT_DYNAMIC Wed May 1 19:11:28 UTC 2024"},
+			{"5.14.0-427.22.1.el9_4.x86_64", rockyBuild, "#1 SMP PREEMPT_DYNAMIC Wed Jun 19 17:35:04 UTC 2024"},
+			{"5.14.0-427.33.1.el9_4.x86_64", rockyBuild, "#1 SMP PREEMPT_DYNAMIC Wed Aug 28 17:34:59 UTC 2024"}},
+		compiler: "gcc (GCC) 11.4.1 20231218 (Red Hat 11.4.1-3), GNU ld version 2.35.2-43.el9", ssh: []string{"OpenSSH_8.7"},
 		http:  []string{"Apache/2.4.57 (Rocky Linux)", "nginx/1.20.1"},
 		mysql: []string{"8.0.36", "8.0.37"},
 		redis: []string{"6.2.7"}, pg: []string{"13.14", "13.16"}, memcached: []string{"1.6.9"},
@@ -143,6 +164,9 @@ var distros = []distro{
 }
 
 const (
+	debianBuild = "debian-kernel@lists.debian.org"
+	rockyBuild  = "mockbuild@iad1-prod-build001.bld.equ.rockylinux.org"
+
 	ubuntuMotd = "Welcome to %[1]s (GNU/Linux %[2]s x86_64)\r\n\r\n * Documentation:  https://help.ubuntu.com\r\n * Management:     https://landscape.canonical.com\r\n * Support:        https://ubuntu.com/pro\r\n\r\n"
 	debianMotd = "Linux %[3]s %[2]s %[4]s x86_64\r\n\r\nThe programs included with the Debian GNU/Linux system are free software;\r\nthe exact distribution terms for each program are described in the\r\nindividual files in /usr/share/doc/*/copyright.\r\n\r\nDebian GNU/Linux comes with ABSOLUTELY NO WARRANTY, to the extent\r\npermitted by applicable law.\r\n"
 )
@@ -253,9 +277,11 @@ func newPersonaOf(seed uint64, domain, os string, now time.Time) *Persona {
 		}
 	}
 	p := &Persona{Seed: seed, OS: dist.os, OSID: dist.id, OSVersion: dist.version}
-	p.Kernel = d.pick(dist.kernels)
-	built := now.AddDate(0, 0, -30-d.n(200)).UTC()
-	p.KernelBuild = fmt.Sprintf(dist.build, 90+d.n(40), built.Format("Mon Jan _2 15:04:05 UTC 2006"))
+	k := dist.kernels[d.n(len(dist.kernels))]
+	p.Kernel, p.KernelBuild = k.release, k.build
+	p.ProcVersion = "Linux version " + k.release + " (" + k.by + ") (" + dist.compiler + ") " + k.build
+	d.n(200) // Drawn for a build date once: what follows must stay as it was.
+	d.n(40)
 	p.SSH, p.HTTPServer = d.pick(dist.ssh), d.pick(dist.http)
 	p.MySQL, p.Redis, p.Memcached = d.pick(dist.mysql), d.pick(dist.redis), d.pick(dist.memcached)
 	p.Postgres = d.pick(dist.pg)

@@ -4,6 +4,9 @@ import (
 	"strings"
 )
 
+// urlEnds are the characters an address in a line ends at.
+const urlEnds = " \t\r\n'\"`;|&<>()\\"
+
 // urlsIn are the URLs in text (http, https, ftp, tftp), as a command or a
 // request body names what it means to download.
 func urlsIn(text string) []string {
@@ -21,7 +24,7 @@ func urlsIn(text string) []string {
 				at = end
 				continue
 			}
-			for end < len(text) && !strings.ContainsRune(" \t\r\n'\"`;|&<>()\\", rune(text[end])) {
+			for end < len(text) && !strings.ContainsRune(urlEnds, rune(text[end])) {
 				end++
 			}
 			if end > start+len(scheme) {

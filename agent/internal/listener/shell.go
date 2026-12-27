@@ -36,6 +36,8 @@ type fakeShell struct {
 	written, made   int
 	steps, status   int
 	cron            string
+	spilt           string // what a $(command) said is wrong: the terminal shows it
+	began           time.Time
 	s               *session
 	p               *Persona
 	// reply asks the manager's model for the output of a command the shell
@@ -45,7 +47,7 @@ type fakeShell struct {
 
 func newShell(host string, s *session, p *Persona) *fakeShell {
 	host = strings.ToLower(host)
-	return &fakeShell{host: host, user: "root", cwd: "/root", s: s, p: p, fs: seedFiles(host, p),
+	return &fakeShell{host: host, user: "root", cwd: "/root", began: time.Now(), s: s, p: p, fs: seedFiles(host, p),
 		vars: map[string]string{"HOME": "/root", "USER": "root", "LOGNAME": "root", "SHELL": "/bin/bash", "PWD": "/root",
 			"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "TERM": "xterm", "LANG": "C.UTF-8", "HOSTNAME": host}}
 }
@@ -88,7 +90,7 @@ func (sh *fakeShell) run(line string) (out string, exit bool) {
 	text, exit := sh.line(line, 0)
 	// What a command it does not know, or a script, would have fetched.
 	for _, u := range urlsIn(line) {
-		if !slices.ContainsFunc(sh.s.urls, func(have string) bool { return strings.HasPrefix(have, u) }) {
+		if !slices.ContainsFunc(sh.s.urls, func(have string) bool { return sameURL(have, u) }) {
 			sh.s.url(u)
 		}
 	}
@@ -98,20 +100,44 @@ func (sh *fakeShell) run(line string) (out string, exit bool) {
 	return strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n"), exit
 }
 
+// sameURL says whether u, read from a line, is the address have a command of
+// that line recorded already: the same, or have without what ends an address
+// in a line ("http://h/a?x=1&y=2" is read up to the "&").
+func sameURL(have, u string) bool {
+	rest, ok := strings.CutPrefix(have, u)
+	return ok && (rest == "" || rest == "/" || strings.ContainsRune(urlEnds, rune(rest[0])))
+}
+
 // line runs a line inside the shell and returns what it prints on the
 // terminal.
 func (sh *fakeShell) line(line string, depth int) (string, bool) {
+	return sh.read(line, depth, nil)
+}
+
+// split is line for a shell inside another: what it prints and what it says
+// is wrong are two streams, of which a pipe takes the first only.
+func (sh *fakeShell) split(line string, depth int) (stdout, stderr string) {
+	var errs strings.Builder
+	stdout, _ = sh.read(line, depth, &errs)
+	return stdout, errs.String()
+}
+
+func (sh *fakeShell) read(line string, depth int, errs *strings.Builder) (string, bool) {
 	if depth > shellDepth {
 		return "", false
 	}
 	tokens, bad := shellTokens(line)
 	if bad != "" {
 		sh.status = 2
+		if errs != nil {
+			errs.WriteString(bad)
+			bad = ""
+		}
 		return bad, false
 	}
 	at := 0
 	list := shellList(tokens, &at)
-	return sh.do(list, "", depth)
+	return sh.do(list, "", depth, errs)
 }
 
 // --- Reading a line ---------------------------------------------------------------------------------------------
@@ -133,6 +159,22 @@ func (t shellToken) bare() string {
 		return t.parts[0].text
 	}
 	return ""
+}
+
+// assigns says whether the word sets a variable, when it stands first.
+func (t shellToken) assigns() bool {
+	return len(t.parts) > 0 && t.parts[0].kind == 0 && assignment.MatchString(t.parts[0].text)
+}
+
+// quoted is the word with nothing in it split at spaces.
+func (t shellToken) quoted() shellToken {
+	parts := slices.Clone(t.parts)
+	for i := range parts {
+		if parts[i].kind == 0 {
+			parts[i].kind = '"'
+		}
+	}
+	return shellToken{parts: parts}
 }
 
 // shellTokens splits a line; bad is what bash says of one that does not end.
@@ -304,16 +346,20 @@ func shellList(tokens []shellToken, at *int) (list []shellPipe) {
 
 // --- Running it -------------------------------------------------------------------------------------------------
 
-// do runs a list and returns what it prints on the terminal.
-func (sh *fakeShell) do(list []shellPipe, stdin string, depth int) (string, bool) {
+// do runs a list and returns what it prints: with errs, its errors go there;
+// without, they stand where a terminal shows them.
+func (sh *fakeShell) do(list []shellPipe, stdin string, depth int, errs *strings.Builder) (string, bool) {
 	var out strings.Builder
+	if errs == nil {
+		errs = &out
+	}
 	skip := false
 	for _, p := range list {
 		if !skip {
 			in := stdin
 			for i, c := range p.commands {
 				stdout, stderr, exit := sh.command(c, in, depth)
-				out.WriteString(stderr)
+				errs.WriteString(stderr)
 				if exit {
 					return out.String(), true
 				}
@@ -323,7 +369,7 @@ func (sh *fakeShell) do(list []shellPipe, stdin string, depth int) (string, bool
 			}
 		}
 		skip = p.then == "&&" && sh.status != 0 || p.then == "||" && sh.status == 0
-		if out.Len() > shellOutput {
+		if out.Len() > shellOutput || errs.Len() > shellOutput {
 			break
 		}
 	}
@@ -354,11 +400,16 @@ func (sh *fakeShell) command(c shellCommand, stdin string, depth int) (stdout, s
 	}
 	if c.group != nil {
 		cwd := sh.cwd
-		stdout, _ = sh.do(c.group, stdin, depth+1)
-		sh.cwd = cwd
+		var errs strings.Builder
+		stdout, _ = sh.do(c.group, stdin, depth+1, &errs)
+		sh.cwd, stderr = cwd, errs.String()
 	} else {
 		var args []string
+		naming := true
 		for _, w := range c.words {
+			if naming = naming && w.assigns(); naming {
+				w = w.quoted() // name=$(some words) is one word.
+			}
 			args = append(args, sh.expand(w, depth)...)
 		}
 		stdout, stderr, exit = sh.start(args, stdin, depth)
@@ -388,6 +439,7 @@ func (sh *fakeShell) command(c shellCommand, stdin string, depth int) (stdout, s
 			stdout, stderr = "", stderr+stdout
 		}
 	}
+	stderr, sh.spilt = sh.spilt+stderr, ""
 	return
 }
 
@@ -448,8 +500,8 @@ func (sh *fakeShell) start(args []string, stdin string, depth int) (stdout, stde
 				sh.status = 126
 				return "", "bash: " + name + ": cannot execute binary file: Exec format error\n", false
 			}
-			out, _ := sh.line(strings.TrimPrefix(f.data, "#!/bin/sh"), depth+1)
-			return out, "", false
+			out, errs := sh.split(strings.TrimPrefix(f.data, "#!/bin/sh"), depth+1)
+			return out, errs, false
 		}
 		name = path.Base(at)
 	}
@@ -545,7 +597,8 @@ func (sh *fakeShell) substitute(text string, depth int) string {
 			inner, rest, ok = strings.Cut(text[1:], "`")
 		}
 		if ok {
-			said, _ := sh.line(inner, depth+1)
+			said, errs := sh.split(inner, depth+1)
+			sh.spilt = clip(sh.spilt+errs, shellText)
 			out.WriteString(strings.TrimRight(said, "\n"))
 			text = rest
 			continue

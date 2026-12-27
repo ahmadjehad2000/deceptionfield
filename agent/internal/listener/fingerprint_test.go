@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -342,7 +343,7 @@ func TestPersonasAreDeterministicConsistentAndRarelyAlike(t *testing.T) {
 			}
 			return false
 		}
-		if !in(p.Kernel, dist.kernels) || !in(p.SSH, dist.ssh) || !in(p.HTTPServer, dist.http) || !in(p.MySQL, dist.mysql) ||
+		if !slices.ContainsFunc(dist.kernels, func(k kernel) bool { return k.release == p.Kernel && k.build == p.KernelBuild }) || !in(p.SSH, dist.ssh) || !in(p.HTTPServer, dist.http) || !in(p.MySQL, dist.mysql) ||
 			!in(p.Redis, dist.redis) || !in(p.Postgres, dist.pg) || !strings.Contains(p.PostgresLong, p.Postgres) {
 			t.Fatalf("persona mixes releases: %+v", p.Summary())
 		}

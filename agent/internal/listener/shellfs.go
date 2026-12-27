@@ -122,7 +122,7 @@ func seedFiles(host string, p *Persona) map[string]*shellFile {
 	put("/proc/cpuinfo", "root", 0o444, now, cpu.String())
 	put("/proc/meminfo", "root", 0o444, now, fmt.Sprintf("MemTotal:       %8d kB\nMemFree:        %8d kB\nMemAvailable:   %8d kB\nBuffers:        %8d kB\nCached:         %8d kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n",
 		memory, memory/6, memory*6/10, memory/40, memory*4/10))
-	put("/proc/version", "root", 0o444, now, "Linux version "+p.Kernel+" (buildd@lcy02-amd64) (gcc) "+p.KernelBuild+"\n")
+	put("/proc/version", "root", 0o444, now, p.ProcVersion+"\n")
 	put("/proc/mounts", "root", 0o444, now, "sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\n"+
 		"/dev/sda1 / ext4 rw,relatime,errors=remount-ro 0 0\ntmpfs /dev/shm tmpfs rw,nosuid,nodev 0 0\ntmpfs /run tmpfs rw,nosuid,nodev,mode=755 0 0\n")
 	put("/proc/uptime", "root", 0o444, now, fmt.Sprintf("%d.%02d %d.%02d\n", p.upSeconds(), d.n(100), p.upSeconds()*cores*9/10, d.n(100)))
