@@ -312,18 +312,29 @@ func TestFanotifyReportsOpen(t *testing.T) {
 	if evs = r.events(); len(evs) != 1 {
 		t.Fatalf("want one open: %+v", evs)
 	}
-	// The notice is asynchronous: cat may be gone before /proc is read, so
-	// only its pid is certain.
-	if a := evs[0].Actor; evs[0].Action != "read" || a == nil || a.Pid != cat.Process.Pid ||
-		(a.Process != "" && a.Process != "cat") {
+	// It waited until it was named, however soon it was gone.
+	if a := evs[0].Actor; evs[0].Action != "read" || a == nil || a.Pid != cat.Process.Pid || a.Process != "cat" || a.User == "" {
 		t.Fatalf("%+v %+v", evs[0], evs[0].Actor)
 	}
 
-	// A restored decoy is a new inode in the same folder: it is watched at
-	// once, with no new Watch.
+	// A restored decoy is a new inode in the same folder: it is watched, and
+	// held, at once, with no new Watch.
 	os.Remove(path)
 	r.advance(61 * time.Second)
 	r.m.Check() // delete event, restore, open window closed
+	fresh := make(chan struct{})
+	release := w.(*fanWatcher).hold.pause()
+	go func() { exec.Command("head", "-c1", path).Run(); close(fresh) }()
+	select {
+	case <-fresh:
+		t.Error("the restored decoy was opened before anybody looked at who opens it")
+	case <-time.After(200 * time.Millisecond):
+	}
+	release()
+	<-fresh
+	r.waitEvents(t, 3)
+	r.advance(61 * time.Second)
+	r.m.Check()
 	// A process still running when the event is read is named, with its uid.
 	sh := exec.Command("sh", "-c", `exec 3<"$1"; sleep 2`, "sh", path)
 	if err := sh.Start(); err != nil {
@@ -331,11 +342,11 @@ func TestFanotifyReportsOpen(t *testing.T) {
 	}
 	defer sh.Wait()
 	defer sh.Process.Kill()
-	evs = r.waitEvents(t, 3)
+	evs = r.waitEvents(t, 4)
 	me := actorOf(os.Getpid()).User // the same session, so the same sign-in
-	if a := evs[2].Actor; evs[1].Action != "delete" || evs[2].Action != "read" || a.Pid != sh.Process.Pid ||
+	if a := evs[3].Actor; evs[1].Action != "delete" || evs[3].Action != "read" || a.Pid != sh.Process.Pid ||
 		a.Process != "sh" || a.User != me {
-		t.Fatalf("%+v %+v", evs, evs[2].Actor)
+		t.Fatalf("%+v %+v", evs, evs[3].Actor)
 	}
 	if st := w.Watch(r.m.Paths()); st.State != "watching" {
 		t.Fatalf("%+v", st)

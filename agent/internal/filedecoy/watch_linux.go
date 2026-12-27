@@ -57,7 +57,11 @@ const (
 )
 
 // NewWatcher returns the fanotify watcher for m.
-func NewWatcher(m *Manager) Watcher { return newFanWatcher(m.OpenedFile) }
+func NewWatcher(m *Manager) Watcher {
+	w := newFanWatcher(m.OpenedFile)
+	m.setPrepare(func(tmpPath, _ string) { w.hold.add(tmpPath) })
+	return w
+}
 
 // inode is a folder's identity: a folder replaced at the same path must be
 // marked again.
@@ -73,6 +77,8 @@ type fanWatcher struct {
 	self   int // the agent's pid: its own drift-check reads are not opens
 
 	readers sync.WaitGroup // the read goroutines not yet returned
+
+	hold holder // names who opens a decoy before they may
 
 	mu  sync.Mutex
 	st  watchMachine
@@ -90,16 +96,25 @@ type fanWatcher struct {
 }
 
 func newFanWatcher(opened func(string, func() wire.Actor)) *fanWatcher {
-	return &fanWatcher{opened: opened, self: os.Getpid(), st: watchMachine{status: watchOff}}
+	return &fanWatcher{opened: opened, self: os.Getpid(), hold: holder{self: os.Getpid()}, st: watchMachine{status: watchOff}}
 }
 
 // Watch marks the folders of the decoys at paths. It starts the group on the
 // first call that has paths; after unavailable it tries again only when the
 // folders changed. It reports watching only while a folder is marked.
 func (w *fanWatcher) Watch(paths map[string]string) wire.WatchState {
-	want := folders(paths)
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	state := w.watch(folders(paths))
+	if w.st.status != watchWatching {
+		paths = nil // Nobody waits for a watcher that sees nothing.
+	}
+	w.hold.arm(paths)
+	return state
+}
+
+// watch marks the folders want. The caller holds the lock.
+func (w *fanWatcher) watch(want map[string]inode) wire.WatchState {
 	switch w.st.status {
 	case watchOff:
 		if len(want) == 0 {
@@ -149,6 +164,7 @@ func (w *fanWatcher) Close() {
 	w.tried = nil
 	w.st.step(watchStop, "")
 	w.mu.Unlock()
+	w.hold.close()
 	w.readers.Wait()
 }
 
@@ -179,7 +195,7 @@ func (w *fanWatcher) start() string {
 func (w *fanWatcher) arm(want map[string]inode) string {
 	for dir := range w.tried {
 		if _, ok := want[dir]; !ok {
-			mark(w.fd, fanMarkRemove|folderMarkFlags, dir) // may be gone already
+			fanMark(w.fd, fanMarkRemove|folderMarkFlags, folderMarkMask, dir) // may be gone already
 		}
 	}
 	marked := map[string]inode{}
@@ -188,7 +204,7 @@ func (w *fanWatcher) arm(want map[string]inode) string {
 			marked[dir] = id
 			continue
 		}
-		switch err := mark(w.fd, fanMarkAdd|folderMarkFlags, dir); {
+		switch err := fanMark(w.fd, fanMarkAdd|folderMarkFlags, folderMarkMask, dir); {
 		case err == nil:
 			marked[dir] = id
 		case err == syscall.ENOENT || err == syscall.ENOTDIR:
@@ -204,15 +220,16 @@ func (w *fanWatcher) arm(want map[string]inode) string {
 	return ""
 }
 
-// mark is fanotify_mark(fd, flags, FAN_OPEN|FAN_EVENT_ON_CHILD, AT_FDCWD,
-// dir): opens of the folder's files are reported, whatever their inode.
-func mark(fd int, flags uintptr, dir string) error {
-	p, err := syscall.BytePtrFromString(dir)
+// fanMark is fanotify_mark(fd, flags, mask, AT_FDCWD, path). A folder is
+// marked with FAN_OPEN|FAN_EVENT_ON_CHILD: opens of its files are reported,
+// whatever their inode.
+func fanMark(fd int, flags, mask uintptr, path string) error {
+	p, err := syscall.BytePtrFromString(path)
 	if err != nil {
 		return err
 	}
 	dirfd := atFDCWD
-	_, _, errno := syscall.Syscall6(syscall.SYS_FANOTIFY_MARK, uintptr(fd), flags, folderMarkMask,
+	_, _, errno := syscall.Syscall6(syscall.SYS_FANOTIFY_MARK, uintptr(fd), flags, mask,
 		uintptr(dirfd), uintptr(unsafe.Pointer(p)), 0)
 	if errno != 0 {
 		return errno
@@ -280,7 +297,11 @@ func (w *fanWatcher) dispatch(evs []fanEvent) {
 		}
 		if id != "" {
 			pid := int(ev.pid)
-			w.opened(id, func() wire.Actor { return actorOf(pid) })
+			who, ok := w.hold.actor(pid, id)
+			if !ok {
+				who = func() wire.Actor { return actorOf(pid) }
+			}
+			w.opened(id, who)
 		}
 	}
 }
@@ -331,37 +352,50 @@ func parseEvents(buf []byte) ([]fanEvent, error) {
 // actorOf is who pid is: its command name and its user, by name. The user is
 // the one who signed in, when the kernel knows (loginuid, which sudo and su
 // leave alone), with the one it acts as when they differ ("j.doe as root").
-// The event is read after the open, so a
+// Read after the open (where a holder could not read it before), a
 // process that has exited gives the pid only, and a pid reused in between
 // would name the new process: the pid is the one certain field.
-func actorOf(pid int) wire.Actor {
-	a := wire.Actor{Pid: pid}
-	acts, signedIn := "", ""
+func actorOf(pid int) wire.Actor { return processOf(pid).actor() }
+
+// process is what the kernel says of one: its command name, and the uids it
+// acts as and signed in with, empty when it is gone.
+type process struct {
+	pid                  int
+	name, acts, signedIn string
+}
+
+func processOf(pid int) process {
+	p := process{pid: pid}
 	dir := "/proc/" + strconv.Itoa(pid)
 	if raw, err := os.ReadFile(dir + "/comm"); err == nil {
-		a.Process = strings.TrimSpace(string(raw))
+		p.name = strings.TrimSpace(string(raw))
 	}
 	if raw, err := os.ReadFile(dir + "/status"); err == nil {
 		for _, line := range strings.Split(string(raw), "\n") {
 			if rest, ok := strings.CutPrefix(line, "Uid:"); ok {
 				if f := strings.Fields(rest); len(f) > 1 {
-					acts = f[1] // real, effective, saved, fs: the effective uid
+					p.acts = f[1] // real, effective, saved, fs: the effective uid
 				}
 				break
 			}
 		}
 	}
 	if raw, err := os.ReadFile(dir + "/loginuid"); err == nil {
-		signedIn = strings.TrimSpace(string(raw))
+		p.signedIn = strings.TrimSpace(string(raw))
 	}
-	// Named last: a directory can take a moment to answer, and the process may
-	// be gone by then.
-	if acts == "" {
+	return p
+}
+
+// actor puts names to the numbers. A directory can take a moment to answer,
+// and the process may be gone by then.
+func (p process) actor() wire.Actor {
+	a := wire.Actor{Pid: p.pid, Process: p.name}
+	if p.acts == "" {
 		return a
 	}
-	a.User = userName(acts)
-	if signedIn != "" && signedIn != noLogin {
-		if name := userName(signedIn); name != a.User {
+	a.User = userName(p.acts)
+	if p.signedIn != "" && p.signedIn != noLogin {
+		if name := userName(p.signedIn); name != a.User {
 			a.User = name + " as " + a.User
 		}
 	}
