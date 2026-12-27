@@ -13,7 +13,7 @@ from django.db import OperationalError, close_old_connections
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 from . import channels, destconfig, ocsf, sources, states
-from .deliveries import LEASE, PENDING, RESULT_EVENT, move_delivery
+from .deliveries import LEASE, PENDING, RESULT_EVENT, SWITCHED_OFF, move_delivery
 from .models import Delivery, DestinationRevision, Finding
 from .targets import probe_once, search_once
 from .intelligence import assessment
@@ -236,8 +236,34 @@ def attach_profiles(jobs):
             obs._firsts = firsts.get(obs.finding.incident_id, {})
 
 
+def settle():
+    """What waits for a destination follows it. Switched off, it is not sent: it is put aside with that as the reason, and
+    can be sent again once the destination is on. Edited, it goes to the destination as it is now, not to the address
+    that was wrong. What another worker is sending this moment is left to it. Two queries while nothing is to be done."""
+    idle = Delivery.objects.filter(Q(state__in=("queued", "delayed")) | Q(state="leased", due__lte=timezone.now()),
+                                   target__isnull=False)
+    used = list(DestinationRevision.objects.filter(pk__in=idle.values("target_id")).defer("config"))
+    owner = ("scope", "site_id", "client_id", "name")
+    newest = {tuple(getattr(row, key) for key in owner): row for row in
+              DestinationRevision.objects.filter(name__in={row.name for row in used}).defer("config")
+              .order_by(*owner, "-pk").distinct(*owner)}
+    moved = 0
+    for revision in used:
+        latest = newest[tuple(getattr(revision, key) for key in owner)]
+        rows = idle.filter(target=revision)
+        if not latest.enabled:
+            count = move_delivery(rows, "withdraw", reason=SWITCHED_OFF)
+            if count:
+                logger.info("%d deliveries to %s were not sent: it is switched off", count, revision.name)
+            moved += count
+        elif latest.pk != revision.pk:
+            moved += rows.update(target=latest)
+    return moved
+
+
 def work():
     claimed = probe_once() + search_once()
+    step("settle", settle)
     routes = [(name, None, cfg) for name,cfg in install.section("destinations").items()]
     ready = Delivery.objects.filter(target__isnull=False,state__in=PENDING,due__lte=timezone.now())
     routes.extend((rev.name,rev.pk,rev.config) for rev in DestinationRevision.objects.filter(pk__in=ready.values("target_id")))

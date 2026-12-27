@@ -9,6 +9,15 @@ def latest_targets(sites):
     return DestinationRevision.objects.filter(scope="site",site_id__in=sites).order_by("site_id","name","-pk").distinct("site_id","name")
 
 
+OFF = "This destination is switched off. Switch it on first, then send this again."
+
+
+def newest(revision):
+    """The destination of `revision` as it is now: its latest revision."""
+    return (DestinationRevision.objects.filter(scope=revision.scope, site_id=revision.site_id, client_id=revision.client_id,
+                                               name=revision.name).order_by("-pk").first())
+
+
 def targets(site, include_disabled=False):
     result = {name: (config, None) for name,config in config.section("destinations").items()}
     for rev in latest_targets([site]):

@@ -32,7 +32,7 @@ from ..planning import compare_scenarios, test_exceptions
 from ..recovery import recovery_window
 from ..services import change, digest, enroll, operations, parse_manifest, placement, preview
 from ..states import STATES
-from ..targets import latest_targets, targets
+from ..targets import OFF, newest, latest_targets, targets
 from .common import forbid
 
 router = Router(tags=["operations"])
@@ -675,6 +675,8 @@ def replay(request, name: str, destination: str, body: ReplayIn):
         job = rows.select_for_update(of=("self",)).filter(pk=body.record, state="rejected").first()
         if job is None:
             raise Http404
+        if job.target_id and not newest(job.target).enabled:
+            raise HttpError(409, OFF)
         Replay.objects.create(delivery=job, actor=request.auth.get_username(), previous_reason=job.reason)
         move_delivery(Delivery.objects.filter(pk=job.pk), "replay")
         _record(request, "delivery.replay", s.site_id, "delivery", job.pk, destination=destination, kind=job.kind)

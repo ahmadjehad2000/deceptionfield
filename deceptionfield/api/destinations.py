@@ -23,6 +23,7 @@ from ..channels import PSA_TYPES
 from ..deliveries import STATES, move_delivery
 from ..models import Client, ClientRouting, Delivery, DestinationProbe, DestinationRevision, Replay, Site
 from ..notify import NOTICE_TYPES
+from ..targets import OFF, newest
 from .common import decode_cursor, encode_cursor, forbid
 from .schemas import DeliveryOut, DeliveryPage, DestinationIn, DestinationOut, ProbeAnswer, ProfileOut, RoutingModes
 from .. import config
@@ -266,8 +267,11 @@ def _replayable(user, delivery_id):
 
 @router.post("/deliveries/{delivery_id}/replay", response=DeliveryOut)
 def replay_delivery(request, delivery_id: int):
-    """Queue a rejected delivery again; any other state is a 409."""
+    """Queue a rejected delivery again, for its destination as it is now; any other state is a 409, and so is a
+    destination that is switched off."""
     delivery, client = _replayable(request.auth, delivery_id)
+    if delivery.state == "rejected" and delivery.target_id and not newest(delivery.target).enabled:
+        raise HttpError(409, OFF)
     actor = request.auth.get_username()
     with transaction.atomic():
         locked = Delivery.objects.select_for_update(of=("self",)).filter(pk=delivery.pk, state="rejected").first()

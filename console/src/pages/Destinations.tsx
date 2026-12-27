@@ -306,6 +306,7 @@ function Editor({ state, dispatch, scope, client, profiles, profilesState, refre
             <label className="check">
               <input type="checkbox" checked={draft.enabled} onChange={(e) => change({ enabled: e.target.checked })} /> Enabled
             </label>
+            {!draft.enabled && <p className="muted">Nothing is sent to it any more, also not what waits already. You can send that again from its deliveries once it is on.</p>}
           </>
         )}
       </fieldset>

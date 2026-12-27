@@ -16,7 +16,8 @@ pytestmark = pytest.mark.django_db
 SLACK = timedelta(seconds=5)
 TABLE = {("queued", "lease"): "leased", ("delayed", "lease"): "leased", ("leased", "lease"): "leased",
          ("leased", "write"): "written", ("leased", "acknowledge"): "acknowledged",
-         ("leased", "delay"): "delayed", ("leased", "reject"): "rejected", ("rejected", "replay"): "queued"}
+         ("leased", "delay"): "delayed", ("leased", "reject"): "rejected", ("rejected", "replay"): "queued",
+         ("queued", "withdraw"): "rejected", ("delayed", "withdraw"): "rejected", ("leased", "withdraw"): "rejected"}
 # A consistent row in each state: (attempts, acknowledged).
 SHAPE = {"queued": (0, False), "leased": (0, False), "written": (1, False), "acknowledged": (1, True),
          "delayed": (1, False), "rejected": (1, False)}
@@ -45,7 +46,7 @@ def _near(when, expected):
 
 def test_transition_table_is_exhaustive():
     assert deliveries.STATES == ("queued", "leased", "written", "acknowledged", "delayed", "rejected")
-    assert deliveries.EVENTS == ("lease", "write", "acknowledge", "delay", "reject", "replay")
+    assert deliveries.EVENTS == ("lease", "write", "acknowledge", "delay", "reject", "withdraw", "replay")
     assert set(deliveries.PENDING) == {"queued", "delayed", "leased"}
     assert deliveries.RESULT_EVENT == {"written": "write", "acknowledged": "acknowledge", "delayed": "delay",
                                        "rejected": "reject"}

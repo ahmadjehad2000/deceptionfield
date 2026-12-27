@@ -12,7 +12,7 @@ from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast, Coalesce
 
 from . import access, notify, onboarding, tripwires
-from .deliveries import PENDING
+from .deliveries import PENDING, SWITCHED_OFF
 from .models import CanaryToken, ClientRouting, CloudConnector, Delivery, DestinationProbe, DestinationRevision, Incident, Sensor, Site
 from .rules import highest, rank
 from . import config as install
@@ -261,7 +261,8 @@ def _delivery_counts(slugs, now):
             .annotate(total=Count("pk"), pending=Count("pk", filter=waiting),
                       delayed=Count("pk", filter=Q(state="delayed")),
                       # deliveries.move_delivery stamps `due` with the time of the rejection.
-                      rejected_24h=Count("pk", filter=Q(state="rejected", due__gt=now - REJECTED_WINDOW)),
+                      rejected_24h=Count("pk", filter=Q(state="rejected", due__gt=now - REJECTED_WINDOW)
+                                         & ~Q(reason=SWITCHED_OFF)),
                       oldest_pending=Min(_WAITING_SINCE, filter=waiting)))
     return {(row["owner"], row["scope"], row["destination"]): row for row in rows}
 
