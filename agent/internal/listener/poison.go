@@ -51,8 +51,9 @@ type poisonWatch struct {
 	plan    *plan
 	skipped []string // bait names the last round did not ask: they resolve in DNS or name this host
 
-	quit chan struct{}
-	done chan struct{}
+	planned chan struct{} // closed with the first plan: no round before it
+	quit    chan struct{}
+	done    chan struct{}
 
 	// Overridden by tests: where each question goes, whether a name resolves.
 	targets  func() (llmnr, mdns *net.UDPAddr, nbns []*net.UDPAddr)
@@ -61,7 +62,7 @@ type poisonWatch struct {
 }
 
 func newPoisonWatch(e *Engine, id string) hostedListener {
-	w := &poisonWatch{e: e, id: id, quit: make(chan struct{}), done: make(chan struct{}),
+	w := &poisonWatch{e: e, id: id, planned: make(chan struct{}), quit: make(chan struct{}), done: make(chan struct{}),
 		targets: defaultTargets, resolves: resolvesInDNS, listenMC: true}
 	if e.poisonTest != nil {
 		e.poisonTest(w)
@@ -73,6 +74,9 @@ func newPoisonWatch(e *Engine, id string) hostedListener {
 func (w *poisonWatch) apply(p *plan) wire.State {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.plan == nil && p != nil {
+		close(w.planned)
+	}
 	w.plan = p
 	st := wire.State{Ready: true, Actual: intPtr(p.revision)}
 	if len(w.skipped) > 0 {
@@ -88,6 +92,11 @@ func (w *poisonWatch) close() {
 
 func (w *poisonWatch) run() {
 	defer close(w.done)
+	select {
+	case <-w.quit:
+		return
+	case <-w.planned:
+	}
 	wait := jitter(w.e.timing.poisonFirst)
 	for {
 		select {

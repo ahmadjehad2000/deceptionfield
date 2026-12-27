@@ -178,3 +178,31 @@ func TestDecoyHostsAreUnsupportedWhereTheyCannotBeServed(t *testing.T) {
 		t.Fatalf("decoy hosts where they cannot be served: %+v", st)
 	}
 }
+
+// The watch is made first and given its plan after. However long that takes,
+// the first round is about the plan: it does not pass over an empty one and
+// leave the names unasked until the next.
+func TestTheFirstRoundWaitsForThePlan(t *testing.T) {
+	quiet, err := net.ListenUDP("udp4", &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer quiet.Close()
+	e, _ := start(t, &wire.Manifest{SchemaVersion: 1}, 1, watch(quiet.LocalAddr().(*net.UDPAddr)))
+	never := newPoisonWatch(e, "never")
+	w := newPoisonWatch(e, "watch")
+	time.Sleep(50 * time.Millisecond)
+	w.apply(&plan{revision: 1, listener: poisonManifest("FS-BACKUP02").Listeners[0]})
+	defer w.close()
+	quiet.SetReadDeadline(time.Now().Add(5 * time.Second))
+	if _, _, err := quiet.ReadFromUDP(make([]byte, 1500)); err != nil {
+		t.Errorf("nothing was asked in the first round: %v", err)
+	}
+	done := make(chan struct{})
+	go func() { never.close(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Error("a watch that never had a plan does not end")
+	}
+}
