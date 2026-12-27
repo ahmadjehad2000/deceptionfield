@@ -5,11 +5,12 @@
   </picture>
 </p>
 
-<h1 align="center">Catch the intruder while they are still looking around</h1>
+<h1 align="center">Give intruders something fake to steal</h1>
 
 <p align="center">
-  Plant fake servers, files and passwords that nobody has a reason to touch.<br>
-  When someone does, you get one clear incident: what they touched, where from, and what to do next.
+  Deceptionfield fills your network with fake servers, files and passwords.<br>
+  Nobody has a reason to touch them. When someone does, you get one clear incident:<br>
+  what they touched, where from, and what to do next.
 </p>
 
 <p align="center">
@@ -23,57 +24,65 @@
   <img alt="Agent for Windows, Linux and macOS" src="https://img.shields.io/badge/agent-Windows%20%7C%20Linux%20%7C%20macOS-00ADD8">
 </p>
 
-**Try it with demo data.** You need Linux with Docker and curl:
+**See it with demo data**, in about a minute on a fast connection. You need Linux with Docker and curl:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6/install.sh \
   | DF_DEMO=1 sh
 ```
 
-It takes about a minute on a fast connection and listens on your own machine only. Open the address it prints, enter the code, and look around two demo clients. [One command removes it](#will-it-get-in-the-way).
+Open the address it prints, enter the code, and look around two demo clients. It listens on your own machine only, and [one command removes it](#will-it-get-in-the-way).
 
 <p align="center">
-  <a href="#how-an-intruder-gives-themselves-away">See it work</a> ·
-  <a href="docs/tour.md">Tour in pictures</a> ·
+  <a href="#watch-it-catch-someone">Watch it work</a> ·
+  <a href="#a-trap-for-every-move">What it catches</a> ·
   <a href="#what-if-someone-breaks-into-deceptionfield">Its own security</a> ·
   <a href="#install-it-for-real">Install</a> ·
   <a href="#questions-people-ask-first">Questions</a> ·
   <a href="#documentation">Docs</a>
 </p>
 
-<a href="docs/screenshots/01-dashboard.png"><img src="docs/screenshots/01-dashboard.png" alt="The dashboard: headline figures against the week before, findings over time by severity and the ATT&amp;CK techniques reached"></a>
+<a href="docs/screenshots/00-dashboard.png"><img src="docs/screenshots/00-dashboard.png" alt="The dashboard: incidents, hits on decoys and sources against the week before, and what the decoys raised over time by severity"></a>
 
-## How an intruder gives themselves away
+## Watch it catch someone
+
+### They steal a password
 
 <img src="docs/screenshots/00-story.gif" alt="Three steps. One: on workstation fin-ws-07 someone reads a file with a user name and password that you planted. Two: from another address they use it with smbclient on a file server that is a decoy. Three: the console shows a critical incident, Planted credential used on a decoy, stolen from fin-ws-07, with what happened, how bad it is and what to do.">
 
-1. **You plant a password.** Every machine gets its own copy, and it opens nothing real.
-2. **The intruder finds it and tries it** on a file server that is a decoy as well.
-3. **You learn two things at once:** someone is inside, and `fin-ws-07` is the machine to look at first, because only its copy had that password.
+Every machine gets its own copy of the bait, with a password that opens nothing real. So when one is used, you learn two things at once: someone is inside, and `fin-ws-07` is the machine to look at first. The console had the incident within four seconds.
 
-We played the intruder. Everything else is real: the agent, Samba's own `smbclient`, the output and the incident, which the console had within four seconds of the sign-in.
+### They get into a server
 
-## Why this works when other alerts do not
+<img src="docs/screenshots/00-inside.gif" alt="Three steps. One: an intruder signed in over Telnet as root on app-01, a decoy, reads a note, looks for other servers, tries to download a program and adds a scheduled job. Two: the evidence in the console lists every command and both download addresses. Three: the console replays the whole session as the intruder saw it.">
 
-Most detection has to pick an attacker out of thousands of people doing similar things. A decoy does not. Nobody signs in as a service account that no service uses, or opens the payroll export that is not on any list.
+There is no `app-01`. The agent makes it up: a Linux with its own notes, history and files, different on every decoy, where [about 150 commands](docs/research.md#the-fake-shell-telnet) answer and nothing is ever run. While they work, you read along.
 
-- **Few alerts, each worth a look.** There is no baseline to learn and no threshold to tune.
-- **It comes early**, at the first search for passwords or the first try at another server.
-- **It explains itself.** Every incident says what happened, how bad it is and what to do, in plain words your night shift can act on.
-- **It stays yours.** No vendor cloud, no price per seat, no paid tier.
+We played the intruder both times. The agent, the answers and the incidents are real.
 
-## What you can plant
+## A trap for every move
 
-| Plant | And catch |
-|---|---|
-| **[Fake servers](docs/protocol-decoys.md)**: 30 kinds, from SMB, Remote Desktop, SSH and SQL Server to Docker, printers, medical systems and AI model servers | Someone moving through the network, with the account, machine and tool they used |
-| **[Passwords](docs/breadcrumbs.md) and [files](docs/agent.md)** on Windows, Linux and macOS machines | Which machine was searched, and usually by which account and program |
-| **[Cloud keys and accounts](docs/cloud-tripwires.md)** for AWS, Azure, Google Cloud, Entra and [Active Directory](docs/identity-tripwires.md), and [a bait secret or bucket](docs/cloud-tripwires.md#a-bait-secret-and-a-bait-bucket) in Google Cloud | A leaked key or a harvested account the first time it is used, and an account that reads what it should not |
-| **[Links, documents, QR codes and email addresses](docs/canaries.md)** | A file or a page in the wrong hands, inside your network or, with [a public address](docs/reachability.md), anywhere |
-| **[Traps in your web application](docs/web-deception.md)** | Scanners and people looking for a way in |
-| **[Bait for AI agents](docs/ai-agent-tripwires.md)** | An assistant that was told to steal, or follows planted instructions |
+| When an intruder | They meet | And you know |
+|---|---|---|
+| **searches a machine for passwords** | [Planted ones](docs/breadcrumbs.md), 10 kinds: saved sessions, `.rdp` files, SSH settings, shell history | Which machine they were on, as soon as one is used |
+| **opens or encrypts files** | [Bait files](docs/agent.md) on Windows, Linux and macOS | The file, and usually the account and the program |
+| **scans the network** | [Addresses that no device has](docs/decoy-hosts.md), and servers that are not real | Where the scan comes from |
+| **signs in to the next server** | [30 kinds of fake server](docs/protocol-decoys.md): SMB, Remote Desktop, SSH, SQL Server, Docker, printers, medical systems and more | The account, the machine and the tool they used |
+| **listens for names to steal sign-ins** | [Questions for names that do not exist](docs/name-poisoning.md) | Which address runs Responder or a tool like it |
+| **tries a cloud key or an account** | [Honey keys and accounts](docs/cloud-tripwires.md) in AWS, Azure, Google Cloud, Entra and [Active Directory](docs/identity-tripwires.md) | The first use, from the provider's own log |
+| **takes a document home** | [Links, Word, Excel and PDF files, QR codes](docs/canaries.md) that report back to [a public address](docs/reachability.md) | When it was opened, and from where |
+| **probes your web application** | [Decoy pages, a cookie and a form field](docs/web-deception.md) that people never see | Who is looking for a way in |
+| **turns an AI assistant against you** | [Bait only an agent would use](docs/ai-agent-tripwires.md) | Which tool it called, and with what |
 
-One agent can [look like a whole rack of servers](docs/fingerprinting.md#several-servers-on-one-agent), each with its own system, names and versions. It also spots [Responder and other name poisoners](docs/name-poisoning.md). [Everything it does](docs/features.md) has the full list.
+One agent can [look like a whole rack of servers](docs/fingerprinting.md#several-servers-on-one-agent), each with its own system, names and versions. [Everything it does](docs/features.md) has the full list.
+
+## Why this alert is worth getting up for
+
+Most detection has to pick an attacker out of thousands of people doing similar things. A decoy does not. Nobody signs in as a service account that no service uses, or opens a payroll export that is on no list.
+
+- **Few alerts.** There is no baseline to learn and no threshold to tune.
+- **Early ones.** They come at the first search for passwords or the first try at another server.
+- **Alerts that explain themselves:** what happened, how bad it is and what to do, in plain words your night shift can act on.
 
 <table>
   <tr>
@@ -103,6 +112,15 @@ Ask that of anything you install on every machine. A decoy is built to be attack
 
 New versions go to a few machines first and stop if one of them puts it back. You switch on the last two rows yourself, and a Linux agent installed before 0.2.5-hotfix needs [one command](docs/agent.md#the-decoys-own-process) for the first row. What an attacker could still do is written down too, with a plan for that day: [If the manager is taken over](docs/compromise.md) and the [threat model](docs/threat-model.md).
 
+## New in 0.2.6
+
+- **The Linux behind Telnet answers like one**, and decoys name real builds of Kubernetes, MongoDB and Elasticsearch.
+- **Every password an intruder tries is recorded**, not only one for each connection, and a planted one always alerts as critical.
+- **Change the decoy plan and press Apply to agents.** It shows what changes on each machine before anything does.
+- **Close many incidents at once**, with one reason and one note.
+
+[Everything that is new](CHANGELOG.md#026). Already running it? [Upgrade](docs/backups.md#upgrade), and read [what this version asks of you](CHANGELOG.md#upgrading-from-025-hotfix) first.
+
 ## Who it is for
 
 | | You get |
@@ -123,9 +141,9 @@ curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.
 2. **Add a client** (or your own organization) and copy one command to a machine. The same screen shows its agent connect.
 3. **Touch a decoy yourself** and watch the incident arrive.
 
-Rather read a script before you run it? [Download, verify, then run](docs/install.md#read-the-installer-first). [Install](docs/install.md) has every option: a public address with HTTPS, a Cloudflare tunnel, an SSH honeypot, and a mode that keeps no passwords.
+It needs 2 CPUs, 4 GB of memory and 20 GB of disk for a small site, or 4 CPUs and 8 to 16 GB for an MSSP with tens of clients ([measured](docs/scale.md)).
 
-**Already running it?** [Upgrade](docs/backups.md#upgrade). Read [what this version asks of you](CHANGELOG.md#upgrading-from-025-hotfix) first.
+Rather read a script before you run it? [Download, verify, then run](docs/install.md#read-the-installer-first). [Install](docs/install.md) has every option: a public address with HTTPS, a Cloudflare tunnel, an SSH honeypot, and a mode that keeps no passwords.
 
 ## Questions people ask first
 
@@ -139,63 +157,61 @@ cd ~/deceptionfield && docker compose down -v && cd ~ && sudo rm -rf ~/deception
 
 [Remove](docs/install.md#remove) has the details, and [the agent's page](docs/agent.md#the-linux-service) how to take it off a machine.
 
-### What does it need?
-
-2 CPUs, 4 GB of memory and 20 GB of disk for a small site; 4 CPUs and 8 to 16 GB for an MSSP with tens of clients ([measured](docs/scale.md)).
-
-### Will it cry wolf?
-
-Rarely, but not never. A curious colleague can open a bait file, and your own vulnerability scanner will find the decoys. Mark a source as expected for a day, a week or for good.
-
 ### It is quiet. Is it working?
 
 Press **Check reach**: your agents try each other's decoys and tell you which machine can touch which, and what stands in between. It raises no alert.
 
 <a href="docs/screenshots/17-check-reach.png"><img src="docs/screenshots/17-check-reach.png" alt="Check reach: ws-1 reaches 31 of 31 decoys, media-1 only 3 of 31, because a firewall drops the rest"></a>
 
-### How is it different from OpenCanary or T-Pot?
+<details>
+<summary><strong>Will it cry wolf?</strong></summary>
+
+Rarely, but not never. A curious colleague can open a bait file, and your own vulnerability scanner will find the decoys. Mark a source as expected for a day, a week or for good. If it ever uses a planted password, you still hear about it.
+
+</details>
+
+<details>
+<summary><strong>Can an intruder tell that it is a decoy?</strong></summary>
+
+A patient expert who studies one may. We make it hard: every decoy has its own names, versions, keys and contents, and CI looks for known honeypot giveaways on each change. By the time they are sure, they have touched it, and you know. [How it is done](docs/fingerprinting.md).
+
+</details>
+
+<details>
+<summary><strong>How is it different from OpenCanary or T-Pot?</strong></summary>
 
 They do other jobs well. [OpenCanary](https://opencanary.readthedocs.io/) is a honeypot you run on a host and that sends alerts: if one or two are all you need, it is the simpler choice. [T-Pot](https://github.security.telekom.com/2024/04/honeypot-tpot-24.04-released.html) gathers many honeypots to study attacks from the internet. Deceptionfield is for running deception inside networks you defend: bait that leads to decoys, an agent for your machines, incidents your team can work, and many clients in one place.
 
-### Does my data leave?
+</details>
+
+<details>
+<summary><strong>Does my data leave?</strong></summary>
 
 Only where you send it. Once a day a worker asks GitHub whether a newer version is out; it says nothing about you, and you can [turn it off](docs/backups.md#updates). AI features are off by default.
 
-### How mature is it?
+</details>
 
-Every release is signed, and CI attacks the decoys' parsers with random input and looks for known honeypot giveaways.
+<details>
+<summary><strong>Is it really free?</strong></summary>
 
-### Is it really free?
+Yes. Every feature is in the open edition under the [AGPL-3.0](LICENSE), with no price per seat and no paid tier, and you may use it to serve paying clients. [What the licence means for an MSSP](docs/agpl-for-mssps.md).
 
-Yes. Every feature is in the open edition under the [AGPL-3.0](LICENSE), and you may use it to serve paying clients. [What the licence means for an MSSP](docs/agpl-for-mssps.md).
+</details>
 
 ## How it fits together
 
 ```mermaid
 flowchart LR
-  subgraph Client environments
-    A[Go agent<br>decoy files, protocol decoys,<br>decoy hosts, breadcrumbs]
-    S[Docker sensor<br>protocol and SSH decoys]
-    T[Canary tokens<br>links, DNS, files, honey credentials,<br>AI-agent lures]
-    WT[Web app middleware]
-  end
-  subgraph Your host
-    P[Caddy or a Cloudflare tunnel] --> E[Public service<br>takes events and hits,<br>has no console]
-    E --- DB[(PostgreSQL)]
-    M[Manager<br>API, console, rules] --- DB
-    W[Workers<br>deliveries, reports, enrichment,<br>payloads, cloud logs, AI] --- DB
-    B[Backup service] --- DB
-  end
-  A -- events --> P
-  S -- events --> P
-  T -- hits --> P
-  WT -- signed reports --> P
-  W --> N[Slack, Teams, email, PagerDuty,<br>Opsgenie, SIEM, Sentinel, PSA]
-  M --> U[Console, client portal,<br>REST API, MCP]
-  F[Firewalls, MISP, Suricata,<br>Prometheus] -- pull --> M
+  A["Agents and sensors<br>fake servers, bait files,<br>planted passwords"] -- hits --> P["Public service<br>takes hits,<br>has no console"]
+  T["Links, documents,<br>web traps"] -- hits --> P
+  P --> D[("PostgreSQL")]
+  M["Manager<br>console, API, rules"] --- D
+  W["Workers<br>notices, reports,<br>cloud logs"] --- D
+  W --> N["Slack, Teams, email,<br>SIEM, tickets"]
+  M --> U["Your team<br>and your clients"]
 ```
 
-This is an install with a public address. Without one, agents and links reach the manager directly inside your network. The manager and the database have no route to the internet: only the workers send outbound, to destinations you approve. See [Architecture](docs/architecture.md).
+This is an install with a public address. Without one, agents and links reach the manager directly inside your network. The manager and the database have no route to the internet: only the workers send outbound, to destinations you approve. [Architecture](docs/architecture.md) has the full picture.
 
 ## Documentation
 
