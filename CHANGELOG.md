@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.6-hotfix
+
+Two gaps in 0.2.6, and small faults found while working with it. The database does not change.
+
+- **Whoever opens a bait file on Linux has a name, however short their program runs.** A quick `cat` had often ended before the agent could look, and left a number and an incident of its own: 123 of 240 in our test, now none. The kernel asks the agent first now, for the bait files only ([docs](docs/agent.md#endpoint-mode-decoy-files)).
+- **A destination that is switched off gets nothing more**, also not what waited already: that was tried again and again. It is put aside, and can be sent again once the destination is on ([docs](docs/notifications.md)).
+- **A corrected destination gets what waited for the wrong one.** Until now waiting messages, and those sent again by hand, went on to the old address.
+- **The kernels of the Linux decoys carry the build their makers gave them.** All 15 had an invented one, which changed when the agent started again.
+- **The Linux behind Telnet**: errors stay out of pipes and `$(...)`, `name=$(some words)` works, `ps` shows the session as new, `ls` of two folders looks right. A download address that begins like an earlier one is no longer left out.
+- **Console**: the commands of a session stand one on a line; a sign-in that a research decoy let in no longer reads as refused; a program that ended before it could be named says so.
+
+### Upgrading from 0.2.6
+
+1. The console announces this release. Back up: `docker compose run --rm backup now`.
+2. Set `DF_VERSION=0.2.6-hotfix`, `docker compose pull`, `docker compose up -d`. No migration and no new deploy file.
+3. **What waits for a destination that is switched off is put aside** in the first seconds after the start. To have it sent instead, switch the destination on before you upgrade.
+4. **What waits for a destination you have edited** goes to its new address then.
+5. Agents update themselves, a few first and the others a day later. Bait files are held from then on; nothing is to be set.
+
+**Rolling back**: set `DF_VERSION=0.2.6` and run `docker compose up -d`. Agents can stay.
+
+From 0.2.5-hotfix, follow [its steps](#upgrading-from-025-hotfix) with this version.
+
 ## 0.2.6
 
 A check of the whole product: more than 50 faults mended, 14 of them serious. The most serious first: attacks that left no trace or raised no alert, two ways for somebody with an account to get more rights than they have, and answers that gave a decoy away.

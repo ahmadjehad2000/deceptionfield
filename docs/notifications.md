@@ -126,7 +126,7 @@ For an incident event, the candidates are the enabled destinations at organizati
 1. **The client's routing mode for the destination's type** (the client page, or `PUT /api/v1/clients/{slug}/routing`): `inherit` (the default) keeps organization and client destinations, `override` keeps only the client's own, `off` keeps none.
 2. **The destination's filter**: severity at least `min_severity`, the event among `events`, and at organization scope `clients` empty or naming the client.
 
-One notice is queued per remaining destination. A destination disabled or added later changes only future events.
+One notice is queued per remaining destination. A destination added later gets only what happens from then on. What waits follows its destination: **switched off**, it is not sent, within seconds, and stands among its deliveries as `rejected` with that reason, to be sent again by hand once it is on; **edited**, it goes to the destination as it is now, so a corrected address also gets what the wrong one could not take.
 
 ## Delivery, order and retries
 

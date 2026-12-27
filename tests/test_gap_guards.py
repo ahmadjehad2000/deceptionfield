@@ -950,3 +950,26 @@ def test_connectors_are_added_in_settings():
     assert "[cloud." not in _console("pages", "client", "Tripwires.tsx") and "/settings?tab=cloud" in _console("pages", "client", "Tripwires.tsx")
     assert "view.hidden" in _console("pages", "settings", "Settings.tsx")
     assert 'hidden_names("cloud")' in (_root() / "deceptionfield" / "upkeep.py").read_text("utf-8")
+
+
+# --- 0.2.6-hotfix ----------------------------------------------------------------------------------------------------
+
+def test_mssp_039_only_bait_is_held_and_every_opening_is_answered():
+    """The opening waits for its name. Nothing but bait may wait, and every question of the kernel gets a yes."""
+    hold = _agent("filedecoy/hold_linux.go")
+    assert "fanEventOnChild" not in hold and "filepath.Dir" not in hold  # A folder's other files are other people's.
+    answer = hold.split("func (h *holder) answer(")[1].split("\n}\n")[0]
+    assert "return" not in answer.split("f.Write(reply[:])")[0] and "userName" not in answer and "fanAllow" in answer
+    assert "w.hold.add(tmpPath)" in _agent("filedecoy/watch_linux.go")
+
+
+def test_mssp_040_what_waits_follows_its_destination():
+    from inspect import getsource
+
+    from deceptionfield import export
+    assert 'step("settle", settle)' in getsource(export.work) and "SWITCHED_OFF" in getsource(export.settle)
+
+
+def test_no_kernel_build_is_made_up():
+    persona = _go("persona.go")
+    assert "KernelBuild = fmt.Sprintf" not in persona and persona.count(" SMP ") == 15

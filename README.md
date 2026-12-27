@@ -27,7 +27,7 @@
 **See it with demo data**, in about a minute on a fast connection. You need Linux with Docker and curl:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6/install.sh \
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6-hotfix/install.sh \
   | DF_DEMO=1 sh
 ```
 
@@ -119,7 +119,7 @@ New versions go to a few machines first and stop if one of them puts it back. Yo
 - **Change the decoy plan and press Apply to agents.** It shows what changes on each machine before anything does.
 - **Close many incidents at once**, with one reason and one note.
 
-[Everything that is new](CHANGELOG.md#026). Already running it? [Upgrade](docs/backups.md#upgrade), and read [what this version asks of you](CHANGELOG.md#upgrading-from-025-hotfix) first.
+The hotfix names whoever opens a bait file on Linux, however short their program runs. [Everything that is new](CHANGELOG.md#026-hotfix). Already running it? [Upgrade](docs/backups.md#upgrade), and read [what this version asks of you](CHANGELOG.md#upgrading-from-026) first.
 
 ## Who it is for
 
@@ -134,7 +134,7 @@ New versions go to a few machines first and stop if one of them puts it back. Yo
 The same command without the demo. If you tried the demo, [remove it](#will-it-get-in-the-way) first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6-hotfix/install.sh | sh
 ```
 
 1. **Open the address it prints** and enter the setup code. The wizard makes your account and connects a Slack or Teams channel.
@@ -255,4 +255,4 @@ New here: [Install](docs/install.md), [Protocol decoys](docs/protocol-decoys.md)
 - **Want to help?** [CONTRIBUTING.md](CONTRIBUTING.md) has the setup and the tests.
 - **Find it useful?** A star helps other defenders find it.
 
-[What is new](CHANGELOG.md#026) · [Threat model](docs/threat-model.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0](LICENSE)
+[What is new](CHANGELOG.md#026-hotfix) · [Threat model](docs/threat-model.md) · [Support](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [AGPL-3.0](LICENSE)

@@ -138,7 +138,7 @@ Site destinations, which carry observation records, are under [Operations](#oper
 - **Trip tests** (from a deployment): an operator picks a restricted placement and a destination and gets a path to fetch from the client network within ten minutes; the trace page follows it from listener to observation, finding and delivery, and for Elasticsearch can search for the event.
 - **Runtime settings** (from a deployment): sync interval, batch limits, recovery slots and the preferred collector, with the values in effect beside them. Operators request a change, restore a revision, or roll the applied revision out to the reporting sensors of the same group after a preview.
 - **Findings**, **Observations** and **Placements**: every finding (filters by site, audience, rule and state), observation (with what the source sent and, for a token, its block) and placement your sensors have had. A finding's **STIX handoff** shows the exact STIX 2.1 bundle for the site's TAXII collection; an analyst or operator approves it.
-- **Site destinations**: where each site's observation records go. An operator enables one from a profile the administrator opened to the site, tests it or disables it.
+- **Site destinations**: where each site's observation records go. An operator enables one from a profile the administrator opened to the site, tests it or disables it. What still waits for a disabled one is not sent.
 
 Every change answers 403 when your role is too weak and is recorded with who made it. See [Operations](api.md#operations) for the API.
 
