@@ -2,3 +2,4 @@
 # key, on a line of its own (scripts/release-key.sh new). Their private halves stay offline: never on GitHub, never on a
 # manager. While this file lists no key, an agent has only the checksum its manager sends.
 /+btLWwfMiXEOQOTKG9/oM3lQpmawXXElOjQ3sUDENU=
+H2w52vi0lLr0Y3oFY3hCcfs+UtNP50RrvYSIUcDIGe4=
