@@ -299,6 +299,7 @@ def registration_options(request, user):
     """The options for navigator.credentials.create(), as a JSON-ready dict."""
     from webauthn import generate_registration_options
     from webauthn.helpers import options_to_json_dict
+    from webauthn.helpers.cose import COSEAlgorithmIdentifier as Key
     from webauthn.helpers.structs import (AuthenticatorSelectionCriteria, ResidentKeyRequirement,
                                           UserVerificationRequirement)
     rp_id, _ = relying_party(request)
@@ -306,6 +307,9 @@ def registration_options(request, user):
         rp_id=rp_id, rp_name=issuer(), user_name=user.get_username(),
         user_id=hashlib.sha256(f"deceptionfield-user:{user.pk}".encode()).digest(),
         exclude_credentials=_descriptors(user),
+        # Not the library's own list, which grows: a passkey of a kind that the release before does not know would lock
+        # its owner out of a manager that was put back to it.
+        supported_pub_key_algs=[Key.EDDSA, Key.ECDSA_SHA_256, Key.RSASSA_PKCS1_v1_5_SHA_256],
         authenticator_selection=AuthenticatorSelectionCriteria(
             resident_key=ResidentKeyRequirement.DISCOURAGED, user_verification=UserVerificationRequirement.PREFERRED))
     _challenge(request, "register", options.challenge)

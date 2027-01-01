@@ -1055,6 +1055,15 @@ def test_mssp_049_the_second_release_key_counts():
     assert "any one of them is enough" in guide and "release-key.sh new" in guide
 
 
+def test_a_new_passkey_can_be_read_by_the_release_before(rf, django_user_model, db):
+    """webauthn 3 offers ES384 first, which the webauthn 2 of 0.2.6-hf does not take."""
+    from deceptionfield import mfa
+    request = rf.get("/", HTTP_HOST="localhost")
+    request.session = {}
+    options = mfa.registration_options(request, django_user_model.objects.create_user("p"))
+    assert [row["alg"] for row in options["pubKeyCredParams"]] == [-8, -7, -257]
+
+
 def test_what_a_decoy_process_says_is_bounded():
     """Found while closing gap 45: one event of 17 MB, and the agent never started again."""
     assert "c.link.most, c.link.mostOf = noteMax, callMax" in _agent("apart/remote.go") and "len(body) > hitMax" in _agent("apart/remote.go")
