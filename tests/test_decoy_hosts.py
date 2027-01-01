@@ -3,7 +3,6 @@ a socket. A decoy-host listener lists private addresses the agent claims on its 
 bait names it asks the LAN for. What reaches a decoy address, or answers a bait name, raises a finding."""
 import asyncio
 import uuid
-from datetime import datetime, timezone
 
 import pytest
 from django.test import Client as HttpClient
@@ -13,6 +12,7 @@ from deceptionfield import sensor as sensor_module
 from deceptionfield.contracts import Event, Listener, Manifest
 from deceptionfield.models import Finding, Observation
 from deceptionfield.policy import detail_rule
+from when import RECENT
 
 
 @pytest.fixture(autouse=True)
@@ -24,7 +24,7 @@ def fixed_dates_stay_in_the_clock_window(monkeypatch):
     monkeypatch.setattr(wire, "CLOCK_BEHIND", _td(days=365 * 100))
 
 
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = RECENT
 HOSTS = {"id": "hosts", "protocol": "decoy-host", "addresses": ["10.20.4.200", "10.20.4.201"]}
 WATCH = {"id": "watch", "protocol": "poison-watch", "names": ["FS-BACKUP02", "wpad-old"]}
 

@@ -1,14 +1,14 @@
 """Builders shared by the API tests."""
 import uuid
-from datetime import datetime, timezone
 
 from django.db import transaction
 
 from deceptionfield import services, tenancy
 from deceptionfield.models import Finding, Observation, Revision, Sensor
+from when import RECENT
 
 SYSTEM = tenancy.SystemActor("test")
-BASE = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+BASE = RECENT
 
 
 def make_sensor(site, name, seen=None):

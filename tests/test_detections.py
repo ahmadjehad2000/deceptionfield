@@ -2,7 +2,7 @@
 worker that runs them after ingest, thresholds, scope, the regular expression budget, backtests and files."""
 import uuid
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
@@ -11,6 +11,7 @@ from django.utils import timezone as djtz
 
 from deceptionfield import capture, detections, rules, services
 from deceptionfield.models import (AuditEvent, Delivery, Detection, Finding, Incident, Observation, SourceProfile)
+from when import RECENT
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +23,7 @@ def fixed_dates_stay_in_the_clock_window(monkeypatch):
     monkeypatch.setattr(wire, "CLOCK_BEHIND", _td(days=365 * 100))
 
 
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = RECENT
 PEER = "203.0.113.9"
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples" / "detections"
 MANIFEST = {

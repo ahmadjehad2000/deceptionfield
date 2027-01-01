@@ -263,6 +263,7 @@ def test_refused_upgrade_still_answers_the_sync(admin, monkeypatch):
 def test_nothing_to_add_takes_no_lock(admin, monkeypatch):
     onboarding.save_plan(admin, "a", [NETWORK])
     body = enrol(admin, AGENT)
+    sync(body["credential"], {**SYNC, "agent": FILE_AGENT})  # The first takes note of where it comes from (runs.py).
 
     def locked(*args, **kwargs):
         raise AssertionError("locked the sensor row")

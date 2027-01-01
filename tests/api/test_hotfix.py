@@ -172,7 +172,9 @@ def test_fetch_needs_no_configuration_and_says_when_nothing_came(monkeypatch, tm
 # --- #38: an address of its own ------------------------------------------------------------------------------------------
 
 @pytest.fixture
-def addressed(tenants, settings):
+def addressed(tenants, settings, monkeypatch):
+    from deceptionfield import canaryhttp
+    monkeypatch.setattr(canaryhttp.recorder, "threaded", False)  # Its thread would keep a connection, and the database.
     settings.ALLOWED_HOSTS = config.AllowedHosts(["testserver"])  # Django's test runner freezes the list otherwise.
     config.save("boss", "public_url", "https://df.example.com")
     config.forget_link_hosts()

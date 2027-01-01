@@ -2,7 +2,7 @@
 import threading
 import time
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 from django.db import IntegrityError, connection, transaction
@@ -14,11 +14,12 @@ from deceptionfield.contracts import Event
 from deceptionfield.models import AuditEvent, Finding, Incident, IncidentMove, Observation, Review
 
 from agreement import assert_agrees
+from when import RECENT
 
 pytestmark = pytest.mark.django_db
 SYSTEM = tenancy.SystemActor("test")
 PEER = "203.0.113.9"
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = RECENT
 
 
 def manifest(site, sensor):

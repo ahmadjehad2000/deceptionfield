@@ -118,7 +118,7 @@ def test_a_network_decoy_and_a_decoy_file_name_the_decoy_and_who_touched_it(tena
     assert (network["sensor"], network["site"], network["action"], network["outcome"]) == ("net", "a1", "GET", "served")
     assert (network["source"], network["source_topology"]) == ("10.0.0.7", "direct")
     assert network["attack"] == ["T1083", "T1213"] and network["attribution"].startswith("Actor unknown")
-    assert network["observed"] == "2026-12-01T12:00:00Z"
+    assert network["observed"] == BASE.isoformat().replace("+00:00", "Z")
     endpoint = evidence_of(boss, agent_finding("a1", "host", "restricted-file-opened", listener="files",
                                                peer="10.0.0.8", placement="passwords", action="read",
                                                outcome="opened", actor={"user": "CORP\\kim", "process": "x" * 600,

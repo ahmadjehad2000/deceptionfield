@@ -1,7 +1,7 @@
 """OCSF 1.3.0 Detection Finding: one projection (ocsf.finding) in every exported record and every notice body."""
 import json
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 import pytest
 from django.conf import settings
@@ -12,8 +12,9 @@ from deceptionfield import export, incidents, notify, ocsf, services
 from deceptionfield.contracts import Event
 from deceptionfield.models import Delivery, DestinationRevision, Finding, Incident, Observation, Site
 from deceptionfield.rules import RULES
+from when import RECENT
 
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = RECENT
 PEER = "203.0.113.9"
 ACTIVITIES = {"create": 1, "update": 2, "close": 3}
 
@@ -187,7 +188,7 @@ def test_record_carries_ocsf_or_null(hq, tmp_path):
 @pytest.mark.django_db
 def test_record_keeps_its_keys(world_record):
     record = export.record(world_record)
-    assert set(record) == RECORD_KEYS | {"ocsf", "finding"}
+    assert set(record) == RECORD_KEYS | {"ocsf", "finding", "late"}  # `late` only on one that came late.
     assert record["id"] == f"{world_record.evidence.sensor_id}-{world_record.evidence.event_id}"
 
 

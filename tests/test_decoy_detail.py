@@ -5,7 +5,6 @@ import base64
 import json
 import socket
 import uuid
-from datetime import datetime, timezone
 
 import pytest
 from django.test import Client as HttpClient
@@ -14,8 +13,10 @@ from deceptionfield import capture, evidence, export, notify, sensor as sensor_m
 from deceptionfield.cloud import aws, azure
 from deceptionfield.contracts import Event
 from deceptionfield.models import Delivery, DestinationRevision, Finding, Observation
+from datetime import timedelta
+from when import RECENT
 
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = RECENT
 PEER = "203.0.113.9"
 PASSWORD, FORM_PASSWORD = "Winter2026!-real", "s3cret-in-a-form"
 MANIFEST = {
@@ -277,8 +278,8 @@ def test_a_body_that_starts_with_a_password_field_keeps_its_field_name():
 
 
 def test_a_declared_scanner_raises_neither_rule_and_another_address_still_does(site_with_sensor):
-    window = {"owner": "IT", "reason": "scheduled scanner", "start": "2026-12-01T00:00:00Z",
-              "expires": "2026-12-02T00:00:00Z"}
+    window = {"owner": "IT", "reason": "scheduled scanner", "start": (T0 - timedelta(hours=12)).isoformat(),
+              "expires": (T0 + timedelta(hours=12)).isoformat()}
     manifest = {**MANIFEST, "exceptions": [{"placement": "payroll", "peer": PEER, **window}]}
     sensor = services.change("build", "apply", "tester", manifest=services.validate_manifest(manifest))
     rows = [event(sensor, "POST", "refused", detail=capture.http(LOGIN, FORM, False)),

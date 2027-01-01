@@ -1,6 +1,5 @@
 """File events from an endpoint agent: validation, observations and the two file finding rules."""
 import uuid
-from datetime import datetime, timezone
 
 import pytest
 from pydantic import ValidationError
@@ -9,6 +8,7 @@ from deceptionfield import services
 from deceptionfield.contracts import Event
 from deceptionfield.models import Finding, Observation
 from deceptionfield.policy import finding_rule
+from when import RECENT
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +46,7 @@ def sensor(site_with_sensor):
 def event(sensor, placement, action, outcome, listener="endpoint", **extra):
     return Event.model_validate({
         "version": 1, "id": str(uuid.uuid4()), "revision": sensor.desired_id,
-        "observed": datetime(2026, 12, 18, 12, tzinfo=timezone.utc).isoformat(), "listener": listener,
+        "observed": RECENT.isoformat(), "listener": listener,
         "peer": "127.0.0.1", "placement": placement, "action": action, "outcome": outcome, **extra})
 
 

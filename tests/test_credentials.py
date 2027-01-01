@@ -6,7 +6,6 @@ import hmac
 import json
 import os
 import uuid
-from datetime import datetime, timezone
 
 import pytest
 from django.test import Client as HttpClient
@@ -15,8 +14,9 @@ from django.test import override_settings
 from deceptionfield import capture, credentials, services, wire
 from deceptionfield.contracts import Detail, Manifest
 from deceptionfield.models import CanaryToken, Finding, Observation, Sensor
+from when import RECENT
 
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = RECENT
 KEY = b"k" * 32
 CIPHER = credentials.fernet("test-secret")
 HONEY = "Spring-Lure-2026!"

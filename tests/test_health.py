@@ -14,7 +14,7 @@ UP = {"ready": True, "actual": 3, "port": 8080}
 
 
 def sensor(name="s", seen=NOW, retired=False, **report):
-    return SimpleNamespace(name=name, seen=seen, retired=retired, report=report)
+    return SimpleNamespace(name=name, seen=seen, retired=retired, report=report, left=None, silent_after=None, runs={})
 
 
 @pytest.mark.parametrize("seen, retired, expected", [

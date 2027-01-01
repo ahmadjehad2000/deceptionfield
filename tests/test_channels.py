@@ -13,9 +13,10 @@ from deceptionfield.contracts import Event
 from deceptionfield.models import AuditEvent, Delivery, DestinationProbe, DestinationRevision, Incident, Site
 
 from fakes import FakeHttp, SmtpSink, SyslogSink, tls_pair
+from when import RECENT
 
 pytestmark = pytest.mark.django_db
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = RECENT
 PEER = "203.0.113.9"
 LOCAL = {"allow_private": True, "allow_http": True}  # The fakes listen on http://127.0.0.1.
 

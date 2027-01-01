@@ -1,6 +1,6 @@
 """Incident notices: enqueued as deliveries in the incident's own transaction, one per (destination, event, sequence)."""
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 import pytest
 from django.db import IntegrityError, connection, transaction
@@ -12,10 +12,11 @@ from deceptionfield.bootstrap import ensure_default_client
 from deceptionfield.contracts import Event
 from deceptionfield.models import (ClientRouting, Delivery, DestinationRevision, FleetSample, Incident, Membership,
                                    Observation, Site)
+from when import RECENT
 
 pytestmark = pytest.mark.django_db
 PEER = "203.0.113.9"
-T0 = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+T0 = RECENT
 
 
 def manifest(site, sensor):

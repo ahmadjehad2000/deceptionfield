@@ -4,7 +4,6 @@ kept from coming back."""
 import json
 import ssl
 import uuid
-from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
 import httpx
@@ -15,6 +14,7 @@ from deceptionfield.channels import chat, email, paging, siem
 from deceptionfield.models import Delivery, DestinationProbe, DestinationRevision, Revision
 
 from fakes import FakeHttp, SyslogSink, tls_pair
+from when import RECENT
 
 LOCAL = {"allow_private": True, "allow_http": True}
 LONG = "Restricted reference retrieved <&> " * 200  # 7,000 characters of title, with Slack's three specials.
@@ -216,7 +216,7 @@ def record_job(site_with_sensor):
         config = destconfig.merge({**target, "url": url}, {})
         stored = DestinationRevision.objects.create(name="es", scope="site", site=site, profile="p", enabled=True,
                                                     actor="t", config=config, options={})
-        observed = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
+        observed = RECENT
         evidence = Observation.objects.create(
             sensor=sensor, event_id=uuid.uuid4(), revision=revision, observed=observed, listener="web",
             peer="203.0.113.9", peer_topology="direct", placement="page", action="GET", outcome="served",

@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from deceptionfield import deploykit, services, tenancy
 from deceptionfield.models import AuditEvent, Client, Revision, Sensor, Site
-from factories import SYSTEM, make_finding
+from factories import BASE, SYSTEM, make_finding
 
 pytestmark = pytest.mark.django_db
 
@@ -50,10 +50,10 @@ def test_deploy_creates_prefixed_site_sensor_and_revision(tenants, monkeypatch, 
     assert {item["owner"] for item in manifest["placements"]} == {"A"}
     assert body["try_path"] == manifest["placements"][0]["path"]
     assert body["command"] == (
-        'docker run --rm --user 0 --entrypoint sh -v "$PWD/sensor:/s" ghcr.io/ahmadjehad2000/deceptionfield:0.2.6-hf '
+        'docker run --rm --user 0 --entrypoint sh -v "$PWD/sensor:/s" ghcr.io/ahmadjehad2000/deceptionfield:0.2.7 '
         "-c 'chown -R 10001:10001 /s && chmod 700 /s && chmod 600 /s/sensor.key' && "
         "docker run -d --name df-a-hq-net --restart unless-stopped "
-        '-p 18721:18721 -v "$PWD/sensor:/sensor" ghcr.io/ahmadjehad2000/deceptionfield:0.2.6-hf '
+        '-p 18721:18721 -v "$PWD/sensor:/sensor" ghcr.io/ahmadjehad2000/deceptionfield:0.2.7 '
         "--config /sensor/sensor.toml sensor")
     event = AuditEvent.objects.get(action="sensor.enroll", client_id="a", target_id="a-hq-net")
     assert event.actor == "admin_a"
@@ -173,7 +173,7 @@ def test_trip_test_waiting_then_passed(tenants):
     make_finding(tenants.sensors["a1"], rule="z")
     body = trip(viewer, since).json()
     assert (body["status"], body["sensor"], body["finding_id"]) == ("passed", "sa2", finding.pk)
-    assert body["observed"].startswith("2026-12-01T12:00:00")
+    assert body["observed"].startswith(BASE.isoformat()[:19])
 
 
 def test_trip_test_ignores_other_client(tenants):

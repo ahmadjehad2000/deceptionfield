@@ -7,7 +7,7 @@ import os
 import shutil
 import struct
 import subprocess
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from django.test import Client as HttpClient
@@ -15,10 +15,11 @@ from django.utils import timezone
 
 from deceptionfield import capturekit, packets, services
 from deceptionfield.models import AuditEvent, PacketCapture, Sensor
+from when import RECENT
 
 pytestmark = pytest.mark.django_db
 API = "/api/v1"
-T0 = datetime(2026, 12, 1, 12, tzinfo=UTC)
+T0 = RECENT
 PEER, DECOY = "10.0.0.1", "10.9.9.9"
 
 
