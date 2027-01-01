@@ -37,6 +37,7 @@ import (
 	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
 	"github.com/deceptionfield/deceptionfield/agent/internal/hitlog"
+	"github.com/deceptionfield/deceptionfield/agent/internal/limits"
 	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
@@ -224,6 +225,9 @@ func guard(args []string) error {
 // and the Windows service share it.
 func runAgent(ctx context.Context, dir string) error {
 	cfg, err := state.Load(dir)
+	if errors.Is(err, limits.ErrUnreadable) {
+		return fmt.Errorf("run: %w", err)
+	}
 	if err != nil {
 		return fmt.Errorf("run: not enrolled in %s: %w", dir, err)
 	}
