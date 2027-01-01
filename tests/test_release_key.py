@@ -45,6 +45,20 @@ def test_only_a_list_signed_with_the_built_in_key_for_this_version_passes(repo):
     assert run(repo, "check", "0.2.6")[0] == 1
 
 
+def test_either_of_two_keys_signs_and_one_taken_off_the_list_does_not(repo):
+    """0.2.7, gap 49: a second key for the day the first is lost, and what to do when one is stolen."""
+    public = subprocess.run(["openssl", "pkey", "-in", repo.parent / "other.pem", "-pubout", "-outform", "DER"],
+                            check=True, capture_output=True).stdout[-32:]
+    listed = repo / "agent/internal/update/release.keys"
+    first = listed.read_text()
+    listed.write_text(first + base64.b64encode(public).decode() + "\n")
+    for name in ("mine", "other"):
+        assert run(repo, "sign", repo.parent / f"{name}.pem")[0] == 0 and run(repo, "check", "0.2.6")[0] == 0
+    listed.write_text("# a comment\n" + base64.b64encode(public).decode() + "\n")  # "mine" was stolen.
+    assert run(repo, "check", "0.2.6")[0] == 0
+    assert run(repo, "sign", repo.parent / "mine.pem")[0] == 1
+
+
 def test_it_builds_the_agents_as_the_image_does():
     wanted = re.compile(r"go build -trimpath\s*\\?\s*-ldflags \"-s -w -X main\.version=\$\w+\"")
     systems = "windows/amd64 linux/amd64 linux/arm64 darwin/arm64 darwin/amd64"

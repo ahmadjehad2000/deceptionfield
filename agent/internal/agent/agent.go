@@ -56,6 +56,7 @@ type Enrolment struct {
 	Hostname string
 	Force    bool
 	CA       []byte // PEM of a private authority, kept in Dir as ca.pem
+	CAOnly   bool   // no other authority counts for the manager
 }
 
 // Enroll redeems the token, then writes agent.json and the credential into
@@ -117,7 +118,7 @@ func Enroll(ctx context.Context, client *wire.Client, e Enrolment, out io.Writer
 	// A forced re-enrolment keeps what the machine's owner chose: the decoy
 	// folder, the limits.
 	cfg := prev
-	cfg.Manager, cfg.Bind, cfg.CAFile, cfg.Dir = e.Manager, e.Bind, "", e.Dir
+	cfg.Manager, cfg.Bind, cfg.CAFile, cfg.CAOnly, cfg.Dir = e.Manager, e.Bind, "", e.CAOnly, e.Dir
 	if len(e.CA) > 0 {
 		cfg.CAFile = "ca.pem"
 		if err := state.WriteFile(filepath.Join(e.Dir, cfg.CAFile), e.CA, 0o600); err != nil {

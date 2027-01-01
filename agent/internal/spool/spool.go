@@ -6,7 +6,6 @@
 package spool
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -39,11 +38,19 @@ type meta struct {
 	Losing bool        `json:"losing"`
 }
 
+// eventMax bounds one event as JSON: three times what a manager takes of a hit.
+const eventMax = 192 << 10
+
+// bytesMax bounds all of them, which are in memory too: the service may have
+// 1 GB (linuxsvc). Tests lower it.
+var bytesMax = 128 << 20
+
 type Spool struct {
 	mu        sync.Mutex
 	dir       string
 	capacity  int
 	events    []wire.Event
+	bytes     int // the size of events.jsonl
 	file      *os.File
 	meta      meta
 	broken    bool                                // events.jsonl may hold a partial line; repair before appending
@@ -103,21 +110,20 @@ func (s *Spool) load() (bool, error) {
 		return false, err
 	}
 	dirty := len(raw) > 0 && raw[len(raw)-1] != '\n'
-	sc := bufio.NewScanner(bytes.NewReader(raw))
-	sc.Buffer(make([]byte, 64*1024), 16*1024*1024)
-	for sc.Scan() {
-		line := bytes.TrimSpace(sc.Bytes())
+	s.bytes = len(raw)
+	for line := range bytes.Lines(raw) {
+		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
 			continue
 		}
 		var ev wire.Event
-		if json.Unmarshal(line, &ev) != nil || ev.ID == "" {
+		if len(line) > eventMax || json.Unmarshal(line, &ev) != nil || ev.ID == "" {
 			dirty = true
 			continue
 		}
 		s.events = append(s.events, ev)
 	}
-	return dirty, sc.Err()
+	return dirty, nil
 }
 
 func (s *Spool) reopen() error {
@@ -163,6 +169,9 @@ func (s *Spool) rewrite(evs []wire.Event) error {
 		s.file = nil
 	}
 	werr := writeAtomic(s.eventsPath(), buf.Bytes())
+	if werr == nil {
+		s.bytes = buf.Len()
+	}
 	if rerr := s.reopen(); werr == nil {
 		werr = rerr
 	}
@@ -262,14 +271,18 @@ func (s *Spool) Discard(ids []string) error {
 func (s *Spool) Append(ev wire.Event) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.events) >= s.capacity {
-		s.lose(ev, !s.meta.Losing)
-		s.meta.Losing = true
-		return s.saveMeta()
-	}
 	line, err := json.Marshal(ev)
 	if err != nil {
 		return err
+	}
+	if len(line) > eventMax { // No decoy says so much, and no manager would take it.
+		s.lose(ev, true)
+		return s.saveMeta()
+	}
+	if len(s.events) >= s.capacity || s.bytes+len(line) >= bytesMax {
+		s.lose(ev, !s.meta.Losing)
+		s.meta.Losing = true
+		return s.saveMeta()
 	}
 	if s.broken || s.file == nil {
 		if err := s.rewrite(s.events); err != nil {
@@ -286,6 +299,7 @@ func (s *Spool) Append(ev wire.Event) error {
 		return err
 	}
 	s.events = append(s.events, ev)
+	s.bytes += len(line) + 1
 	observed := ev.Observed
 	s.meta.Stored = &observed
 	if s.meta.Losing {

@@ -42,6 +42,9 @@ type Client struct {
 	run  string
 
 	leaving bool
+	// downloads is how updates are fetched, which may come from elsewhere than
+	// the manager; nil is as everything else.
+	downloads http.RoundTripper
 }
 
 // RunHeader numbers the run of the agent a request comes from. The number is
@@ -73,8 +76,17 @@ func NewClient(base string, hc *http.Client) *Client {
 
 // NewEnrollClient returns a client for the manager at base with EnrollTimeout,
 // trusting the authorities in ca (PEM) as well.
-func NewEnrollClient(base string, ca []byte) *Client {
-	return NewClient(base, HTTPClient(EnrollTimeout, ca))
+func NewEnrollClient(base string, ca []byte, only bool) *Client {
+	return NewClient(base, httpClient(EnrollTimeout, ca, only))
+}
+
+// NewOnlyClient returns a client that takes the manager's certificate from the
+// authorities in ca alone. Updates may come from another server, by any
+// authority: what they are is proved by the signature made offline.
+func NewOnlyClient(base string, ca []byte) *Client {
+	c := NewClient(base, OnlyClient(Timeout, ca))
+	c.downloads = HTTPClient(Timeout, ca).Transport
+	return c
 }
 
 func (c *Client) Enroll(ctx context.Context, token, hostname string, info AgentInfo) (EnrollResult, error) {
@@ -156,6 +168,9 @@ const UploadTimeout = 2 * time.Minute
 // Download returns an HTTP client for fetching an agent binary from the
 // manager: the sync client's transport with DownloadTimeout.
 func (c *Client) Download() *http.Client {
+	if c.downloads != nil {
+		return &http.Client{Timeout: DownloadTimeout, Transport: c.downloads}
+	}
 	return &http.Client{Timeout: DownloadTimeout, Transport: c.hc.Transport}
 }
 

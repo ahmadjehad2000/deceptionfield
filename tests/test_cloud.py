@@ -520,6 +520,22 @@ def test_a_gcp_connector_has_exactly_one_identity(fields):
         cloud.ConnectorConfig.validate_python({"type": "gcp", "client": "a", "project": "acme-prod-1", **fields})
 
 
+def test_a_gcp_connector_reads_one_log_view_when_told(gcp, monkeypatch):
+    """0.2.7: a reader that may see the bait's own log bucket and nothing else of the project."""
+    from pydantic import ValidationError
+    gcp.view = f"projects/{PROJECT}/locations/global/buckets/bait/views/_AllLogs"  # Anything else is refused.
+    token, now = log_token("gcp_key", HONEY_ROBOT), timezone.now()
+    gcp.add(HONEY_ROBOT, now - 2 * MINUTE)
+    cloud.tick(now)
+    assert CloudConnector.objects.get(name="audit").state != "ok"
+    monkeypatch.setitem(settings.CONFIG["cloud"], "audit", {**settings.CONFIG["cloud"]["audit"], "log_view": gcp.view})
+    cloud.tick(now + 2 * MINUTE)
+    assert CloudConnector.objects.get(name="audit").state == "ok" and CanaryToken.objects.get(pk=token.pk).hits == 1
+    for wrong in ("projects/x/views/y", f"{gcp.view}/../../z", "organizations/1/locations/global/buckets/b/views/v"):
+        with pytest.raises(ValidationError):
+            cloud.ConnectorConfig.validate_python({"type": "gcp", "client": "a", "project": "acme-prod-1", "identity": "metadata", "log_view": wrong})
+
+
 def test_no_connector_credential_reaches_a_row_a_log_or_an_answer(trail, fake_aws, graph, gcp, gcp_key, caplog):
     """Three connectors read, then fail against providers that echo the request back, then one is led astray."""
     caplog.set_level(logging.DEBUG)

@@ -33,6 +33,9 @@ type Config struct {
 	// manager besides the system's: a private authority's. A name without a
 	// folder is in Dir, where enrolment keeps its copy.
 	CAFile string `json:"ca_file,omitempty"`
+	// CAOnly is true when the manager's certificate must come from CAFile and
+	// no authority of the system's.
+	CAOnly bool `json:"ca_only,omitempty"`
 	// Reach is false when this machine must never try the client's other
 	// decoys (internal/reach); absent, it does when the manager asks.
 	Reach *bool `json:"reach,omitempty"`

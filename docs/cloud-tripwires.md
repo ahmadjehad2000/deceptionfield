@@ -138,9 +138,34 @@ project = "acme-prod-1"
 identity = "metadata"
 ```
 
-Give that service account `roles/logging.privateLogViewer` on the project, and the machine the `logging.read` or `cloud-platform` access scope. On Compose the cloud worker reaches the metadata server through the host. Two things to know: it is the *manager's* identity, so anything else that account may do, a hole in the cloud worker could do too (give it that role and nothing else); and only an MSSP admin can set it, in Settings or `manager.toml`.
+Give that service account `roles/logging.privateLogViewer` on the project, and the machine the `logging.read` or `cloud-platform` access scope. On Compose the cloud worker reaches the metadata server through the host. **This is the better choice**: a key file never ends and can be copied, this identity cannot leave the machine for longer than its token lives, which is about an hour. To change over, set `identity`, wait for a green poll, then delete the key at Google. Two things to know: it is the *manager's* identity, so anything else that account may do, a hole in the cloud worker could do too (give it that role and nothing else); and only an MSSP admin can set it, in Settings or `manager.toml`.
 
 With a key file, the connector signs a ten-minute JWT with the key (RS256), trades it for a token with the `logging.read` scope, and lists entries whose `protoPayload.authenticationInfo.principalEmail` is a honey account.
+
+### A reader that sees only the bait
+
+`roles/logging.privateLogViewer` on a project opens all of its audit log. Whoever takes the reader's key reads along with everything your people do there. The bait's entries can go to a log bucket of their own, and the reader to that alone. A *log view* by itself is not enough: by Google's documentation its filter knows the log, the resource type and labels, and not the account or the secret that was asked for.
+
+```sh
+P=acme-prod-1
+gcloud logging buckets create bait --location=global --retention-days=30 --project=$P
+gcloud logging sinks create bait logging.googleapis.com/projects/$P/locations/global/buckets/bait --project=$P \
+  --log-filter='logName:"cloudaudit.googleapis.com" AND (protoPayload.authenticationInfo.principalEmail="svc-backup-legacy@acme-prod-1.iam.gserviceaccount.com"
+    OR protoPayload.resourceName:"secrets/db-admin-password" OR resource.labels.bucket_name="acme-old-exports")'
+gcloud logging views add-iam-policy-binding _AllLogs --bucket=bait --location=global --project=$P \
+  --member=serviceAccount:READER --role=roles/logging.privateLogViewer
+```
+
+Then tell the connector to read there:
+
+```toml
+log_view = "projects/acme-prod-1/locations/global/buckets/bait/views/_AllLogs"
+```
+
+- **Take the role on the project away only after a test**: read the bait yourself, and see the alert come.
+- A sink passes on what arrives after it was made, and nothing older. **New bait needs a line in its filter**, or it stays silent: the test of each new bait shows that.
+- A sink in the same project needs no further right. For one log project with several clients' buckets, give each connector its own `log_view`.
+- *Not tried on a real project yet.* The commands follow Google's documentation of [sinks](https://docs.cloud.google.com/logging/docs/export/configure_export_v2) and [log views](https://docs.cloud.google.com/logging/docs/logs-views), which does not say outright which role opens Data Access entries in a bucket of your own. We give the one that opens them elsewhere, on this one view only. If it works with `roles/logging.viewAccessor`, use that.
 
 ## A bait secret and a bait bucket
 

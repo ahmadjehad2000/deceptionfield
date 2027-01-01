@@ -332,6 +332,8 @@ jobs:
             go test ./internal/listener -run '^$' -fuzz "^${target}\$" -fuzztime 15s
             echo "::endgroup::"
           done
+      # What a decoy in an intruder's hands may say to the agent, which is root.
+      - run: go test ./internal/apart -run '^$' -fuzz '^FuzzLink$' -fuzztime 30s
 
   windows-script-lint:
     runs-on: windows-latest

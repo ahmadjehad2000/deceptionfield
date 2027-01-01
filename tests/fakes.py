@@ -727,7 +727,7 @@ class FakeGcpLogging(FakeHttp):
             return status, _echoed(request, body) if self.echo else body
         asked = request.json()
         expression = asked.get("filter", "")
-        if asked.get("resourceNames") != [f"projects/{self.project}"] or "cloudaudit.googleapis.com" not in expression:
+        if asked.get("resourceNames") != [getattr(self, "view", None) or f"projects/{self.project}"] or "cloudaudit.googleapis.com" not in expression:
             return 400, {"error": {"status": "INVALID_ARGUMENT"}}
         named = re.search(r"principalEmail=\(([^)]*)\)", expression)
         principals = re.findall(r'"([^"]*)"', named.group(1)) if named else None

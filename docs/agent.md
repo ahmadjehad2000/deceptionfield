@@ -41,6 +41,7 @@ The onboarding wizard's Install step has the agent chosen already (an RMM script
 |---|---|
 | `DF_AGENT_BIND` | The one IP address the decoys listen on, instead of all |
 | `DF_AGENT_CA_FILE` | A PEM file with your private certificate authority ([below](#a-private-certificate-authority)). Linux and macOS |
+| `DF_AGENT_CA_ONLY=1` | Trust no other authority for the manager ([below](#a-private-certificate-authority)) |
 | `DF_AGENT_NAME` | A name of your own for the program, its service and its folders ([below](#a-name-of-your-own)) |
 | `DF_AGENT_PROFILES=1` | Linux: let the agent write in users' home folders, for bait in shell histories and SSH configs ([below](#the-linux-service)) |
 | `DF_AGENT_UNCONFINED=1` | Linux: run the service as root without limits, as before 0.2.4 |
@@ -168,6 +169,8 @@ Alerts come from the manager. So that whoever takes the manager over cannot keep
 ## A private certificate authority
 
 When the manager's certificate comes from your own authority, give the agent its PEM file: `DF_AGENT_CA_FILE=/path/ca.pem` for the install command, or `--ca-file` for `enroll`. The agent keeps a copy in its state folder (`ca_file` in `agent.json`) and trusts it for the manager, updates and uploads, besides the system's authorities. To change it later, replace `ca.pem` and restart the agent. On Windows, import the authority into the machine's *Trusted Root* store before installing: the download uses that store, and so does the agent. The Docker sensor takes `ca_file` in `sensor.toml`, a path beside that file.
+
+**No other authority.** Besides yours, the system's authorities go on counting, and there are many. Whoever gets one of them to sign for your manager's name, or adds one to the machine, can stand between agent and manager. With `DF_AGENT_CA_ONLY=1` for the install command, `--ca-only` for `enroll`, or `"ca_only": true` in `agent.json`, only the authorities in your file count for the manager. Updates may still come from elsewhere by any authority, as their signature proves what they are. Before your authority's certificate ends, put the old and the new one in the file together: an agent that trusts neither cannot be reached any more.
 
 ## A name of your own
 

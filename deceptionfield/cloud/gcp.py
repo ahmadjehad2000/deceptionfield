@@ -151,7 +151,7 @@ def read(config, wanted: dict, start: datetime, end: datetime, session) -> Itera
 
     def query(expression, size):
         def fetch(token):
-            request = {"resourceNames": [f"projects/{config.project}"], "filter": expression,
+            request = {"resourceNames": [config.log_view or f"projects/{config.project}"], "filter": expression,
                        "orderBy": "timestamp asc", "pageSize": size}
             if token:
                 request["pageToken"] = token

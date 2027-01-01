@@ -36,6 +36,22 @@ const (
 	newKeysMax = 1024
 )
 
+// rarely does something at most once a minute: what a decoy in an intruder's
+// hands makes the agent say must not fill the host's log.
+type rarely struct {
+	mu   sync.Mutex
+	last time.Time
+}
+
+func (r *rarely) Do(fn func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if now := time.Now(); r.last.IsZero() || now.Sub(r.last) >= time.Minute {
+		r.last = now
+		fn()
+	}
+}
+
 // Options are what the decoys' process is started with.
 type Options struct {
 	Exe     string // this program
@@ -60,6 +76,7 @@ type Remote struct {
 	plan    *wire.Manifest
 	rev     int
 	free    string // why the first process could open connections
+	dropped rarely
 
 	keysMu  sync.Mutex
 	newKeys int // files the decoys added, whichever process of theirs it was
@@ -115,6 +132,7 @@ func (r *Remote) spawn() (*child, error) {
 	}
 	c.passed = sockets
 	c.link = newLink(killing{rw, c.cmd}, func(op string, body json.RawMessage) (any, error) { return r.serve(c, op, body) })
+	c.link.most, c.link.mostOf = noteMax, callMax
 	go func() {
 		c.link.run()
 		c.cmd.Wait()
@@ -461,8 +479,8 @@ func (r *Remote) serve(c *child, op string, body json.RawMessage) (any, error) {
 		return nil, nil
 	case "event":
 		var ev wire.Event
-		if json.Unmarshal(body, &ev) != nil || !idForm.MatchString(ev.ID) || !c.plans(ev.Listener) || ev.Actor != nil {
-			log.Print("agent: dropped an event that no decoy of the plan can have")
+		if len(body) > hitMax || json.Unmarshal(body, &ev) != nil || !idForm.MatchString(ev.ID) || !c.plans(ev.Listener) || ev.Actor != nil {
+			r.dropped.Do(func() { log.Print("agent: dropped an event that no decoy of the plan can have") })
 			return nil, nil
 		}
 		if now := time.Now().UTC(); ev.Observed.Sub(now).Abs() > skewMax {

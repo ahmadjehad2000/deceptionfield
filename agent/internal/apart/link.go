@@ -18,11 +18,24 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 )
 
 // frameMax bounds one message: the largest file the SMB decoy takes, as JSON,
 // and any plan.
 const frameMax = 48 << 20
+
+// What the agent reads from the process of its decoys, which may be in an
+// intruder's hands. Only a note may be long, for a file written to the SMB
+// decoy; notes are served one at a time. servedAtOnce calls are in memory
+// together, and the service has a limit to that.
+const (
+	noteMax = listener.UploadMax*4/3 + 64<<10
+	callMax = 256 << 10
+	// hitMax is what one hit can take as JSON: a detail (64 KB) and the rest.
+	hitMax = 96 << 10
+)
 
 // servedAtOnce bounds the calls served at a time.
 const servedAtOnce = 64
@@ -56,13 +69,15 @@ type link struct {
 	next    uint64
 	waiting map[uint64]chan frame
 	serving chan struct{} // a slot for each call being served
+	most    uint32        // the longest message it reads,
+	mostOf  int           // and the longest that is not a note; 0 is any
 	err     error
 	done    chan struct{} // closed when nothing more can be read
 }
 
 func newLink(rw io.ReadWriteCloser, handle handler) *link {
 	return &link{rw: rw, handle: handle, waiting: map[uint64]chan frame{},
-		serving: make(chan struct{}, servedAtOnce), done: make(chan struct{})}
+		serving: make(chan struct{}, servedAtOnce), done: make(chan struct{}), most: frameMax}
 }
 
 func (l *link) send(f frame, body any) error {
@@ -159,7 +174,7 @@ func (l *link) read(r io.Reader) error {
 			return err
 		}
 		n := binary.BigEndian.Uint32(size[:])
-		if n > frameMax {
+		if n > l.most {
 			return fmt.Errorf("apart: a message of %d bytes", n)
 		}
 		raw, err := io.ReadAll(io.LimitReader(r, int64(n))) // Grows as it arrives: n is only a claim.
@@ -169,6 +184,9 @@ func (l *link) read(r io.Reader) error {
 		var f frame
 		if len(raw) != int(n) || json.Unmarshal(raw, &f) != nil {
 			return errors.New("apart: a message that cannot be read")
+		}
+		if l.mostOf > 0 && len(raw) > l.mostOf && (f.Done || f.ID != 0) {
+			return fmt.Errorf("apart: a request of %d bytes", n)
 		}
 		switch {
 		case f.Done:

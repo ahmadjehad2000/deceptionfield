@@ -51,7 +51,7 @@ import (
 var version = "dev"
 
 const usage = `usage:
-  deceptionfield-agent enroll --manager URL --token TOKEN [--dir DIR] [--bind ADDR] [--ca-file PEM] [--force]
+  deceptionfield-agent enroll --manager URL --token TOKEN [--dir DIR] [--bind ADDR] [--ca-file PEM [--ca-only]] [--force]
   deceptionfield-agent run [--dir DIR] [--log]
   deceptionfield-agent service install [--dir DIR] [--profiles] [--unconfined] | uninstall | start | stop
                                                (--profiles and --unconfined: Linux)
@@ -129,6 +129,7 @@ func enroll(args []string) error {
 	bind := fs.String("bind", "0.0.0.0", "IP address the listeners bind (0.0.0.0 or :: for all)")
 	force := fs.Bool("force", false, "replace an existing enrolment")
 	caFile := fs.String("ca-file", os.Getenv("DF_AGENT_CA_FILE"), "PEM file of a private certificate authority to trust for the manager (or set DF_AGENT_CA_FILE)")
+	caOnly := fs.Bool("ca-only", os.Getenv("DF_AGENT_CA_ONLY") == "1", "trust no other authority for the manager (or set DF_AGENT_CA_ONLY=1)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -148,6 +149,9 @@ func enroll(args []string) error {
 		return errors.New("enroll: --token or DF_ENROLL_TOKEN is required")
 	}
 	var ca []byte
+	if *caOnly && *caFile == "" {
+		return errors.New("enroll: --ca-only needs --ca-file")
+	}
 	if *caFile != "" {
 		var err error
 		if ca, err = wire.ReadCA(*caFile); err != nil {
@@ -158,8 +162,8 @@ func enroll(args []string) error {
 	if err != nil {
 		return fmt.Errorf("enroll: hostname: %w", err)
 	}
-	return agent.Enroll(context.Background(), wire.NewEnrollClient(*manager, ca), agent.Enrolment{
-		Dir: *dir, Manager: *manager, Bind: *bind, Token: *token, Hostname: hostname, Force: *force, CA: ca,
+	return agent.Enroll(context.Background(), wire.NewEnrollClient(*manager, ca, *caOnly), agent.Enrolment{
+		Dir: *dir, Manager: *manager, Bind: *bind, Token: *token, Hostname: hostname, Force: *force, CA: ca, CAOnly: *caOnly,
 	}, os.Stdout)
 }
 
@@ -233,6 +237,9 @@ func runAgent(ctx context.Context, dir string) error {
 			return fmt.Errorf("run: %w", err)
 		}
 	}
+	if cfg.CAOnly && len(ca) == 0 {
+		return errors.New(`run: "ca_only" in agent.json needs "ca_file"`)
+	}
 	if agent.Hits, err = hitlog.Open(cfg.LogHits, name, ca); err != nil {
 		return fmt.Errorf("run: %w", err)
 	}
@@ -245,7 +252,11 @@ func runAgent(ctx context.Context, dir string) error {
 	engine, stop := decoyProcess(cfg, agent.Sink(sp))
 	defer stop() // runs before sp.Close: no event follows it
 	log.Printf("%s %s running (manager %s, bind %s)", name, version, cfg.Manager, cfg.Bind)
-	err = agent.Run(ctx, cfg, wire.NewClient(cfg.Manager, wire.HTTPClient(wire.Timeout, ca)), engine, sp)
+	client := wire.NewClient(cfg.Manager, wire.HTTPClient(wire.Timeout, ca))
+	if cfg.CAOnly {
+		client = wire.NewOnlyClient(cfg.Manager, ca)
+	}
+	err = agent.Run(ctx, cfg, client, engine, sp)
 	log.Print(name + " stopping")
 	return err
 }

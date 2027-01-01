@@ -37,4 +37,10 @@ What remains: they can take your decoys down or change them, open further ports 
 
 ## If the release key is lost or taken
 
-The key that signs agent releases protects every install. If it is lost, make a new one and publish a release that lists both public halves, signed with the old one if you still have it; otherwise agents have to be updated by hand once. If somebody else has it, publish a release that no longer lists it, and say so: agents trust the old key until they run that release.
+This is for whoever publishes releases. The key that signs them protects every install. An agent trusts the keys that are built into it (`agent/internal/update/release.keys`), and **any one of them is enough**. So a second key helps when the first is lost, and is a second thing that can be stolen.
+
+**Have two, before you need them.** `bash scripts/release-key.sh new PATH` makes another one and adds its public half to that file. It counts for agents that run a release with it, and not for older ones. Keep each in a place of its own, offline, with a passphrase of its own, and its passphrase elsewhere again. Sign with the first; try the second once a year: `release-key.sh prove` says whether a signature holds.
+
+- **One is lost:** sign with the other, and make a new second one.
+- **One is stolen:** take its line out of `release.keys`, and publish a release signed with the other. Say so at once: an agent trusts the stolen key until it runs that release.
+- **Both are lost:** make new ones. Agents have to be updated by hand once.

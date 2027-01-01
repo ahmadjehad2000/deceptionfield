@@ -98,6 +98,8 @@ Slug = Annotated[str, StringConstraints(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$", m
 Region = Annotated[str, StringConstraints(pattern=r"^[a-z]{2}(-[a-z]+)+-\d$", max_length=30)]
 Guid = Annotated[str, StringConstraints(pattern=tripwires.MATCH["azure_app"])]
 Project = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9-]{4,28}[a-z0-9]$")]
+LogView = Annotated[str, StringConstraints(
+    pattern=r"^projects/[a-z][a-z0-9-]{4,28}[a-z0-9]/locations/[a-z0-9-]{1,40}/buckets/[A-Za-z0-9_.-]{1,100}/views/[A-Za-z0-9_.-]{1,100}$")]
 
 
 class _Connector(_Strict):
@@ -138,6 +140,8 @@ class GcpConnector(_Connector):
     # Or no key at all: the service account of the Google Cloud machine this manager runs on. It is the manager's own,
     # so whoever sets a connector to it lends that identity to a client's connector: Settings, so an MSSP admin only.
     identity: Literal["metadata"] | None = None
+    # Read this one log view and not the whole project's log, so that the reader needs no right to the rest.
+    log_view: LogView | None = None
     url: Url = "https://logging.googleapis.com"
     auth_url: Url = "https://oauth2.googleapis.com/token"
 

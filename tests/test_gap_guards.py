@@ -1045,3 +1045,19 @@ def test_whoever_makes_it_quieter_is_heard():
 def test_a_blocklist_can_ask_for_a_second_witness():
     from deceptionfield import feeds
     assert "seen_by(" in str(__import__("inspect").getsource(feeds.addresses)) and "min_sensors" in _console("pages", "settings", "Feeds.tsx")
+
+
+def test_mssp_049_the_second_release_key_counts():
+    """Any listed key is enough, and the guide says what that means when one is lost or stolen."""
+    update = _agent("update/update.go")
+    assert "slices.ContainsFunc(keys" in update and "//go:embed release.keys" in update
+    guide = (_root() / "docs/compromise.md").read_text("utf-8")
+    assert "any one of them is enough" in guide and "release-key.sh new" in guide
+
+
+def test_what_a_decoy_process_says_is_bounded():
+    """Found while closing gap 45: one event of 17 MB, and the agent never started again."""
+    assert "c.link.most, c.link.mostOf = noteMax, callMax" in _agent("apart/remote.go") and "len(body) > hitMax" in _agent("apart/remote.go")
+    spool = _agent("spool/spool.go")
+    assert "s.bytes+len(line) >= bytesMax" in spool and "bufio.NewScanner" not in spool
+    assert "FuzzLink" in (_root() / ".github/workflows/ci.yml").read_text("utf-8")
