@@ -16,7 +16,7 @@ func Alive(ctx context.Context, stuck func() bool) {
 	if every == 0 {
 		return
 	}
-	c, err := net.Dial("unixgram", os.Getenv("NOTIFY_SOCKET"))
+	c, err := net.Dial("unixgram", os.Getenv("NOTIFY_SOCKET")) // #nosec G704 -- a local socket, which systemd names to its own service
 	if err != nil {
 		return // Then systemd cannot hear it, and has to start it again.
 	}
