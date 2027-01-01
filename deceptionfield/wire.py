@@ -126,6 +126,7 @@ class Limits(Contract):
     packet_capture: bool = True
     passwords: bool = True
     web_content: bool = True
+    hit_log: Literal["", "system", "syslog"] = ""  # Where the machine writes each hit as well.
     connects: str = Field(default="", max_length=200)
 
 

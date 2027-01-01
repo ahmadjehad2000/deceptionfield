@@ -996,3 +996,18 @@ def test_mssp_046_the_owners_limits_come_before_everything_a_manager_says():
     for part, used in ((run.split("state.LoadDesired(")[1].split("sh := &shipper")[0], "engine.SetCapture("),
                        (run.split("updates.synced()")[1], "engine.SetCapture(")):
         assert part.index("d = s.within(d)") < part.index(used) < part.index("slices.apply(")
+
+
+def test_mssp_047_a_hit_reaches_the_machines_own_log_first_hand():
+    """Every hit goes through agent.Sink; no answer of a manager touches the log; no password is in its lines."""
+    agent = _agent("agent/agent.go")
+    assert "Hits.Hit(ev)" in agent.split("func Sink(")[1].split("\n}\n")[0]
+    log = _agent("hitlog/hitlog.go")
+    assert "wire.Desired" not in log and "Password" not in log and "case l.lines <- " in log
+
+
+def test_mssp_041_an_agent_that_stands_still_is_ended():
+    unit = _agent("linuxsvc/unit.go")
+    for line in ("WatchdogSec=30", "WatchdogSignal=SIGKILL", "NotifyAccess=main"):
+        assert f'line("{line}")' in unit and f"\n{line}\n" in (_root() / "docs/agent.md").read_text("utf-8").replace("\r\n", "\n")
+    assert "tests/test_service_e2e.py" in (_root() / ".github/workflows/ci.yml").read_text("utf-8")

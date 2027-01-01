@@ -116,13 +116,14 @@ test("figures read as people say them", () => {
 });
 
 test("the status says what the machine's owner forbids", async () => {
-  const open = { ports: null, packet_capture: true, passwords: true, web_content: true, connects: "" };
+  const open = { ports: null, packet_capture: true, passwords: true, web_content: true, connects: "", hit_log: "" };
   renderAt("/clients/acme/agents/fs01", { ...STATUS, limits: open });
   expect((await screen.findByText("Connections by its decoys")).parentElement?.textContent).toContain("Blocked: they only answer");
   expect(screen.queryByText("Forbidden by this machine")).toBeNull();
   cleanup();
-  renderAt("/clients/acme/agents/fs01", { ...STATUS, limits: { ports: ["22", "8000-8999"], packet_capture: false, passwords: false, web_content: false, connects: "only Linux can forbid it" } });
+  renderAt("/clients/acme/agents/fs01", { ...STATUS, limits: { ports: ["22", "8000-8999"], packet_capture: false, passwords: false, web_content: false, connects: "only Linux can forbid it", hit_log: "system" } });
   const row = (await screen.findByText("Forbidden by this machine")).parentElement?.textContent;
   expect(row).toContain("decoys on ports other than 22, 8000-8999; packet capture; keeping the text of passwords");
+  expect(screen.getByText("To this machine's own log")).toBeTruthy();
   expect(screen.getByText(/^Not blocked: only Linux/).className).toBe("");
 });

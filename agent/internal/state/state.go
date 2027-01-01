@@ -39,6 +39,9 @@ type Config struct {
 	// Apart is false when the network decoys must run inside the agent, as
 	// before 0.2.5-hotfix; absent, in a process without rights (internal/apart).
 	Apart *bool `json:"apart,omitempty"`
+	// LogHits is where each hit is written as well, for whoever runs this
+	// machine: "system", or a syslog server (internal/hitlog).
+	LogHits string `json:"log_hits,omitempty"`
 	// Limits is what the manager may not ask of this machine.
 	Limits *limits.Limits `json:"limits,omitempty"`
 	Dir    string         `json:"-"`

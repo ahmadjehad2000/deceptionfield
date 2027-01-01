@@ -122,3 +122,17 @@ def test_wazuh_itself_agrees(story):
     assert [number for number, _, _ in got] == [number for number, _ in EXPECTED.values()], out[-3000:]
     for (_, level, text), (name, (_, says)) in zip(got, EXPECTED.items(), strict=True):
         assert says in text and int(level) == match(story[name])[1], (name, text)
+
+
+def test_what_a_machine_writes_itself_has_rules_of_its_own():
+    """0.2.7: lines as agent/internal/hitlog writes them. Quiet, as the manager sends the same hit as an incident;
+    only a manager that takes decoys away is worth an email."""
+    line = {"schema": "deceptionfield.hit/1", "run": "4aac9c5b", "n": 2, "at": "2027-01-01T11:12:59Z"}
+    hit = {**line, "kind": "hit", "decoy": "ssh", "protocol": "ssh", "port": 22, "peer": "10.1.2.3", "action": "login", "outcome": "refused", "user": "root"}
+    file = {**line, "kind": "hit", "decoy": "endpoint", "protocol": "file", "peer": "127.0.0.1", "action": "read", "outcome": "opened",
+            "file": "/srv/share/pay.txt", "actor": {"user": "j.doe", "process": "cat", "pid": 7}}
+    assert match(hit) == ("110821", 5, "Deception Field, from the machine itself: login on the decoy ssh, from 10.1.2.3")
+    assert match(file) == ("110822", 7, "Deception Field, from the machine itself: j.doe touched the decoy file /srv/share/pay.txt with cat")
+    number, level, _ = match({**line, "kind": "plan", "removed": ["ssh"], "left": 3})
+    assert number == "110823" and level >= EMAIL
+    assert match({**line, "kind": "start"})[0] == "110820"

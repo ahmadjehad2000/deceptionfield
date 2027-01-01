@@ -36,6 +36,7 @@ import (
 	"github.com/deceptionfield/deceptionfield/agent/internal/apart"
 	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
+	"github.com/deceptionfield/deceptionfield/agent/internal/hitlog"
 	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
@@ -182,6 +183,9 @@ func run(args []string) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	// Until the process ends, also while it stops: systemd waits for that by
+	// another clock.
+	linuxsvc.Alive(context.Background(), filedecoy.Stuck)
 	err := runAgent(ctx, *dir)
 	if errors.Is(err, agent.ErrRestart) {
 		return restart()
@@ -219,14 +223,6 @@ func runAgent(ctx context.Context, dir string) error {
 	if err != nil {
 		return fmt.Errorf("run: not enrolled in %s: %w", dir, err)
 	}
-	sp, err := spool.Open(filepath.Join(cfg.Dir, "spool"), agent.DefaultCapacity)
-	if err != nil {
-		return fmt.Errorf("run: open spool: %w", err)
-	}
-	defer sp.Close()
-	engine, stop := decoyProcess(cfg, agent.Sink(sp))
-	defer stop() // runs before sp.Close: no event follows it
-	log.Printf("%s %s running (manager %s, bind %s)", name, version, cfg.Manager, cfg.Bind)
 	var ca []byte
 	if cfg.CAFile != "" {
 		path := cfg.CAFile
@@ -237,6 +233,18 @@ func runAgent(ctx context.Context, dir string) error {
 			return fmt.Errorf("run: %w", err)
 		}
 	}
+	if agent.Hits, err = hitlog.Open(cfg.LogHits, name, ca); err != nil {
+		return fmt.Errorf("run: %w", err)
+	}
+	defer agent.Hits.Close() // last: no hit follows it
+	sp, err := spool.Open(filepath.Join(cfg.Dir, "spool"), agent.DefaultCapacity)
+	if err != nil {
+		return fmt.Errorf("run: open spool: %w", err)
+	}
+	defer sp.Close()
+	engine, stop := decoyProcess(cfg, agent.Sink(sp))
+	defer stop() // runs before sp.Close: no event follows it
+	log.Printf("%s %s running (manager %s, bind %s)", name, version, cfg.Manager, cfg.Bind)
 	err = agent.Run(ctx, cfg, wire.NewClient(cfg.Manager, wire.HTTPClient(wire.Timeout, ca)), engine, sp)
 	log.Print(name + " stopping")
 	return err

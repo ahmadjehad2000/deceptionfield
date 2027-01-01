@@ -3,6 +3,8 @@ package wire
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,6 +39,28 @@ var (
 type Client struct {
 	base string
 	hc   *http.Client
+	run  string
+
+	leaving bool
+}
+
+// RunHeader numbers the run of the agent a request comes from. The number is
+// drawn at each start and is nowhere on the disk, so a copy of the credential
+// used elsewhere comes with another one, and the manager sees two agents.
+const RunHeader = "DF-Run"
+
+// LeaveHeader marks the last sync of an agent that is stopped in order.
+const LeaveHeader = "DF-Leaving"
+
+func newRun() string {
+	var id [16]byte
+	rand.Read(id[:])
+	return hex.EncodeToString(id[:])
+}
+
+// within is the same client with more or less time.
+func (c *Client) within(d time.Duration) *Client {
+	return &Client{base: c.base, run: c.run, hc: &http.Client{Timeout: d, Transport: c.hc.Transport}}
 }
 
 // NewClient returns a client for the manager at base. A nil hc gets a 4 s timeout.
@@ -44,7 +68,7 @@ func NewClient(base string, hc *http.Client) *Client {
 	if hc == nil {
 		hc = &http.Client{Timeout: Timeout}
 	}
-	return &Client{base: strings.TrimRight(base, "/"), hc: hc}
+	return &Client{base: strings.TrimRight(base, "/"), hc: hc, run: newRun()}
 }
 
 // NewEnrollClient returns a client for the manager at base with EnrollTimeout,
@@ -70,6 +94,14 @@ func (c *Client) Sync(ctx context.Context, credential string, r Report) (Desired
 	return out, err
 }
 
+// Leave is the last report of an agent that somebody stops.
+func (c *Client) Leave(ctx context.Context, credential string, r Report) error {
+	var out Desired
+	last := *c
+	last.leaving = true
+	return last.post(ctx, "sync", credential, r, &out)
+}
+
 // Send posts events and returns the IDs the manager accepted. The caller
 // compares them with what it sent before acknowledging.
 func (c *Client) Send(ctx context.Context, credential string, events []Event) ([]string, error) {
@@ -91,7 +123,7 @@ func (c *Client) Send(ctx context.Context, credential string, events []Event) ([
 // Capture uploads one packet slice (POST /wire/captures/). It may take far
 // longer than a sync, so it uses its own timeout.
 func (c *Client) Capture(ctx context.Context, credential string, up CaptureUpload) error {
-	slow := &Client{base: c.base, hc: &http.Client{Timeout: CaptureTimeout, Transport: c.hc.Transport}}
+	slow := c.within(CaptureTimeout)
 	var out struct {
 		Stored bool `json:"stored"`
 	}
@@ -100,7 +132,7 @@ func (c *Client) Capture(ctx context.Context, credential string, up CaptureUploa
 
 // Upload sends one file written to the SMB decoy (POST /wire/uploads/).
 func (c *Client) Upload(ctx context.Context, credential string, up FileUpload) error {
-	slow := &Client{base: c.base, hc: &http.Client{Timeout: UploadTimeout, Transport: c.hc.Transport}}
+	slow := c.within(UploadTimeout)
 	var out struct {
 		Stored bool `json:"stored"`
 	}
@@ -109,7 +141,7 @@ func (c *Client) Upload(ctx context.Context, credential string, up FileUpload) e
 
 // Reply asks for a decoy's reply. It never waits longer than ReplyTimeout.
 func (c *Client) Reply(ctx context.Context, credential string, req ReplyRequest) (string, error) {
-	quick := &Client{base: c.base, hc: &http.Client{Timeout: ReplyTimeout, Transport: c.hc.Transport}}
+	quick := c.within(ReplyTimeout)
 	var out ReplyAnswer
 	err := quick.post(ctx, "replies", credential, req, &out)
 	return out.Text, err
@@ -145,6 +177,10 @@ func (c *Client) post(ctx context.Context, op, credential string, in, out any) e
 	req.Header.Set("Content-Type", "application/json")
 	if credential != "" {
 		req.Header.Set("Authorization", "Bearer "+credential)
+		req.Header.Set(RunHeader, c.run)
+	}
+	if c.leaving {
+		req.Header.Set(LeaveHeader, "1")
 	}
 	res, err := c.hc.Do(req)
 	if err != nil {

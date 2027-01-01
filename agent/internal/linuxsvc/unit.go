@@ -74,6 +74,11 @@ func Unit(o Options) string {
 	line("ExecStart=%s run --dir %s%s", quote(o.Exe), quote(o.Dir), quiet)
 	line("Restart=always")
 	line("RestartSec=5")
+	// An agent that stands still without ending would hold up whoever opens a
+	// decoy file. Killed at once: one that is stopped takes no other signal.
+	line("WatchdogSec=30")
+	line("WatchdogSignal=SIGKILL")
+	line("NotifyAccess=main")
 	if o.Quiet {
 		line("StandardOutput=null")
 		line("StandardError=null")

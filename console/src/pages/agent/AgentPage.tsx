@@ -114,6 +114,9 @@ function Status({ status }: { status: SensorStatus }) {
               {status.limits.connects ? `Not blocked: ${status.limits.connects}` : "Blocked: they only answer"}
             </dd></div>
           )}
+          {status.limits?.hit_log && (
+            <div><dt>Hits are also written</dt><dd>{status.limits.hit_log === "system" ? "To this machine's own log" : "To a syslog server set on this machine"}</dd></div>
+          )}
           {status.limits && forbidden(status.limits).length > 0 && (
             <div><dt>Forbidden by this machine</dt><dd>{forbidden(status.limits).join("; ")}</dd></div>
           )}

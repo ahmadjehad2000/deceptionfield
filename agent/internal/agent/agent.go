@@ -23,6 +23,7 @@ import (
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
+	"github.com/deceptionfield/deceptionfield/agent/internal/hitlog"
 	"github.com/deceptionfield/deceptionfield/agent/internal/limits"
 	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
@@ -140,6 +141,7 @@ func Sink(sp *spool.Spool) func(wire.Event) {
 		if err := sp.Append(ev); err != nil {
 			log.Printf("agent: could not spool event: %v", err)
 		}
+		Hits.Hit(ev)
 		if h := observer.Load(); h != nil {
 			(*h)(ev)
 		}
@@ -215,6 +217,9 @@ type Decoys interface {
 // Apart is whether the network decoys run in a process without rights, and
 // why not; main sets it before Run.
 var Apart wire.Apart
+
+// Hits is the machine's own log of hits, nil without one; main sets it.
+var Hits *hitlog.Log
 
 // Connects is why the process of the decoys could open connections of its own,
 // empty when it cannot; main sets it with Apart.
@@ -294,6 +299,17 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	defer engine.SetUploads(nil)
 	defer engine.SetReplier(nil)
 	replier := newReplier(ctx, client, credential)
+	// Who stops the agent is told apart from who cuts it off. Not after an
+	// update, which begins again at once.
+	defer func() {
+		if ctx.Err() != nil {
+			bye, cancel := context.WithTimeout(context.WithoutCancel(ctx), goodbye)
+			defer cancel()
+			if client.Leave(bye, credential, s.report(sp)) == nil {
+				log.Print("agent: told the manager that it stops")
+			}
+		}
+	}()
 	failures := 0
 	for {
 		wait := l.interval
@@ -387,6 +403,9 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		}
 	}
 }
+
+// goodbye is how long an agent that is stopped waits for its manager.
+const goodbye = 3 * time.Second
 
 // plan is what to serve for d. A manifest without a revision is not served,
 // so no event can ever carry revision 0, which the manager refuses.
@@ -494,11 +513,25 @@ func (s *surfaces) serve(m *wire.Manifest, revision int) {
 	}
 	s.watch = s.watcher.Watch(s.files.Paths())
 	s.states = s.engine.Reconcile(m, revision)
+	var served []wire.Listener
 	if m != nil {
+		served = m.Listeners
 		for _, id := range s.refused {
 			s.states[id] = wire.State{Reason: limits.Reason}
 		}
 	}
+	// By the plan and not the disk: a decoy somebody deleted was not taken
+	// away by the manager.
+	where := s.files.Paths()
+	for _, p := range placements {
+		if where[p.ID] == "" {
+			where[p.ID] = p.FileName
+		}
+	}
+	for _, e := range edits {
+		where[e.ID] = "a user's profile (" + e.Kind + ")"
+	}
+	Hits.Serve(served, where)
 }
 
 // within cuts a manager's answer, a new one or the one kept, to what the
@@ -564,7 +597,7 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	}
 	if s.reportLimits {
 		own := s.limits.Report()
-		own.Connects = Connects
+		own.Connects, own.HitLog = Connects, Hits.Kind()
 		r.Limits = &own
 	}
 	if s.reportIdentities {

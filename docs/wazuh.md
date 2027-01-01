@@ -36,8 +36,18 @@ Without an agent on that host, send syslog instead ([Notifications](notification
 | 110851, 110852 | 8, 12 | A sensor, decoy, capture or destination is late, or has failed |
 | 110850 | 3 | It works again |
 | 110860 | 1 | The manager's heartbeat, when it is on |
+| 110821, 110822 | 5, 7 | A hit, and who touched a decoy file, as [the machine itself wrote it](#without-the-manager) |
+| 110823 | 12 | A machine says that the manager took decoys away from it |
 
 Wazuh sends an email from level 12 by default (`email_alert_level`). If your ids clash, change all of these.
+
+## Without the manager
+
+Everything above comes from the Deception Field manager, so whoever takes the manager over can keep it quiet. An agent can [write each hit on its own machine too](agent.md#the-machines-own-log-of-hits). If a Wazuh agent runs there and reads the system's log, as it does by default, the lines arrive without the manager having a say.
+
+The same hit then comes twice: as an incident from the manager, and as a quiet line from the machine. Rules 110821 and 110822 are below the level that sends an email. Raise them to 12 on machines where you want the email in any case. Each line has a `run` and a number `n`: a number left out is a line that did not arrive.
+
+These four rules are tested with the lines an agent really writes, matched as Wazuh does it, and not yet inside a running Wazuh.
 
 ## Worth knowing
 

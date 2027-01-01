@@ -132,7 +132,7 @@ def test_the_sync_answer_says_health_is_taken(site_with_sensor):
 
 def test_an_agent_says_what_its_machine_forbids(tenants):
     """0.2.7: `limits` in its agent.json. The manager shows them and has no way to change them."""
-    given = {"ports": ["22", "8000-8999"], "packet_capture": False, "passwords": False, "web_content": True, "connects": ""}
+    given = {"ports": ["22", "8000-8999"], "packet_capture": False, "passwords": False, "web_content": True, "connects": "", "hit_log": "system"}
     assert wire.Report.model_validate(report(limits=given)).limits.ports == ["22", "8000-8999"]
     assert wire.Report.model_validate(report(limits={**given, "ports": None})).limits.ports is None
     for wrong in ({**given, "ports": ["<b>"]}, {**given, "ports": ["1"] * 101}, {**given, "more": 1}, {**given, "connects": "x" * 201}):

@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -173,10 +174,21 @@ func (h *holder) read(f *os.File) {
 	}
 }
 
+// asked is since when somebody waits to open a decoy; 0 when nobody does.
+var asked atomic.Int64
+
+// Stuck says that somebody has waited far too long for this agent.
+func Stuck() bool {
+	at := asked.Load()
+	return at != 0 && time.Since(time.Unix(0, at)) > 5*time.Second
+}
+
 // answer notes who is opening and lets them. Nothing here may wait for
 // anything: a program stands still meanwhile, and it may be this one, reading
 // its own decoy. So the user is noted as a number and named later.
 func (h *holder) answer(f *os.File, ev fanEvent) error {
+	asked.Store(time.Now().UnixNano())
+	defer asked.Store(0)
 	h.busy.Lock()
 	var st syscall.Stat_t
 	if int(ev.pid) != h.self && ev.mask&fanOpenPerm != 0 && syscall.Fstat(int(ev.fd), &st) == nil {

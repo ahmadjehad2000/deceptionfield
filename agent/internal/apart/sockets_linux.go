@@ -37,6 +37,8 @@ type machine struct {
 	flags3, flags2 []uint32
 	// most is the number from which on a call is another machine's (x32), if any.
 	most uint32
+	// seccomp is the number of the call of that name.
+	seccomp uintptr
 }
 
 var machines = map[string]machine{
@@ -48,12 +50,16 @@ var machines = map[string]machine{
 		flags3: []uint32{44, 307}, // sendto, sendmmsg
 		flags2: []uint32{46},      // sendmsg
 		most:   0x40000000,
+
+		seccomp: 317,
 	},
 	"arm64": {
 		arch:   0xc00000b7,
 		refuse: []uint32{198, 203, 200, 201, 199, 117, 270, 271, 425, 438},
 		flags3: []uint32{206, 269},
 		flags2: []uint32{211},
+
+		seccomp: 277,
 	},
 }
 
@@ -92,6 +98,23 @@ func (m machine) filter() []instruction {
 	return append(f, instruction{answer, 0, 0, allow})
 }
 
+// together has the kernel put the filter on every thread at once. For a build
+// with cgo, where a call cannot be made on each of them; the service's own
+// limits need not allow this one.
+func (m machine) together(program uintptr) syscall.Errno {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	if _, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, setNoNewPrivs, 1, 0); errno != 0 {
+		return errno
+	}
+	const setFilter, everyThread = 1, 1 // SECCOMP_SET_MODE_FILTER, SECCOMP_FILTER_FLAG_TSYNC
+	other, _, errno := syscall.RawSyscall(m.seccomp, setFilter, everyThread, program)
+	if errno == 0 && other != 0 { // A thread that would not take it.
+		errno = syscall.EBUSY
+	}
+	return errno
+}
+
 // keepIn leaves this process the sockets it is handed, and no way to others.
 // Its error says why it could still open connections.
 func keepIn() error {
@@ -105,6 +128,9 @@ func keepIn() error {
 		first *instruction
 	}{uint16(len(f)), &f[0]}
 	_, _, errno := syscall.AllThreadsSyscall(syscall.SYS_PRCTL, setSeccomp, seccompFilter, uintptr(unsafe.Pointer(&program))) // #nosec G103 -- the kernel reads it during the call
+	if errno == syscall.ENOTSUP {
+		errno = m.together(uintptr(unsafe.Pointer(&program))) // #nosec G103 -- as above
+	}
 	runtime.KeepAlive(f)
 	if errno != 0 {
 		return fmt.Errorf("this kernel does not take the limit: %w", errno)

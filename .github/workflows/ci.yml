@@ -417,6 +417,12 @@ jobs:
         run: >-
           sudo -E env "PATH=$PATH" DF_REQUIRE_PRIVILEGED=1 GOFLAGS=-buildvcs=false
           .venv/bin/python -m pytest -q -rs tests/test_endpoint_e2e.py
+      - name: The Linux service under systemd, as root
+        if: ${{ !cancelled() }}
+        run: >-
+          sudo -E env "PATH=$PATH" CGO_ENABLED=0 GOFLAGS=-buildvcs=false
+          .venv/bin/python -m pytest -q -rs tests/test_service_e2e.py | tee /tmp/service.txt;
+          grep -q '1 passed' /tmp/service.txt
 
   # The Windows half of the endpoint check (a Security-log open of a decoy file raises a finding), and the
   # service and RMM checks, which need an administrator. The hosted

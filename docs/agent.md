@@ -86,6 +86,14 @@ What an intruder talks to is a separate process (`deceptionfield-agent work`), w
 
 `service uninstall` stops the service and removes its unit; the enrolment and the program stay.
 
+**An agent that stands still** is killed and started again after 30 seconds, from 0.2.7 on. That matters for decoy files: the system asks the agent before one opens, so without this, whoever opens it would wait for as long as the agent stands still. A service from before 0.2.7 gets this when you run `service install` once more. In a service file of your own, add these lines under `[Service]`:
+
+```ini
+WatchdogSec=30
+WatchdogSignal=SIGKILL
+NotifyAccess=main
+```
+
 ## What this machine allows
 
 Whoever runs the manager decides what its agents do. The owner of a machine can set limits which no manager can lift, not even one in an intruder's hands. Add them to `agent.json` in its [folder](#files) and restart the agent:
@@ -115,6 +123,32 @@ Whoever runs the manager decides what its agents do. The owner of a machine can 
 - The limits also apply to the plan an agent has kept from before, and they stay when you enrol it again with `--force`.
 - An agent from before 0.2.7 ignores them. Think of it before you put an older one back.
 - `"reach": false` refuses [reach checks](monitoring.md#check-reach), and `bind` says on which address decoys may listen.
+
+## The machine's own log of hits
+
+Alerts come from the manager. So that whoever takes the manager over cannot keep an intrusion to themselves, an agent can write each hit on its own machine too, or send it to a syslog server. Add one line to `agent.json` and restart the agent:
+
+```json
+"log_hits": "system"
+```
+
+| Value | Where each hit goes |
+|---|---|
+| `"system"` | Linux: the system's log, among the security messages (`authpriv`), which not every user may read. Windows: the Application event log. macOS: the system's log |
+| `"udp://10.0.0.5:514"`, `"tcp://..."`, `"tls://..."` | A syslog server, one line each. `tls` trusts the system's authorities and the agent's own `ca_file` |
+
+```json
+{"schema":"deceptionfield.hit/1","kind":"hit","run":"4aac9c5b","n":2,"at":"2027-01-01T11:12:59Z","id":"7d2cd5c3-...","decoy":"endpoint","protocol":"file","peer":"127.0.0.1","action":"read","outcome":"opened","file":"/srv/share/salaries.txt","actor":{"user":"j.doe","process":"cat","pid":21621}}
+```
+
+- **The manager has no say in it.** It learns only that there is such a log, not which server, and cannot switch it off.
+- **When a plan takes decoys away**, that is a line of its own (`"kind":"plan"`), as it is the first thing an intruder on the manager would do.
+- **Nothing gets lost unnoticed.** `n` counts the lines of one `run`. At most 1,000 lines wait for a server that is away, and at most 3,000 a minute are written; the next line says how many are missing (`lost`).
+- **No password is in it**, nor a fingerprint of one. The name tried is.
+- Who can read the log learns that there are decoys on this machine, and which.
+- A value that means nothing stops the agent, with the reason in its log.
+
+[Rules for Wazuh](wazuh.md#without-the-manager) come with the release.
 
 ## A private certificate authority
 

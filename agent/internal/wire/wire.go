@@ -321,6 +321,9 @@ type Limits struct {
 	PacketCapture bool      `json:"packet_capture"`
 	Passwords     bool      `json:"passwords"`
 	WebContent    bool      `json:"web_content"`
+	// HitLog is where the machine writes each hit as well: "system", "syslog"
+	// or nowhere. Which server that is, is not the manager's to know.
+	HitLog string `json:"hit_log"`
 	// Connects is why the decoys' process could open connections of its own;
 	// empty when it cannot.
 	Connects string `json:"connects"`

@@ -96,6 +96,42 @@
     <group>deceptionfield_file,</group>
   </rule>
 
+  <!-- What a machine writes itself ("log_hits" in its agent.json), past the Deception Field manager. The same hit comes
+       from the manager too, as an incident, so these are quiet. Raise 110821 and 110822 to 12 if you want an email
+       even when nobody can trust the manager; then a scanner sends one for each of its tries. -->
+
+  <rule id="110820" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="schema">^deceptionfield.hit/1$</field>
+    <description>Deception Field, from the machine itself: $(kind)</description>
+    <options>no_full_log</options>
+    <group>deceptionfield_local,</group>
+  </rule>
+
+  <rule id="110821" level="5">
+    <if_sid>110820</if_sid>
+    <field name="kind">^hit$</field>
+    <description>Deception Field, from the machine itself: $(action) on the decoy $(decoy), from $(peer)</description>
+    <options>no_full_log</options>
+    <group>deceptionfield_local,</group>
+  </rule>
+
+  <rule id="110822" level="7">
+    <if_sid>110821</if_sid>
+    <field name="actor.user">\.+</field>
+    <description>Deception Field, from the machine itself: $(actor.user) touched the decoy file $(file) with $(actor.process)</description>
+    <options>no_full_log</options>
+    <group>deceptionfield_local,deceptionfield_file,</group>
+  </rule>
+
+  <rule id="110823" level="12">
+    <if_sid>110820</if_sid>
+    <field name="kind">^plan$</field>
+    <description>Deception Field, from the machine itself: the manager took decoys away: $(removed)</description>
+    <options>no_full_log</options>
+    <group>deceptionfield_local,</group>
+  </rule>
+
   <!-- Is the deception itself alive? -->
 
   <rule id="110850" level="3">
