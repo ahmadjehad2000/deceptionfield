@@ -6,9 +6,11 @@ import (
 	"io/fs"
 	"log"
 	"net"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
@@ -26,6 +28,7 @@ type (
 	hello struct {
 		Version string `json:"version"`
 		Problem string `json:"problem,omitempty"` // why it did not give its rights up
+		Free    string `json:"free,omitempty"`    // why it could open connections
 	}
 	settings struct {
 		Persona *listener.Origin `json:"persona,omitempty"`
@@ -40,6 +43,7 @@ type (
 		Same     bool           `json:"same,omitempty"` // the plan sent last, applied again
 		Manifest *wire.Manifest `json:"manifest,omitempty"`
 		Revision int            `json:"revision"`
+		Here     []netip.Addr   `json:"here,omitempty"` // the host's own addresses
 	}
 	upload struct {
 		Event string          `json:"event"`
@@ -75,6 +79,7 @@ type worker struct {
 
 	mu      sync.Mutex // one plan at a time
 	last    *wire.Manifest
+	here    atomic.Pointer[[]netip.Addr]
 	setMu   sync.Mutex // one setting at a time
 	persona listener.Origin
 }
@@ -92,9 +97,13 @@ func Work(version string) error {
 	if err != nil {
 		return err
 	}
+	free := ""
+	if err := keepIn(); err != nil {
+		free = err.Error()
+	}
 	w := &worker{}
 	w.link = newLink(rw, w.handle)
-	if err := w.link.tell("hello", hello{Version: version, Problem: problem}); err != nil || problem != "" {
+	if err := w.link.tell("hello", hello{Version: version, Problem: problem, Free: free}); err != nil || problem != "" {
 		return errors.Join(err, errors.New(problem))
 	}
 	w.engine = listener.New(os.Getenv(bindVar), func(ev wire.Event) { w.link.tell("event", ev) })
@@ -102,6 +111,12 @@ func Work(version string) error {
 		w.engine.SetOpener(&asking{link: w.link, passed: sockets})
 	}
 	listener.KeepKeysIn(&remoteKeys{link: w.link})
+	listener.KnowAddresses(func() []netip.Addr { // It has no socket to ask with.
+		if here := w.here.Load(); here != nil {
+			return *here
+		}
+		return nil
+	})
 	w.link.run()
 	// Nobody is left to tell anything: ending the process closes every decoy at
 	// once. An agent that stops in order has sent an empty plan before.
@@ -131,6 +146,7 @@ func (w *worker) handle(op string, body json.RawMessage) (any, error) {
 		}
 		w.mu.Lock()
 		defer w.mu.Unlock()
+		w.here.Store(&p.Here)
 		if !p.Same {
 			w.last = p.Manifest
 		}

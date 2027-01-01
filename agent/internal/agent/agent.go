@@ -16,12 +16,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/crumbs"
 	"github.com/deceptionfield/deceptionfield/agent/internal/filedecoy"
+	"github.com/deceptionfield/deceptionfield/agent/internal/limits"
 	"github.com/deceptionfield/deceptionfield/agent/internal/linuxsvc"
 	"github.com/deceptionfield/deceptionfield/agent/internal/listener"
 	"github.com/deceptionfield/deceptionfield/agent/internal/pcap"
@@ -75,6 +77,10 @@ func Enroll(ctx context.Context, client *wire.Client, e Enrolment, out io.Writer
 			}
 		}
 	}
+	prev, err := state.Load(e.Dir)
+	if errors.Is(err, limits.ErrUnreadable) {
+		return fmt.Errorf("agent: %w; correct it, and enrol again", err)
+	}
 	spoolDir := filepath.Join(e.Dir, "spool")
 	var aside string
 	queued := 0
@@ -107,9 +113,10 @@ func Enroll(ctx context.Context, client *wire.Client, e Enrolment, out io.Writer
 	}
 	// agent.json first: a failure in between must never pair the new
 	// credential with the previous manager's address.
-	// A forced re-enrolment keeps the operator's decoy folder.
-	prev, _ := state.Load(e.Dir)
-	cfg := state.Config{Manager: e.Manager, Bind: e.Bind, SharedDir: prev.SharedDir, Dir: e.Dir}
+	// A forced re-enrolment keeps what the machine's owner chose: the decoy
+	// folder, the limits.
+	cfg := prev
+	cfg.Manager, cfg.Bind, cfg.CAFile, cfg.Dir = e.Manager, e.Bind, "", e.Dir
 	if len(e.CA) > 0 {
 		cfg.CAFile = "ca.pem"
 		if err := state.WriteFile(filepath.Join(e.Dir, cfg.CAFile), e.CA, 0o600); err != nil {
@@ -209,6 +216,10 @@ type Decoys interface {
 // why not; main sets it before Run.
 var Apart wire.Apart
 
+// Connects is why the process of the decoys could open connections of its own,
+// empty when it cannot; main sets it with Apart.
+var Connects string
+
 // Run serves the cached plan, then syncs every 5 s until ctx is done. It
 // returns an error when the agent is not enrolled, and ErrRestart after it
 // replaced its own binary or put the previous one back. The caller owns, and
@@ -236,7 +247,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	see := slices.observe
 	observer.Store(&see)
 	defer observer.Store(nil)
-	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, started: time.Now(),
+	s := &surfaces{engine: engine, files: files, watcher: filedecoy.NewWatcher(files), dir: cfg.Dir, limits: cfg.Limits, started: time.Now(),
 		capture: slices.health, updates: updates, crumbs: crumbs.New(cfg.Dir, nil, crumbs.SystemRegistry())}
 	defer s.watcher.Close()
 	if cfg.Reach == nil || *cfg.Reach {
@@ -269,13 +280,14 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	if d, ok, err := state.LoadDesired(cfg.Dir); err != nil {
 		log.Printf("agent: ignoring unreadable cached plan: %v", err)
 	} else if ok {
+		saved, _ = json.Marshal(d)
+		d = s.within(d)
 		engine.SetDetail(d.Detail >= 1)
 		engine.SetCapture(d.Detail, d.Capture)
 		engine.SetReplay(d.Replay)
 		s.applyPersona(d.Persona, credential)
 		s.serve(plan(d))
 		slices.apply(d.PacketCapture, d.Manifest)
-		saved, _ = json.Marshal(d)
 	}
 	sh := &shipper{client: client, credential: credential, sp: sp}
 	uploads := &uploader{}
@@ -293,6 +305,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		case errors.Is(err, wire.ErrRejected):
 			// As the sensor does: stop serving, forget the plan, keep asking.
 			log.Print("agent: manager rejected the credential; stopped serving and cleared the cached plan")
+			s.refused = nil
 			s.serve(nil, 0)
 			if err := state.ClearDesired(cfg.Dir); err != nil {
 				log.Printf("agent: could not clear cached plan: %v", err)
@@ -323,6 +336,8 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			s.reach.Sent(report.Reach)
 			s.reach.Ask(ctx, d.Reach)
 			d.Reach = nil // Not part of the plan that is kept.
+			kept := d
+			d = s.within(d)
 			s.reportUpdate = d.Updates
 			engine.SetDetail(d.Detail >= 1)
 			engine.SetCapture(d.Detail, d.Capture)
@@ -342,12 +357,13 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			s.reportService = d.Service
 			s.reportIdentities = d.Identities
 			s.reportApart = d.Apart
+			s.reportLimits = d.Limits
 			s.applyPersona(d.Persona, credential)
 			s.serve(plan(d))
 			slices.apply(d.PacketCapture, d.Manifest)
 			slices.ship(ctx, client, credential)
-			if raw, err := json.Marshal(d); err == nil && !bytes.Equal(raw, saved) {
-				if err := state.SaveDesired(cfg.Dir, d); err != nil {
+			if raw, err := json.Marshal(kept); err == nil && !bytes.Equal(raw, saved) {
+				if err := state.SaveDesired(cfg.Dir, kept); err != nil {
 					log.Printf("agent: could not cache plan: %v", err)
 				} else {
 					saved = raw
@@ -411,6 +427,11 @@ type surfaces struct {
 	reportService bool
 	// reportIdentities is whether it takes who the plan's identities are.
 	reportIdentities bool
+	// limits are the owner's; refused, what they leave out of the plan;
+	// reportLimits, whether the manager takes them.
+	limits       *limits.Limits
+	refused      []string
+	reportLimits bool
 	// reportApart is whether it takes how the decoys run.
 	reportApart bool
 
@@ -424,7 +445,7 @@ type surfaces struct {
 // again what else this one does. A manager put back to an older release does
 // not take what the newer one asked for, and would refuse every report.
 func (s *surfaces) plain() {
-	s.health, s.reportUpdate, s.reportPersona, s.reportService, s.reportIdentities, s.reportApart = false, false, false, false, false, false
+	s.health, s.reportUpdate, s.reportPersona, s.reportService, s.reportIdentities, s.reportApart, s.reportLimits = false, false, false, false, false, false, false
 }
 
 // applyPersona gives the engine the manager's persona, or one seeded from the
@@ -473,6 +494,22 @@ func (s *surfaces) serve(m *wire.Manifest, revision int) {
 	}
 	s.watch = s.watcher.Watch(s.files.Paths())
 	s.states = s.engine.Reconcile(m, revision)
+	if m != nil {
+		for _, id := range s.refused {
+			s.states[id] = wire.State{Reason: limits.Reason}
+		}
+	}
+}
+
+// within cuts a manager's answer, a new one or the one kept, to what the
+// machine's owner allows. Nothing of it is used before.
+func (s *surfaces) within(d wire.Desired) wire.Desired {
+	was := s.refused
+	d, s.refused = s.limits.Cut(d)
+	if len(s.refused) > 0 && !slices.Equal(was, s.refused) {
+		log.Printf("agent: the manager planned %d decoys that this machine's limits do not allow: %.300s", len(s.refused), strings.Join(s.refused, ", "))
+	}
+	return d
 }
 
 // report is the sync body. The files and watch blocks are sent only while
@@ -524,6 +561,11 @@ func (s *surfaces) report(sp *spool.Spool) wire.Report {
 	}
 	if s.reportApart {
 		r.Apart = &Apart
+	}
+	if s.reportLimits {
+		own := s.limits.Report()
+		own.Connects = Connects
+		r.Limits = &own
 	}
 	if s.reportIdentities {
 		r.Identities = s.engine.Identities()

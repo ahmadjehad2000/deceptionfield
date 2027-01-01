@@ -121,7 +121,7 @@ func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		rev := 7
 		if f.old {
-			for _, block := range []string{"health", "update", "persona", "service", "identities"} {
+			for _, block := range []string{"health", "update", "persona", "service", "identities", "limits"} {
 				if _, sent := rep[block]; sent {
 					w.WriteHeader(422)
 					return
@@ -130,7 +130,7 @@ func (f *manager) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if f.takes {
 			json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Health: true, Updates: true, Service: true,
-				Identities: true, Persona: &wire.PersonaSeed{Seed: "s", Domain: "D"}})
+				Identities: true, Limits: true, Persona: &wire.PersonaSeed{Seed: "s", Domain: "D"}})
 			return
 		}
 		json.NewEncoder(w).Encode(wire.Desired{Manifest: f.manifest, Revision: &rev, Detail: f.detail, Health: f.health,

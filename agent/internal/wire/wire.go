@@ -289,6 +289,9 @@ type Report struct {
 	Service *Service `json:"service,omitempty"`
 	// Apart is how the network decoys run. Sent only to a manager that takes it.
 	Apart *Apart `json:"apart,omitempty"`
+	// Limits is what this machine does not let a manager ask of it. Sent only
+	// to a manager that takes it (Desired.Limits).
+	Limits *Limits `json:"limits,omitempty"`
 	// Identities is who the plan's identities say they are. Sent only to a
 	// manager that takes it (Desired.Identities), and only while there are any.
 	Identities []IdentityState `json:"identities,omitempty"`
@@ -308,6 +311,19 @@ type Service struct {
 type Apart struct {
 	On     bool   `json:"on"`
 	Reason string `json:"reason"`
+}
+
+// Limits is what a manager may ask of this machine (internal/limits), and what
+// its decoys may do.
+type Limits struct {
+	// Ports are the only ones a decoy may listen on; null is any.
+	Ports         *[]string `json:"ports"`
+	PacketCapture bool      `json:"packet_capture"`
+	Passwords     bool      `json:"passwords"`
+	WebContent    bool      `json:"web_content"`
+	// Connects is why the decoys' process could open connections of its own;
+	// empty when it cannot.
+	Connects string `json:"connects"`
 }
 
 // UpdateStatus is the outcome of the agent's last self-update
@@ -415,6 +431,8 @@ type Desired struct {
 	Service bool `json:"service,omitempty"`
 	// Apart is whether the manager takes the report's apart block.
 	Apart bool `json:"apart,omitempty"`
+	// Limits is whether the manager takes the report's limits block.
+	Limits bool `json:"limits,omitempty"`
 	// Identities is whether the manager takes the report's identities.
 	Identities bool `json:"identities,omitempty"`
 	// Uploads is whether the manager takes files written to the SMB decoy

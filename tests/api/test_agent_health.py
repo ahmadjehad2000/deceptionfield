@@ -128,3 +128,15 @@ def test_the_sync_answer_says_health_is_taken(site_with_sensor):
                                HTTP_AUTHORIZATION=f"Bearer {token}")
     assert answer.status_code == 200 and answer.json()["health"] is True
     assert Sensor.objects.get(pk="build").report["health"]["addresses"] == ["10.20.4.37", "fd00::5"]
+
+
+def test_an_agent_says_what_its_machine_forbids(tenants):
+    """0.2.7: `limits` in its agent.json. The manager shows them and has no way to change them."""
+    given = {"ports": ["22", "8000-8999"], "packet_capture": False, "passwords": False, "web_content": True, "connects": ""}
+    assert wire.Report.model_validate(report(limits=given)).limits.ports == ["22", "8000-8999"]
+    assert wire.Report.model_validate(report(limits={**given, "ports": None})).limits.ports is None
+    for wrong in ({**given, "ports": ["<b>"]}, {**given, "ports": ["1"] * 101}, {**given, "more": 1}, {**given, "connects": "x" * 201}):
+        with pytest.raises(ValueError):
+            wire.Report.model_validate(report(limits=wrong))
+    assert health.status(sensor_with(tenants.sensors["a1"], report(limits=given)), NOW)["limits"] == given
+    assert health.status(sensor_with(tenants.sensors["a1"], report()), NOW)["limits"] is None

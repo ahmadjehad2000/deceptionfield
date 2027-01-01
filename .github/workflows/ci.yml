@@ -192,7 +192,8 @@ jobs:
       # The decoys' process gives its rights up only when it has some.
       - name: Decoys apart, as root
         if: runner.os == 'Linux'
-        run: sudo -E env "PATH=$PATH" DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/apart/
+        # Without cgo, as the agent is released: only then can a limit be put on every thread.
+        run: sudo -E env "PATH=$PATH" CGO_ENABLED=0 DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/apart/
       # Whose file it is in a home folder matters only to an agent that is root.
       - name: Edits in home folders, as root
         if: runner.os == 'Linux'
@@ -238,6 +239,22 @@ jobs:
           done
 
   # Known vulnerabilities and risky patterns, failing the run on anything new (docs/threat-model.md#supply-chain).
+  # The filter on the decoys' process is written in a processor's own call numbers, so it is tried on the other one
+  # the agent is released for.
+  agent-arm64:
+    runs-on: ubuntu-24.04-arm
+    defaults:
+      run:
+        working-directory: agent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: agent/go.mod
+          cache: true
+          cache-dependency-path: agent/go.mod
+      - run: sudo -E env "PATH=$PATH" CGO_ENABLED=0 DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/apart/
+
   security:
     runs-on: ubuntu-latest
     steps:

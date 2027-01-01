@@ -1035,6 +1035,8 @@ export type SensorStatus = {
   /** How a Linux agent's service is confined; null for any other. */
   /** Whether its network decoys run in a process without rights, or why not; null for an agent before 0.2.5-hotfix. */
   apart?: { on: boolean; reason: string } | null;
+  /** What the machine's owner does not let the manager ask (limits in agent.json); null for an agent before 0.2.7. */
+  limits?: { ports: string[] | null; packet_capture: boolean; passwords: boolean; web_content: boolean; connects: string } | null;
   service?: { limited: boolean; profiles: boolean } | null;
 };
 

@@ -27,6 +27,9 @@ import (
 // The decoys' process of these tests is the test program itself.
 func TestMain(m *testing.M) {
 	if len(os.Args) == 2 && os.Args[1] == Command {
+		if os.Getenv(bindVar) == takenOver {
+			go intrude()
+		}
 		if err := Work("test"); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
@@ -60,6 +63,11 @@ func (e *events) of(id string) (out []wire.Event) {
 
 func remote(t *testing.T) (*Remote, *events) {
 	t.Helper()
+	return remoteAt(t, "127.0.0.1")
+}
+
+func remoteAt(t *testing.T, bind string) (*Remote, *events) {
+	t.Helper()
 	if err := able(); err != nil {
 		if os.Getenv("DF_REQUIRE_PRIVILEGED") == "1" && runtime.GOOS != "windows" { // There the service's own test shows it (winsvc).
 			t.Fatal(err)
@@ -71,7 +79,7 @@ func remote(t *testing.T) (*Remote, *events) {
 		t.Fatal(err)
 	}
 	seen := &events{}
-	r, err := Start(Options{Exe: exe, Version: "test", Bind: "127.0.0.1", Files: listener.Folder(t.TempDir()), Sink: seen.add})
+	r, err := Start(Options{Exe: exe, Version: "test", Bind: bind, Files: listener.Folder(t.TempDir()), Sink: seen.add})
 	if err != nil {
 		t.Fatal(err)
 	}

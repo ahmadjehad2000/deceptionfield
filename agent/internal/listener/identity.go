@@ -215,7 +215,14 @@ const identityStates = 64
 
 // ownAddresses are the host's own addresses, other than loopback and
 // link-local ones, in order.
-var ownAddresses = func() []netip.Addr {
+var ownAddresses = OwnAddresses
+
+// KnowAddresses tells a process that cannot ask the system for them which
+// addresses the host has.
+func KnowAddresses(list func() []netip.Addr) { ownAddresses = list }
+
+// OwnAddresses asks the system for them.
+func OwnAddresses() []netip.Addr {
 	found, err := net.InterfaceAddrs()
 	if err != nil {
 		return nil

@@ -11,7 +11,7 @@ import { useSession } from "../../session";
 import { Time } from "../../time";
 import { usePageTitle } from "../../title";
 import { useLoad } from "../../useLoad";
-import { bytes, skew, uptime } from "./format";
+import { bytes, forbidden, skew, uptime } from "./format";
 import { IdentitiesForm } from "./IdentitiesForm";
 import { CaptureSettings, CaptureSetup } from "./PacketCapture";
 
@@ -108,6 +108,14 @@ function Status({ status }: { status: SensorStatus }) {
             <div><dt>Decoys</dt><dd className={status.apart.on ? undefined : "tone-warn"}>
               {status.apart.on ? "In a process without rights on the host" : `With the agent's own rights: ${status.apart.reason}`}
             </dd></div>
+          )}
+          {status.limits && (
+            <div><dt>Connections by its decoys</dt><dd className={status.limits.connects && status.agent?.os === "linux" ? "tone-warn" : undefined}>
+              {status.limits.connects ? `Not blocked: ${status.limits.connects}` : "Blocked: they only answer"}
+            </dd></div>
+          )}
+          {status.limits && forbidden(status.limits).length > 0 && (
+            <div><dt>Forbidden by this machine</dt><dd>{forbidden(status.limits).join("; ")}</dd></div>
           )}
           {status.loss && <div><dt>Events lost</dt><dd className="tone-warn">{status.loss.count}</dd></div>}
           {status.update && (

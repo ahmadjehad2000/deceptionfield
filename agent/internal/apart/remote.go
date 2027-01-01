@@ -59,6 +59,7 @@ type Remote struct {
 	raw     []byte // the plan sent last, as JSON
 	plan    *wire.Manifest
 	rev     int
+	free    string // why the first process could open connections
 
 	keysMu  sync.Mutex
 	newKeys int // files the decoys added, whichever process of theirs it was
@@ -75,6 +76,7 @@ type child struct {
 	passed *net.UnixConn // nil where the process opens its own sockets
 	hello  chan hello
 	ended  chan struct{}
+	free   string // why it could open connections
 
 	mu      sync.Mutex
 	allowed []*wire.Manifest // the plan served, and the one being applied
@@ -93,7 +95,7 @@ func Start(o Options) (*Remote, error) {
 		r.own.Close()
 		return nil, err
 	}
-	r.child = c
+	r.child, r.free = c, c.free
 	go r.supervise(c)
 	return r, nil
 }
@@ -137,6 +139,7 @@ func (r *Remote) spawn() (*child, error) {
 		<-c.ended
 		return nil, errors.New(h.Problem)
 	}
+	c.free = h.Free
 	return c, nil
 }
 
@@ -194,6 +197,10 @@ func (r *Remote) supervise(c *child) {
 		r.mu.Unlock()
 	}
 }
+
+// Open says why the decoys' process could open connections of its own; empty
+// when it cannot.
+func (r *Remote) Open() string { return r.free }
 
 func (r *Remote) current() *child {
 	r.childMu.Lock()
@@ -338,7 +345,7 @@ func (r *Remote) apply(c *child, same bool) map[string]wire.State {
 	c.mu.Lock()
 	c.allowed = append(c.allowed, r.plan)
 	c.mu.Unlock()
-	p := planned{Same: same, Revision: r.rev}
+	p := planned{Same: same, Revision: r.rev, Here: listener.OwnAddresses()}
 	if !same {
 		p.Manifest = r.plan
 	}

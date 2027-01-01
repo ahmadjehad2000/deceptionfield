@@ -1,3 +1,5 @@
+import type { SensorStatus } from "../../api/types";
+
 /** Bytes as people read them: 1.4 GB. */
 export function bytes(n: number | null | undefined): string {
   if (n === null || n === undefined) return "Unknown";
@@ -30,4 +32,14 @@ export function skew(seconds: number | null): string {
   if (Math.abs(seconds) < 5) return "In step";
   const amount = Math.abs(seconds) >= 120 ? `${Math.round(Math.abs(seconds) / 60)} min` : `${Math.abs(seconds)} s`;
   return `${amount} ${seconds > 0 ? "ahead" : "behind"}`;
+}
+
+/** What a machine's owner forbids its manager (limits in agent.json), in words. */
+export function forbidden(limits: NonNullable<SensorStatus["limits"]>): string[] {
+  const out: string[] = [];
+  if (limits.ports) out.push(limits.ports.length ? `decoys on ports other than ${limits.ports.join(", ")}` : "decoys on any port");
+  if (!limits.packet_capture) out.push("packet capture");
+  if (!limits.passwords) out.push("keeping the text of passwords, sessions and files");
+  if (!limits.web_content) out.push("web pages written by the manager");
+  return out;
 }

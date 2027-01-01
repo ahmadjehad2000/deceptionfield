@@ -10,10 +10,13 @@ package state
 import (
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
+	"github.com/deceptionfield/deceptionfield/agent/internal/limits"
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
 
@@ -35,8 +38,10 @@ type Config struct {
 	Reach *bool `json:"reach,omitempty"`
 	// Apart is false when the network decoys must run inside the agent, as
 	// before 0.2.5-hotfix; absent, in a process without rights (internal/apart).
-	Apart *bool  `json:"apart,omitempty"`
-	Dir   string `json:"-"`
+	Apart *bool `json:"apart,omitempty"`
+	// Limits is what the manager may not ask of this machine.
+	Limits *limits.Limits `json:"limits,omitempty"`
+	Dir    string         `json:"-"`
 }
 
 // LedgerPath is where the agent records the files it placed. An agent
@@ -106,9 +111,27 @@ func Load(dir string) (Config, error) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return Config{}, err
 	}
+	// As in its limits, a key spelled wrong is a choice that is not kept.
+	var keys map[string]json.RawMessage
+	_ = json.Unmarshal(raw, &keys)
+	for key := range keys {
+		if !known[key] {
+			log.Printf("agent: %.60q in agent.json means nothing to this version", key)
+		}
+	}
 	c.Dir = dir
 	return c, nil
 }
+
+// known are the keys of agent.json.
+var known = func() map[string]bool {
+	out := map[string]bool{}
+	for f := range reflect.TypeFor[Config]().Fields() {
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		out[name] = true
+	}
+	return out
+}()
 
 // Save writes agent.json into c.Dir, creating it if needed.
 func Save(c Config) error {

@@ -118,6 +118,17 @@ class Apart(Contract):
     reason: str = Field(default="", max_length=200)
 
 
+class Limits(Contract):
+    """What a machine's owner does not let this manager ask of its agent (`limits` in its agent.json), and why the
+    process of its decoys could open connections of its own: empty when it cannot. Sent only once the sync answer said
+    `limits`. Nothing here can change them."""
+    ports: list[Annotated[str, Field(pattern=r"^[0-9]{1,5}(-[0-9]{1,5})?$")]] | None = Field(default=None, max_length=100)
+    packet_capture: bool = True
+    passwords: bool = True
+    web_content: bool = True
+    connects: str = Field(default="", max_length=200)
+
+
 class CaptureUpload(Contract):
     """One packet slice an agent captured around an event (packets.receive)."""
     event: UUID
@@ -187,6 +198,7 @@ class Report(Contract):
     identities: list[IdentityState] | None = Field(default=None, max_length=64)
     reach: ReachReport | None = None
     apart: Apart | None = None
+    limits: Limits | None = None
     service: ServiceLimits | None = None  # How the agent's Linux service is confined; sent once the answer said so.
     # What the decoys drew from the persona seed (persona.py), for the console.
     persona: dict[Annotated[str, Field(pattern=r"^[a-z_]{1,16}$")], Annotated[str, Field(max_length=120)]] | None = Field(
@@ -406,6 +418,7 @@ def wire(request, operation):
                                  "health": True,  # The report may carry Health.
                                  "updates": True,  # The report may carry UpdateStatus.
                                  "apart": True,  # The report may carry Apart.
+                                 "limits": True,  # The report may carry Limits.
                                  "service": True,  # The report may carry ServiceLimits.
                                  "identities": True,  # The report may carry IdentityState.
                                  "uploads": True,  # Files written to the SMB decoy go to /wire/uploads/.

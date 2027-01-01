@@ -561,6 +561,7 @@ class SensorStatusOut(Schema):
     loss: dict | None
     update: dict | None  # wire.UpdateStatus: how the last automatic update ended.
     apart: dict | None  # wire.Apart: {on, reason}; null for an agent before 0.2.5-hotfix.
+    limits: dict | None  # wire.Limits: what the machine's owner forbids; null for an agent before 0.2.7.
     service: dict | None  # wire.ServiceLimits: {limited, profiles}; null but for a Linux agent from 0.2.4.
     # services.identities_of: {supported, per_address, listeners, identities, reported}.
     identities: dict

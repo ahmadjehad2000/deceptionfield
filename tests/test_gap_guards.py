@@ -976,3 +976,23 @@ def test_mssp_040_what_waits_follows_its_destination():
 def test_no_kernel_build_is_made_up():
     persona = _go("persona.go")
     assert "KernelBuild = fmt.Sprintf" not in persona and persona.count(" SMP ") == 15
+
+
+# --- 0.2.7 -----------------------------------------------------------------------------------------------------------
+
+def test_mssp_045_the_decoys_process_opens_no_connection():
+    work = _agent("apart/work.go").split("func Work(")[1].split("\n}\n")[0]
+    assert work.index("keepIn()") < work.index("newLink(")  # Before it reads a byte from anybody.
+    from deceptionfield.contracts import PORTLESS, PROTOCOLS
+    asked = _agent("apart/protocols_test.go")
+    missing = [p for p in PROTOCOLS if p not in PORTLESS and f'"{p}":' not in asked]
+    assert not missing, f"Ask these decoys as well: they have to answer from that process too: {missing}"
+    ci = (_root() / ".github/workflows/ci.yml").read_text("utf-8")
+    assert ci.count("CGO_ENABLED=0 DF_REQUIRE_PRIVILEGED=1 go test -count=1 -v ./internal/apart/\n") == 2  # Both processors.
+
+
+def test_mssp_046_the_owners_limits_come_before_everything_a_manager_says():
+    run = _agent("agent/agent.go").split(") run(ctx ")[1].split("\n}\n")[0]
+    for part, used in ((run.split("state.LoadDesired(")[1].split("sh := &shipper")[0], "engine.SetCapture("),
+                       (run.split("updates.synced()")[1], "engine.SetCapture(")):
+        assert part.index("d = s.within(d)") < part.index(used) < part.index("slices.apply(")

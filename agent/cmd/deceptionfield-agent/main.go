@@ -253,8 +253,11 @@ func decoyProcess(cfg state.Config, sink func(wire.Event)) (agent.Decoys, func()
 			var r *apart.Remote
 			if r, err = apart.Start(apart.Options{Exe: exe, Version: version, Bind: cfg.Bind,
 				Files: listener.Folder(filepath.Join(cfg.Dir, "tls")), Sink: sink}); err == nil {
-				agent.Apart = wire.Apart{On: true}
+				agent.Apart, agent.Connects = wire.Apart{On: true}, r.Open()
 				log.Print("agent: the network decoys run apart, without rights on this host")
+				if r.Open() != "" {
+					log.Printf("agent: they could open connections of their own: %s", r.Open())
+				}
 				return r, r.Close
 			}
 		}
@@ -263,7 +266,7 @@ func decoyProcess(cfg state.Config, sink func(wire.Event)) (agent.Decoys, func()
 	if r := []rune(reason); len(r) > 200 {
 		reason = string(r[:200])
 	}
-	agent.Apart = wire.Apart{Reason: reason}
+	agent.Apart, agent.Connects = wire.Apart{Reason: reason}, "they run with the agent's own rights"
 	log.Printf("agent: the network decoys run with the agent's own rights: %s", reason)
 	e := listener.New(cfg.Bind, sink)
 	return e, e.Close

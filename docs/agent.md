@@ -77,6 +77,7 @@ deceptionfield-agent service start | stop | uninstall
 What an intruder talks to is a separate process (`deceptionfield-agent work`), which the agent starts and watches over. Before it reads a byte from the network it gives up root for a user number nobody has, every capability, and its view of the disk: it sees an empty folder. The agent opens the ports in the plan and hands them over; the process cannot ask for any other. It can send the agent what a decoy has to say, and is cut off when it says anything else. If it ends, the agent starts it again with the same plan and certificates.
 
 - On **Windows** it runs as LOCAL SERVICE with every privilege removed, at low integrity, and may start no other program. On **macOS** it is as on Linux.
+- **It opens no connection of its own** (Linux, from 0.2.7). A filter in the kernel refuses it every new socket, so that a decoy somebody took over is no way into your network: it only answers whoever came to it. What is left: a decoy that speaks UDP (SNMP, SIP) can send packets from its own port, so keep a firewall around a server that has nothing but decoys. On Windows and macOS there is no such filter. The **Status** tab shows **Connections by its decoys**.
 - Two things stay in the agent because they need its rights: the addresses of [decoy hosts](decoy-hosts.md), and the watch for [name poisoning](name-poisoning.md). Decoy files do too: they are the agent's own work.
 - The **Status** tab says **Decoys**: *In a process without rights on the host*, or why not. An agent whose Linux service was installed before 0.2.5-hotfix says that its service is from an earlier release: run `sudo deceptionfield-agent service install` once on the host. Until then its decoys run with the agent's rights, as before.
 - `"apart": false` in `agent.json` keeps the decoys in the agent, should a host need that.
@@ -84,6 +85,36 @@ What an intruder talks to is a separate process (`deceptionfield-agent work`), w
 **An agent installed before 0.2.5-hotfix** updates its program by itself, but not its service. Run `sudo deceptionfield-agent service install` once on the host: it keeps the enrolment, moves the program to a folder of its own, and restarts with the limits. If bait is in users' profiles already, it may go on writing there, so that the bait can be taken off again. The **Status** tab shows **Service**: *Limited to its decoys*, or *Root without limits*. Run it again after you change `shared_dir`.
 
 `service uninstall` stops the service and removes its unit; the enrolment and the program stay.
+
+## What this machine allows
+
+Whoever runs the manager decides what its agents do. The owner of a machine can set limits which no manager can lift, not even one in an intruder's hands. Add them to `agent.json` in its [folder](#files) and restart the agent:
+
+```json
+{
+  "manager": "https://deception.example.com",
+  "bind": "0.0.0.0",
+  "limits": {
+    "ports": ["22", "445", "8000-8999"],
+    "packet_capture": false,
+    "passwords": false,
+    "web_content": false
+  }
+}
+```
+
+| Key | What it does | Without it |
+|---|---|---|
+| `ports` | A decoy may listen on these ports only. `[]` allows none | Any port |
+| `packet_capture` | `false`: never, also when it is switched on in the console | As the console says |
+| `passwords` | `false`: the text of a password tried here never leaves the machine, nor do recorded sessions and files written to a decoy. The manager gets a fingerprint and still recognises a planted password | As the [capture level](research.md) says |
+| `web_content` | `false`: no web page that the manager wrote, such as a sign-in page for your own staff. Decoys that bring their own pages stay | Allowed |
+
+- A decoy that the limits leave out is shown as not served, with *This machine's owner does not allow it*. The **Status** tab lists the limits under **Forbidden by this machine**. They can be changed on the machine only.
+- **A limit spelled wrong stops the agent**, with the reason in its log: it does not guess what you meant to forbid.
+- The limits also apply to the plan an agent has kept from before, and they stay when you enrol it again with `--force`.
+- An agent from before 0.2.7 ignores them. Think of it before you put an older one back.
+- `"reach": false` refuses [reach checks](monitoring.md#check-reach), and `bind` says on which address decoys may listen.
 
 ## A private certificate authority
 
@@ -123,7 +154,7 @@ The service's state moves only through one table: `stopped` to `start_pending` t
 
 ## What a manager can make it do
 
-An agent does what its manager says, so it matters what the manager can say when somebody else runs it. These limits are in the agent; no manager can lift them:
+An agent does what its manager says, so it matters what the manager can say when somebody else runs it. These limits are in the agent; no manager can lift them, and the machine's owner can [add more](#what-this-machine-allows):
 
 - **Updates**: only a later release, signed with a key kept offline ([Automatic updates](#automatic-updates)).
 - **Decoy files**: only in the usual documents folder and in `shared_dir`, both set on the machine; never over a file it did not write; never a program, script, shortcut, installer, disk image, macro document or file of device settings (`.wsb`, `.mobileconfig`), nor a saved remote desktop connection that hands over this machine's drives. A decoy of that kind placed by an earlier version stays as it is. Status: *refused by this agent*.
