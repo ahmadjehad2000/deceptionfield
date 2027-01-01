@@ -26,17 +26,20 @@ from datetime import timedelta
 from django.db import connection, transaction
 from django.db.models import Q
 
-from . import config, health, reach, room, targets
+from . import config, health, reach, room, runs, targets
 from .channels import HEALTH
 from .models import Client, Delivery, HealthEvent, Sensor, Site
 
 log = logging.getLogger(__name__)
 
 KINDS = ("sensor", "listener", "capture", "delivery", "room", "reach")
-BAD = {"sensor": ("stale", "silent"), "listener": ("failed",), "capture": ("failed",), "delivery": ("failing",
+BAD = {"sensor": ("stale", "silent", "twice"), "listener": ("failed",), "capture": ("failed",), "delivery": ("failing",
                                                                                                   "backlog"),
        "room": ("filling", "full"), "reach": ("lost",)}
-SEVERE = {"silent", "failed", "failing", "full"}  # A notice about these is high severity; the rest medium.
+SEVERE = {"silent", "failed", "failing", "full", "twice"}  # A notice about these is high severity; the rest medium.
+# A subject that is no longer watched ends with one of these: what was wrong with it is over.
+ENDED = {"delivery": "off", "capture": "off", "sensor": "retired", "listener": "removed", "reach": "removed"}
+CREDENTIAL = "/credential"  # SENSOR/credential, of kind `sensor`: whether two agents use its credential at once.
 NOTICE_TYPES = ("webhook", "slack", "teams", "email")
 RECORD_TYPES = ("syslog", "splunk_hec", "sentinel")  # Destinations of notices that also take a health record.
 HEARTBEAT_KEPT = timedelta(days=1)
@@ -44,10 +47,15 @@ LOCK = 0x6466_6865_616C  # pg_try_advisory_xact_lock key: one tick at a time acr
 NAMESPACE = uuid.UUID("5d0b8c62-3c0e-4d55-9f3a-7f3b1d0c4e21")
 
 
-def _text(kind: str, subject: str, state: str) -> str:
+def _text(kind: str, subject: str, state: str, sensor=None) -> str:
+    if state in ENDED.values():
+        return _ended(kind, subject)
+    if kind == "sensor" and subject.endswith(CREDENTIAL):
+        name = subject.removesuffix(CREDENTIAL)
+        return f"The credential of {name} is used by two agents at once{runs.where(sensor)}"[:200] if state == "twice" \
+            else f"The credential of {name} is used by one agent again"
     if kind == "sensor":
-        return {"healthy": f"Sensor {subject} is reporting", "stale": f"Sensor {subject} has not reported for over "
-                "90 seconds", "silent": f"Sensor {subject} has not reported for over 15 minutes"}[state]
+        return f"Sensor {subject} " + ("is reporting" if state == "healthy" else health.silence(sensor, state))
     if kind == "listener":
         sensor, _, name = subject.partition("/")
         return f"Decoy {name} on {sensor} is " + ("serving" if state == "ok" else "not serving")
@@ -65,14 +73,53 @@ def _text(kind: str, subject: str, state: str) -> str:
                                                    "failing": "failing", "idle": "idle"}[state]
 
 
-def observe(now) -> dict[tuple[str, str, str], tuple[str, str]]:
+def _ended(kind: str, subject: str) -> str:
+    sensor, _, name = subject.partition("/")
+    if kind == "sensor":
+        return f"The credential of {sensor} opens nothing any more" if name else f"Sensor {sensor} was retired"
+    if kind == "listener":
+        return f"Decoy {name} on {sensor} was taken away"
+    if kind == "capture":
+        return f"Packet capture on {sensor} was switched off"
+    if kind == "reach":
+        return f"{sensor} no longer checks what it reaches"
+    scope, _, name = subject.partition(":")
+    return f"Destination {name} ({scope}) is switched off"
+
+
+def over(last, seen, sensors, since) -> list:
+    """The subjects of `last` that nobody watches any more, as (client, kind, subject, site), but for entries from
+    before `since`, which are about to go. What only has no state
+    for the moment stays as it is: a decoy or a capture on a silent sensor, a listener that is starting."""
+    out = []
+    for (client, kind, subject), row in last.items():
+        if (client, kind, subject) in seen or kind not in ENDED or row.state in ENDED.values() or client not in sensors \
+                or row.at < since:
+            continue
+        sensor, _, name = subject.partition("/")
+        live = None if kind == "delivery" else sensors[client].get(sensor)
+        if live is not None:
+            reporting = seen.get((client, "sensor", sensor), ("",))[0] == "healthy"
+            if kind in ("sensor", "reach") or not reporting or kind == "listener" and name in health._part(live.report, "listeners"):
+                continue
+        out.append((client, kind, subject, row.site))
+    return out
+
+
+def observe(now, sensors=None) -> dict[tuple[str, str, str], tuple[str, str]]:
     """{(client, kind, subject): (state, site)} for every live subject now. A sensor that never reported, or a
-    listener still starting, has no state yet and is left out."""
-    seen = {}
+    listener still starting, has no state yet and is left out. `sensors` is filled: {client: {name: sensor}}."""
+    seen, sensors = {}, {} if sensors is None else sensors
     clients = list(Client.objects.filter(archived=False))
+    sensors |= {client.pk: {} for client in clients}
     for sensor in (Sensor.objects.filter(site__client__archived=False, retired=False)
                    .exclude(credential__startswith="!").select_related("site")):
         client, site = sensor.site.client_id, sensor.site_id
+        sensors[client][sensor.name] = sensor
+        if runs.twice(sensor, now):
+            seen[client, "sensor", sensor.name + CREDENTIAL] = ("twice", site)
+        elif sensor.runs.get("twice"):
+            seen[client, "sensor", sensor.name + CREDENTIAL] = ("once", site)
         state = health.sensor_state(sensor, now)
         if state not in health.SENSOR_STATES[:3]:
             continue
@@ -114,14 +161,17 @@ def tick(now) -> int:
             cursor.execute("SELECT pg_try_advisory_xact_lock(%s)", [LOCK])
             if not cursor.fetchone()[0]:
                 return 0
-        last = latest()
-        written = []
-        for (client, kind, subject), (state, site) in observe(now).items():
+        last, sensors = latest(), {}
+        kept = timedelta(days=config.value("health.history_days"))
+        written, seen = [], observe(now, sensors)
+        ended = {(client, kind, subject): (ENDED[kind], site) for client, kind, subject, site in over(last, seen, sensors, now - kept)}
+        for (client, kind, subject), (state, site) in {**seen, **ended}.items():
             before = last.get((client, kind, subject))
             if before is not None and before.state == state:
                 continue
             row = HealthEvent(client_id=client, kind=kind, subject=subject, site=site, state=state,
-                              previous=before.state if before else "", text=_text(kind, subject, state), at=now)
+                              previous=before.state if before else "", at=now,
+                              text=_text(kind, subject, state, sensors[client].get(subject.partition("/")[0])))
             if before is not None and before.notified and state not in BAD[kind] and before.state in BAD[kind]:
                 row.recovers = before.pk  # The bad state was announced: announce its end too.
             written.append(row)
@@ -130,7 +180,12 @@ def tick(now) -> int:
         hold = timedelta(minutes=config.value("health.hold_minutes"))
         current = latest()
         for row in current.values():
-            if row.state in BAD[row.kind] and row.notified is None and row.at <= now - hold:
+            own = None if row.kind != "sensor" else getattr(sensors.get(row.client_id, {}).get(row.subject), "silent_after", None)
+            if own and row.state == "stale":
+                continue  # It may be silent for as long as somebody set.
+            # Two agents at once is said at once, and so is a silence that has lasted as long as was set.
+            waits = timedelta(0) if row.state == "twice" or own and row.state == "silent" else hold
+            if row.state in BAD[row.kind] and row.notified is None and row.at <= now - waits:
                 due.append(row)
         for row in due:
             queued = enqueue(row)
@@ -139,7 +194,6 @@ def tick(now) -> int:
                 row.notice = f"{row.notice}; recorded at {queued}"[:120]
             HealthEvent.objects.filter(pk=row.pk).update(notified=row.notified, notice=row.notice)
         heartbeat(now)
-        kept = timedelta(days=config.value("health.history_days"))
         HealthEvent.objects.filter(at__lt=now - kept).delete()
         Delivery.objects.filter(kind="health", due__lt=now - kept).delete()
         Delivery.objects.filter(kind="health", event="heartbeat", due__lt=now - HEARTBEAT_KEPT).delete()

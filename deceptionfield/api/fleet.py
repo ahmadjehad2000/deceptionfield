@@ -77,6 +77,25 @@ def set_capture(request, name: str, body: CaptureIn):
     return _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now())
 
 
+class SilenceIn(Schema):
+    minutes: int | None = Field(default=None, ge=5, le=1440)  # Null: 15, as for every other.
+
+
+@router.put("/{name}/silence", response=SensorOut)
+def set_silence(request, name: str, body: SilenceIn):
+    """Set how long an agent may be silent before that is a failure; client admin of its client, audited."""
+    sensor = _sensors(request.auth).filter(pk=name, retired=False).first()
+    if sensor is None:
+        raise Http404
+    if access.client_roles(request.auth).get(sensor.site.client_id) not in ADMIN:
+        forbid()
+    with transaction.atomic():
+        Sensor.objects.filter(pk=name).update(silent_after=body.minutes)
+        audit.record(request.auth.get_username(), "sensor.silence", client=sensor.site.client, target_type="sensor", target_id=name,
+                     detail={"before": sensor.silent_after, "after": body.minutes})
+    return _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now())
+
+
 class GroupIn(Schema):
     group: str = Field(pattern=NAME_PATTERN, max_length=50)  # Sensor.group holds 50.
 

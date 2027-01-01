@@ -1011,3 +1011,18 @@ def test_mssp_041_an_agent_that_stands_still_is_ended():
     for line in ("WatchdogSec=30", "WatchdogSignal=SIGKILL", "NotifyAccess=main"):
         assert f'line("{line}")' in unit and f"\n{line}\n" in (_root() / "docs/agent.md").read_text("utf-8").replace("\r\n", "\n")
     assert "tests/test_service_e2e.py" in (_root() / ".github/workflows/ci.yml").read_text("utf-8")
+
+
+def test_mssp_044_every_request_of_an_agent_is_noted_before_it_is_served():
+    from inspect import getsource
+
+    from deceptionfield import wire
+    served = getsource(wire.wire)
+    assert served.index("runs.note(") < served.index('if operation == "captures"')
+    assert "req.Header.Set(RunHeader, c.run)" in _agent("wire/client.go")
+
+
+def test_mssp_042_health_that_is_over_ends():
+    from deceptionfield import healthlog
+    assert set(healthlog.ENDED) == set(healthlog.KINDS) - {"room"}  # A new kind says how it ends. A site never goes alone.
+    assert not any(state in bad for state in healthlog.ENDED.values() for bad in healthlog.BAD.values())

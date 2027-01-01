@@ -124,6 +124,21 @@ Whoever runs the manager decides what its agents do. The owner of a machine can 
 - An agent from before 0.2.7 ignores them. Think of it before you put an older one back.
 - `"reach": false` refuses [reach checks](monitoring.md#check-reach), and `bind` says on which address decoys may listen.
 
+## One credential, one machine
+
+An agent proves who it is with a credential in its folder. Somebody who copies it could report in its name, so the manager watches for that. Each run of an agent has a number that is in its memory only. When an earlier run talks again, after another has begun, two use the credential:
+
+- The agent's page says so in red, and the organization's chat, email and webhook destinations hear of it at once (*The credential of web-02 is used by two agents at once, from 10.0.0.5 and 10.9.9.9*), as do the places that keep [health records](monitoring.md#health-records). One request of the other is enough.
+- Then **revoke** the agent, find out who read its folder, and enrol it again with a new token. If you copied a whole machine yourself, enrol the copy with `--force`.
+- Restarts, updates, a version put back and a new address raise nothing. The **Status** tab lists the last addresses under **Reports from**. Behind a proxy that hides who calls, the address is the proxy's.
+- What it does not see: two agents from before 0.2.7, a copy used only while the real agent is off, and somebody who reads the running agent's memory.
+
+## Silence
+
+An agent reports every 5 seconds. After 90 seconds without a report it is late, and after 15 minutes that is a failure. On the agent's page, **Silence** sets another time for one agent, from 5 minutes to 24 hours: more for a laptop that sleeps, less for a machine that matters. With a time of its own, being late sends no notice, and the failure sends one at once.
+
+**An agent that is stopped in order says goodbye.** The manager then says *was stopped on its host* instead of that it has not reported. A notice goes out all the same, since an intruder may be the one who stopped it. A reboot is over before one is due.
+
 ## The machine's own log of hits
 
 Alerts come from the manager. So that whoever takes the manager over cannot keep an intrusion to themselves, an agent can write each hit on its own machine too, or send it to a syslog server. Add one line to `agent.json` and restart the agent:

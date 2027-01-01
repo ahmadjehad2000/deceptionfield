@@ -127,3 +127,9 @@ test("the status says what the machine's owner forbids", async () => {
   expect(screen.getByText("To this machine's own log")).toBeTruthy();
   expect(screen.getByText(/^Not blocked: only Linux/).className).toBe("");
 });
+
+test("the status says where an agent reports from and that it was stopped", async () => {
+  renderAt("/clients/acme/agents/fs01", { ...STATUS, left: "2026-12-20T10:00:00Z", addresses: [{ address: "10.0.0.5", since: "2026-12-20T09:00:00Z" }, { address: "10.0.0.9", since: "2026-12-19T09:00:00Z" }] });
+  expect((await screen.findByText("Reports from")).parentElement?.textContent).toBe("Reports from10.0.0.5 (before: 10.0.0.9)");
+  expect(screen.getByText("Stopped on its host")).toBeTruthy();
+});

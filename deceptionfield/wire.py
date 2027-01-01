@@ -15,9 +15,10 @@ from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, IDENTITIES, IDENTITY_OS, LISTENERS_MAX, REACH, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
                         SERVICE_PROTOCOLS, TARPIT, Batch, Contract, Name, RuntimeProfile, Short)
-from . import agentupdate, capture, config, deploykit, enrollment, persona, reach, uploads
+from . import agentupdate, capture, config, deploykit, enrollment, persona, reach, runs, uploads
 from . import packets as pcap
 from .models import Sensor, RuntimeRevision
+from .canaryhttp import client_address
 from .services import digest, ingest
 
 
@@ -361,6 +362,7 @@ def wire(request, operation):
         if header.startswith("Bearer ") else None
     if not sensor:
         return JsonResponse({"error":"Sensor credential rejected"},status=403)
+    runs.note(sensor, request.headers.get("DF-Run", ""), client_address(request), timezone.now())
     try:
         if operation == "captures":
             return _capture(sensor, CaptureUpload.model_validate_json(request.body))
@@ -374,7 +376,8 @@ def wire(request, operation):
             return JsonResponse({"accepted": ingest(sensor, events)})
         if operation == "sync":
             report = Report.model_validate_json(request.body)
-            Sensor.objects.filter(pk=sensor.pk).update(report=report.model_dump(mode="json", exclude={"reach"}),seen=timezone.now())
+            Sensor.objects.filter(pk=sensor.pk).update(report=report.model_dump(mode="json", exclude={"reach"}), seen=timezone.now(),
+                                                             left=timezone.now() if request.headers.get("DF-Leaving") == "1" else None)
             if report.reach:
                 reach.take(sensor, report.reach, timezone.now())
             # A sensor whose endpoint items were placed once (or that serves nothing) skips this on the row it has.

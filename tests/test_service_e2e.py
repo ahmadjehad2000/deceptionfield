@@ -67,7 +67,7 @@ def read(path, limit=60):
 def test_the_service_survives_standing_still_and_keeps_its_limits(service):
     manager, decoy = service
     until("the decoy file", decoy.exists)
-    sensor = until("the agent", lambda: next(iter(manager["api"].call("GET", f"/api/v1/sensors?client={SLUG}")["items"]), None))["name"]
+    sensor = until("the agent", lambda: manager["api"].call("GET", f"/api/v1/sensors?client={SLUG}"))[0]["name"]
 
     def status():
         found = manager["api"].call("GET", f"/api/v1/sensors/{sensor}/status")

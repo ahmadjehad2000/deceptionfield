@@ -1,6 +1,7 @@
 import uuid
 
 from django.conf import settings
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.fields.json import KeyTransform
 from django.utils import timezone
@@ -315,6 +316,10 @@ class Sensor(models.Model):
     capture = models.CharField(max_length=8, null=True, blank=True)
     # Opt-in packet capture settings sent to its agent (packets.SETTINGS); null is off, the default.
     packet_capture = models.JSONField(null=True, blank=True)
+    # Which run of the agent uses the credential, and from where (runs.py).
+    runs = models.JSONField(default=dict, db_default=models.Value({}, models.JSONField()))
+    left = models.DateTimeField(null=True, blank=True)  # When somebody stopped it, until it reports again.
+    silent_after = models.PositiveSmallIntegerField(null=True, blank=True)  # Minutes; null is health.STALE_WINDOW.
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(endpoint_placement__in=("none", "placed")),
@@ -982,6 +987,8 @@ class Blocklist(models.Model):
     min_severity = models.CharField(max_length=8, default="high")
     days = models.PositiveIntegerField(default=30)
     limit = models.PositiveIntegerField(default=10000)
+    # How many agents or sensors have to have seen an address: with 2, one that lies cannot have it blocked.
+    min_sensors = models.PositiveSmallIntegerField(default=1, db_default=1, validators=[MinValueValidator(1), MaxValueValidator(10)])
     created_by = models.CharField(max_length=150)
     created = models.DateTimeField(default=timezone.now)
     updated = models.DateTimeField(default=timezone.now)

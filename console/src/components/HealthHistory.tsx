@@ -7,12 +7,13 @@ import { Table } from "./Table";
 const DAY = 86_400_000;
 
 /** A state's tone: bad states are failing when they are the severe ones, warnings otherwise. */
-export function tone(e: Pick<HealthEvent, "bad" | "state">): "ok" | "warn" | "fail" {
+export function tone(e: Pick<HealthEvent, "bad" | "state">): "ok" | "warn" | "fail" | "muted" {
+  if (["off", "retired", "removed"].includes(e.state)) return "muted"; // Over: neither well nor ill.
   if (!e.bad) return "ok";
-  return ["silent", "failed", "failing"].includes(e.state) ? "fail" : "warn";
+  return ["silent", "failed", "failing", "twice"].includes(e.state) ? "fail" : "warn";
 }
 
-type Span = { state: string; tone: "ok" | "warn" | "fail" | "none"; from: number; to: number };
+type Span = { state: string; tone: "ok" | "warn" | "fail" | "muted" | "none"; from: number; to: number };
 
 /** The spans of one subject's states over [start, end], oldest first, from its changes (newest first). */
 export function spans(events: HealthEvent[], start: number, end: number): Span[] {

@@ -13,7 +13,7 @@ A sensor is a Docker sensor or an enrolled agent.
 | `retired` | The sensor was retired or revoked. Checked first, so a retired sensor is never healthy |
 | `never` | It has not reported yet |
 | `healthy` | Its last report is less than 90 seconds old |
-| `stale` | Its last report is less than 15 minutes old |
+| `stale` | Its last report is less than 15 minutes old, or than [the time set for this agent](agent.md#silence); or somebody stopped it on its host |
 | `silent` | Its last report is older than that |
 
 `stale` and `silent` count as needing attention.
@@ -150,7 +150,7 @@ The guarantee covers the whole REST API under `/api/v1`, Operations included: a 
 
 ## Health history
 
-Once a minute the worker compares every subject's state with the last one it recorded and writes a row for each change: a sensor (`healthy`, `stale`, `silent`), each decoy listener of a reporting sensor (`ok`, `failed`), its packet capture while on (`ok`, `failed`) each destination that carries the client's records or notices (`ok`, `backlog`, `failing`, `idle`), how full each site is (`ok`, `filling`, `full`: see [How much is kept](architecture.md#how-much-is-kept)), and after a [reach check](#check-reach) whether an agent still reaches what it did (`ok`, `lost`). A sensor that never reported and a listener still starting have no state yet. Rows are kept 90 days (**Settings, Health and backups, Health history kept**).
+Once a minute the worker compares every subject's state with the last one it recorded and writes a row for each change: a sensor (`healthy`, `stale`, `silent`), each decoy listener of a reporting sensor (`ok`, `failed`), its packet capture while on (`ok`, `failed`) each destination that carries the client's records or notices (`ok`, `backlog`, `failing`, `idle`), how full each site is (`ok`, `filling`, `full`: see [How much is kept](architecture.md#how-much-is-kept)), and after a [reach check](#check-reach) whether an agent still reaches what it did (`ok`, `lost`), and whether [two agents use one credential](agent.md#one-credential-one-machine) (`twice`, `once`; its subject is `SENSOR/credential`). What nobody watches any more ends with `off` (a destination or a capture that was switched off), `retired` (a sensor) or `removed` (a decoy), which is neither good nor bad. A sensor that never reported and a listener still starting have no state yet. Rows are kept 90 days (**Settings, Health and backups, Health history kept**).
 
 An agent's **Status** tab shows a strip per subject over the last 7 days, oldest on the left, and the list of changes, newest first: `GET /api/v1/clients/{slug}/health-history?days=7&subject=SENSOR` (any role on the client; `days` 1 to 90, at most 500 rows; `subject` narrows it to one sensor with its decoys, or one destination as `scope:name`).
 
@@ -169,9 +169,9 @@ The same changes, at the same moments, also go to every place that keeps records
 
 ### Health notices
 
-A change to a bad state (`stale`, `silent`, `failed`, `failing`, `backlog`, `filling`, `full`, `lost`) that is still the latest after **Hold before a health notice** (5 minutes by default) sends one notice; the return to a good state after such a notice sends a second. A restart or a short network blip sends nothing. Notices go to chat, email and webhook destinations: by default the organization's only (**Health notices go to**: `org`), or the client's own as well (`all`), or nowhere (`off`). An organization destination limited to some clients gets notices about those clients only. They go out through the delivery queue, as incident notices do, so a destination that does not answer holds up no other.
+A change to a bad state (`stale`, `silent`, `failed`, `failing`, `backlog`, `filling`, `full`, `lost`, `twice`) that is still the latest after **Hold before a health notice** (5 minutes by default) sends one notice; the return to a good state after such a notice sends a second. `twice` waits for nothing, and a sensor with [a silence of its own](agent.md#silence) sends its notice when that is over. A restart or a short network blip sends nothing. Notices go to chat, email and webhook destinations: by default the organization's only (**Health notices go to**: `org`), or the client's own as well (`all`), or nowhere (`off`). An organization destination limited to some clients gets notices about those clients only. They go out through the delivery queue, as incident notices do, so a destination that does not answer holds up no other.
 
-A health notice has the shape of an incident notice (`deceptionfield.notice/1`) with `incident.ref` `HEALTH`, the subject as its source, the change as its title, severity `high` for `silent`, `failed` and `failing` and `medium` otherwise (`low` for the recovery), and a `health` block: `{kind, subject, state, previous, at}`. It is sent once, outside the delivery queue: a destination that is down misses it (its own delivery state shows that). PagerDuty, Opsgenie and the PSAs get no health notices; syslog, Splunk and Sentinel get the [health record](#health-records) instead.
+A health notice has the shape of an incident notice (`deceptionfield.notice/1`) with `incident.ref` `HEALTH`, the subject as its source, the change as its title, severity `high` for `silent`, `failed`, `failing` and `twice` and `medium` otherwise (`low` for the recovery), and a `health` block: `{kind, subject, state, previous, at}`. It is sent once, outside the delivery queue: a destination that is down misses it (its own delivery state shows that). PagerDuty, Opsgenie and the PSAs get no health notices; syslog, Splunk and Sentinel get the [health record](#health-records) instead.
 
 ## Known limits
 

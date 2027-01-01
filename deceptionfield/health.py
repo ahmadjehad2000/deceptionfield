@@ -11,7 +11,7 @@ from django.db.models import Case, Count, DateTimeField, F, Min, Q, Value, When
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast, Coalesce
 
-from . import access, notify, onboarding, tripwires
+from . import access, notify, onboarding, runs, tripwires
 from .deliveries import PENDING, SWITCHED_OFF
 from .models import CanaryToken, ClientRouting, CloudConnector, Delivery, DestinationProbe, DestinationRevision, Incident, Sensor, Site
 from .rules import highest, rank
@@ -48,15 +48,34 @@ LOG_SURFACES = ("identity", "cloud")  # Covered by honey identities and credenti
 AI_SURFACE = "ai"  # Covered by AI-agent tripwires (tripwires.AI_KINDS).
 
 
+def silent_after(sensor) -> timedelta:
+    """How long the sensor may be silent before that is a failure."""
+    return timedelta(minutes=sensor.silent_after) if sensor.silent_after else STALE_WINDOW
+
+
+def span(minutes: int) -> str:
+    """15 minutes, 1 hour, 90 minutes."""
+    count, word = (minutes // 60, "hour") if minutes % 60 == 0 else (minutes, "minute")
+    return f"{count} {word}{'s' * (count != 1)}"
+
+
+def silence(sensor, state) -> str:
+    """Since when a stale or silent sensor says nothing, in words."""
+    if sensor.left:
+        return f"was stopped on its host at {sensor.left:%Y-%m-%d %H:%M} UTC"
+    return "has not reported for over " + (span(int(silent_after(sensor).total_seconds()) // 60) if state == "silent" else "90 seconds")
+
+
 def sensor_state(sensor, now) -> str:
-    """One of SENSOR_STATES: retired; never reported; reported within 90 seconds; within 15 minutes; or longer ago."""
+    """One of SENSOR_STATES: retired; never reported; reported within 90 seconds; within 15 minutes (or what the sensor
+    has of its own); or longer ago. One that said goodbye is not healthy from then on."""
     if sensor.retired:
         return "retired"
     if sensor.seen is None:
         return "never"
-    if sensor.seen > now - HEALTHY_WINDOW:
+    if sensor.seen > now - HEALTHY_WINDOW and not sensor.left:
         return "healthy"
-    if sensor.seen > now - STALE_WINDOW:
+    if sensor.seen > now - silent_after(sensor):
         return "stale"
     return "silent"
 
@@ -219,7 +238,7 @@ def _fleet(clients):
     if not slugs:
         return sensors, tokens, connectors
     for sensor in (Sensor.objects.filter(site__client_id__in=slugs).exclude(credential__startswith="!")
-                   .select_related("site").only("name", "retired", "seen", "report", "site__client").order_by("name")):
+                   .select_related("site").only("name", "retired", "seen", "left", "silent_after", "runs", "report", "site__client").order_by("name")):
         sensors[sensor.site.client_id].append(sensor)
     for token in CanaryToken.objects.filter(site__client_id__in=slugs).annotate(
             client_slug=F("site__client_id")).only("state", "kind", "last_hit"):
@@ -483,8 +502,12 @@ def agent_problems(sensor, now) -> list[dict]:
         found.append({"level": level, "code": code, "text": text})
 
     if state in ("silent", "stale"):
-        add("fail" if state == "silent" else "warn", "silent", "No report for over 15 minutes" if state == "silent"
-            else "No report for over 90 seconds")
+        text = silence(sensor, state)
+        add("fail" if state == "silent" else "warn", "silent", text[:1].upper() + text[1:] if sensor.left
+            else text.replace("has not reported", "No report"))
+    if state != "retired" and runs.twice(sensor, now):
+        add("fail", "credential-twice", f"Its credential is used by two agents at once{runs.where(sensor)}. Unless you copied this machine "
+            "yourself, somebody has it: revoke the agent and enrol it again")
     if state in ("retired", "never", "silent"):
         return found
     for name, row in sorted(_part(report, "listeners").items()):
@@ -560,7 +583,8 @@ def status(sensor, now) -> dict:
             "backlog": report.get("backlog") if isinstance(report.get("backlog"), int) else None,
             "oldest_pending": _when(report.get("oldest_pending")), "loss": _part(report, "loss") or None,
             "update": _part(report, "update") or None, "service": _part(report, "service") or None, "apart": _part(report, "apart") or None,
-            "limits": _part(report, "limits") or None,
+            "limits": _part(report, "limits") or None, "addresses": sensor.runs.get("addresses") or [],
+            "left": sensor.left, "silent_after": sensor.silent_after,
             "problems": agent_problems(sensor, now)}
 
 

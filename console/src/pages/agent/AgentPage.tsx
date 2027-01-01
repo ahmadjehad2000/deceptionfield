@@ -92,6 +92,12 @@ function Status({ status }: { status: SensorStatus }) {
         <dl className="stats">
           <div><dt>Site</dt><dd>{siteName(s.site, s.client)}</dd></div>
           <div><dt>Last report</dt><dd>{status.seen ? <Time at={status.seen} /> : "Never"}</dd></div>
+          {status.left && <div><dt>Stopped on its host</dt><dd className="tone-warn"><Time at={status.left} /></dd></div>}
+          {status.addresses && status.addresses.length > 0 && (
+            <div><dt>Reports from</dt><dd><span className="mono">{status.addresses[0].address}</span>
+              {status.addresses.length > 1 && <span className="muted small"> (before: {status.addresses.slice(1).map((a) => a.address).join(", ")})</span>}
+            </dd></div>
+          )}
           <div><dt>OS</dt><dd>{status.agent ? `${status.agent.os}/${status.agent.arch}` : "Unknown"}</dd></div>
           <div><dt>Version</dt><dd className="mono">{status.agent?.version ?? "Unknown"}</dd></div>
           <div><dt>Up for</dt><dd>{h ? uptime(h.uptime_s) : "Unknown"}</dd></div>
@@ -199,6 +205,18 @@ function Settings({ sensor, status, reload }: { sensor: SensorOut; status: Senso
       setBusy(false);
     }
   }
+  async function silence(value: string) {
+    setBusy(true);
+    setError("");
+    try {
+      await api<SensorOut>("PUT", `/sensors/${encodeURIComponent(sensor.name)}/silence`, { minutes: value ? Number(value) : null });
+      reload();
+    } catch (e) {
+      setError(e instanceof ApiError && typeof e.detail === "string" ? e.detail : "The time could not be changed.");
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       {status.identities && sensor.agent && <IdentitiesForm sensor={sensor.name} value={status.identities} canAct={mayPlan && !sensor.retired} onSaved={reload} />}
@@ -219,6 +237,21 @@ function Settings({ sensor, status, reload }: { sensor: SensorOut; status: Senso
         )}
       </section>
       <CaptureSettings status={status} reload={reload} />
+      <section aria-labelledby="silence-heading">
+        <h2 id="silence-heading">Silence</h2>
+        <p className="muted">
+          How long this agent may say nothing before that is a failure and sends a notice. More suits a laptop that sleeps; less, a machine that matters.
+        </p>
+        <div className="field">
+          <label htmlFor="silent-after">It may be silent for</label>
+          <select id="silent-after" value={status.silent_after ?? ""} disabled={busy || !mayPlan || sensor.retired} onChange={(e) => silence(e.target.value)}>
+            {[...new Set([5, 30, 60, 240, 720, 1440, ...(status.silent_after ? [status.silent_after] : [])])].sort((a, b) => a - b).map((m) => (
+              <option key={m} value={m}>{m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"}` : `${m} minutes`}</option>
+            ))}
+            <option value="">15 minutes (the default)</option>
+          </select>
+        </div>
+      </section>
       {error && <p role="alert" className="fail">{error}</p>}
     </>
   );
