@@ -123,7 +123,7 @@ test("the status says what the machine's owner forbids", async () => {
   cleanup();
   renderAt("/clients/acme/agents/fs01", { ...STATUS, limits: { ports: ["22", "8000-8999"], packet_capture: false, passwords: false, web_content: false, connects: "only Linux can forbid it", hit_log: "system" } });
   const row = (await screen.findByText("Forbidden by this machine")).parentElement?.textContent;
-  expect(row).toContain("decoys on ports other than 22, 8000-8999; packet capture; keeping the text of passwords");
+  expect(row).toContain("Decoys on ports other than 22, 8000-8999; packet capture; keeping the text of passwords");
   expect(screen.getByText("To this machine's own log")).toBeTruthy();
   expect(screen.getByText(/^Not blocked: only Linux/).className).toBe("");
 });

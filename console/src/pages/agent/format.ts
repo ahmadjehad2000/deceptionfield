@@ -41,5 +41,5 @@ export function forbidden(limits: NonNullable<SensorStatus["limits"]>): string[]
   if (!limits.packet_capture) out.push("packet capture");
   if (!limits.passwords) out.push("keeping the text of passwords, sessions and files");
   if (!limits.web_content) out.push("web pages written by the manager");
-  return out;
+  return out.map((text, n) => (n ? text : text[0].toUpperCase() + text.slice(1)));
 }

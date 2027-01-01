@@ -62,12 +62,12 @@ export function Feeds() {
       {lists.result.state === "ready" && lists.result.data.length > 0 && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Lowest severity</th><th>Days</th><th>Clients</th><th>Seen by</th><th>Addresses now</th><th>At most</th><th>URL</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Lowest severity</th><th>Days</th><th>Clients</th><th>Addresses now</th><th>At most</th><th>URL</th><th /></tr></thead>
             <tbody>
               {lists.result.data.map((b) => (
                 <tr key={b.slug}>
                   <td>{b.slug}</td><td>{b.min_severity}</td><td>{b.days}</td>
-                  <td>{b.clients ? b.clients.join(", ") : "All"}</td><td>{b.min_sensors > 1 ? `${b.min_sensors} agents` : "One agent"}</td><td>{b.count}</td><td>{b.limit}</td>
+                  <td>{b.clients ? b.clients.join(", ") : "All"}{b.min_sensors > 1 && `, seen by ${b.min_sensors} agents`}</td><td>{b.count}</td><td>{b.limit}</td>
                   <td className="fit"><code>{base}/blocklist/{b.slug}.txt</code></td>
                   <td><button type="button" disabled={busy} aria-label={`Edit blocklist ${b.slug}`}
                     onClick={() => { setEditing(b.slug); setError(""); setDraft({ slug: b.slug, min_severity: b.min_severity, days: b.days, limit: b.limit, min_sensors: b.min_sensors ?? 1, clients: (b.clients ?? []).join(", ") }); }}>Edit</button>{" "}
