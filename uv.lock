@@ -209,7 +209,7 @@ wheels = [
 
 [[package]]
 name = "deceptionfield"
-version = "0.2.6.post1"
+version = "0.2.7"
 source = { editable = "." }
 dependencies = [
     { name = "authlib" },

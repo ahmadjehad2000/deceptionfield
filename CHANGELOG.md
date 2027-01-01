@@ -1,5 +1,52 @@
 # Changelog
 
+## 0.2.7
+
+Limits that hold when one part is taken over. Until now much depended on no part ever falling to an intruder: a decoy, an agent's credential, an admin's account, the manager. This release asks of each what somebody could do with it, and takes away what it does not need.
+
+### A decoy
+
+- **A decoy somebody takes over opens no connection into your network** (Linux). The kernel refuses its process every new socket; it only answers whoever came to it. Every kind of decoy answers as before. What remains: one that speaks UDP can send packets from its own port ([docs](docs/agent.md#the-decoys-own-process)).
+- **It cannot put the agent out of action.** One hit of 17 MB from a decoy in an intruder's hands, and the agent never started again. What a decoy's process says now has a size, the queue on the disk too, and a fuzz test plays the hostile decoy.
+
+### A machine and its owner
+
+- **The owner of a machine sets limits that no manager can lift**: on which ports decoys may listen, no packet capture, no passwords leaving the machine, no web page that the manager wrote ([docs](docs/agent.md#what-this-machine-allows)).
+- **Each hit can be written on the machine too**, in its own log or to a syslog server, past the manager. So can the news that a manager took decoys away. Without any password. Rules for Wazuh come along ([docs](docs/agent.md#the-machines-own-log-of-hits)).
+- **An agent that stands still is ended and started again** after 30 seconds, so that nobody who opens a bait file waits for it for ever ([docs](docs/agent.md#the-linux-service)).
+- **Enrolling again with `--force` keeps what the owner chose.** It forgot `"reach": false` and `"apart": false`.
+- **Only your own certificate authority**, if you say so: `--ca-only` ([docs](docs/agent.md#a-private-certificate-authority)).
+
+### An agent's credential
+
+- **A credential used in two places is noticed**, from its first use elsewhere, and said at once ([docs](docs/agent.md#one-credential-one-machine)).
+- **An agent that is stopped says goodbye**, so that the console tells *stopped* from *gone*. And **each agent can have its own time** until its silence is a failure ([docs](docs/agent.md#silence)).
+- **A blocklist can ask for two witnesses**, so that one agent that lies cannot have a partner's address blocked ([docs](docs/feeds.md#firewall-blocklists)). An event that comes more than an hour late says so.
+
+### An admin's account
+
+- **Whoever makes the deception quieter is heard**: marking a source as expected, switching a destination off or changing it, retiring an agent, taking decoys away. The organization's destinations are told at once, by name, and no setting turns that off. On request a second admin has to agree first ([docs](docs/approvals.md#what-makes-it-quieter)).
+
+### Also
+
+- **The health history ends.** A destination that was switched off said "failing" for ever; so did decoys and agents that are gone.
+- **A Google Cloud reader that sees only the bait**: the connector can read one log view instead of the whole project's log ([docs](docs/cloud-tripwires.md#a-reader-that-sees-only-the-bait)).
+- A second release key can be kept for the day the first is lost ([docs](docs/compromise.md#if-the-release-key-is-lost-or-taken)).
+- webauthn 3.1, reportlab 5.2, authlib 1.10.
+
+### Upgrading from 0.2.6-hf
+
+1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.7`, then `docker compose pull` and `docker compose up -d`. One short migration, no new deploy file.
+2. Agents update themselves, a few first and the others a day later. Decoys keep their names, keys and plans.
+3. **On each Linux host, run `service install` once more**: `sudo deceptionfield-agent service install`. Only then does the system watch the agent. In a service file of your own, add `WatchdogSec=30`, `WatchdogSignal=SIGKILL` and `NotifyAccess=main` under `[Service]`. Everything else works without it.
+4. **New notices**: when somebody makes the deception quieter, and when a credential is used twice. Machines that were copied together with their agent raise the second one: enrol the copy again with `--force`.
+5. **In the first minute the health history closes what is long over**, such as a destination switched off while it failed. If its failure sent a notice, its end sends one too.
+6. The new limits are off until you write them in `agent.json`. Nothing else is to be set.
+
+**Rolling back**: set `DF_VERSION=0.2.6-hf` and run `docker compose up -d`; the database can stay as it is. Agents can stay. An agent that you put back yourself ignores `limits` and `log_hits`.
+
+From 0.2.5-hotfix, follow [its steps](#upgrading-from-025-hotfix) with this version.
+
 ## 0.2.6-hf
 
 Two gaps in 0.2.6, and small faults found while working with it. The database does not change.

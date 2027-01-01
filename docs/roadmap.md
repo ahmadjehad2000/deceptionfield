@@ -15,6 +15,7 @@ Deceptionfield is a complete deception platform today, and every part of it is i
 
 **Decoys everywhere an intruder looks**
 
+- Limits that hold when one part is taken over: decoys that open no connection, a machine's own limits and its own log of hits, an alarm for a copied credential. See [Threat model](threat-model.md).
 - A single-binary Go agent for Windows, Linux and macOS with network decoys and endpoint decoy files, and a Docker sensor. See [Agent](agent.md).
 - Evidence of what the source did: a network decoy keeps the request, the user name of a sign-in tried (the password as a keyed fingerprint, or with research capture its cleartext, encrypted) and the first bytes of a connection, bounded and made harmless on the host. See [What a decoy keeps](agent.md#what-a-decoy-keeps).
 - Deployment scripts for the common RMM products, and a Windows service. See [Deploy with an RMM](rmm.md).
@@ -69,6 +70,7 @@ Deceptionfield is a complete deception platform today, and every part of it is i
 
 ## What comes next
 
+- **The manager in parts.** An account in the database for each service with only its own rights, and `manager.key` only where it is needed; a command that replaces that key; an agent's credential that is tied to its machine and never travels.
 - **Design partners.** Deployments with MSSPs and MSPs on real client environments, with their feedback shaping the releases that follow. If you run a managed security service and want to take part, open an issue.
 - **More destinations.** SMS, next to the destinations above.
 - **Sigma import.** Translating Sigma rules whose log sources map to decoy events, next to the Sigma-like YAML today.

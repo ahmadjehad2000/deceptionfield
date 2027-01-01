@@ -9,8 +9,9 @@ An agent of 0.2.5-hotfix or later limits its manager, whoever runs it:
 - **It installs no program of theirs.** An update must be a later release, signed with a key that is not on any manager or on GitHub.
 - **It writes no file that runs.** Decoy files go to the two folders set on the machine, never over somebody's file, and never as a program, script, shortcut or macro document. In users' SSH settings, shell histories and saved sessions it writes only the few lines breadcrumbs consist of.
 - **It scans nothing** but the limited [reach check](monitoring.md#check-reach).
+- **It gets no further than the machine's owner allows**, where they set [limits](agent.md#what-this-machine-allows) (0.2.7).
 
-What remains: they can take your decoys down or change them, open further ports for decoys, switch packet capture on around decoy hits, and read what your decoys caught. **Agents older than 0.2.5-hotfix do not have these limits**: treat their machines as reachable by whoever has the manager.
+What remains, where nobody set limits: they can take your decoys down or change them, open further ports for decoys, show a web page of their own to your staff, switch packet capture on around decoy hits, and read what your decoys caught. Treat every planted password as known to them, and to whoever had a backup that was not encrypted. **Agents older than 0.2.5-hotfix do not have these limits**: treat their machines as reachable by whoever has the manager.
 
 ## Stop it
 
@@ -32,6 +33,7 @@ What remains: they can take your decoys down or change them, open further ports 
 - Give the manager **its own host** and as few admins as you can, each with a hardware key. Switch on [a second admin](approvals.md).
 - Send its records and [its audit log](notifications.md#the-audit-log-in-your-siem) to a **SIEM it cannot change**.
 - [Encrypt backups](backups.md#encrypt-them) to a key that is not on it.
+- Have each machine [write its hits itself](agent.md#the-machines-own-log-of-hits) as well, and set [what it allows](agent.md#what-this-machine-allows). Then an alert reaches you that the manager cannot hold back.
 - Put an **internet decoy on a machine of its own** that can reach only the manager, in a site of its own, and rebuild it every month.
 - Try this page once a year, with one client's agents.
 

@@ -27,7 +27,7 @@
 **See it with demo data**, in about a minute on a fast connection. You need Linux with Docker and curl:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6-hf/install.sh \
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.7/install.sh \
   | DF_DEMO=1 sh
 ```
 
@@ -105,21 +105,24 @@ Ask that of anything you install on every machine. A decoy is built to be attack
 
 | If they take over | They still cannot |
 |---|---|
-| **A network decoy** | Get administrator rights, or the agent's own credential. The decoys run in [a process without rights](docs/agent.md#the-decoys-own-process) |
-| **The manager** | Run a program on your machines. Agents take only a later release, [signed with a key kept offline](docs/agent.md#what-a-manager-can-make-it-do), and refuse files that can run |
-| **One admin account** | Show captured passwords or change where updates come from, once you require [a second admin](docs/approvals.md) |
+| **A network decoy** | Get administrator rights, a file or the agent's credential. It runs in [a process without rights](docs/agent.md#the-decoys-own-process), and on Linux that process **cannot open a connection into your network** |
+| **An agent's credential** | Use it somewhere else unnoticed: [two places at once](docs/agent.md#one-credential-one-machine) raise an alarm from the first request |
+| **The manager** | Run a program on your machines. Agents take only a later release, [signed with a key kept offline](docs/agent.md#what-a-manager-can-make-it-do). Nor lift [the limits a machine's owner sets](docs/agent.md#what-this-machine-allows), or hide a hit that [the machine logs itself](docs/agent.md#the-machines-own-log-of-hits) |
+| **One admin account** | Silence an alarm unnoticed: [your team is told who did it](docs/approvals.md#what-makes-it-quieter). Nor show captured passwords or change where updates come from, once you require [a second admin](docs/approvals.md) |
 | **A backup** | Read it, once you [encrypt it](docs/backups.md#encrypt-them) to a key that is not on the server |
 
-New versions go to a few machines first and stop if one of them puts it back. You switch on the last two rows yourself, and a Linux agent installed before 0.2.5-hotfix needs [one command](docs/agent.md#the-decoys-own-process) for the first row. What an attacker could still do is written down too, with a plan for that day: [If the manager is taken over](docs/compromise.md) and the [threat model](docs/threat-model.md).
+The machine's limits, its own log, the second admin and the encrypted backup are yours to switch on. New versions go to a few machines first and stop if one of them puts it back. What an attacker could still do is written down too, with a plan for that day: [If the manager is taken over](docs/compromise.md) and the [threat model](docs/threat-model.md).
 
-## New in 0.2.6
+## New in 0.2.7
 
-- **The Linux behind Telnet answers like one**, and decoys name real builds of Kubernetes, MongoDB and Elasticsearch.
-- **Every password an intruder tries is recorded**, not only one for each connection, and a planted one always alerts as critical.
-- **Change the decoy plan and press Apply to agents.** It shows what changes on each machine before anything does.
-- **Close many incidents at once**, with one reason and one note.
+We asked of every part: what could somebody do who has taken it over? Then we took away what it does not need.
 
-The hotfix names whoever opens a bait file on Linux, however short their program runs. [Everything that is new](CHANGELOG.md#026-hf). Already running it? [Upgrade](docs/backups.md#upgrade), and read [what this version asks of you](CHANGELOG.md#upgrading-from-026) first.
+- **A decoy is a dead end.** On Linux, the kernel refuses it every connection into your network. All decoys answer as before.
+- **The owner of a machine has the last word**: no packet capture, no passwords, only these ports. No manager can lift it.
+- **An alert that nobody can hold back.** Each hit can also go from the machine straight to its own log or your syslog server.
+- **Whoever makes it quieter is heard.** Mark a source as expected or switch a destination off, and the others know at once who it was.
+
+[Everything that is new](CHANGELOG.md#027). Already running it? [Upgrade](docs/backups.md#upgrade), and read [what this version asks of you](CHANGELOG.md#upgrading-from-026-hf) first: one command on each Linux host.
 
 ## Who it is for
 
@@ -134,7 +137,7 @@ The hotfix names whoever opens a bait file on Linux, however short their program
 The same command without the demo. If you tried the demo, [remove it](#will-it-get-in-the-way) first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.6-hf/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.7/install.sh | sh
 ```
 
 1. **Open the address it prints** and enter the setup code. The wizard makes your account and connects a Slack or Teams channel.

@@ -150,7 +150,7 @@ With a key file, the connector signs a ten-minute JWT with the key (RS256), trad
 P=acme-prod-1
 gcloud logging buckets create bait --location=global --retention-days=30 --project=$P
 gcloud logging sinks create bait logging.googleapis.com/projects/$P/locations/global/buckets/bait --project=$P \
-  --log-filter='logName:"cloudaudit.googleapis.com" AND (protoPayload.authenticationInfo.principalEmail="svc-backup-legacy@acme-prod-1.iam.gserviceaccount.com"
+  --log-filter='logName:"cloudaudit.googleapis.com" AND (protoPayload.authenticationInfo.principalEmail="EMAIL OF THE BAIT ACCOUNT"
     OR protoPayload.resourceName:"secrets/db-admin-password" OR resource.labels.bucket_name="acme-old-exports")'
 gcloud logging views add-iam-policy-binding _AllLogs --bucket=bait --location=global --project=$P \
   --member=serviceAccount:READER --role=roles/logging.privateLogViewer
