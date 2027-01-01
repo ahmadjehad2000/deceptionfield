@@ -36,6 +36,7 @@ class BlocklistChange(Schema):
     min_severity: str = Field(default="high", pattern="^(low|medium|high|critical)$")
     days: int = Field(default=30, ge=1, le=365)
     limit: int = Field(default=10000, ge=1, le=feeds.LIMIT_MAX)
+    min_sensors: int = Field(default=1, ge=1, le=10)  # How many agents have to have seen an address (feeds.seen_by).
 
 
 class BlocklistIn(BlocklistChange):
@@ -68,9 +69,9 @@ class IssuedOut(TokenOut):
 
 
 def _blocklist(row) -> dict:
-    count = len(feeds.addresses(row.clients, row.min_severity, row.days, row.limit))
+    count = len(feeds.addresses(row.clients, row.min_severity, row.days, row.limit, row.min_sensors))
     return {"slug": row.slug, "clients": row.clients, "min_severity": row.min_severity, "days": row.days,
-            "limit": row.limit, "count": count, "created_by": row.created_by, "updated": row.updated.isoformat()}
+            "limit": row.limit, "min_sensors": row.min_sensors, "count": count, "created_by": row.created_by, "updated": row.updated.isoformat()}
 
 
 def _clients(names):
@@ -95,7 +96,7 @@ def create_blocklist(request, body: BlocklistIn):
     try:
         with transaction.atomic():
             row = Blocklist.objects.create(slug=body.slug, clients=_clients(body.clients), min_severity=body.min_severity,
-                                           days=body.days, limit=body.limit, created_by=actor)
+                                           days=body.days, limit=body.limit, min_sensors=body.min_sensors, created_by=actor)
             audit.record(actor, "blocklist.create", client=None, target_type="blocklist", target_id=row.slug,
                          detail=body.dict())
     except IntegrityError:
@@ -110,6 +111,7 @@ def update_blocklist(request, slug: str, body: BlocklistChange):
     if row is None:
         raise Http404("Not found")
     row.clients, row.min_severity, row.days, row.limit = _clients(body.clients), body.min_severity, body.days, body.limit
+    row.min_sensors = body.min_sensors
     row.updated = timezone.now()
     with transaction.atomic():
         row.save()
@@ -185,7 +187,7 @@ def blocklist(request, name: str):
     row = Blocklist.objects.filter(pk=slug).first() if fmt in feeds.FORMATS else None
     if row is None:
         raise Http404("Not found")
-    body, content_type = feeds.render(feeds.addresses(row.clients, row.min_severity, row.days, row.limit), fmt, slug)
+    body, content_type = feeds.render(feeds.addresses(row.clients, row.min_severity, row.days, row.limit, row.min_sensors), fmt, slug)
     return _text(body, content_type, name)
 
 

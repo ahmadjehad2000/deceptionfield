@@ -15,7 +15,7 @@ from .incidents import attach, expected_exception, expected_rows
 from .policy import detail_rule, finding_rule, matched_exception, planted
 from .rules import RULES
 from .models import Change, Client, Commission, Delivery, Finding, Observation, Revision, Sensor, SensorUsage, Site
-from . import config, states
+from . import config, quiet, states
 
 
 
@@ -117,6 +117,7 @@ def operations(sensor):
 @transaction.atomic
 def change(name, operation, actor, manifest=None, revision=None, expected=None):
     sensor = Sensor.objects.select_for_update().get(pk=name)
+    before = sensor.desired.manifest if sensor.desired_id and not sensor.retired else None
     if expected is not None and expected != sensor.generation:
         raise ValueError("Desired state changed. Preview again.")
     if operation not in operations(sensor):
@@ -141,6 +142,7 @@ def change(name, operation, actor, manifest=None, revision=None, expected=None):
         raise ValueError("Expected a lifecycle operation")
     sensor.generation += 1
     sensor.save()
+    quiet.plan(actor, sensor, before, None if sensor.retired else sensor.desired and sensor.desired.manifest)
     Change.objects.create(sensor=sensor, revision=sensor.desired, operation=operation, actor=actor)
     return sensor
 

@@ -17,7 +17,7 @@ import json
 
 from django.db import transaction
 
-from . import audit, breadcrumbs, decoys, deploykit, onboarding, services, tenancy
+from . import audit, breadcrumbs, decoys, deploykit, onboarding, quiet, services, tenancy
 from .models import AuditEvent, Sensor
 
 FIELDS = {"title": "Title", "audience": "Audience", "owner": "Owner", "path": "Address", "file_name": "File name",
@@ -175,6 +175,7 @@ def preview(client) -> dict:
             "sensors": [compare(sensor, client, items, planned)[0] for sensor in sensors(client)]}
 
 
+@quiet.together()
 def apply(actor, client, plan: str, wanted: dict[str, int]) -> dict:
     """Apply the plan to the sensors `wanted` ({name: the generation the preview showed}): {applied, left}. Each under
     its own row lock; one that changed since is left with why. Changed when the plan itself is another. Audited."""

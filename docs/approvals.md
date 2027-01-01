@@ -12,9 +12,23 @@ One stolen MSSP admin account can do a lot. With **Settings, Approvals, A second
 | Change the public address, the allowed host names or the trusted proxies | New agents enrol at the public address, and a trusted proxy may say which address somebody comes from |
 | Clear another MSSP admin's second factor, also while that account is off, or turn an MSSP admin's account back on | It is a way into a second account |
 | Turn another MSSP admin's account off | Otherwise one stolen session could leave nobody to stop it |
-| Switch this off again | Otherwise it would be the first thing to go |
+| Switch this off again, or [what makes it quieter](#what-makes-it-quieter) | Otherwise it would be the first thing to go |
 
 Stopping updates needs nobody. Making an MSSP admin is not listed because the console cannot do it: only `deceptionfield grant` on the host can.
+
+## What makes it quieter
+
+The first thing somebody with a stolen account does is to silence the alarm. So each of these is told to the organization's chat, email, webhook and [record](monitoring.md#health-records) destinations at once, by name: *boss marked 10.1.2.3 as expected on every site of Acme for 30d*.
+
+- a source is marked as expected
+- a destination is switched off or changed: also told to that destination as it was, as the last it hears
+- it is changed where notices about a client go
+- an agent is retired
+- decoys or bait files are taken off an agent, whatever did it: a plan that was applied, a rollback, another group
+
+**No setting turns this off**, not even *Health notices go to: off*. Without any destination there is nobody to tell, and the [audit log](notifications.md#the-audit-log-in-your-siem) has it in any case. What is done to many agents in one go is said once.
+
+With **Also for what makes the deception quieter** (`approvals.quieting`), a second admin has to agree first as well. It is off by default, because these are daily work. An agent whose [credential is used in two places](agent.md#one-credential-one-machine) can always be retired by one person.
 
 ## How it goes
 

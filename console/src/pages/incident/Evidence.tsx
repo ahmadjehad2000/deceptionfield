@@ -117,6 +117,8 @@ export function factsOf(e: FindingEvidence): Fact[] {
   const { decoy, actor, token, request, connection, credential, session, payload, lookup, log, agent } = e;
 
   add("Observed", zonedTime(e.observed));
+  // More than an hour late (states.LATE): the agent was cut off, or says when it was and nobody can check.
+  if (Date.parse(e.received) - Date.parse(e.observed) > 3_600_000) add("Arrived late", `${zonedTime(e.received)}. The time above is what the agent said`);
   if (token) {
     add("Token", KIND[token.kind]);
     add("Planted at", token.label);

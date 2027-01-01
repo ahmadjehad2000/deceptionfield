@@ -6,7 +6,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import Field, ValidationError
 
-from .. import access, audit, deploykit, health, packets, research, services
+from .. import access, approvals, audit, deploykit, health, packets, quiet, research, runs, services
 from ..contracts import IDENTITIES_MAX, NAME_PATTERN, Identity
 from ..models import Sensor
 from .clients import ADMIN
@@ -55,8 +55,11 @@ def revoke_sensor(request, name: str):
         raise Http404
     if access.client_roles(request.auth).get(sensor.site.client_id) not in ADMIN:
         forbid()
+    if not runs.twice(sensor, timezone.now()):  # One that somebody else uses is cut off at once, by one person.
+        approvals.quieting(request.auth, f"sensor:{name}", f"Retire the agent {name}")
     with transaction.atomic():
         services.revoke_credential(name, retire=True)
+        quiet.said(request.auth.get_username(), sensor.site.client_id, f"retired the agent {name}: its decoys raise no alert any more", name, sensor.site_id)
         audit.record(request.auth.get_username(), "sensor.revoke", client=sensor.site.client,
                      target_type="sensor", target_id=name)
     return Status(204, None)
@@ -114,6 +117,7 @@ def set_group(request, name: str, body: GroupIn):
         raise Http404
     if access.client_roles(request.auth).get(sensor.site.client_id) not in ADMIN:
         forbid()
+    approvals.quieting(request.auth, f"sensor:{name}", f"Move the agent {name} to the group {body.group}", body.group)
     moved = deploykit.set_group(request.auth, sensor, body.group)
     return {"sensor": _out(Sensor.objects.select_related("site__client").get(pk=name), timezone.now()), **moved}
 

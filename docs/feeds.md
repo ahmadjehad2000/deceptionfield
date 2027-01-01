@@ -27,6 +27,8 @@ Define a list in Settings → Threat intel → Blocklists: a name (lower case, d
 | `/api/v1/feeds/blocklist/<name>.csv` | `address,first_seen,last_seen,severity,incidents,clients,rules` (clients as a count) |
 | `/api/v1/feeds/blocklist/<name>.json` | `{name, generated, addresses: [{address, first_seen, last_seen, severity, incidents, clients, rules}]}` |
 
+**Seen by.** An agent in an intruder's hands can invent a hit from any address, and have a partner of yours blocked. With **Seen by: 2 agents**, an address is listed only when that many agents or sensors saw it. What the manager saw itself, such as a canary link that was opened, counts alone. The default is one agent, because most attackers touch only one. Your own addresses and those in [never list](#settings) are never listed either way. `feeds.misp_min_sensors` does the same for the MISP feed.
+
 ### Palo Alto Networks (PAN-OS)
 
 Objects → External Dynamic Lists → Add: type **IP List**, source `https://<manager>/api/v1/feeds/blocklist/<name>.txt`, **Client Authentication** with any user name and the feed token as the password, and a certificate profile for the manager's certificate. Check for updates every hour or every five minutes. Use the list in a security policy rule as a source address, with action deny.
@@ -105,6 +107,7 @@ All in Settings → Threat intel; a value set in `manager.toml` is shown locked.
 |---|---|---|
 | `feeds.never` | empty | Addresses and networks never listed |
 | `feeds.misp_min_severity`, `feeds.misp_days` | high, 30 | Which incidents the MISP feed shares |
+| `feeds.misp_min_sensors` | 1 | How many agents have to have seen an address before the MISP feed shares it |
 | `feeds.misp_tlp` | tlp:amber | Its TLP tag |
 | `feeds.suricata_min_severity`, `feeds.suricata_days` | high, 30 | Which addresses get reputation rules |
 | `feeds.suricata_sid` | 1910000 | The first sid |

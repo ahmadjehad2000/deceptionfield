@@ -287,6 +287,9 @@ KEYS: dict[str, Key] = {k.key: k for k in (
              "manager's own: your partners, your scanners"),
     Key("feeds.misp_min_severity", "intel", "MISP feed: lowest severity", "choice", "high", ("feeds", "misp_min_severity"),
         choices=("low", "medium", "high", "critical")),
+    Key("feeds.misp_min_sensors", "intel", "MISP feed: agents that saw the address", "int", 1, ("feeds", "misp_min_sensors"), low=1, high=10,
+        help="With 2, an agent in an intruder's hands cannot put somebody else's address in the feed by itself. What the manager saw "
+             "itself, as a canary token that was opened, counts alone"),
     Key("feeds.misp_days", "intel", "MISP feed: days of incidents", "int", 30, ("feeds", "misp_days"), low=1, high=365),
     Key("feeds.misp_tlp", "intel", "MISP feed: TLP", "choice", "tlp:amber", ("feeds", "misp_tlp"),
         choices=("tlp:clear", "tlp:green", "tlp:amber", "tlp:amber+strict", "tlp:red"),
@@ -320,6 +323,10 @@ KEYS: dict[str, Key] = {k.key: k for k in (
         check=_enough_admins, help="One MSSP admin alone cannot show a captured password, change where updates come "
              "from or where the manager is reached, switch updates on for everyone, change single sign-on or turn another "
              "MSSP admin off: another one has to agree first"),
+    Key("approvals.quieting", "approvals", "Also for what makes the deception quieter", "bool", False, ("approvals", "quieting"),
+        help="With the setting above: another MSSP admin also has to agree before somebody marks a source as expected, switches a "
+             "destination off or changes it, changes a client's routing, retires an agent, moves one to another group or applies a plan. Without this, "
+             "the organization's destinations are told each time it happens"),
 )}
 
 # Sections: whole tables of manager.toml, edited as one value. A field named `*_file` holds a secret's (or a

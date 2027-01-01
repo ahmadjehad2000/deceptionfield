@@ -271,13 +271,13 @@ def heartbeat(now) -> int:
                    "every_minutes": every, "sensors": counts}})
 
 
-def _revisions(client: str | None, types) -> list:
+def _revisions(client: str | None, types, always=False) -> list:
     """The enabled destinations of `types` that `health.notify` lets a change of `client` reach: the organization's,
-    unless their filter names other clients, and with "all" the client's own. With no client, the organization's."""
+    unless their filter names other clients, and with "all" the client's own. With no client, the organization's. `always`: the organization's even when it says "off"."""
     from .models import DestinationRevision
 
     reach = config.value("health.notify")
-    if reach == "off":
+    if reach == "off" and not always:
         return []
     scopes = Q(scope="org") | (Q(scope="client", client_id=client) if reach == "all" and client else Q(pk__in=[]))
     latest_rows = (DestinationRevision.objects.filter(scopes).order_by("scope", "client_id", "name", "-pk")

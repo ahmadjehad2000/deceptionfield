@@ -7,7 +7,7 @@ from ninja import Router, Schema, Status
 from ninja.errors import HttpError
 from pydantic import AwareDatetime, Field, ValidationError
 
-from .. import access, agentdownload, agentkit, deploykit, enrollment, onboarding, planapply
+from .. import access, agentdownload, agentkit, approvals, deploykit, enrollment, onboarding, planapply
 from ..contracts import NAME_PATTERN, Name
 from .clients import ADMIN, _admin_client, _client
 from .common import service_errors
@@ -244,6 +244,7 @@ def apply_plan(request, slug: str, body: PlanApplyIn):
     """Apply the plan to the sensors named, at most 50 a call. `plan` and each `generation` are those of the GET: 409
     when the plan changed since, and a sensor that changed is answered in `left`. Audited (`client.plan.apply`)."""
     _admin_client(request.auth, slug)
+    approvals.quieting(request.auth, f"plan:{slug}", f"Apply the plan of {slug} to {len(body.sensors)} agents", [body.plan, sorted(row.sensor for row in body.sensors)])
     try:
         return planapply.apply(request.auth, _client(request.auth, slug), body.plan, {row.sensor: row.generation for row in body.sensors})
     except planapply.Changed as error:

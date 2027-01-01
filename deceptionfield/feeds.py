@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 from ipaddress import ip_address, ip_network
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.utils import timezone
 
 from . import config
@@ -84,14 +84,27 @@ def _expected():
     return {(client, str(ip_address(address))) for client, address in marks.values_list("client_id", "address")}
 
 
-def addresses(clients=None, min_severity="high", days=30, limit=10000) -> list[Listed]:
+def seen_by(rows, least: int) -> set | None:
+    """The sources of the incidents `rows` that at least `least` agents or sensors saw, or the manager itself (a canary
+    token, whose sensor is a stand-in of ours); None when one is enough."""
+    if least < 2:
+        return None
+    found = (Finding.objects.filter(incident__in=rows.order_by()).values("incident__source")
+             .annotate(agents=Count("evidence__sensor", distinct=True),
+                       ours=Count("pk", filter=Q(evidence__sensor__credential__startswith="!")))
+             .filter(Q(agents__gte=least) | Q(ours__gt=0)))
+    return set(found.values_list("incident__source", flat=True))
+
+
+def addresses(clients=None, min_severity="high", days=30, limit=10000, min_sensors=1) -> list[Listed]:
     """The addresses a blocklist lists, most recently seen first, at most `limit`."""
+    enough = seen_by(incidents(clients, min_severity, days), min_sensors)
     never, expected = _never(), _expected()
     found: dict[str, Listed] = {}
     rows = incidents(clients, min_severity, days).values_list("pk", "source", "client_id", "severity", "opened",
                                                               "last_seen")
     for pk, source, client, severity, opened, last_seen in rows.iterator(chunk_size=2000):
-        if (client, source) in expected or not listable(source, never):
+        if (client, source) in expected or enough is not None and source not in enough or not listable(source, never):
             continue
         entry = found.get(source)
         if entry is None:
@@ -172,6 +185,9 @@ def misp_events():
     """The incidents the MISP feed shares: its `feeds.misp_*` settings, public addresses only, no expected source."""
     never, expected = _never(), _expected()
     rows = incidents(None, config.value("feeds.misp_min_severity"), config.value("feeds.misp_days"))
+    enough = seen_by(rows, config.value("feeds.misp_min_sensors"))
+    if enough is not None:
+        rows = rows.filter(source__in=enough)
     return [row for row in rows[:LIMIT_MAX] if (row.client_id, row.source) not in expected
             and listable(row.source, never)]
 
@@ -317,7 +333,6 @@ def suricata_rules() -> str:
 
 def metrics() -> str:
     """The Prometheus text exposition of the manager's state: counts, not names (no client, site or address)."""
-    from django.db.models import Count
 
     from . import upkeep
     from .models import Delivery, Heartbeat, Sensor

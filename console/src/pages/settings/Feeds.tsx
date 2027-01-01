@@ -5,7 +5,7 @@ import { Time } from "../../time";
 import { useLoad } from "../../useLoad";
 
 export type BlocklistView = {
-  slug: string; clients: string[] | null; min_severity: string; days: number; limit: number; count: number;
+  slug: string; clients: string[] | null; min_severity: string; days: number; limit: number; min_sensors: number; count: number;
   created_by: string; updated: string;
 };
 export type FeedToken = { id: number; name: string; user: string; created: string; last_used: string | null;
@@ -13,7 +13,7 @@ export type FeedToken = { id: number; name: string; user: string; created: strin
 
 const SEVERITIES = ["low", "medium", "high", "critical"];
 const LIMIT_MAX = 50_000;  // feeds.LIMIT_MAX
-const FRESH = { slug: "", min_severity: "high", days: 30, limit: 10_000, clients: "" };
+const FRESH = { slug: "", min_severity: "high", days: 30, limit: 10_000, min_sensors: 1, clients: "" };
 
 /** Pull-only exports (docs/feeds.md): the blocklists firewalls read, the tokens they read with, and where each export is. */
 export function Feeds() {
@@ -62,15 +62,15 @@ export function Feeds() {
       {lists.result.state === "ready" && lists.result.data.length > 0 && (
         <div className="table-wrap">
           <table>
-            <thead><tr><th>Name</th><th>Lowest severity</th><th>Days</th><th>Clients</th><th>Addresses now</th><th>At most</th><th>URL</th><th /></tr></thead>
+            <thead><tr><th>Name</th><th>Lowest severity</th><th>Days</th><th>Clients</th><th>Seen by</th><th>Addresses now</th><th>At most</th><th>URL</th><th /></tr></thead>
             <tbody>
               {lists.result.data.map((b) => (
                 <tr key={b.slug}>
                   <td>{b.slug}</td><td>{b.min_severity}</td><td>{b.days}</td>
-                  <td>{b.clients ? b.clients.join(", ") : "All"}</td><td>{b.count}</td><td>{b.limit}</td>
+                  <td>{b.clients ? b.clients.join(", ") : "All"}</td><td>{b.min_sensors > 1 ? `${b.min_sensors} agents` : "One agent"}</td><td>{b.count}</td><td>{b.limit}</td>
                   <td className="fit"><code>{base}/blocklist/{b.slug}.txt</code></td>
                   <td><button type="button" disabled={busy} aria-label={`Edit blocklist ${b.slug}`}
-                    onClick={() => { setEditing(b.slug); setError(""); setDraft({ slug: b.slug, min_severity: b.min_severity, days: b.days, limit: b.limit, clients: (b.clients ?? []).join(", ") }); }}>Edit</button>{" "}
+                    onClick={() => { setEditing(b.slug); setError(""); setDraft({ slug: b.slug, min_severity: b.min_severity, days: b.days, limit: b.limit, min_sensors: b.min_sensors ?? 1, clients: (b.clients ?? []).join(", ") }); }}>Edit</button>{" "}
                     <button type="button" disabled={busy} aria-label={`Delete blocklist ${b.slug}`}
                     onClick={() => window.confirm(`Delete the blocklist ${b.slug}? Firewalls reading it get 404 from now on.`)
                       && void run(() => api("DELETE", `/feeds/settings/blocklists/${b.slug}`), lists.reload)}>Delete</button></td>
@@ -90,7 +90,7 @@ export function Feeds() {
           setError(`At most: a whole number from 1 to ${LIMIT_MAX.toLocaleString("en-US")}.`);
           return;
         }
-        const body = { min_severity: draft.min_severity, days: draft.days, limit: draft.limit, clients };
+        const body = { min_severity: draft.min_severity, days: draft.days, limit: draft.limit, min_sensors: draft.min_sensors, clients };
         void run(() => (editing ? api("PUT", `/feeds/settings/blocklists/${editing}`, body) : api("POST", "/feeds/settings/blocklists", { slug: draft.slug, ...body })),
           () => { setDraft(editing ? FRESH : { ...draft, slug: "" }); setEditing(null); lists.reload(); });
       }}>
@@ -104,6 +104,11 @@ export function Feeds() {
           onChange={(e) => setDraft({ ...draft, days: Number(e.target.value) })} /></label>
         <label>At most (addresses)<input type="number" min={1} max={LIMIT_MAX} value={draft.limit}
           onChange={(e) => setDraft({ ...draft, limit: Number(e.target.value) })} /></label>
+        <label>Seen by
+          <select value={draft.min_sensors} onChange={(e) => setDraft({ ...draft, min_sensors: Number(e.target.value) })}>
+            {[...new Set([1, 2, 3, draft.min_sensors])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n === 1 ? "One agent" : `${n} agents`}</option>)}
+          </select>
+        </label>
         <label>Clients<input value={draft.clients} placeholder="All" onChange={(e) => setDraft({ ...draft, clients: e.target.value })} /></label>
         <button type="submit" disabled={busy || !draft.slug}>{editing ? `Save ${editing}` : "Add blocklist"}</button>
         {editing && <button type="button" disabled={busy} onClick={() => { setEditing(null); setDraft(FRESH); setError(""); }}>Cancel</button>}

@@ -29,7 +29,7 @@ from django.db import connection, transaction
 from django.db.models import Min, Q
 from django.utils import timezone
 
-from . import audit, notify
+from . import audit, notify, quiet
 from .ai import summaries
 from .models import ExpectedSource, Finding, Incident, IncidentMove, IncidentNote, Observation, Review, Site
 from .rules import JOIN_WINDOW, REOPEN_WINDOW, Rule, highest, lookup, rank
@@ -245,6 +245,8 @@ def expect(actor: str, incident_id: int, scope: str, duration: str, reason: str)
                                                "duration": duration, "reason": reason})
         where = f"site {incident.site_id}" if scope == "site" else f"every site of {incident.client.name}"
         until = "until withdrawn" if span is None else f"for {duration}"
+        quiet.said(actor, incident.client_id, f"marked {incident.source} as expected on {where} {until}, so it raises no alert there: {reason}"[:180],
+                   incident.source, incident.site_id if scope == "site" else "")
         note(actor, incident, f"{incident.source} marked as expected on {where} {until}: {reason}", kind="expected")
         if incident.state != "resolved":
             move(incident, "resolve", actor, "expected")

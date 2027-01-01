@@ -3,6 +3,7 @@
 A leaf module: it imports nothing from the project, so both can import it without a cycle.
 """
 import re
+from datetime import timedelta
 
 STATES = ("open", "acknowledged", "resolved")
 EVENTS = ("acknowledge", "resolve", "reopen")
@@ -33,3 +34,11 @@ def source_process(actor: dict | None) -> dict:
     if isinstance(actor.get("pid"), int):
         out["pid"] = actor["pid"]
     return out
+
+
+LATE = timedelta(hours=1)
+
+
+def late(observation) -> bool:
+    """Whether the observation came more than an hour after the time it gives: its agent was cut off, or lies about it."""
+    return observation.ingested - observation.observed > LATE

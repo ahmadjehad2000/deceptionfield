@@ -1026,3 +1026,22 @@ def test_mssp_042_health_that_is_over_ends():
     from deceptionfield import healthlog
     assert set(healthlog.ENDED) == set(healthlog.KINDS) - {"room"}  # A new kind says how it ends. A site never goes alone.
     assert not any(state in bad for state in healthlog.ENDED.values() for bad in healthlog.BAD.values())
+
+
+def test_whoever_makes_it_quieter_is_heard():
+    """0.2.7, question 11. Every change of a plan passes services.change, and the last word to a destination that is
+    switched off is not withdrawn with the rest of what waits for it."""
+    from inspect import getsource
+
+    from deceptionfield import approvals, export, incidents, quiet, services
+    from deceptionfield.api import destinations, fleet
+    assert "quiet.plan(" in getsource(services.change) and "quiet.EVENT" in getsource(export.settle)
+    for where in (incidents.expect, destinations.save_destination, destinations.set_routing, fleet.revoke_sensor):
+        assert "quiet.said(" in getsource(where)
+    assert "config.value" not in getsource(quiet)  # No setting turns it off.
+    assert "approvals.quieting" in approvals.SETTINGS
+
+
+def test_a_blocklist_can_ask_for_a_second_witness():
+    from deceptionfield import feeds
+    assert "seen_by(" in str(__import__("inspect").getsource(feeds.addresses)) and "min_sensors" in _console("pages", "settings", "Feeds.tsx")

@@ -18,7 +18,7 @@ from django.http import Http404
 from ninja import Query, Router, Status
 from ninja.errors import HttpError
 
-from .. import access, audit, destconfig
+from .. import access, approvals, audit, destconfig, quiet
 from ..channels import PSA_TYPES
 from ..deliveries import STATES, move_delivery
 from ..models import Client, ClientRouting, Delivery, DestinationProbe, DestinationRevision, Replay, Site
@@ -134,6 +134,10 @@ def list_destinations(request, client: str | None = None):
 def save_destination(request, body: DestinationIn):
     scope, client = _named_scope(request.auth, body.scope, body.client, edit=True)
     actor = request.auth.get_username()
+    current = _revisions(scope, client).filter(name=body.name).order_by("-pk").first()
+    if current is not None and current.enabled and body.previous == current.pk:
+        approvals.quieting(request.auth, f"destination:{scope}:{body.client or ''}:{body.name}",
+                           f"{'Change' if body.enabled else 'Switch off'} the destination {body.name}", body.dict())
     with transaction.atomic():
         _lock()
         owners = set(DestinationRevision.objects.filter(scope__in=SCOPES, name=body.name)
@@ -163,6 +167,9 @@ def save_destination(request, body: DestinationIn):
             raise HttpError(422, UNAPPROVED)
         options = config.get("options", {})
         if latest is None or (config, options, body.enabled) != (latest.config, latest.options, latest.enabled):
+            if latest is not None and latest.enabled:
+                # Told to the destination as it was, too: the last it hears if this was not meant to be.
+                quiet.said(actor, latest.client_id, ("changed" if body.enabled else "switched off") + f" the destination {body.name}", body.name, also=[latest])
             latest = DestinationRevision.objects.create(scope=scope, client_id=client, name=body.name,
                                                         profile=body.profile, config=config, options=options,
                                                         enabled=body.enabled, actor=actor)
@@ -210,6 +217,7 @@ def set_routing(request, slug: str, body: RoutingModes):
     if role != "mssp_admin":
         forbid()
     chosen = {type: mode for type, mode in body.modes.items() if mode != "inherit"}
+    approvals.quieting(request.auth, f"routing:{slug}", f"Change where notices about {slug} go", chosen)
     with transaction.atomic():
         _lock()
         ClientRouting.objects.filter(client_id=slug).exclude(type__in=chosen).delete()
@@ -217,6 +225,7 @@ def set_routing(request, slug: str, body: RoutingModes):
             ClientRouting.objects.update_or_create(client_id=slug, type=type, defaults={"mode": mode})
         audit.record(request.auth.get_username(), "routing.set", client=Client.objects.get(pk=slug), target_type="client",
                      target_id=slug, detail={"modes": chosen})
+        quiet.said(request.auth.get_username(), slug, f"changed where notices about {slug} go", slug)
     return _modes(slug)
 
 

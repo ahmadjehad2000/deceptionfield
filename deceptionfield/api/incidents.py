@@ -9,7 +9,7 @@ from django.utils import timezone
 from ninja import Query, Router, Status
 from ninja.errors import HttpError
 
-from .. import access, ai, canaries, evidence, incidents, insights, playbooks, sources
+from .. import access, ai, approvals, canaries, evidence, incidents, insights, playbooks, sources
 from ..ai import Unavailable, summaries
 from ..models import CanaryHit, ExpectedSource, Finding, Incident, IncidentSummary, Site
 from ..rules import SEVERITIES, rank, techniques
@@ -375,6 +375,8 @@ def mark_expected(request, incident_id: int, body: ExpectIn):
     incident = _acting(request.auth, incident_id)
     if body.scope == "client" and not _expects_for_client(request.auth, incident.client_id):
         forbid()
+    approvals.quieting(request.auth, f"incident:{incident_id}", f"Mark {incident.source} as expected ({body.scope}, {body.duration}): {body.reason}",
+                       [body.scope, body.duration])
     try:
         row = incidents.expect(request.auth.get_username(), incident_id, body.scope, body.duration, body.reason)
     except ValueError as exc:

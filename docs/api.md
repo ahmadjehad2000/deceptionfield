@@ -397,8 +397,8 @@ Exports a firewall, MISP, Suricata or Prometheus pulls ([Feeds](feeds.md)). Each
 | `GET /api/v1/feeds/misp/{name}` | A MISP feed: `manifest.json`, `hashes.csv` and `{uuid}.json` events (ip-src, user-agent, url, sha256; TLP and ATT&CK tags; no client names) |
 | `GET /api/v1/feeds/suricata.rules` | Suricata/Snort rules: IP reputation rules and content rules for exploits seen; sids from `feeds.suricata_sid` |
 | `GET /api/v1/feeds/metrics` | Prometheus text: observations, findings, incidents, deliveries, sensors, heartbeat age and delivery queue lag |
-| `GET /api/v1/feeds/settings/blocklists` | MSSP admin, not with a feed token. The lists: `[{slug, clients, min_severity, days, limit, created_by, created, updated}]` |
-| `POST /api/v1/feeds/settings/blocklists` | MSSP admin. `{slug, clients (null: all), min_severity, days, limit}`; 201, 409 for a slug in use, 422 for an unknown client or an empty `clients` list; audited `blocklist.create` |
+| `GET /api/v1/feeds/settings/blocklists` | MSSP admin, not with a feed token. The lists: `[{slug, clients, min_severity, days, limit, min_sensors, created_by, created, updated}]` |
+| `POST /api/v1/feeds/settings/blocklists` | MSSP admin. `{slug, clients (null: all), min_severity, days, limit, min_sensors? (1 to 10)}`; 201, 409 for a slug in use, 422 for an unknown client or an empty `clients` list; audited `blocklist.create` |
 | `PUT /api/v1/feeds/settings/blocklists/{slug}` | MSSP admin. The same fields but the slug; audited `blocklist.update` |
 | `DELETE /api/v1/feeds/settings/blocklists/{slug}` | MSSP admin; 204; audited `blocklist.delete` |
 | `GET /api/v1/feeds/settings/tokens` | MSSP admin. The feed tokens, without their secrets |

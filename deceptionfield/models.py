@@ -829,7 +829,7 @@ class Delivery(models.Model):
                                    | models.Q(kind="notice", evidence__isnull=True, incident__isnull=False,
                                               event__in=NOTICE_EVENTS, snapshot__isnull=False)
                                    | models.Q(kind="health", evidence__isnull=True, incident__isnull=True,
-                                              event__in=("change", "heartbeat"), snapshot__isnull=False),
+                                              event__in=("change", "heartbeat", "quiet"), snapshot__isnull=False),
                                    name="delivery_subject"),
             models.UniqueConstraint(fields=["destination", "evidence"], condition=models.Q(kind="record"),
                                     name="delivery_record_unique"),

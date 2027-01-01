@@ -12,7 +12,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from django.db import OperationalError, close_old_connections
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
-from . import channels, destconfig, ocsf, sources, states
+from . import channels, destconfig, ocsf, quiet, sources, states
 from .deliveries import LEASE, PENDING, RESULT_EVENT, SWITCHED_OFF, move_delivery
 from .models import Delivery, DestinationRevision, Finding
 from .targets import probe_once, search_once
@@ -96,6 +96,8 @@ def record(job):
             "id":f"{obs.sensor_id}-{obs.event_id}", "event_id":str(obs.event_id),
             "site":obs.sensor.site_id,"sensor":obs.sensor_id,"revision":obs.revision_id,
             "observed":obs.observed.isoformat(),"ingested":obs.ingested.isoformat(),
+            # Dated long before it came: an agent that was cut off, or one that says so.
+            **({"late": True} if states.late(obs) else {}),
             "listener":obs.listener,"action":obs.action,"outcome":obs.outcome,
             "peer":obs.peer,"placement":obs.placement,"assessment":assessment(obs),
             "session_lineage":str(obs.lineage) if obs.lineage else None,
@@ -239,9 +241,9 @@ def attach_profiles(jobs):
 def settle():
     """What waits for a destination follows it. Switched off, it is not sent: it is put aside with that as the reason, and
     can be sent again once the destination is on. Edited, it goes to the destination as it is now, not to the address
-    that was wrong. What another worker is sending this moment is left to it. Two queries while nothing is to be done."""
+    that was wrong. That it was switched off or changed (quiet.py) is still sent, to where it was. What another worker is sending this moment is left to it. Two queries while nothing is to be done."""
     idle = Delivery.objects.filter(Q(state__in=("queued", "delayed")) | Q(state="leased", due__lte=timezone.now()),
-                                   target__isnull=False)
+                                   target__isnull=False).exclude(kind="health", event=quiet.EVENT)
     used = list(DestinationRevision.objects.filter(pk__in=idle.values("target_id")).defer("config"))
     owner = ("scope", "site_id", "client_id", "name")
     newest = {tuple(getattr(row, key) for key in owner): row for row in

@@ -26,7 +26,7 @@ STANDS = timedelta(hours=1)  # How long an approval can be used.
 # whoever is a trusted proxy may say which address a request comes from, which `console.networks` believes.
 SETTINGS = frozenset({"agent_download_base", "sensor_image", "updates.url", "agents.auto_update", "agents.update_wait_hours",
                       "approvals.second_admin", "backups.certificate", "console.networks", "public_url", "trusted_proxies",
-                      "hosts"})
+                      "hosts", "approvals.quieting"})
 SECTIONS = frozenset({"organization"})  # Single sign-on: it says who is whom.
 
 
@@ -118,6 +118,12 @@ def waiting_for(user) -> int:
 
 
 # --- What the other admin reads ---------------------------------------------------------------------------------------
+
+def quieting(user, target: str, summary: str, value=None) -> None:
+    """For what makes the deception quieter (quiet.py): a second admin too, where `approvals.quieting` is on."""
+    if config.value("approvals.quieting"):
+        need(user, "quiet", target, summary, value)
+
 
 def _line(value) -> str:
     """One value as text. A character that prints nothing, or turns the text around, must not hide what is there."""

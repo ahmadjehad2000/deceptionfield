@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 from django.db import transaction
 
-from . import audit, breadcrumbs, onboarding, services, tenancy
+from . import audit, breadcrumbs, onboarding, quiet, services, tenancy
 from . import config as install
 from .models import NO_VISIT, Finding, Observation, Organization, Sensor, Site
 
@@ -174,10 +174,11 @@ def _each(client, act, only=None):
     rows = Sensor.objects.filter(site__client=client, retired=False).exclude(credential__startswith="!")
     names = rows.order_by("pk").values_list("pk", flat=True) if only is None else only
     done = []
-    for name in list(names):
-        with transaction.atomic():
-            if act(Sensor.objects.select_for_update().get(pk=name)):
-                done.append(name)
+    with quiet.together():
+        for name in list(names):
+            with transaction.atomic():
+                if act(Sensor.objects.select_for_update().get(pk=name)):
+                    done.append(name)
     return done
 
 
@@ -202,6 +203,7 @@ def _has(sensor, item_id):
     return bool(sensor.desired_id) and any(row["id"] == item_id for row in sensor.desired.manifest["placements"])
 
 
+@quiet.together()
 def settle(client, item, actor, only=None):
     """Bring the client's agents in line with where `item` now goes, and whose profiles it goes in: placed where it is
     missing, taken off where it no longer belongs, put back where its placement changed. {placed, withdrawn}."""
@@ -215,6 +217,7 @@ def settle(client, item, actor, only=None):
     return {"placed": placed, "withdrawn": [name for name in withdrawn if name not in placed]}
 
 
+@quiet.together()
 def set_group(actor, sensor, group):
     """Move a sensor to `group` and settle the plan's items that go on a group; {placed, withdrawn} item ids."""
     label = tenancy._label(actor)
