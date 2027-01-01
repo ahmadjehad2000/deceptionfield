@@ -84,3 +84,12 @@ def quiet_heartbeat(monkeypatch):
 
     from deceptionfield import upkeep
     monkeypatch.setitem(upkeep._last_beat, "manager", time.monotonic() + 10 ** 6)
+
+
+@pytest.fixture(autouse=True)
+def _audit_log_as_it_was():
+    """A test that runs a service's command (cli.main) switches the audit log's lines on for the whole process."""
+    from django.conf import settings
+    was = settings.AUDIT_LOG
+    yield
+    settings.AUDIT_LOG = was
