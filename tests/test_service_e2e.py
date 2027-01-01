@@ -88,7 +88,15 @@ def test_the_service_survives_standing_still_and_keeps_its_limits(service):
     waited = read(decoy)
     assert waited < 45, f"whoever opens a decoy file waited {waited:.0f} s for an agent that stands still"
     until("another run", lambda: int(ctl("show", "-p", "MainPID", "--value", NAME) or 0) not in (0, pid))
-    # And one that is well is left alone.
+
+    # The decoys' process is another user's, and the agent can end it all the same when it is stuck.
+    def decoys():
+        main = ctl("show", "-p", "MainPID", "--value", NAME)
+        return subprocess.run(["pgrep", "-P", main], capture_output=True, text=True).stdout.split()
+    child, = until("the decoys' own process", decoys)
+    os.kill(int(child), signal.SIGSTOP)
+    until("another process for the decoys", lambda: (now := decoys()) and child not in now, 90)
+    # And an agent that is well is left alone.
     pid = int(ctl("show", "-p", "MainPID", "--value", NAME))
     time.sleep(35)
     assert int(ctl("show", "-p", "MainPID", "--value", NAME)) == pid

@@ -140,3 +140,14 @@ def test_an_agent_says_what_its_machine_forbids(tenants):
             wire.Report.model_validate(report(limits=wrong))
     assert health.status(sensor_with(tenants.sensors["a1"], report(limits=given)), NOW)["limits"] == given
     assert health.status(sensor_with(tenants.sensors["a1"], report()), NOW)["limits"] is None
+
+
+def test_decoys_that_kept_the_agents_rights_are_a_problem_not_a_detail(tenants):
+    """From 0.2.5-hotfix to 0.2.6-hf every agent under our own service said so in one line of many, and nobody saw it."""
+    def found(on, reason):
+        sensor = sensor_with(tenants.sensors["a1"], report(apart={"on": on, "reason": reason}))
+        return [p["text"] for p in health.agent_problems(sensor, NOW) if p["code"] == "decoys-with-rights"]
+    text, = found(False, "their process still sees the disk: operation not permitted. Run the agent's `service install` once more")
+    assert "with the agent's own rights" in text and "service install" in text
+    assert found(True, "") == found(False, "switched off in agent.json") == []
+    assert found(False, "it does not run as root, so its decoys have no more rights to lose") == []

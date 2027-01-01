@@ -122,7 +122,7 @@ We asked of every part: what could somebody do who has taken it over? Then we to
 - **An alert that nobody can hold back.** Each hit can also go from the machine straight to its own log or your syslog server.
 - **Whoever makes it quieter is heard.** Mark a source as expected or switch a destination off, and the others know at once who it was.
 
-[Everything that is new](CHANGELOG.md#027). Already running it? [Upgrade](docs/backups.md#upgrade), and read [what this version asks of you](CHANGELOG.md#upgrading-from-026-hf) first: one command on each Linux host.
+[Everything that is new](CHANGELOG.md#027). Already running it? [Upgrade](docs/backups.md#upgrade), and read [what this version asks of you](CHANGELOG.md#upgrading-from-026-hf) first: **one command on each Linux host**, without which its decoys keep more rights than they should.
 
 ## Who it is for
 

@@ -16,7 +16,7 @@ func options() Options {
 func TestTheUnitLeavesOnlyWhatDecoysNeed(t *testing.T) {
 	u := Unit(options())
 	for _, want := range []string{
-		"NoNewPrivileges=yes\n", "ProtectSystem=strict\n", "ProtectHome=read-only\n", "MemoryDenyWriteExecute=yes\n",
+		"SystemCallFilter=@system-service fanotify_init fanotify_mark chroot\n", "NoNewPrivileges=yes\n", "ProtectSystem=strict\n", "ProtectHome=read-only\n", "MemoryDenyWriteExecute=yes\n",
 		"ReadWritePaths=/etc/deceptionfield-agent /usr/local/lib/deceptionfield-agent -/srv/share\n",
 		"CapabilityBoundingSet=CAP_NET_BIND_SERVICE CAP_NET_RAW CAP_NET_ADMIN CAP_SYS_ADMIN CAP_SETUID CAP_SETGID CAP_SYS_CHROOT\n",
 		`ExecStart="/usr/local/lib/deceptionfield-agent/deceptionfield-agent" run --dir "/etc/deceptionfield-agent"` + "\n",

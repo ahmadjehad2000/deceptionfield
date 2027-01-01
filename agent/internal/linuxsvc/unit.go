@@ -123,7 +123,9 @@ func Unit(o Options) string {
 		line("KeyringMode=private")
 		line("RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX AF_NETLINK AF_PACKET")
 		line("SystemCallArchitectures=native")
-		line("SystemCallFilter=@system-service fanotify_init fanotify_mark")
+		// chroot is for the decoys' own process (internal/apart), which locks
+		// itself in an empty folder; no group of calls for services has it.
+		line("SystemCallFilter=@system-service fanotify_init fanotify_mark chroot")
 		line("SystemCallErrorNumber=EPERM")
 		line("LimitNOFILE=65536")
 		line("TasksMax=512")

@@ -77,7 +77,7 @@ func emptyRoot() error {
 	}
 	if err := syscall.Chroot(dir); err != nil {
 		os.Remove(dir)
-		return fmt.Errorf("their process still sees the disk: %w", err)
+		return fmt.Errorf("their process still sees the disk: %w%s", err, whatToDo)
 	}
 	// The old working folder is /, outside: through it, and only through it, the
 	// now empty root can still be removed. Then the way out is closed.

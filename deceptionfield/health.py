@@ -522,6 +522,11 @@ def agent_problems(sensor, now) -> list[dict]:
             add("fail", "file-failed", f"Decoy file {name} could not be placed: {reason}")
         elif file_state == "drifted":
             add("warn", "file-drifted", f"Decoy file {name} was changed; the agent is restoring it")
+    apart = _part(report, "apart")
+    why = str(apart.get("reason", ""))
+    # Not where the machine's owner wants it so, nor where the agent has no rights to lose.
+    if apart.get("on") is False and not any(words in why for words in ("switched off", "does not run as root")):
+        add("warn", "decoys-with-rights", f"Its decoys run with the agent's own rights: {why[:200]}")
     watch = _part(report, "watch")
     if watch.get("state") == "unavailable":
         add("warn", "watch-unavailable", f"File access is not watched: {str(watch.get('reason', ''))[:120]}")

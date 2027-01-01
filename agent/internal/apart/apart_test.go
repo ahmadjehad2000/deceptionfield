@@ -177,7 +177,7 @@ func TestTheDecoysRunWithoutRightsAndServeThePlan(t *testing.T) {
 
 	// It is started again when it dies, as it was, with the certificate it had.
 	first := r.current().cmd.Process.Pid
-	r.current().cmd.Process.Kill()
+	end(r.current().cmd.Process)
 	eventually(t, "not started again", func() bool {
 		c := r.current()
 		if c == nil || c.cmd.Process.Pid == first {

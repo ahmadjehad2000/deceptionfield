@@ -426,7 +426,7 @@ type killing struct {
 }
 
 func (k killing) Close() error {
-	k.cmd.Process.Kill()
+	end(k.cmd.Process)
 	return k.ReadWriteCloser.Close()
 }
 

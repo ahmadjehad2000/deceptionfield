@@ -1070,3 +1070,12 @@ def test_what_a_decoy_process_says_is_bounded():
     spool = _agent("spool/spool.go")
     assert "s.bytes+len(line) >= bytesMax" in spool and "bufio.NewScanner" not in spool
     assert "FuzzLink" in (_root() / ".github/workflows/ci.yml").read_text("utf-8")
+
+
+def test_the_service_lets_the_decoys_lock_themselves_in():
+    """Found by CI's real systemd before 0.2.7: the service file forbade chroot, so from 0.2.5-hotfix on the decoys kept
+    the agent's rights under it. The service's own test needs root and systemd; this one says what must stay."""
+    unit = _agent("linuxsvc/unit.go")
+    assert "fanotify_init fanotify_mark chroot" in unit and "CAP_SYS_CHROOT" in unit and "CAP_KILL" not in unit
+    assert 'found["apart"] == {"on": True' in (_root() / "tests/test_service_e2e.py").read_text("utf-8")
+    assert "end(k.cmd.Process)" in _agent("apart/remote.go")

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -17,6 +19,51 @@ const (
 // errService is a service of an earlier release, which lacks the rights to
 // give rights up with.
 var errService = errors.New("its service is from an earlier release: run the agent's `service install` once more on this host")
+
+// whatToDo is for a service that has the right to chroot, but not the call: as
+// the agent's own were from 0.2.5-hotfix to 0.2.6-hf.
+const whatToDo = ". Run the agent's `service install` once more on this host; in a service file of your own, add chroot to SystemCallFilter"
+
+// end ends the decoys' process. That has become another user, whom the
+// service gives the agent no right to signal. So a thread of the agent becomes
+// that user, ends its process, and is gone itself.
+func end(p *os.Process) {
+	if err := p.Kill(); err == nil || !errors.Is(err, os.ErrPermission) {
+		return
+	}
+	user := userOf(p.Pid)
+	if user < firstUser || user > lastUser {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		runtime.LockOSThread() // And never unlocked: the thread ends with this function.
+		const same = ^uintptr(0)
+		if _, _, errno := syscall.RawSyscall(syscall.SYS_SETRESUID, same, uintptr(user), same); errno == 0 {
+			p.Kill()
+		}
+	}()
+	<-done
+}
+
+// userOf is the user a process runs as; -1 when nobody can say.
+func userOf(pid int) int {
+	raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err != nil {
+		return -1
+	}
+	for l := range strings.Lines(string(raw)) {
+		if value, ok := strings.CutPrefix(l, "Uid:"); ok {
+			if f := strings.Fields(value); len(f) > 0 {
+				if id, err := strconv.Atoi(f[0]); err == nil {
+					return id
+				}
+			}
+		}
+	}
+	return -1
+}
 
 func capabilities() (set uint64) {
 	raw, err := os.ReadFile("/proc/thread-self/status")

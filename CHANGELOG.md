@@ -6,6 +6,8 @@ Limits that hold when one part is taken over. Until now much depended on no part
 
 ### A decoy
 
+- **Corrected: under the Linux service we install, the decoys kept the agent's rights.** Since 0.2.5-hotfix they were to run in a process without any. Our service file forbade one call that this needs (`chroot`), so they ran inside the agent, within the limits of the service. The agent's page said so in one line among many; our documentation said otherwise. It is right now, tested under a real systemd, and an agent that cannot do it is listed as a problem. **It takes `service install` once on every Linux host** (step 3 below). Windows, macOS and agents run without that service were not affected.
+- **A stuck decoy process is ended and replaced** under that service too: the agent had no right to end it.
 - **A decoy somebody takes over opens no connection into your network** (Linux). The kernel refuses its process every new socket; it only answers whoever came to it. Every kind of decoy answers as before. What remains: one that speaks UDP can send packets from its own port ([docs](docs/agent.md#the-decoys-own-process)).
 - **It cannot put the agent out of action.** One hit of 17 MB from a decoy in an intruder's hands, and the agent never started again. What a decoy's process says now has a size, the queue on the disk too, and a fuzz test plays the hostile decoy.
 
@@ -38,7 +40,7 @@ Limits that hold when one part is taken over. Until now much depended on no part
 
 1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.7`, then `docker compose pull` and `docker compose up -d`. One short migration, no new deploy file.
 2. Agents update themselves, a few first and the others a day later. Decoys keep their names, keys and plans.
-3. **On each Linux host, run `service install` once more**: `sudo deceptionfield-agent service install`. Only then does the system watch the agent. In a service file of your own, add `WatchdogSec=30`, `WatchdogSignal=SIGKILL` and `NotifyAccess=main` under `[Service]`. Everything else works without it.
+3. **On each Linux host, run `service install` once more, and do not leave it out**: `sudo deceptionfield-agent service install`. Only then do the decoys run without rights and open no connection, and only then does the system watch the agent. The agent's page then says **Decoys**: *In a process without rights on the host*; until then it lists a problem. In a service file of your own, add `chroot` to `SystemCallFilter` if you use one, and `WatchdogSec=30`, `WatchdogSignal=SIGKILL` and `NotifyAccess=main` under `[Service]`.
 4. **New notices**: when somebody makes the deception quieter, and when a credential is used twice. Machines that were copied together with their agent raise the second one: enrol the copy again with `--force`.
 5. **In the first minute the health history closes what is long over**, such as a destination switched off while it failed. If its failure sent a notice, its end sends one too.
 6. The new limits are off until you write them in `agent.json`. Nothing else is to be set.

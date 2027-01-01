@@ -213,3 +213,6 @@ func inherited() (io.ReadWriteCloser, *net.UnixConn, error) {
 func open(*net.UnixConn, listener.Socket) error { return errors.ErrUnsupported }
 
 func receive(*net.UnixConn) (*os.File, error) { return nil, errors.ErrUnsupported }
+
+// end ends the decoys' process, which the service may: it is LocalSystem.
+func end(p *os.Process) { p.Kill() }

@@ -6,6 +6,11 @@ import (
 	"syscall"
 )
 
+const whatToDo = ""
+
+// end ends the decoys' process.
+func end(p *os.Process) { p.Kill() }
+
 // able says why the decoys cannot be kept apart here.
 func able() error {
 	if os.Geteuid() != 0 {
