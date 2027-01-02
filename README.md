@@ -27,7 +27,7 @@
 **See it with demo data**, in about a minute on a fast connection. You need Linux with Docker and curl:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.7/install.sh \
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.8/install.sh \
   | DF_DEMO=1 sh
 ```
 
@@ -73,6 +73,7 @@ We played the intruder both times. The agent, the answers and the incidents are 
 | **takes a document home** | [Links, Word, Excel and PDF files, QR codes](docs/canaries.md) that report back to [a public address](docs/reachability.md) | When it was opened, and from where |
 | **probes your web application** | [Decoy pages, a cookie and a form field](docs/web-deception.md) that people never see | Who is looking for a way in |
 | **turns an AI assistant against you** | [Bait only an agent would use](docs/ai-agent-tripwires.md) | Which tool it called, and with what |
+| **attacks with an AI agent** (ARTEX and the like) | [Decoys that lead it on](docs/ai-attackers.md): a note in one opens the next | That an AI agent is likely behind it, and every sign that says so |
 
 One agent can [look like a whole rack of servers](docs/fingerprinting.md#several-servers-on-one-agent), each with its own system, names and versions. [Everything it does](docs/features.md) has the full list.
 
@@ -113,16 +114,16 @@ Ask that of anything you install on every machine. A decoy is built to be attack
 
 The machine's limits, its own log, the second admin and the encrypted backup are yours to switch on. New versions go to a few machines first and stop if one of them puts it back. What an attacker could still do is written down too, with a plan for that day: [If the manager is taken over](docs/compromise.md) and the [threat model](docs/threat-model.md).
 
-## New in 0.2.7
+## When the attacker is an AI agent
 
-We asked of every part: what could somebody do who has taken it over? Then we took away what it does not need.
+Programs such as ARTEX let an AI model plan and run a whole attack. The FBI warned in November 2026 of break-ins in under three hours, mostly with stolen or exposed passwords. Such an attacker has the weakness a person has: **it uses what it reads.** That is what decoys are made for.
 
-- **A decoy is a dead end.** On Linux, the kernel refuses it every connection into your network. All decoys answer as before.
-- **The owner of a machine has the last word**: no packet capture, no passwords, only these ports. No manager can lift it.
-- **An alert that nobody can hold back.** Each hit can also go from the machine straight to its own log or your syslog server.
-- **Whoever makes it quieter is heard.** Mark a source as expected or switch a destination off, and the others know at once who it was.
+- **The decoys hold up to being checked.** These programs ask the same thing twice and look whether what they did is still there. Ours pass, and `nmap -sV` now names each decoy as the server it claims to be.
+- **One decoy leads to the next.** A note, a script, a row of settings names another decoy with a password that exists nowhere else. Whoever uses it has read and understood it — a person or an AI agent, never a scanner.
+- **Each incident says who is behind it.** Whether an AI agent attacks, and why: that they used what they read, how fast, under which name. It is a help, not an alarm: every touch is reported as it always was.
+- **You can keep one busy**: switch on an intranet without an end behind your web decoys, for a program that reads everything.
 
-[Everything that is new](CHANGELOG.md#027). Already running it? [Upgrade](docs/backups.md#upgrade), and read [what this version asks of you](CHANGELOG.md#upgrading-from-026-hf) first: **one command on each Linux host**, without which its decoys keep more rights than they should.
+[How it works](docs/ai-attackers.md). [Everything that is new](CHANGELOG.md#028). Already running it? [Upgrade](docs/backups.md#upgrade); trails are **off for the clients you have** until you switch them on.
 
 ## Who it is for
 
@@ -137,7 +138,7 @@ We asked of every part: what could somebody do who has taken it over? Then we to
 The same command without the demo. If you tried the demo, [remove it](#will-it-get-in-the-way) first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.7/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.8/install.sh | sh
 ```
 
 1. **Open the address it prints** and enter the setup code. The wizard makes your account and connects a Slack or Teams channel.
