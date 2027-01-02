@@ -51,6 +51,21 @@ def told(site, name, have=""):
     return answer.json().get("trail")
 
 
+def test_a_lead_names_the_address_that_its_decoy_listens_on(tenants):
+    """Decoys with an address of their own do not listen on 127.0.0.1: a note that says so leads nowhere."""
+    Sensor.objects.all().update(retired=True)
+    Client.objects.filter(pk="a").update(trails=True, trails_since="2027-01-01T00:00Z")
+    own = lambda row, address: {**row, "listen_on": [address]}  # noqa: E731
+    rows = [own(TELNET, "10.0.0.34"), own(SSH, "10.0.0.27"), own(REDIS, "10.0.0.34"), own(MYSQL, "203.0.113.9")]
+    machine("gw-1", ["10.0.0.34", "10.0.0.27"], rows)
+    trails.forget()
+    told_ = told({"gw-1": (["10.0.0.34", "10.0.0.27"], CAN)}, "gw-1")
+    named = {(lead["protocol"], lead["host"]) for lead in told_["leads"]["shell"]}
+    # Every lead says where its decoy is, also the one on the address the note is read on. A decoy that has no private
+    # address is not led to: nothing that could be written for it is right.
+    assert named == {("ssh", "10.0.0.27"), ("redis", "10.0.0.34")}
+
+
 def sign_in(sensor, listener, user, password, **more):
     return touch(Sensor.objects.get(pk=sensor), listener, v=2, credential={"method": {"db": "mysql", "cache": "redis"}.get(listener, listener), "username": user, "password": password,
                                                                      **capture.password(password)}, **more)

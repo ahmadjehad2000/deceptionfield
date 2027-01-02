@@ -105,8 +105,8 @@ def _serving(site, now) -> list:
 
 
 def _targets(fleet) -> list:
-    """The decoys a lead may name: {sensor, decoy, protocol, address, port}. The address is private, or "" when it is
-    only good for the machine itself."""
+    """The decoys a lead may name: {sensor, decoy, protocol, address, port, bound}. The address is private, or "" when
+    there is none. `bound`: it listens on that address only (`listen_on`), so not on 127.0.0.1 either."""
     from . import reach
     can, _ = reach.targets(fleet)
     at = {(t["sensor"], t["decoy"]): t for t in can}
@@ -120,13 +120,19 @@ def _targets(fleet) -> list:
             if row["protocol"] in LEADS_TO and state.get("ready") and not row.get("tarpit"):
                 found = at.get((sensor.name, row["id"]), {})
                 out.append({"sensor": sensor.name, "decoy": row["id"], "protocol": row["protocol"],
-                            "address": found.get("address", ""), "port": state.get("port") or row["port"]})
+                            "address": found.get("address", ""), "port": state.get("port") or row["port"],
+                            "bound": bool(row.get("listen_on"))})
     return out
+
+
+def _local(target, sensor) -> bool:
+    """Whether a lead from a decoy of `sensor` may leave the address out: its agent then writes 127.0.0.1."""
+    return target["sensor"] == sensor and not target["bound"]
 
 
 def _chosen(client_id, sensor, listener, targets) -> list:
     """Where a place leads: up to SLOTS decoys, the same ones for as long as they serve. Other machines go first."""
-    able = [t for t in targets if (t["sensor"], t["decoy"]) != (sensor, listener) and (t["address"] or t["sensor"] == sensor)]
+    able = [t for t in targets if (t["sensor"], t["decoy"]) != (sensor, listener) and (t["address"] or _local(t, sensor))]
     able.sort(key=lambda t: (t["sensor"] == sensor, _digest("to", client_id, sensor, listener, t["sensor"], t["decoy"])))
     return able[:SLOTS]
 
@@ -148,8 +154,7 @@ def laid(site, now) -> dict:
                 leads = []
                 for slot, t in enumerate(_chosen(client.pk, s.name, row["id"], targets)):
                     who, secret = user(client.pk, s.name, row["id"], slot), password(client.pk, s.name, row["id"], slot)
-                    here = t["sensor"] == s.name
-                    leads.append({"protocol": t["protocol"], "host": "" if here else t["address"], "port": t["port"],
+                    leads.append({"protocol": t["protocol"], "host": "" if _local(t, s.name) else t["address"], "port": t["port"],
                                   "user": who, "password": secret})
                     doors.setdefault((t["sensor"], t["decoy"]), set()).add((who, secret))
                 if leads:
