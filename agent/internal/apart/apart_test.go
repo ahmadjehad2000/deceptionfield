@@ -89,14 +89,25 @@ func remoteAt(t *testing.T, bind string) (*Remote, *events) {
 	return r, seen
 }
 
+// given are the ports this run has handed out: the system may give a closed one
+// again, and two decoys of one plan would then fight for it.
+var given sync.Map
+
 func freePort(t *testing.T) int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 10000 {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := l.Addr().(*net.TCPAddr).Port
+		l.Close()
+		if _, again := given.LoadOrStore(port, true); !again {
+			return port
+		}
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
+	t.Fatal("no port is left that this run was not given yet")
+	return 0
 }
 
 func at(port int) string { return fmt.Sprintf("127.0.0.1:%d", port) }
@@ -396,5 +407,23 @@ func TestThePlanIsParted(t *testing.T) {
 	}
 	if !slices.Equal(ids(here), []string{"h", "p"}) || !slices.Equal(ids(there), []string{"s"}) {
 		t.Fatalf("%v %v", ids(here), ids(there))
+	}
+}
+
+// A plan draws a port for each of thirty decoys and more: two of them on one
+// number, and one of the two does not answer.
+func TestNoPortIsGivenTwice(t *testing.T) {
+	seen := map[int]bool{}
+	t.Cleanup(func() { // The system has only some thousands: give these back for a run after this one.
+		for p := range seen {
+			given.Delete(p)
+		}
+	})
+	for range 500 {
+		p := freePort(t)
+		if seen[p] {
+			t.Fatalf("port %d was given twice, after %d", p, len(seen))
+		}
+		seen[p] = true
 	}
 }

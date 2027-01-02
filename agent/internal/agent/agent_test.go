@@ -196,14 +196,25 @@ func (f *manager) get(fn func(f *manager)) {
 	fn(f)
 }
 
+// given are the ports this run has handed out: the system may give a closed one
+// again, and two decoys of one plan would then fight for it.
+var given sync.Map
+
 func freePort(t *testing.T) int {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 10000 {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		port := l.Addr().(*net.TCPAddr).Port
+		l.Close()
+		if _, again := given.LoadOrStore(port, true); !again {
+			return port
+		}
 	}
-	defer ln.Close()
-	return ln.Addr().(*net.TCPAddr).Port
+	t.Fatal("no port is left that this run was not given yet")
+	return 0
 }
 
 func webManifest(port int) *wire.Manifest {

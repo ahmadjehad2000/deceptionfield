@@ -72,10 +72,17 @@ def admin_connection():
     return psycopg.connect(dbname="postgres", autocommit=True, connect_timeout=10, **PG)
 
 
+_given: set = set()  # The system may give a closed port again, and two decoys of one plan would then fight for it.
+
+
 def free_port():
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    while True:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        if port not in _given:
+            _given.add(port)
+            return port
 
 
 def write_config(directory: Path, database: str) -> Path:

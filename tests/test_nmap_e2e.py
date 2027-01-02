@@ -17,9 +17,11 @@ pytestmark = [pytest.mark.agent_e2e, pytest.mark.skipif(not all(map(shutil.which
 PATIENCE = 50  # Seconds for a scan. It takes the slowest of these 20.
 # Protocol: what nmap's line says of it. Of the others, older versions of nmap know too little on a port that is not
 # their usual one; what those answer is compared word for word in agent/internal/listener/webserver_test.go.
+# Each install draws its own identity, so a line takes every system it may claim: a Debian runs MariaDB. And on a port
+# that is not 443 nmap calls a real Apache with TLS plain "http" too (measured against httpd 2.4).
 NAMED = {
-    "http": r"http .*(nginx|Apache httpd|IIS)", "https": r"ssl/http .*(nginx|Apache httpd|IIS)", "telnet": r"telnet .*Linux telnetd", "ssh": r"ssh .*OpenSSH",
-    "ftp": r"ftp .*(vsftpd|Microsoft ftpd)", "mysql": r"mysql .*MySQL 8", "postgres": r"postgresql .*PostgreSQL DB", "rdp": r"ms-wbt-server .*Microsoft Terminal Services",
+    "http": r"http .*(nginx|Apache httpd|IIS)", "https": r"http .*(nginx|Apache httpd|IIS)", "telnet": r"telnet .*Linux telnetd", "ssh": r"ssh .*OpenSSH",
+    "ftp": r"ftp .*(vsftpd|Microsoft ftpd)", "mysql": r"mysql .*(MySQL 8|MariaDB)", "postgres": r"postgresql .*PostgreSQL DB", "rdp": r"ms-wbt-server .*Microsoft Terminal Services",
     "vnc": r"vnc .*VNC", "smtp": r"smtp .*(Postfix|Exim|Microsoft)", "pop3": r"pop3 .*Dovecot", "ipp": r"ipp .*CUPS", "comfyui": r"http .*aiohttp", "tr069": r"http .*RomPager",
 }
 
@@ -65,4 +67,4 @@ def test_nmap_names_each_decoy_as_what_it_claims_to_be(agent_binary, tmp_path): 
             agent.wait()
     print(json.dumps({name: f"{took.get(name)} s: {line}" for name, line in seen.items()}, indent=1))
     wrong = {name: line for name, line in seen.items() if not re.search(NAMED[name], line)}
-    assert not wrong
+    assert not wrong, f"{wrong}\nthe agent said:\n" + (tmp_path / "log").read_text("utf-8", "replace")[-3000:]
