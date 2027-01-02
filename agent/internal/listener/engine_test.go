@@ -112,9 +112,24 @@ func get(t *testing.T, e *Engine, method, target string) string {
 	return exchange(t, e.addr("web"), method+" "+target+" HTTP/1.1\r\nHost: x\r\n\r\n")
 }
 
-func head(status string, length int) string {
-	return "HTTP/1.1 " + status + "\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Length: " +
-		strconv.Itoa(length) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
+var anyDate = regexp.MustCompile(`Date: [^\r]+`)
+
+// dated is an answer without the moment it was given.
+func dated(answer string) string { return anyDate.ReplaceAllString(answer, "Date: now") }
+
+// asServer is what the web server that e claims to be answers to get and exchange:
+// body with a 200, its own page with an error.
+func asServer(e *Engine, status, more, body string, head bool) string {
+	host, port, _ := net.SplitHostPort(e.addr("web"))
+	n, _ := strconv.Atoi(port)
+	s := webServer{name: e.who().HTTPServer, host: "x", port: n}
+	if strings.HasPrefix(status, "200") {
+		return dated(s.answer(status, "text/plain; charset=utf-8", more, body, head))
+	}
+	if strings.HasPrefix(status, "400") {
+		s.host = host
+	}
+	return dated(s.refuse(status, more, head))
 }
 
 func freePort(t *testing.T) int {
@@ -148,7 +163,7 @@ func TestServesPlacementAndEmitsEvent(t *testing.T) {
 	e, rec := start(t, manifest(), 7)
 	before := time.Now().UTC()
 	got := get(t, e, "GET", "/reports/q3.txt")
-	if want := head("200 OK", 12) + "secret body\n"; got != want {
+	if want := asServer(e, "200 OK", "", "secret body\n", false); dated(got) != want {
 		t.Fatalf("response\n got %q\nwant %q", got, want)
 	}
 	ev := rec.next(t)
@@ -169,20 +184,20 @@ func TestServesPlacementAndEmitsEvent(t *testing.T) {
 
 func TestHeadHasNoBody(t *testing.T) {
 	e, rec := start(t, manifest(), 1)
-	if got, want := get(t, e, "HEAD", "/reports/q3.txt"), head("200 OK", 12); got != want {
+	if got, want := dated(get(t, e, "HEAD", "/reports/q3.txt")), asServer(e, "200 OK", "", "secret body\n", true); got != want {
 		t.Fatalf("response\n got %q\nwant %q", got, want)
 	}
 	if ev := rec.next(t); ev.Action != "HEAD" || ev.Outcome != "headers sent" || placementID(ev) != "p1" {
 		t.Fatalf("event %+v", ev)
 	}
-	if got, want := get(t, e, "HEAD", "/nope"), head("404 Not Found", 12); got != want {
+	if got, want := dated(get(t, e, "HEAD", "/nope")), asServer(e, "404 Not Found", "", "", true); got != want {
 		t.Fatalf("missing HEAD\n got %q\nwant %q", got, want)
 	}
 }
 
 func TestUnknownPathIsMissingWithNullPlacement(t *testing.T) {
 	e, rec := start(t, manifest(), 1)
-	if got, want := get(t, e, "GET", "/reports/q4.txt"), head("404 Not Found", 12)+"Unavailable\n"; got != want {
+	if got, want := dated(get(t, e, "GET", "/reports/q4.txt")), asServer(e, "404 Not Found", "", "", false); got != want {
 		t.Fatalf("response\n got %q\nwant %q", got, want)
 	}
 	ev := rec.next(t)
@@ -197,8 +212,8 @@ func TestUnknownPathIsMissingWithNullPlacement(t *testing.T) {
 
 func TestPostIs405NoEvent(t *testing.T) {
 	e, rec := start(t, manifest(), 1)
-	want := "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-	if got := get(t, e, "POST", "/reports/q3.txt"); got != want {
+	want := asServer(e, "405 Method Not Allowed", "Allow: GET, HEAD\r\n", "", false)
+	if got := dated(get(t, e, "POST", "/reports/q3.txt")); got != want {
 		t.Fatalf("response\n got %q\nwant %q", got, want)
 	}
 	get(t, e, "GET", "/reports/q3.txt")
@@ -215,7 +230,7 @@ func TestExpiredIs410(t *testing.T) {
 	past := time.Now().Add(-time.Hour)
 	m.Placements[0].Expires = &past
 	e, rec := start(t, m, 1)
-	if got, want := get(t, e, "GET", "/reports/q3.txt"), head("410 Gone", 12)+"Unavailable\n"; got != want {
+	if got, want := dated(get(t, e, "GET", "/reports/q3.txt")), asServer(e, "410 Gone", "", "", false); got != want {
 		t.Fatalf("response\n got %q\nwant %q", got, want)
 	}
 	if ev := rec.next(t); ev.Outcome != "expired" || placementID(ev) != "p1" {
@@ -228,7 +243,7 @@ func TestNotYetValidIsInactive(t *testing.T) {
 	future := time.Now().Add(time.Hour)
 	m.Placements[0].ValidFrom = &future
 	e, rec := start(t, m, 1)
-	if got, want := get(t, e, "GET", "/reports/q3.txt"), head("404 Not Found", 12)+"Unavailable\n"; got != want {
+	if got, want := dated(get(t, e, "GET", "/reports/q3.txt")), asServer(e, "404 Not Found", "", "", false); got != want {
 		t.Fatalf("response\n got %q\nwant %q", got, want)
 	}
 	if ev := rec.next(t); ev.Outcome != "inactive" || placementID(ev) != "p1" {
@@ -318,7 +333,7 @@ func TestMalformedRequestsNoEvent(t *testing.T) {
 		"GET /r\xe9ports HTTP/1.1\r\n\r\n",
 		"\r\n\r\n",
 	} {
-		if got := exchange(t, e.addr("web"), raw); got != "" {
+		if got := exchange(t, e.addr("web"), raw); dated(got) != asServer(e, "400 Bad Request", "", "", false) {
 			t.Fatalf("%q answered %q", raw, got)
 		}
 	}

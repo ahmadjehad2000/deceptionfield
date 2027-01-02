@@ -97,6 +97,7 @@ type conv struct {
 	c        net.Conn
 	r        *bufio.Reader
 	start    time.Time
+	until    time.Time // when the connection ends, whatever happens
 	in, out  int
 	rounds   int
 	maxRound int
@@ -142,7 +143,7 @@ func newConv(c net.Conn, research bool) *conv {
 	}
 	start := time.Now()
 	c.SetDeadline(start.Add(life))
-	return &conv{c: c, r: bufio.NewReaderSize(c, 4096), start: start, maxRound: rounds, research: research,
+	return &conv{c: c, r: bufio.NewReaderSize(c, 4096), start: start, until: start.Add(life), maxRound: rounds, research: research,
 		local: c.LocalAddr()}
 }
 

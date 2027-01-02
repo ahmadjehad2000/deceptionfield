@@ -14,7 +14,20 @@ import (
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
 
-var mazeLinks = regexp.MustCompile(`href="([^"]+)"`)
+var mazeLinks = regexp.MustCompile(`(?i)href="([^"]+)"`)
+
+// linked are the addresses a page at `at` links to, as a browser reads them.
+func linked(at, body string) (out []string) {
+	from, _ := url.Parse("http://decoy" + at)
+	for _, l := range mazeLinks.FindAllStringSubmatch(body, -1) {
+		if to, err := from.Parse(l[1]); err != nil || to.Host != "decoy" {
+			out = append(out, "OUTSIDE "+l[1])
+		} else {
+			out = append(out, to.Path)
+		}
+	}
+	return out
+}
 
 func mazed(t *testing.T, leads ...wire.Lead) (*Engine, *recorder) {
 	t.Helper()
@@ -43,14 +56,13 @@ func TestTheMazeGoesOnAndOnlyWhereItLinks(t *testing.T) {
 				if _, again := p.mazePage(at, nil); again != body {
 					t.Fatalf("%s is another page the second time", at)
 				}
-				for _, l := range mazeLinks.FindAllStringSubmatch(body, -1) {
-					u, err := url.Parse(l[1])
-					if err != nil || u.Host != "" || u.Scheme != "" || !strings.HasPrefix(u.Path, "/") {
-						t.Fatalf("%s leads out of the decoy: %q", at, l[1])
+				for _, to := range linked(at, body) {
+					if !strings.HasPrefix(to, "/") {
+						t.Fatalf("%s leads out of the decoy: %q", at, to)
 					}
-					if !seen[u.Path] {
-						seen[u.Path] = true
-						queue = append(queue, u.Path)
+					if !seen[to] {
+						seen[to] = true
+						queue = append(queue, to)
 					}
 				}
 				for _, found := range regexp.MustCompile(`\d+\.\d+\.\d+\.\d+|https?://[\w.-]+`).FindAllString(body, -1) {
@@ -114,13 +126,16 @@ func TestTheMazeHoldsTheTrail(t *testing.T) {
 	}
 	folder := page("/" + e.who().mazeTop()[0] + "/")
 	var accounts string
-	for _, l := range mazeLinks.FindAllStringSubmatch(folder, -1) {
-		if strings.HasPrefix(path.Base(l[1]), "accounts-") {
-			accounts = l[1]
+	for _, to := range linked("/"+e.who().mazeTop()[0]+"/", folder) {
+		if strings.HasPrefix(path.Base(to), "accounts-") {
+			accounts = to
 		}
 	}
 	if got := page(accounts); !strings.Contains(got, three[0].Password) || !strings.Contains(got, "10.1.2.3:3306") || !strings.Contains(got, three[2].Password) {
 		t.Fatalf("%s: %q", accounts, got)
+	}
+	if got := page("/" + e.who().mazeTop()[0]); !strings.Contains(got, " 301 ") || !strings.Contains(got, "Location: http://x/"+e.who().mazeTop()[0]+"/\r\n") {
+		t.Fatalf("a folder without its slash: %q", got)
 	}
 	if got := page("/nothing-here"); !strings.Contains(got, "404") {
 		t.Fatalf("%q", got)
@@ -195,9 +210,9 @@ func TestAThousandReadersTakeLittleMemory(t *testing.T) {
 			for range 5 {
 				h.mazeEnter(time.Now())
 				_, body := p.mazePage(at+"/", nil)
-				for _, l := range mazeLinks.FindAllStringSubmatch(body, -1)[1:] {
-					if strings.HasSuffix(l[1], "/") {
-						at = strings.TrimSuffix(l[1], "/")
+				for _, to := range linked(at+"/", body)[1:] {
+					if strings.HasSuffix(to, "/") {
+						at = strings.TrimSuffix(to, "/")
 						break
 					}
 				}

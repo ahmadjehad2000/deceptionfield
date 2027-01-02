@@ -21,7 +21,10 @@ func serveKubeAPI(cv *conv, h hit) *wire.Detail {
 	}
 	var greet tlsSigns
 	server := tls.Server(&countingConn{Conn: cv.c, cv: cv}, hears(config, &greet))
-	if server.Handshake() != nil {
+	if err := server.Handshake(); err != nil {
+		if spokeHTTP(err) {
+			cv.writeRaw([]byte("HTTP/1.0 400 Bad Request\r\n\r\nClient sent an HTTP request to an HTTPS server.\n"))
+		}
 		return cv.detail(facts("tls", "failed"), "")
 	}
 	cv.swapRaw(server)
@@ -35,11 +38,15 @@ func serveKubeAPI(cv *conv, h hit) *wire.Detail {
 	}
 	for cv.round() == nil {
 		line, err := cv.line(2048)
-		if err != nil || line == "" {
+		if err != nil {
 			return finish()
 		}
 		method, rest, _ := strings.Cut(line, " ")
-		target, _, _ := strings.Cut(rest, " ")
+		target, version, _ := strings.Cut(rest, " ")
+		if !strings.HasPrefix(version, "HTTP/") {
+			cv.writeRaw([]byte(goRefuses("400 Bad Request")))
+			return finish()
+		}
 		path, _, _ := strings.Cut(target, "?")
 		bearer := ""
 		length := 0

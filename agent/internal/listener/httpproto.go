@@ -2,6 +2,7 @@ package listener
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -68,7 +69,31 @@ var statusText = map[int]string{200: "OK", 201: "Created", 204: "No Content", 30
 
 // answersInKind are the servers that answer an HTTP/1.0 request as HTTP/1.0;
 // the others say 1.1 whatever they are asked.
-var answersInKind = map[string]bool{"elasticsearch": true, "docker-api": true, "ollama": true}
+var answersInKind = map[string]bool{"elasticsearch": true, "docker-api": true, "ollama": true, "ipp": true}
+
+// writtenInGo are the servers made with Go's net/http, whose words for what is
+// no request are known to every scanner.
+var writtenInGo = map[string]bool{"docker-api": true, "ollama": true}
+
+var errNoRequest = errors.New("that is no HTTP request")
+
+// goRefuses is what net/http says to one it does not take.
+func goRefuses(status string) string {
+	return "HTTP/1.1 " + status + "\r\nContent-Type: text/plain; charset=utf-8\r\nConnection: close\r\n\r\n" + status
+}
+
+// misread answers what is no request, as the server that name stands for does;
+// the others hang up.
+func misread(cv *conv, name string) {
+	switch {
+	case writtenInGo[name]:
+		cv.writeRaw([]byte(goRefuses("400 Bad Request")))
+	case name == "openai-api":
+		const said = "Invalid HTTP request received."
+		cv.writeRaw([]byte("HTTP/1.1 400 Bad Request\r\ndate: " + time.Now().UTC().Format(http.TimeFormat) + "\r\nserver: uvicorn\r\ncontent-type: text/plain; charset=utf-8\r\ncontent-length: " +
+			strconv.Itoa(len(said)) + "\r\nconnection: close\r\n\r\n" + said))
+	}
+}
 
 // serveWeb runs an HTTP decoy named name; server is its Server header ("" for
 // none).
@@ -81,8 +106,15 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 		return d
 	}
 	for cv.round() == nil {
-		r, err := readWebRequest(cv)
+		r, err := readWebRequest(cv, writtenInGo[name])
 		if r == nil {
+			if errors.Is(err, errNoRequest) {
+				misread(cv, name)
+			}
+			return finish()
+		}
+		if writtenInGo[name] && !r.old && r.headers["host"] == "" {
+			cv.writeRaw([]byte(goRefuses("400 Bad Request: missing required Host header")))
 			return finish()
 		}
 		if len(w.requests) < webRequestsMax {
@@ -106,17 +138,21 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 			version = "HTTP/1.0"
 		}
 		head := fmt.Sprintf("%s %d %s\r\n", version, rep.status, statusText[rep.status])
-		if server != "" {
-			head += "Server: " + server + "\r\n"
-		}
-		if name != "elasticsearch" { // It sends no date, unlike every other.
-			head += "Date: " + time.Now().UTC().Format(http.TimeFormat) + "\r\n"
+		date := time.Now().UTC().Format(http.TimeFormat)
+		switch {
+		case name == "openai-api": // uvicorn writes all of them small.
+			head += "date: " + date + "\r\nserver: " + server + "\r\n"
+		case name == "elasticsearch": // It names itself in no header and sends no date.
+		case server != "":
+			head += "Server: " + server + "\r\nDate: " + date + "\r\n"
+		default:
+			head += "Date: " + date + "\r\n"
 		}
 		for _, h := range rep.headers {
 			head += h + "\r\n"
 		}
 		ctype, length := "Content-Type: ", "Content-Length: "
-		if name == "elasticsearch" { // As its web server, Netty, writes them.
+		if name == "elasticsearch" || name == "openai-api" { // As their web servers, Netty and uvicorn, write them.
 			ctype, length = "content-type: ", "content-length: "
 		}
 		if rep.ctype != "" {
@@ -166,20 +202,20 @@ func (cv *conv) writeParts(head string, rep webReply, old bool) bool {
 
 // readWebRequest reads one request. A body that breaks off gives both the
 // request and the error.
-func readWebRequest(cv *conv) (*webRequest, error) {
+func readWebRequest(cv *conv, strict bool) (*webRequest, error) {
 	line, err := cv.line(4096)
 	if err != nil {
 		return nil, err
 	}
-	if line == "" { // A blank line between pipelined requests.
-		if line, err = cv.line(4096); err != nil || line == "" {
-			return nil, errLimit
+	if line == "" && !strict { // A blank line between pipelined requests.
+		if line, err = cv.line(4096); err != nil {
+			return nil, err
 		}
 	}
 	method, rest, ok := strings.Cut(line, " ")
 	target, version, _ := strings.Cut(rest, " ")
 	if !ok || !strings.HasPrefix(version, "HTTP/1.") || len(method) > 16 {
-		return nil, errLimit
+		return nil, errNoRequest
 	}
 	path, query, _ := strings.Cut(target, "?")
 	r := &webRequest{old: version == "HTTP/1.0", method: strings.ToUpper(method), path: path, query: query, headers: map[string]string{}}

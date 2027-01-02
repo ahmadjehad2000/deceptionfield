@@ -56,6 +56,8 @@
       "tokens": [
         "Content-Length:",
         "Content-Type:",
+        "content-length:",
+        "content-type:",
         "Cache-Control:",
         "application/json",
         "charset=UTF-8"

@@ -53,7 +53,7 @@ func TestAnHTTPSDecoyIsTheWebDecoyBehindACertificateItKeeps(t *testing.T) {
 	e, rec := start(t, httpsManifest(false), 7)
 	e.SetDetail(true)
 	answer, first := over(t, e.addr("web"), request, 0)
-	if answer != head("200 OK", 12)+"secret body\n" || answer != exchange(t, e.addr("plain"), request) {
+	if dated(answer) != asServer(e, "200 OK", "", "secret body\n", false) || dated(answer) != dated(exchange(t, e.addr("plain"), request)) {
 		t.Fatalf("answered %q", answer)
 	}
 	ev := rec.next(t)

@@ -149,8 +149,9 @@ def setup(site: str = "north", sensor: str = "build", operator: str = "operator"
     from django.contrib.auth import get_user_model
     from django.core.management import call_command
     from django.db import transaction
+    from django.utils import timezone
     from . import tenancy
-    from .models import OrgMembership, Revision, Sensor
+    from .models import Client, OrgMembership, Revision, Sensor
     from .services import change, enroll, parse_manifest
 
     if config_dir is None:
@@ -163,6 +164,8 @@ def setup(site: str = "north", sensor: str = "build", operator: str = "operator"
     enrolled = not Sensor.objects.filter(pk=sensor).exists()
     if enrolled:
         with transaction.atomic():
+            if not Sensor.objects.exists():  # A new install: its first client is a new one, as of tenancy.create_client.
+                Client.objects.filter(pk=ensure_default_client().pk).update(trails=True, trails_since=timezone.now())
             token = enroll(site, sensor, "default")
             if sensor_key_out is not None:
                 _write_private(Path(sensor_key_out), token)

@@ -24,6 +24,7 @@ Decoys for attackers that are AI agents. Programs such as ARTEX let AI models pl
 
 - **What a visitor did is there when they come back.** A model pulled from the Ollama decoy is in its list, a table made in the MySQL decoy has its rows, a container started in the Docker decoy runs. Until now a second look gave the decoy away ([docs](docs/fingerprinting.md#what-was-done-stays-done)).
 - **What moves on a real server moves**: memory, load, uptime, logs. They stood still for a whole session.
+- **nmap sees what the decoy claims to be.** The Telnet decoy said Linux and greeted as a Cisco router. The web decoy named no server and wrote one and the same page for every error, on every install: it is the nginx, Apache or IIS of its host now, down to the error pages. Ollama, Docker, Kubernetes, PostgreSQL and MongoDB answer nonsense as the originals do.
 - **No decoy opens to a nonsense password.** With research capture, Telnet, FTP, POP3 and PostgreSQL let anybody in with anything. Now they take the passwords that attackers do try, and planted ones.
 
 ### Upgrading from 0.2.7
@@ -31,8 +32,9 @@ Decoys for attackers that are AI agents. Programs such as ARTEX let AI models pl
 1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.8`, then `docker compose pull` and `docker compose up -d`. One migration adds columns and changes no data.
 2. Agents update themselves, a few first and the others a day later. Their decoys keep their names, keys and contents.
 3. **Trails are off for the clients you have.** Switch them on under the client's Settings, *When somebody gets into a decoy*. Their SSH decoys let nobody in until then.
-4. **With research capture you will see fewer sessions from random passwords** and more refused sign-ins. Both are reported as before.
-5. A notice has one more field, `driver`. A receiver that refuses unknown fields has to learn it.
+4. **Your web decoys look different**: they name a server, and their error pages are that server's. The pages you wrote yourself stay as they are. A tool fingerprint of a Telnet client changes too, so a campaign by that alone starts anew.
+5. **With research capture you will see fewer sessions from random passwords** and more refused sign-ins. Both are reported as before.
+6. A notice has one more field, `driver`. A receiver that refuses unknown fields has to learn it.
 
 **Rolling back**: set `DF_VERSION=0.2.7` and run `docker compose up -d`; the database can stay as it is. Agents can stay.
 

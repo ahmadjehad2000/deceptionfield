@@ -85,7 +85,7 @@ From 0.2.5 an agent serves the web decoy over HTTPS too: `{"id": "portal", "prot
 - **Files that don't work** (one missing, expired, not a pair) never take the decoy down: it serves with the agent's certificate, and the agent's Status tab says what is wrong.
 - A public certificate is listed in the public Certificate Transparency logs within minutes, and robots read those: the name gets visits at once. That is useful for an internet decoy, and a reason not to use a name that says what it is.
 - **What is no hit**: a connection without a request, a TLS handshake that nothing follows, or plain HTTP on this port, as with `http`.
-- **What a specialist can tell**: the TLS answers are Go's, not nginx's or IIS's. A scanner that fingerprints TLS servers (JARM) sees the difference; a browser does not. The web decoy's answers name no product, so `nmap -sV` shows the certificate and calls the service `ssl/unknown`.
+- **What a specialist can tell**: the TLS answers are Go's, not nginx's or IIS's. A scanner that fingerprints TLS servers (JARM) sees the difference; a browser does not.
 
 ## Ports
 
@@ -129,6 +129,6 @@ Each decoy writes a fingerprint of how the client spoke (`tool_fingerprint`: 16 
 
 ## Seen by nmap
 
-`nmap -sV` identifies the decoys as the services they claim to be: the SMB decoy negotiates SMB 3.0.2, the LDAP decoy answers a rootDSE as a domain controller, the MySQL decoy greets with its persona's MySQL version, the Redis decoy refuses as Redis does. A scan that only connects raises nothing; a probe that sends data raises `decoy-service-data`.
+`nmap -sV` identifies the decoys as the services they claim to be: the SMB decoy negotiates SMB 3.0.2, the LDAP decoy answers a rootDSE as a domain controller, the MySQL decoy greets with its persona's MySQL version, the Redis decoy refuses as Redis does, and from 0.2.8 the web decoy is the nginx, Apache or IIS of its persona, with that server's own error pages, and the Telnet decoy a Linux telnetd. CI scans 14 of them on each change (`tests/test_nmap_e2e.py`). A scan that only connects raises nothing; a probe that sends data raises `decoy-service-data`.
 
 Each sensor's decoys claim their own OS, versions and names (their persona), so no two deployments answer alike, and `tarpit: true` holds a tcp, http or https listener's connections instead: see [Fingerprint resistance](fingerprinting.md).

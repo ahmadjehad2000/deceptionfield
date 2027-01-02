@@ -29,12 +29,30 @@ func serveHTTPS(c net.Conn, h hit) {
 	c.SetDeadline(time.Now().Add(h.e.headTimeout))
 	h.greet = &tlsSigns{}
 	server := tls.Server(c, hears(config, h.greet))
-	if server.Handshake() != nil {
+	if err := server.Handshake(); err != nil {
+		if spokeHTTP(err) {
+			c.SetWriteDeadline(time.Now().Add(writeTimeout))
+			c.Write([]byte(h.webServerOf(c, "").plainOnTLS()))
+		}
 		return
 	}
 	serveHTTP(server, h)
 	c.SetDeadline(time.Now().Add(writeTimeout))
 	server.Close() // Says goodbye, as a server does.
+}
+
+// spokeHTTP says whether a handshake failed because the client sent plain HTTP:
+// what a TLS server reads as the head of its first record then are letters.
+func spokeHTTP(err error) bool {
+	var wrong tls.RecordHeaderError
+	if !errors.As(err, &wrong) {
+		return false
+	}
+	switch string(wrong.RecordHeader[:]) {
+	case "GET /", "HEAD ", "POST ", "PUT /", "OPTIO":
+		return true
+	}
+	return false
 }
 
 // webTLS speaks what a web server of today does.

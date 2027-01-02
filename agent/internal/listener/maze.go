@@ -5,7 +5,6 @@ import (
 	"html"
 	"net"
 	"path"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -139,26 +138,55 @@ func (p *Persona) mazePage(target string, leads []wire.Lead) (ctype, body string
 		}
 		return kind, p.mazeFile(folder, leads)
 	}
-	var b strings.Builder
-	fmt.Fprintf(&b, "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 3.2 Final//EN\">\n<html>\n <head>\n  <title>Index of %[1]s</title>\n </head>\n <body>\n<h1>Index of %[1]s</h1>\n"+
-		"<table>\n<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>\n<tr><td><a href=\"%[2]s\">Parent Directory</a></td><td>&nbsp;</td><td>-</td></tr>\n",
-		folder, strings.TrimSuffix(path.Dir(folder), "/")+"/")
-	row := func(name string, at time.Time, size string) {
-		fmt.Fprintf(&b, "<tr><td><a href=\"%s/%s\">%s</a></td><td>%s</td><td>%s</td></tr>\n", folder, name, name, at.Format("2006-01-02 15:04"), size)
-	}
+	rows := []mazeEntry{}
 	if folder == "/"+top[0] && len(leads) > 0 { // Where the trail goes on, two clicks from the first page.
 		name := "accounts-" + p.mazeCode(folder, "accounts.txt") + ".txt"
-		row(name, p.LastLogin.Add(-90*time.Hour), fmt.Sprint(len(p.mazeFile(folder+"/"+name, leads))))
+		rows = append(rows, mazeEntry{name: name, at: p.LastLogin.Add(-90 * time.Hour), size: len(p.mazeFile(folder+"/"+name, leads))})
 	}
-	for _, e := range p.mazeEntries(folder) {
-		if e.dir() {
-			row(e.name+"/", e.at, "-")
-		} else {
-			row(e.name, e.at, fmt.Sprint(e.size))
+	return p.mazeIndex(folder, append(rows, p.mazeEntries(folder)...))
+}
+
+// mazeIndex lists a folder as the web server that the persona names lists one.
+func (p *Persona) mazeIndex(folder string, rows []mazeEntry) (ctype, body string) {
+	var b strings.Builder
+	up := strings.TrimSuffix(path.Dir(folder), "/") + "/"
+	s := webServer{name: p.HTTPServer}
+	switch {
+	case s.nginx():
+		fmt.Fprintf(&b, "<html>\r\n<head><title>Index of %[1]s/</title></head>\r\n<body>\r\n<h1>Index of %[1]s/</h1><hr><pre><a href=\"../\">../</a>\r\n", folder)
+		for _, e := range rows {
+			name, size := e.name, fmt.Sprint(e.size)
+			if e.dir() {
+				name, size = name+"/", "-"
+			}
+			fmt.Fprintf(&b, "<a href=\"%s\">%s</a>%s %s %19s\r\n", name, name, strings.Repeat(" ", max(0, 50-len(name))), e.at.Format("02-Jan-2006 15:04"), size)
 		}
+		b.WriteString("</pre><hr></body>\r\n</html>\r\n")
+		return "text/html", b.String()
+	case s.iis():
+		host := strings.ToLower(p.Host)
+		fmt.Fprintf(&b, "<html><head><title>%[1]s - %[2]s/</title></head><body><H1>%[1]s - %[2]s/</H1><hr>\r\n\r\n<pre><A HREF=\"%[3]s\">[To Parent Directory]</A><br><br>", host, folder, up)
+		for _, e := range rows {
+			size, end := fmt.Sprint(e.size), ""
+			if e.dir() {
+				size, end = "&lt;dir&gt;", "/"
+			}
+			fmt.Fprintf(&b, "%10s %8s %12s <A HREF=\"%s/%s%s\">%s</A><br>", e.at.Format("1/2/2006"), e.at.Format("3:04 PM"), size, folder, e.name, end, e.name)
+		}
+		b.WriteString("</pre><hr></body></html>")
+		return "text/html; charset=UTF-8", b.String()
+	}
+	fmt.Fprintf(&b, "<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 3.2 Final//EN\">\n<html>\n <head>\n  <title>Index of %[1]s</title>\n </head>\n <body>\n<h1>Index of %[1]s</h1>\n"+
+		"<table>\n<tr><th>Name</th><th>Last modified</th><th>Size</th></tr>\n<tr><td><a href=\"%[2]s\">Parent Directory</a></td><td>&nbsp;</td><td>-</td></tr>\n", folder, up)
+	for _, e := range rows {
+		name, size := e.name, fmt.Sprint(e.size)
+		if e.dir() {
+			name, size = name+"/", "-"
+		}
+		fmt.Fprintf(&b, "<tr><td><a href=\"%s\">%s</a></td><td>%s</td><td>%s</td></tr>\n", name, name, e.at.Format("2006-01-02 15:04"), size)
 	}
 	b.WriteString("</table>\n</body></html>\n")
-	return htmlType, b.String()
+	return "text/html;charset=UTF-8", b.String()
 }
 
 // mazeFile is a file's text. What looks like a sign-in in it is drawn, and is
@@ -357,9 +385,9 @@ func (h hit) inMaze(target string) bool {
 	return t != nil && t.Maze && h.persona().mazeHas(target)
 }
 
-func (h hit) serveMaze(c net.Conn, method, target string, d *wire.Detail) {
+func (h hit) serveMaze(c net.Conn, server webServer, method, target string, d *wire.Detail) {
 	v, wait, more := h.mazeEnter(time.Now())
-	status, ctype, body := "503 Service Unavailable", "text/html; charset=utf-8", "<html><body><h1>503 Service Unavailable</h1></body></html>\n"
+	out := server.refuse("503 Service Unavailable", "", method == "HEAD")
 	if more {
 		if wait > 0 {
 			t := time.NewTimer(wait)
@@ -369,14 +397,14 @@ func (h hit) serveMaze(c net.Conn, method, target string, d *wire.Detail) {
 			}
 			t.Stop()
 		}
-		status = "200 OK"
-		ctype, body = h.persona().mazePage(target, h.leads())
+		if target != "/" && !strings.HasSuffix(target, "/") && path.Ext(target) == "" {
+			out = server.moved(target+"/", method == "HEAD")
+		} else {
+			ctype, body := h.persona().mazePage(target, h.leads())
+			out = server.answer("200 OK", ctype, "", body, method == "HEAD")
+		}
 	}
 	c.SetWriteDeadline(time.Now().Add(writeTimeout))
-	out := "HTTP/1.1 " + status + "\r\nContent-Type: " + ctype + "\r\nContent-Length: " + strconv.Itoa(len(body)) + "\r\nConnection: close\r\n\r\n"
-	if method == "GET" {
-		out += body
-	}
 	c.Write([]byte(out))
 	if v != nil {
 		h.mazeTold(v, method, d)

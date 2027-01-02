@@ -61,6 +61,7 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 			continue
 		}
 		if code != pgProtocol3 {
+			cv.writeRaw(pgError("FATAL", "0A000", fmt.Sprintf("unsupported frontend protocol %d.%d: server supports 3.0 to 3.0", code>>16, code&0xffff)))
 			return finish()
 		}
 		parts := strings.Split(string(body), "\x00")
@@ -196,8 +197,18 @@ func pgMessage(typ byte, body []byte) []byte {
 	return append(out, body...)
 }
 
+// pgRaisedAt is where in its source PostgreSQL 16 raises an error: it says so
+// in each, and nmap tells versions by it.
+var pgRaisedAt = map[string]string{
+	"0A000": "Fpostmaster.c\x00L2169\x00RProcessStartupPacket\x00",
+	"28P01": "Fauth.c\x00L331\x00Rauth_failed\x00",
+	"42P01": "Fparse_relation.c\x00L1449\x00RparserOpenTable\x00",
+	"42703": "Fparse_relation.c\x00L3722\x00RerrorMissingColumn\x00",
+	"42601": "Fscan.l\x00L1244\x00Rscanner_yyerror\x00",
+}
+
 func pgError(severity, code, message string) []byte {
-	body := "S" + severity + "\x00V" + severity + "\x00C" + code + "\x00M" + message + "\x00\x00"
+	body := "S" + severity + "\x00V" + severity + "\x00C" + code + "\x00M" + message + "\x00" + pgRaisedAt[code] + "\x00"
 	return pgMessage('E', []byte(body))
 }
 
@@ -280,7 +291,10 @@ func serveMongoDB(cv *conv, h hit) *wire.Detail {
 				}
 			}
 		}
-		reply := mongoAnswer(cv, name, fields, &cred, &s, finish, seen)
+		reply := mongoOldWay(name)
+		if op != opQuery || reply == nil {
+			reply = mongoAnswer(cv, name, fields, &cred, &s, finish, seen)
+		}
 		var out []byte
 		if op == opQuery {
 			out = binary.LittleEndian.AppendUint32(nil, uint32(16+20+len(reply)))
@@ -372,6 +386,17 @@ func mongoCollections(p *Persona, db string) []string {
 		"audit", "messages", "files", "settings", "tokens", "shipments"})
 	sort.Strings(out)
 	return out
+}
+
+// mongoOldWay is what a server since 5.1 says to a command that comes in the
+// message of old: it takes only the greeting so. nil for that.
+func mongoOldWay(name string) []byte {
+	switch strings.ToLower(name) {
+	case "hello", "ismaster", "_ismaster":
+		return nil
+	}
+	return mongoError(352, "UnsupportedOpQueryCommand", "Unsupported OP_QUERY command: "+printable([]byte(name), 64)+
+		". The client driver may require an upgrade. For more details see https://dochub.mongodb.org/core/legacy-opcode-removal")
 }
 
 func mongoError(code int32, codeName, msg string) []byte {

@@ -116,6 +116,13 @@ def test_setup_first_run_creates_no_user_and_needs_no_password_file(tmp_path, ca
     assert (second.enrolled, second.user_created, second.applied) == (False, False, False)
     assert counts == (Sensor.objects.count(), Revision.objects.count())
     assert "pass" not in capsys.readouterr().out.lower()
+    # The first client of a new install has trails, like every new one. Setting up again leaves a switch as it is.
+    from deceptionfield import tenancy
+    from deceptionfield.models import Client
+    assert Client.objects.get(pk="default").trails and Client.objects.get(pk="default").trails_since
+    tenancy.set_deception(tenancy.SystemActor("test"), "default", trails=False)
+    bootstrap.setup(sample=sample, sensor_key_out=key, config_dir=tmp_path, first_run=True)
+    assert not Client.objects.get(pk="default").trails
 
 
 

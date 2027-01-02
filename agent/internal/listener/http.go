@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"net"
-	"strconv"
 	"strings"
 	"time"
 
@@ -18,34 +17,30 @@ const maxHead = 8192
 
 var headEnd = []byte("\r\n\r\n")
 
-const response405 = "HTTP/1.1 405 Method Not Allowed\r\nAllow: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-
-// serveHTTP answers one request with the sensor's exact bytes. A request whose
-// head is oversized, slow, not ASCII or whose request line is not three words
-// is dropped without an answer or an event, as in the sensor. A method other
-// than GET and HEAD gets a 405; POST, PUT, PATCH and DELETE are recorded as
-// refused, with what they carried, when the manager takes that.
+// serveHTTP answers one request, as the web server that the persona claims to
+// be (webserver.go). What is no request, a line that is not three words or not
+// ASCII, gets its 400 and makes no event. A method other than GET and HEAD gets
+// a 405; POST, PUT, PATCH and DELETE are recorded as refused, with what they
+// carried, when the manager takes that.
 func serveHTTP(c net.Conn, h hit) {
 	c.SetDeadline(time.Now().Add(h.e.headTimeout))
 	head, rest := readHead(c)
 	if head == nil {
 		return
 	}
+	server := h.webServerOf(c, headerValues(head)["host"])
 	line := head[:bytes.Index(head, []byte("\r\n"))]
-	for _, b := range line {
-		if b >= 0x80 {
-			return
-		}
-	}
 	words := strings.FieldsFunc(string(line), pyspace)
-	if len(words) != 3 {
+	if len(words) != 3 || bytes.ContainsFunc(line, func(r rune) bool { return r >= 0x80 }) {
+		c.SetWriteDeadline(time.Now().Add(writeTimeout))
+		c.Write([]byte(server.refuse("400 Bad Request", "", false)))
 		return
 	}
 	method, target := words[0], words[1]
 	payload := readBody(c, head, rest)
 	c.SetWriteDeadline(time.Now().Add(writeTimeout))
 	if method != "GET" && method != "HEAD" {
-		c.Write([]byte(response405))
+		c.Write([]byte(server.refuse("405 Method Not Allowed", "Allow: GET, HEAD\r\n", false)))
 		if refusedMethods[method] && h.e.detail.Load() {
 			h.emit(nil, method, "refused", h.greeted(httpDetail(head, target, payload, false)))
 		}
@@ -53,7 +48,7 @@ func serveHTTP(c net.Conn, h hit) {
 	}
 	path, _, _ := strings.Cut(target, "?")
 	item := match(h.p, path)
-	status, body, outcome := "404 Not Found", "Unavailable\n", "missing"
+	status, body, outcome := "404 Not Found", "", "missing"
 	ctype, generated := "text/plain; charset=utf-8", false
 	var placement *string
 	if item != nil {
@@ -76,7 +71,7 @@ func serveHTTP(c net.Conn, h hit) {
 		}
 	}
 	if item == nil && h.inMaze(path) {
-		h.serveMaze(c, method, path, h.greeted(httpDetail(head, target, payload, false)))
+		h.serveMaze(c, server, method, path, h.greeted(httpDetail(head, target, payload, false)))
 		return
 	}
 	if item == nil && method == "GET" {
@@ -98,10 +93,9 @@ func serveHTTP(c net.Conn, h hit) {
 		drip(c, "HTTP/1.1 "+status+"\r\nContent-Type: "+ctype+"\r\n", tarpitHeader, h.quit)
 		return
 	}
-	out := "HTTP/1.1 " + status + "\r\nContent-Type: " + ctype + "\r\nContent-Length: " +
-		strconv.Itoa(len(body)) + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
-	if method == "GET" {
-		out += body
+	out := server.answer(status, ctype, "", body, method == "HEAD")
+	if !strings.HasPrefix(status, "200") {
+		out = server.refuse(status, "", method == "HEAD")
 	}
 	if _, err := c.Write([]byte(out)); err != nil {
 		outcome = "interrupted"

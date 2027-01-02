@@ -2,7 +2,9 @@ package listener
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
@@ -13,6 +15,8 @@ import (
 // most three). With research capture the first sign-in is let into the fake
 // shell. Telnet options are negotiated minimally and their order is part of
 // the client fingerprint.
+
+const telnetAsks = 600 * time.Millisecond
 
 const (
 	iac  = 255
@@ -123,7 +127,19 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 		d.Credential, d.Session = cred, s.wire()
 		return d
 	}
-	if cv.write([]byte{iac, will, 1, iac, will, 3, iac, do, 24, iac, do, 31}) != nil {
+	// As Linux' telnetd: it asks for these four first and goes on when the client
+	// has answered. A bot that speaks no Telnet gets its prompt all the same, a
+	// moment later.
+	if cv.write([]byte{iac, do, 24, iac, do, 32, iac, do, 35, iac, do, 39}) != nil {
+		return finish()
+	}
+	cv.c.SetReadDeadline(time.Now().Add(telnetAsks))
+	_, err := cv.r.Peek(1)
+	cv.c.SetReadDeadline(cv.until)
+	if err != nil && !errors.Is(err, os.ErrDeadlineExceeded) {
+		return finish()
+	}
+	if cv.write([]byte{iac, will, 3, iac, do, 31, iac, do, 33, iac, will, 1}) != nil {
 		return finish()
 	}
 	cv.write([]byte("\r\n" + p.Issue + "\r\n" + strings.ToLower(host) + " login: "))

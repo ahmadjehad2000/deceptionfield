@@ -418,7 +418,7 @@ jobs:
       - name: A trail from one decoy to the next
         if: ${{ !cancelled() }}
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends sshpass
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends sshpass nmap
           uv run pytest -q -rs tests/test_trail_e2e.py | tee /tmp/trail.txt
           grep -q '1 passed' /tmp/trail.txt
       # fanotify open detection needs the test process, and so the agent it starts, to be root. The checkout
