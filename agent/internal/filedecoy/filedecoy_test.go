@@ -1132,3 +1132,23 @@ func TestAProgramIsNotPlacedAndAnEarlierDecoyStays(t *testing.T) {
 		t.Fatalf("its content became %q", raw)
 	}
 }
+
+// A count says when the last opening it holds happened, not when it was sent: the
+// manager must not take it for a new opening of an incident that was closed since.
+func TestACountIsDatedWithTheLastOpeningItHolds(t *testing.T) {
+	r := newRig(t)
+	r.place(t, placement("p1", "a.txt", "documents"))
+	path, who := r.m.Paths()["p1"], wire.Actor{User: "j.doe", Process: "cat", Pid: 1}
+	r.m.Opened(path, who)
+	r.advance(5 * time.Second)
+	r.m.Opened(path, who)
+	r.advance(5 * time.Second)
+	r.m.Opened(path, who)
+	last := r.m.clock().UTC()
+	r.advance(51 * time.Second)
+	r.m.Check()
+	evs := r.events()
+	if len(evs) != 2 || evs[1].Actor.Process != "+2 more" || !evs[1].Observed.Equal(last) {
+		t.Fatalf("want +2 more at %s, got %+v", last, evs)
+	}
+}

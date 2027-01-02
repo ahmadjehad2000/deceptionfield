@@ -51,6 +51,16 @@
     <options>no_full_log</options>
   </rule>
 
+  <!-- An AI agent attacks (docs/ai-attackers.md). Said once for an incident, on the finding that showed it. -->
+
+  <rule id="110806" level="13">
+    <if_sid>110801,110802,110803,110804,110805</if_sid>
+    <field name="finding.behind_first">^true$</field>
+    <description>Deception Field: very likely an AI agent, from $(peer): $(finding.title) on $(sensor) ($(finding.incident))</description>
+    <options>no_full_log</options>
+    <group>deceptionfield_ai,</group>
+  </rule>
+
   <!-- The ones an analyst reads first say what happened in one line. -->
 
   <rule id="110810" level="15">

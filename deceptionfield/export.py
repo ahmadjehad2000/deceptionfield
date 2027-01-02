@@ -68,7 +68,19 @@ def _finding(obs) -> dict | None:
     except ObjectDoesNotExist:
         return None
     return {"rule": found.rule, "severity": found.severity, "title": found.title, "incident": f"INC-{found.incident_id}",
-            "alert": alert(found)}
+            "alert": alert(found), **_behind(found)}
+
+
+def _behind(found) -> dict:
+    """`behind`, when an AI agent is likely or very likely behind the incident (driver.py); `behind_first` on the one
+    finding that first showed it to be very likely."""
+    from . import driver
+    if found.incident is None:
+        return {}
+    verdict = driver.out(found.incident)["verdict"]
+    if verdict not in ("likely", "very-likely"):
+        return {}
+    return {"behind": verdict, **({"behind_first": True} if found.incident.driver.get("by") == found.pk else {})}
 
 
 def _actor(actor):

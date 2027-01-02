@@ -5,8 +5,8 @@ from datetime import timedelta
 import pytest
 from django.utils import timezone
 
-from deceptionfield import capture, driver, services, trails
-from deceptionfield.models import Client, Finding, Incident, Sensor
+from deceptionfield import capture, driver, export, services, trails
+from deceptionfield.models import Client, Delivery, Finding, Incident, Observation, Sensor
 from test_breadcrumbs import http_as
 from test_reach import API, machine, touch
 
@@ -192,3 +192,15 @@ def test_many_hits_of_a_scanner_cost_no_look(site, django_assert_num_queries):
     finding = Finding(rule="decoy-service-data", incident=Incident(source_kind="peer", pk=1), incident_id=1, evidence=services.Observation(detail=told(user_agent="zgrab")))
     with django_assert_num_queries(0):
         assert driver.look([finding] * 500) == []
+
+
+def test_the_record_says_who_is_behind_it_and_marks_the_one_that_showed_it(site):
+    """What Wazuh reads is one line a hit: one line of an incident, and only one, says that an agent is very likely."""
+    app, db = site
+    now = timezone.now()
+    first = sign_in(app, "shell", "root", "admin123", now - timedelta(seconds=40), lasted=2000)
+    assert "behind" not in export.record(Delivery(kind="record", evidence=first))["finding"]
+    used = sign_in(db, "db", trails.user("a", "app-01", "shell", 0), trails.password("a", "app-01", "shell", 0), now - timedelta(seconds=30))
+    again = sign_in(db, "db", trails.user("a", "app-01", "shell", 0), trails.password("a", "app-01", "shell", 0), now - timedelta(seconds=20))
+    lines = [export.record(Delivery(kind="record", evidence=Observation.objects.get(pk=obs.pk)))["finding"] for obs in (first, used, again)]
+    assert [(f.get("behind"), f.get("behind_first")) for f in lines] == [("very-likely", None), ("very-likely", True), ("very-likely", None)]

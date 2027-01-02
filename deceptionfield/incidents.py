@@ -34,7 +34,7 @@ from .ai import summaries
 from .models import ExpectedSource, Finding, Incident, IncidentMove, IncidentNote, Observation, Review, Site
 from .rules import JOIN_WINDOW, REOPEN_WINDOW, Rule, highest, lookup, rank
 from .tripwires import UNKNOWN_SOURCE
-from .states import EVENTS, RESOLVE_REASONS, SOURCE_KINDS, STATES, source_user
+from .states import EVENTS, RESOLVE_REASONS, SOURCE_KINDS, STATES, repeats, source_user
 
 __all__ = ["STATES", "EVENTS", "RESOLVE_REASONS", "SOURCE_KINDS", "FINDING_TRANSITIONS", "INCIDENT_TRANSITIONS",
            "move_finding", "source_of", "move", "act", "attach", "lock_incidents", "prune", "assign", "note", "expect", "resolve_many", "AT_ONCE_MAX",
@@ -329,7 +329,12 @@ def attach(site: Site, findings: list[Finding]) -> None:
             if current[key] is not None:
                 before[current[key].pk] = current[key].severity
         incident = current[key]
-        if incident is not None and incident.state == "resolved" and obs.observed < incident.resolved_at + REOPEN_WINDOW:
+        if (incident is not None and incident.state == "resolved" and obs.observed <= incident.resolved_at
+                and repeats(obs.actor)):
+            # An agent's count of openings that had all happened when the incident was closed (it is dated with the last
+            # of them): it belongs to what was closed, and opens nothing again.
+            finding.disposition, finding.resolution = "resolved", incident.resolution
+        elif incident is not None and incident.state == "resolved" and obs.observed < incident.resolved_at + REOPEN_WINDOW:
             # The reopening finding counts before the move, so the `reopened` notice's snapshot carries it.
             incident.last_seen = max(incident.last_seen, obs.observed)
             incident.severity = highest((incident.severity, finding.severity))

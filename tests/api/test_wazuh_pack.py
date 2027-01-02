@@ -136,3 +136,14 @@ def test_what_a_machine_writes_itself_has_rules_of_its_own():
     number, level, _ = match({**line, "kind": "plan", "removed": ["ssh"], "left": 3})
     assert number == "110823" and level >= EMAIL
     assert match({**line, "kind": "start"})[0] == "110820"
+
+
+def test_the_line_that_shows_an_ai_agent_is_worth_an_email(tenants):
+    agent("ws-17")
+    obs = sign_in(capture.credential("ftp", "root", "x", research=True))
+    line = export.record(Delivery(kind="record", evidence=Observation.objects.get(pk=obs.pk)))
+    for extra, number in (({"behind": "very-likely", "behind_first": True}, "110806"), ({"behind": "very-likely"}, "110804"), ({"behind": "likely"}, "110804")):
+        found = match({**line, "finding": {**line["finding"], **extra}})
+        assert found[0] == number, (extra, found)
+    number, level, says = match({**line, "finding": {**line["finding"], "behind": "very-likely", "behind_first": True}})
+    assert level == 13 >= EMAIL and "AI agent" in says

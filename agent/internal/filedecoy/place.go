@@ -139,6 +139,7 @@ const (
 type openWindowState struct {
 	until time.Time
 	more  int
+	last  time.Time // of the last opening counted in more
 }
 
 // New returns a manager. `shared` files go in sharedDir, or with the
@@ -424,7 +425,7 @@ func (m *Manager) opened(is func(*file) bool, actor func() wire.Actor) {
 			if f.opens.windows[""] == nil {
 				f.opens.windows[""] = &openWindowState{until: now.Add(openWindow)}
 			}
-			f.opens.windows[""].more++
+			f.opens.windows[""].count(now)
 			return
 		}
 		f.opens.asked++
@@ -435,7 +436,7 @@ func (m *Manager) opened(is func(*file) bool, actor func() wire.Actor) {
 			name = ""
 		}
 		if w := f.opens.windows[name]; w != nil {
-			w.more++
+			w.count(now)
 			return
 		}
 		if who.Pid > 0 && who.Pid <= maxPid {
@@ -448,6 +449,12 @@ func (m *Manager) opened(is func(*file) bool, actor func() wire.Actor) {
 		f.opens.windows[name] = &openWindowState{until: now.Add(openWindow)}
 		return
 	}
+}
+
+// count takes one more opening into the window, at now.
+func (w *openWindowState) count(now time.Time) {
+	w.more++
+	w.last = now
 }
 
 // closeWindow ends the open windows of f that have run out. Suppressed opens
@@ -463,7 +470,8 @@ func (m *Manager) closeWindow(f *file, now time.Time) {
 			delete(f.opens.windows, name)
 			continue
 		}
-		m.emit(f, "read", "opened", &wire.Actor{User: name, Process: fmt.Sprintf("+%d more", w.more)})
+		// Dated with the last opening it holds, not with now: an incident that was closed since is not opened again.
+		m.emitAt(w.last, f, "read", "opened", &wire.Actor{User: name, Process: fmt.Sprintf("+%d more", w.more)})
 		f.opens.windows[name] = &openWindowState{until: now.Add(openWindow)}
 	}
 }
@@ -749,12 +757,16 @@ func (m *Manager) inspect(f *file) (action string, read bool) {
 }
 
 func (m *Manager) emit(f *file, action, outcome string, actor *wire.Actor) {
+	m.emitAt(m.clock(), f, action, outcome, actor)
+}
+
+func (m *Manager) emitAt(at time.Time, f *file, action, outcome string, actor *wire.Actor) {
 	id := f.id
 	m.sink(wire.Event{
 		Version:   1,
 		ID:        newUUID(),
 		Revision:  m.revision,
-		Observed:  m.clock().UTC(),
+		Observed:  at.UTC(),
 		Listener:  f.listener,
 		Peer:      peer,
 		Placement: &id,

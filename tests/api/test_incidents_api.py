@@ -1,13 +1,18 @@
 """The incident API: severity-ranked lists per client and across clients, the detail page data, and the moves."""
+import uuid
 from datetime import timedelta
 
 import pytest
 from django.test import Client as HttpClient
+from django.utils import timezone
 
-from deceptionfield.models import AuditEvent, Finding, Incident
+from deceptionfield import incidents, services
+from deceptionfield.contracts import Event
+from deceptionfield.models import AuditEvent, Finding, Incident, Sensor
 
 from agreement import assert_agrees
 from factories import BASE, make_finding
+from test_reach import BAIT, machine
 
 pytestmark = pytest.mark.django_db
 API = "/api/v1"
@@ -429,3 +434,26 @@ def test_resolving_many_sends_each_ticket_its_notice_and_a_chat_one_message(tena
     post(boss, f"{API}/incidents/{all_three[0]}/reopen")
     post(boss, f"{API}/incidents/resolve", {"incidents": [{"id": all_three[0]}], "reason": "benign"})
     assert headline(notice_body(sent.filter(destination="chat").latest("pk"))).endswith("(resolved)")
+
+
+def test_a_count_of_openings_from_before_the_closing_does_not_open_it_again(tenants):
+    """The summary of a bait file comes a minute after its opening. Closed in that minute, it stayed closed nowhere."""
+    Sensor.objects.all().update(retired=True)
+    ws = machine("ws-1", ["10.0.0.20"], [BAIT], files=("notes",))
+
+    def opened(at, process):
+        services.ingest(ws, [Event.model_validate({"version": 1, "id": str(uuid.uuid4()), "observed": at.isoformat(), "revision": ws.desired_id,
+                                                  "listener": "endpoint", "action": "read", "outcome": "opened", "placement": "notes",
+                                                  "peer": "127.0.0.1", "actor": {"user": "j.doe", "process": process}})])
+    others = Incident.objects.count()
+    first = timezone.now() - timedelta(seconds=50)
+    opened(first, "cat")
+    incident = Incident.objects.get(source_kind="host", source="ws-1")
+    incidents.move(incident, "resolve", "boss", "expected")
+    opened(first + timedelta(seconds=10), "+2 more")  # All counted before the closing.
+    incident.refresh_from_db()
+    assert (incident.state, incident.reopened, Incident.objects.count()) == ("resolved", 0, others + 1)
+    assert set(incident.findings.values_list("disposition", "resolution")) == {("resolved", "expected")}
+    opened(timezone.now() + timedelta(seconds=1), "+1 more")  # Somebody opened it after the closing.
+    incident.refresh_from_db()
+    assert (incident.state, incident.reopened) == ("open", 1)

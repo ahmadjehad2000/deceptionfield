@@ -199,6 +199,8 @@ def look(findings) -> list:
             continue
         rose = VERDICTS.index(now) > VERDICTS.index(before.get("verdict", "none"))
         incident.driver = {"verdict": now, "signs": signs, "at": timezone.now().isoformat()}
+        if now == "very-likely":  # The finding that showed it: its record says so once, for a SIEM (export.py).
+            incident.driver["by"] = max(f.pk for f in findings if f.incident_id == incident.pk)
         fields = ["driver"]
         if now == "very-likely" and rank(incident.severity) < rank("high"):
             incident.severity = highest((incident.severity, "high"))
