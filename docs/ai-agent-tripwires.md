@@ -1,5 +1,7 @@
 # AI-agent tripwires
 
+These catch an agent that reads what it should not, your own included. How every other decoy meets an attack that is *run* by AI agents is in [When the attacker is an AI agent](ai-attackers.md).
+
 An AI-agent tripwire is a lure that only an automated reader would touch: an AI agent working through files and configuration it was not meant to have, or whoever drives one. Each is a [canary token](canaries.md) of its own kind. The canary listener serves all four itself, so there is no connector to set up, and a hit goes through the same pipeline as any token's: the one-minute fold, the retention quotas, a finding, an incident and its notices.
 
 | Kind | What you plant | Hit | Rule |

@@ -145,6 +145,9 @@ def test_the_incident_says_who_is_behind_it(site, tenants):
     assert shown["verdict"] == "very-likely" and shown["text"] == "Very likely an AI agent"
     assert [s["kind"] for s in shown["signs"]].count("understood") == 1 and trails.password("a", "app-01", "shell", 0) not in str(shown)
     assert driver.line(incident).startswith("Very likely an AI agent. Used on db (db-01) a password they read in shell (app-01)")
+    listed = lambda query: [i["id"] for i in boss.get(f"{API}/incidents?{query}").json()["items"]]  # noqa: E731
+    assert listed("behind=ai") == [incident.pk] and len(listed("")) > 1
+    assert boss.get(f"{API}/incidents/matching?behind=ai").json()["count"] == 1
     # It does not fall when the next visit says nothing.
     sign_in(db, "db", "root", "admin123", now - timedelta(seconds=5))
     incident.refresh_from_db()

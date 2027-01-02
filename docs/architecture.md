@@ -63,6 +63,10 @@ The other rules (protocol decoys, decoy hosts and name poisoning, file tokens, w
 
 **Upgrade.** On a database that predates incidents, migration 0028 adds severity to every finding, maps the earlier `reviewed` state to `acknowledged`, and groups every existing finding into incidents in time order.
 
+### Who is behind it
+
+When a finding that can tell joins an incident, `driver.py` weighs what its source did at the site since six hours before the incident, and writes a verdict with its signs on the incident. It rises and never falls. At *very likely* the incident becomes at least high. No rule and no finding depends on it. See [When the attacker is an AI agent](ai-attackers.md).
+
 ## Notices and deliveries
 
 Operator documentation is in [Notifications](notifications.md); this section is the model behind it.

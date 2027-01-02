@@ -1,5 +1,41 @@
 # Changelog
 
+## 0.2.8
+
+Decoys for attackers that are AI agents. Programs such as ARTEX let AI models plan and run a whole attack, and the FBI warned in November of break-ins in under three hours. Such an attacker has the weakness a person has: it uses what it reads. So the decoys now give it something to read, notice when it is used, and say who it was ([docs](docs/ai-attackers.md)).
+
+### Trails
+
+- **What lies in one decoy leads to the next**: a note, a script, a row of settings names another decoy of the same site, with a password that exists nowhere else. Whoever uses it has read and understood it, and the alert says in which decoy ([docs](docs/trails.md)).
+- **SSH decoys open to such a password**, into the shell the Telnet decoy has, where nothing runs. Everybody else is refused as before.
+- On for new clients, **off for those you have** until you switch it on.
+
+### Who is behind it
+
+- **Each incident says whether an AI agent attacks**, and why: it used what it read, how fast, under which name, and how it typed. In the console, the API and the notices, with a filter for the list ([docs](docs/ai-attackers.md#the-verdict)).
+- It is a help and not a proof, and no alarm hangs on it. *Very likely* raises an incident to high.
+- A playbook pack, **Attack by an AI agent**: cut it off first, look into it afterwards.
+
+### Keep it busy
+
+- **An intranet without an end** behind your web decoys, for a program that reads everything. Off until you switch it on for a client ([docs](docs/ai-attackers.md#the-intranet-without-an-end)).
+
+### Decoys that hold up to being checked
+
+- **What a visitor did is there when they come back.** A model pulled from the Ollama decoy is in its list, a table made in the MySQL decoy has its rows, a container started in the Docker decoy runs. Until now a second look gave the decoy away ([docs](docs/fingerprinting.md#what-was-done-stays-done)).
+- **What moves on a real server moves**: memory, load, uptime, logs. They stood still for a whole session.
+- **No decoy opens to a nonsense password.** With research capture, Telnet, FTP, POP3 and PostgreSQL let anybody in with anything. Now they take the passwords that attackers do try, and planted ones.
+
+### Upgrading from 0.2.7
+
+1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.8`, then `docker compose pull` and `docker compose up -d`. One migration adds columns and changes no data.
+2. Agents update themselves, a few first and the others a day later. Their decoys keep their names, keys and contents.
+3. **Trails are off for the clients you have.** Switch them on under the client's Settings, *When somebody gets into a decoy*. Their SSH decoys let nobody in until then.
+4. **With research capture you will see fewer sessions from random passwords** and more refused sign-ins. Both are reported as before.
+5. A notice has one more field, `driver`. A receiver that refuses unknown fields has to learn it.
+
+**Rolling back**: set `DF_VERSION=0.2.7` and run `docker compose up -d`; the database can stay as it is. Agents can stay.
+
 ## 0.2.7
 
 Limits that hold when one part is taken over. Until now much depended on no part ever falling to an intruder: a decoy, an agent's credential, an admin's account, the manager. This release asks of each what somebody could do with it, and takes away what it does not need.

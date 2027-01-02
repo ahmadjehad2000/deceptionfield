@@ -4,7 +4,7 @@ An intruder who gets into a decoy looks around in it. What they find there leads
 
 When that password is used, two things are certain. The intruder read the first decoy, and understood what they read. A scanner does not do that. People do, and so do programs that plan an attack by themselves.
 
-The finding is **`breadcrumb-followed`** (critical), and its title says where the password was read: *Planted credential used on a decoy (read in the decoy shell on app-01)*.
+The finding is **`breadcrumb-followed`** (critical), and its title says where the password was read: *Planted credential used on a decoy (read in the decoy shell on app-01)*. What to do is different from a password stolen from a real machine: no host was read, so nobody is sent to look for one.
 
 ## Where something lies, and where it leads
 

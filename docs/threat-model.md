@@ -21,6 +21,7 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 1. **An intruder on a client network** who finds a decoy. The decoys exist to be touched by this person. They will send hostile input to every listener and may try to fingerprint, crash or pivot through the agent.
 2. **An intruder who has compromised an agent host.** They hold that sensor's credential and can read the agent's files.
 3. **Someone on the internet** reaching the public token paths (`/c`, `/d`, `/k`, ...), agent sync, or the console if you published it.
+   **Any of these three may be a program.** AI agents attack at the pace of a machine and read like a person: [When the attacker is an AI agent](ai-attackers.md).
 4. **A client user** with a portal account, trying to see another client or to act beyond their role.
 5. **An MSSP staff member** with more access than their role should give, or whose account is taken over.
 6. **A compromised dependency or release** (supply chain).
@@ -30,6 +31,7 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 
 **Decoys and the agent (1, 2).**
 - Every decoy parser reads at most a fixed number of bytes per round and rounds per connection, with deadlines (`protoReadMax`, `protoRounds`; research capture extends them). Each parser has a Go fuzz target that CI runs.
+- What lies in a decoy names only other decoys of the same site, with passwords that open nothing real ([Trails](trails.md)). An agent gets fingerprints of the passwords that open its own decoys, never one that lies on another machine.
 - Decoys never execute input. The fake shell answers from tables; "downloads" are recorded, then fetched (if you turned fetching on) by a separate worker through Tor, never on the agent.
 - The agent uses only Go's standard library (CI fails on any `golang.org/x` import), runs no interpreter, and sends only what the contract allows: the manager validates every event (`contracts.py`, `extra="forbid"`, size caps) and refuses the rest.
 - An agent's credential can post events only for its own sensor and site. A compromised agent can lie about its own decoys (fake hits, noise); it cannot read the manager, other clients or other sensors' data, nor fill the manager's database with files it never finishes ([limits](research.md#files-written-to-the-smb-decoy)), nor hold an update for other clients. A blocklist can ask for [a second witness](feeds.md#firewall-blocklists) before one agent's word has an address blocked.
@@ -85,6 +87,7 @@ What Deceptionfield protects, from whom, where the trust boundaries are, and wha
 - **The network in front of the manager.** TLS for the console is yours unless you use the bundled Caddy or the tunnel; rate limiting of the public paths is coarse (nginx and Caddy defaults).
 - **Denial of service** of the public token paths by a determined attacker.
 - **Undetectable decoys.** See above.
+- **Certainty about who attacks.** The verdict on an AI agent is a help. Whoever has read our source can hide every sign but one, and no alarm depends on it.
 - **A malicious MSSP admin.** They can read every client's data by design; the audit log records what they do. A [second admin](approvals.md) stops the worst of it, not the reading.
 - **Personal data law.** Research capture keeps user names, passwords and commands for 30 days by default; whether you may is a question for your contracts and your lawyer ([Research capture](research.md)).
 

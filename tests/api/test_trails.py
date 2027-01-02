@@ -98,6 +98,10 @@ def test_a_used_password_says_where_it_was_read(site, tenants):
     found = Finding.objects.get(evidence=obs)
     assert found.rule == "breadcrumb-followed" and found.severity == "critical" and "read in the decoy shell on app-01" in found.title
     assert lead["password"] not in json.dumps(obs.detail)
+    # Nobody is sent to isolate a decoy: no real host was read.
+    told_why = http_as(tenants.users["boss"]).get(f"{API}/incidents/{found.incident_id}/explanation").json()
+    assert "in one decoy" in told_why["what"] and "compromised" not in found.reason
+    assert not {"find-breadcrumb-host", "isolate-host"} & {a["key"] for a in told_why["actions"]}
     evidence = http_as(tenants.users["boss"]).get(f"{API}/findings/{found.pk}/evidence").json()
     assert lead["password"] not in json.dumps(evidence)
 

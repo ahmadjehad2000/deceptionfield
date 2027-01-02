@@ -257,6 +257,15 @@ type mazeVisit struct {
 type mazeVisitsHeld struct {
 	mu sync.Mutex
 	by map[string]*mazeVisit
+	// every is mazeTells when 0; a test sets less before it starts.
+	every time.Duration
+}
+
+func (m *mazeVisitsHeld) interval() time.Duration {
+	if m.every > 0 {
+		return m.every
+	}
+	return mazeTells
 }
 
 // enter counts a page of a visitor: how long to hold it back, and false for one
@@ -312,10 +321,8 @@ func (h hit) mazeTold(v *mazeVisit, method string, d *wire.Detail) {
 		d.HTTP.Pages = 1
 	}
 	h.emit(nil, method, "missing", d)
-	time.AfterFunc(mazeEvery, func() { h.mazeTick(v) })
+	time.AfterFunc(held.interval(), func() { h.mazeTick(v) })
 }
-
-var mazeEvery = mazeTells // Tests shorten it.
 
 func (h hit) mazeTick(v *mazeVisit) {
 	select {
@@ -341,7 +348,7 @@ func (h hit) mazeTick(v *mazeVisit) {
 		d.HTTP.Pages = n
 	}
 	h.emit(nil, method, "missing", d)
-	time.AfterFunc(mazeEvery, func() { h.mazeTick(v) })
+	time.AfterFunc(held.interval(), func() { h.mazeTick(v) })
 }
 
 // inMaze says whether the web decoy has a page of the maze at target.

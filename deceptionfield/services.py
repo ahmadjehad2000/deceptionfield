@@ -338,7 +338,10 @@ def finding_for(obs):
     if not slug:
         return None
     rule = RULES[slug]  # Built-in: policy and detail_rule return only RULES slugs.
-    return Finding(evidence=obs, rule=rule.slug, title=titled(rule, obs), reason=rule.why, severity=rule.severity)
+    from . import trails
+    credential = obs.detail.get("credential") if isinstance(obs.detail, dict) else None
+    read = slug == "breadcrumb-followed" and isinstance(credential, dict) and trails.located(credential.get("match"))
+    return Finding(evidence=obs, rule=rule.slug, title=titled(rule, obs), reason=trails.WHY if read else rule.why, severity=rule.severity)
 
 
 def titled(rule, obs) -> str:

@@ -21,6 +21,7 @@ ACTIONS = {
                         "If it was, resolve the incident as expected.",
     "review-source-activity": "Review what else the source did around that time in your other logs.",
     "isolate-host": "Isolate the host from the network until you know what ran on it.",
+    "isolate-source": "If the source is one of your own machines, isolate it: the intruder works from there.",
     "scan-host": "Run a full malware scan on the host and review its recently started processes.",
     "reset-credentials": "Reset the passwords and sessions of the accounts used on the source.",
     "check-other-decoys": "Check this client's other decoys and incidents for the same source.",
@@ -286,6 +287,25 @@ UNKNOWN = Playbook(
     ("acknowledge", "identify-source", "check-authorised", "escalate"))
 
 
+# A planted password that lay in a decoy itself (trails.py): no real host was read, and nobody is sent to look for one.
+TRAIL = Playbook(
+    "Somebody read a password in one decoy and used it on another. It exists nowhere else, so they went from the first "
+    "to the second on purpose. Both are decoys, and nothing in them is real.",
+    "Critical. A scanner does not do this: a person is at work, or a program that thinks. If these decoys can be reached "
+    "only from inside, the intruder is in your network already.",
+    ("acknowledge", "identify-source", "isolate-source", "block-source", "check-other-decoys", "review-source-activity", "escalate"))
+
+
+def _book(incident, rule) -> list:
+    """The playbooks for a rule of this incident: of a planted password, by where it lay."""
+    if rule != "breadcrumb-followed":
+        return [PLAYBOOKS.get(rule, UNKNOWN)]
+    from . import trails
+    matches = incident.findings.filter(rule=rule).values_list("evidence__detail__credential__match", flat=True)
+    read = [trails.located(match) is not None for match in matches]
+    return [*([] if read and all(read) else [PLAYBOOKS[rule]]), *([TRAIL] if any(read) else [])]
+
+
 def rules_of(incident) -> list[str]:
     """The incident's rule slugs: the most severe first, then by first finding; each once."""
     rows = incident.findings.order_by("evidence__observed", "pk").values_list("rule", "severity")
@@ -296,7 +316,7 @@ def rules_of(incident) -> list[str]:
 
 def explain(incident) -> dict:
     """{what, how_bad, actions: [{key, text}], source: "playbook"} for an incident. Always answers."""
-    books = [PLAYBOOKS.get(rule, UNKNOWN) for rule in rules_of(incident)] or [UNKNOWN]
+    books = [book for rule in rules_of(incident) for book in _book(incident, rule)] or [UNKNOWN]
     keys = dict.fromkeys(key for book in books for key in book.actions)
     return {"what": books[0].what, "how_bad": books[0].how_bad,
             "actions": [{"key": key, "text": ACTIONS[key]} for key in keys], "source": "playbook"}

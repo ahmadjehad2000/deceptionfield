@@ -24,6 +24,13 @@ def test_the_demo_raises_every_rule_and_runs_only_once(settings, tmp_path):
     assert Client.objects.filter(name__endswith="(demo)").count() == 2
     assert Incident.objects.count() >= 10
     assert not Finding.objects.filter(evidence__exception__gt="").exists()
+    # One attacker reads a note in a decoy and uses it: the incident says what that is.
+    behind = Incident.objects.get(client_id="northwind-dental", source=demo.AGENT)
+    assert behind.driver["verdict"] == "very-likely" and behind.severity in ("high", "critical")
+    assert {s["kind"] for s in behind.driver["signs"]} == {"understood", "pace", "weak"}
+    assert Incident.objects.filter(driver__verdict__in=("likely", "very-likely")).count() == 1
+    from deceptionfield import trails
+    assert trails.shown(Client.objects.get(pk="northwind-dental"))
     # Every source has a profile, made up offline: the demo downloads nothing.
     profiles = {row.ip: row.profile for row in SourceProfile.objects.all()}
     assert set(profiles) == set(Observation.objects.values_list("peer", flat=True))

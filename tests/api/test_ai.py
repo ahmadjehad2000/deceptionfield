@@ -62,7 +62,7 @@ def provider(tenants, monkeypatch):
 
 def test_every_rule_has_a_playbook_of_known_actions():
     assert set(playbooks.PLAYBOOKS) == set(RULES)
-    for book in (*playbooks.PLAYBOOKS.values(), playbooks.UNKNOWN):
+    for book in (*playbooks.PLAYBOOKS.values(), playbooks.UNKNOWN, playbooks.TRAIL):
         assert book.what and book.how_bad and book.actions
         assert set(book.actions) <= set(playbooks.ACTIONS) and len(set(book.actions)) == len(book.actions)
 
@@ -267,7 +267,7 @@ def test_a_real_value_put_back_into_the_answer_is_checked_like_the_answer(provid
     assert len(fake.requests) == 1 and "evil.example" not in fake.requests[0].body.decode()
     assert list(AiCall.objects.values_list("outcome", "tokens_in")) == [("invalid", 11)]
     # The link rule refuses no playbook sentence and no file path.
-    books = (*playbooks.PLAYBOOKS.values(), playbooks.UNKNOWN)
+    books = (*playbooks.PLAYBOOKS.values(), playbooks.UNKNOWN, playbooks.TRAIL)
     for text in (*(book.what for book in books), *(book.how_bad for book in books), *playbooks.ACTIONS.values(),
                  r"Review C:\Users\j.doe\notes.txt, /etc/passwd and /etc/conf.d/backup on harbor-ws-07.corp.example."):
         assert summaries.SummaryBody.model_validate({**GOOD, "what": text}).what == text

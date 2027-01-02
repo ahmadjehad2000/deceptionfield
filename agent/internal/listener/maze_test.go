@@ -29,47 +29,50 @@ func mazed(t *testing.T, leads ...wire.Lead) (*Engine, *recorder) {
 
 func TestTheMazeGoesOnAndOnlyWhereItLinks(t *testing.T) {
 	for i := range 30 {
-		p := NewPersona(SeedFrom("maze-"+strconv.Itoa(i)), "", time.Unix(1798800000, 0))
-		queue, seen := []string{"/"}, map[string]bool{"/": true}
-		for n := 0; n < 250; n++ {
-			at := queue[0]
-			queue = queue[1:]
-			if !p.mazeHas(at) {
-				t.Fatalf("a page links to %s, which is none", at)
-			}
-			_, body := p.mazePage(at, nil)
-			if _, again := p.mazePage(at, nil); again != body {
-				t.Fatalf("%s is another page the second time", at)
-			}
-			for _, l := range mazeLinks.FindAllStringSubmatch(body, -1) {
-				u, err := url.Parse(l[1])
-				if err != nil || u.Host != "" || u.Scheme != "" || !strings.HasPrefix(u.Path, "/") {
-					t.Fatalf("%s leads out of the decoy: %q", at, l[1])
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			t.Parallel()
+			p := NewPersona(SeedFrom("maze-"+strconv.Itoa(i)), "", time.Unix(1798800000, 0))
+			queue, seen := []string{"/"}, map[string]bool{"/": true}
+			for n := 0; n < 250; n++ {
+				at := queue[0]
+				queue = queue[1:]
+				if !p.mazeHas(at) {
+					t.Fatalf("a page links to %s, which is none", at)
 				}
-				if !seen[u.Path] {
-					seen[u.Path] = true
-					queue = append(queue, u.Path)
+				_, body := p.mazePage(at, nil)
+				if _, again := p.mazePage(at, nil); again != body {
+					t.Fatalf("%s is another page the second time", at)
+				}
+				for _, l := range mazeLinks.FindAllStringSubmatch(body, -1) {
+					u, err := url.Parse(l[1])
+					if err != nil || u.Host != "" || u.Scheme != "" || !strings.HasPrefix(u.Path, "/") {
+						t.Fatalf("%s leads out of the decoy: %q", at, l[1])
+					}
+					if !seen[u.Path] {
+						seen[u.Path] = true
+						queue = append(queue, u.Path)
+					}
+				}
+				for _, found := range regexp.MustCompile(`\d+\.\d+\.\d+\.\d+|https?://[\w.-]+`).FindAllString(body, -1) {
+					if found != "127.0.0.1" && found != "http://127.0.0.1" {
+						t.Fatalf("%s names %s", at, found)
+					}
+				}
+				if len(body) > 16<<10 {
+					t.Fatalf("%s: %d bytes", at, len(body))
 				}
 			}
-			for _, found := range regexp.MustCompile(`\d+\.\d+\.\d+\.\d+|https?://[\w.-]+`).FindAllString(body, -1) {
-				if found != "127.0.0.1" && found != "http://127.0.0.1" {
-					t.Fatalf("%s names %s", at, found)
+			if len(queue) < 300 { // It gets wider the further one goes.
+				t.Fatalf("only %d places ahead", len(queue))
+			}
+			// Nobody finds a page by guessing, which is how a scanner sees whether a server has everything.
+			top := p.mazeTop()[0]
+			for _, guess := range []string{"/admin", "/zzqk3j", "/" + top + "/backup", "/" + top + "/backup-aaaaa/", "/" + top + "/../etc/passwd", "/wp-login.php", "/" + top + "/x.txt", "/.env"} {
+				if p.mazeHas(guess) {
+					t.Errorf("a guess is a page: %s", guess)
 				}
 			}
-			if len(body) > 16<<10 {
-				t.Fatalf("%s: %d bytes", at, len(body))
-			}
-		}
-		if len(queue) < 300 { // It gets wider the further one goes.
-			t.Fatalf("only %d places ahead", len(queue))
-		}
-		// Nobody finds a page by guessing, which is how a scanner sees whether a server has everything.
-		top := p.mazeTop()[0]
-		for _, guess := range []string{"/admin", "/zzqk3j", "/" + top + "/backup", "/" + top + "/backup-aaaaa/", "/" + top + "/../etc/passwd", "/wp-login.php", "/" + top + "/x.txt", "/.env"} {
-			if p.mazeHas(guess) {
-				t.Errorf("a guess is a page: %s", guess)
-			}
-		}
+		})
 	}
 }
 
@@ -133,9 +136,8 @@ func TestWithoutTheSwitchThereIsNoMaze(t *testing.T) {
 }
 
 func TestTheManagerHearsOfAReaderOnceAMinute(t *testing.T) {
-	mazeEvery = 400 * time.Millisecond
-	defer func() { mazeEvery = mazeTells }()
 	e, rec := mazed(t)
+	e.mazes.every = 400 * time.Millisecond // Before the first visitor.
 	for range 40 {
 		get(t, e, "GET", "/")
 	}

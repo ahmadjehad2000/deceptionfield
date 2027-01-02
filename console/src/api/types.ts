@@ -437,6 +437,20 @@ export interface Incident {
   assignee?: string | null;
   /** What open data says of a network source; null until the enrich worker profiled it, and for a host source. */
   source_profile?: SourceProfile | null;
+  /** Whether an AI agent is behind it, and what says so. */
+  driver?: Driver;
+}
+
+export interface DriverSign {
+  kind: "understood" | "pace" | "name" | "weak";
+  what: string;
+  at: string;
+}
+
+export interface Driver {
+  verdict: "none" | "thinking" | "likely" | "very-likely";
+  text: string;
+  signs: DriverSign[];
 }
 
 export interface SourceFeed {
@@ -1097,6 +1111,13 @@ export interface AnyBait {
   limit: number;
   /** Whether that is all of them. */
   complete: boolean;
+}
+
+/** Whether a client's decoys lead to one another, and where; whether its web decoys go on without an end. */
+export interface Deception {
+  trails: boolean;
+  maze: boolean;
+  leads: { sensor: string; decoy: string; to_sensor: string; to_decoy: string; protocol: string }[];
 }
 
 export interface LlmReplies {

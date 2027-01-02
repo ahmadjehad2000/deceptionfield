@@ -29,6 +29,8 @@ Deceptionfield is a complete deception platform today, and every part of it is i
 - Decoy hosts claimed on the LAN by Linux, Windows and macOS agents, IPv4 or IPv6, and detection of LLMNR, NetBIOS and mDNS poisoners. See [Decoy hosts](decoy-hosts.md) and [Name poisoning detection](name-poisoning.md).
 - File tokens (Word, Excel, PDF, QR code, Windows folder, WireGuard, MySQL dump, kubeconfig, email) and web app traps for Python and Node applications. See [Canary tokens](canaries.md#file-tokens) and [Web app deception](web-deception.md).
 - Research capture, on by default: whole sessions through Cowrie, passwords encrypted for a limited time, payloads fetched through Tor and kept unrun, and a JSON lines or CSV export. See [Research capture](research.md). Shell sessions replay in the console. See [Session replay](session-replay.md).
+- Trails: what lies in one decoy leads to the next, with a password that says where it was read, and decoys that remember what a visitor did. See [Trails](trails.md).
+- A verdict on each incident whether an AI agent is behind it, and an intranet without an end to keep one busy. See [When the attacker is an AI agent](ai-attackers.md).
 
 **One incident, delivered where you work**
 

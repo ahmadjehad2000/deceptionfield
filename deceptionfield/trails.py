@@ -42,6 +42,11 @@ LASTS = 15.0  # Seconds a site's trails are kept in memory: every agent asks eve
 # No 0, O, 1, l or I, as in a breadcrumb's password; no sign that a shell or a table reads as its own.
 ALPHABET = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
+# Why it is a finding, where the rule's own words speak of a host the password was stolen from.
+WHY = ("A client signed in to a decoy with a password that lies in another decoy and exists nowhere else. Whoever used it "
+       "read the first decoy and understood it, as a person or an AI agent does and a scanner does not. No real host was "
+       "read for it. The title names the decoy it was read in.")
+
 _laid: dict = {}
 _lock = threading.Lock()
 

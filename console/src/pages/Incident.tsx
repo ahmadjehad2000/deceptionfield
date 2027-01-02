@@ -7,6 +7,7 @@ import { useLoad } from "../useLoad";
 import { ACTIONS, actionReducer, REASONS, type ActionEvent, type ActionState, type IncidentAction } from "./incident/actions";
 import { attackUrl, EvidencePanel, SeenBy } from "./incident/Evidence";
 import { ExplanationPanel } from "./incident/Explanation";
+import { BehindPanel } from "./incident/Behind";
 import { PacksPanel } from "./incident/Packs";
 import { useFindings } from "./incident/useFindings";
 import { Assignee, MarkExpected, Notes, techniqueLabel } from "./incident/Workflow";
@@ -120,6 +121,8 @@ function IncidentPage({ id }: { id: string }) {
         </aside>
         <div>
       <ExplanationPanel incident={i.id} stamp={`${i.state}/${i.findings}/${i.last_seen}`} portal={me?.portal ?? false} />
+
+      <BehindPanel driver={i.driver} />
 
       <section>
         <h2>Timeline</h2>

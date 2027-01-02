@@ -7,6 +7,7 @@ import { Table } from "../components/Table";
 import { INCIDENT_STATE, SEVERITY, siteName, hasAddress, sourceOf } from "../labels";
 import { useSession } from "../session";
 import { SourceChip } from "../components/SourceChip";
+import { BehindTag } from "./incident/Behind";
 import { sourcePath } from "./Sources";
 import { Time } from "../time";
 import { usePageTitle } from "../title";
@@ -68,6 +69,13 @@ export function IncidentList({ client }: { client?: string }) {
             <option value="none">To nobody</option>
           </select>
         </div>
+        <div className="field">
+          <label htmlFor="incident-behind">Behind it</label>
+          <select id="incident-behind" value={filters.behind} onChange={(e) => set({ behind: e.target.value as Filters["behind"] })}>
+            <option value="">Anyone</option>
+            <option value="ai">An AI agent</option>
+          </select>
+        </div>
         {showClient && clients.result.state === "ready" && Array.isArray(clients.result.data) && (clients.result.data.length > 1 || filters.client) && (
           <div className="field">
             <label htmlFor="incident-client">Client</label>
@@ -122,7 +130,7 @@ export function IncidentList({ client }: { client?: string }) {
                     <td className="fit"><IncidentStateBadge state={i.state} resolution={i.resolution} /></td>
                     {showClient && <td><Link to={`/clients/${encodeURIComponent(i.client)}`}>{i.client_name}</Link></td>}
                     <td className="site">{siteName(i.site, i.client)}</td>
-                    <td><span className="source-cell">{hasAddress(i) ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} /></span></td>
+                    <td><span className="source-cell">{hasAddress(i) ? <Link className="mono" to={sourcePath(i.source)}>{sourceOf(i)}</Link> : <span>{sourceOf(i)}</span>}<SourceChip profile={i.source_profile} /><BehindTag driver={i.driver} /></span></td>
                     <td className="num">{i.findings}</td>
                     <td>{i.assignee ?? <span className="muted">Nobody</span>}</td>
                     <td className="fit"><Time at={i.last_seen} /></td>
@@ -134,7 +142,7 @@ export function IncidentList({ client }: { client?: string }) {
             {result.next && <button type="button" disabled={result.more === "loading"} onClick={loadMore}>{result.more === "loading" ? "Loading" : "Load more"}</button>}
           </>
         ) : (
-          <Empty>{states.length ? (states.includes("resolved") && !severity && !assignee && !filters.client ? "No incidents yet." : "No incidents match these filters.") : "Choose at least one state to see incidents."}</Empty>
+          <Empty>{states.length ? (states.includes("resolved") && !severity && !assignee && !filters.behind && !filters.client ? "No incidents yet." : "No incidents match these filters.") : "Choose at least one state to see incidents."}</Empty>
         ))}
     </div>
   );

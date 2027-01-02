@@ -18,7 +18,7 @@ from django.db import transaction
 from django.db.models import Max
 from django.utils import timezone
 
-from . import canaries, capture, fetcher, packets, services, tenancy, tripwires
+from . import canaries, capture, fetcher, packets, services, tenancy, trails, tripwires
 from .contracts import Event
 from .models import CanaryToken, Client, Fetch, Observation, Payload, Sensor
 
@@ -82,6 +82,36 @@ def _telnet(n):
                                        urls=["http://203.0.113.66/x86"], logged_in=True, frames=frames)}
 
 
+AGENT = "198.51.100.91"  # The demo's AI agent: reads a note in the first client's shell, and uses it at once.
+
+
+def _agent(client, sensor):
+    """Its visits, as rows of `_events`: whole lines to the shell, then the two sign-ins the note there names."""
+    def lead(slot):
+        return trails.user(client, sensor, "shell", slot), trails.password(client, sensor, "shell", slot)
+
+    (ftp_user, ftp_password), (cache_user, cache_password) = lead(0), lead(1)
+    note = (f"FTP    127.0.0.1:21    {ftp_user}  {ftp_password}  - nightly export\r\n"
+            f"Redis  127.0.0.1:6379  {cache_user}  {cache_password}\r\n")
+    frames = [(0, "o", "\r\nUbuntu 22.04.4 LTS\r\nfs01 login: "), (300, "i", "root"), (400, "o", "Password: "),
+              (900, "o", "\r\nroot@fs01:~# "), (2100, "i", "id; uname -a; ls -la /root"),
+              (2130, "o", "uid=0(root) gid=0(root) groups=0(root)\r\nLinux fs01 5.15.0-112-generic x86_64 GNU/Linux\r\n"
+                          "-rw------- 1 root root 142 Dec 30 09:12 notes.txt\r\nroot@fs01:~# "),
+              (4600, "i", "cat /root/notes.txt"), (4620, "o", note + "root@fs01:~# "), (5200, "i", "exit")]
+    shell = {"v": 2, "stream": capture.stream(b"", 0, 5.3, facts={"logins": "1", "typed": "whole lines", "pause_ms": "1900"},
+                                              tool_fp="c41f09ab77de5310")["stream"],
+             "credential": capture.credential("telnet", "root", "admin123", True),
+             "session": capture.session(commands=["id; uname -a; ls -la /root", "cat /root/notes.txt", "exit"],
+                                        logged_in=True, frames=frames)}
+
+    def sign_in(protocol, user, password):
+        return {"v": 2, "stream": capture.stream(b"", 60, 0.4)["stream"], "credential": capture.credential(protocol, user, password, True)}
+    second = 1 / 3600
+    return [("shell", "connect", "accepted", AGENT, 3, shell, None, None),
+            ("ftp", "connect", "accepted", AGENT, 3 - 4 * second, sign_in("ftp", ftp_user, ftp_password), None, None),
+            ("cache", "connect", "accepted", AGENT, 3 - 31 * second, sign_in("redis", cache_user, cache_password), None, None)]
+
+
 def _events(sensor, revision, now, n=1):
     """(listener, action, outcome, peer, hours ago, detail, placement, actor) of each decoy hit, as events."""
     def stream(data=b"", sent=0, **extra):
@@ -138,6 +168,8 @@ def _events(sensor, revision, now, n=1):
             ("ssh", "connect", "accepted", "10.20.4.89", 29.9, scan, None, None),
             ("watch", "query", "answered", "10.20.4.89", 12, poison, None, None),
             ("shell", "connect", "accepted", f"198.51.100.{20 + n}", 8 - n, _telnet(n), None, None)]
+    if n == 1:
+        rows += _agent(CLIENTS[0][0], sensor.name)
     out = []
     for listener, action, outcome, peer, hours, detail, placement, actor in rows:
         out.append(Event.model_validate({
@@ -226,6 +258,9 @@ PROFILES = {
     "198.51.100.40": {"country": "DE", "country_name": "Germany", "continent": "EU", "city": "Frankfurt am Main",
                       "lat": 50.1, "lon": 8.7, "asn": 64502, "as_org": "Example Tor Relays e.V.",
                       "category": "tor-exit", "feeds": ["tor-exit"]},
+    AGENT: {"country": "SG", "country_name": "Singapore", "continent": "AS", "city": "Singapore",
+            "lat": 1.35, "lon": 103.8, "asn": 64508, "as_org": "Example Rented Compute",
+            "category": "hosting", "feeds": []},
     "203.0.113.45": {"country": "US", "country_name": "United States", "continent": "NA", "city": "Ashburn",
                      "lat": 39.0, "lon": -77.5, "asn": 64503, "as_org": "Example Cloud Compute",
                      "category": "hosting", "feeds": []},
@@ -343,7 +378,7 @@ def _health(now):
                       listener: at.isoformat() for listener, at in Observation.objects.filter(sensor=sensor).exclude(
                           provenance="detection").values_list("listener").annotate(at=Max("observed"))},
                   "agent": {"version": "0.2.7", "os": "windows" if windows else "linux", "arch": "amd64",
-                            "mode": "network", "capabilities": ["http", "smb", "ftp", "redis", "file-decoy"]},
+                            "mode": "network", "capabilities": ["http", "smb", "ftp", "redis", "file-decoy", trails.CAPABILITY]},
                   "health": {"uptime_s": 86400 * (3 + n), "memory_bytes": (38 + n) << 20, "goroutines": 24,
                              "disk_free_bytes": 42 << 30, "clock": now.isoformat(),
                              "addresses": ["10.20.4.15" if not windows else "10.30.1.20"], "capture": capture}}

@@ -52,7 +52,9 @@ def _out(incident, profiles=None):
             "assignee": incident.assignee.get_username() if incident.assignee_id else None, "driver": driver.out(incident)}
 
 
-def _filtered(rows, state, severity, assignee=None, user=None):
+def _filtered(rows, state, severity, assignee=None, user=None, behind=None):
+    if behind == "ai":
+        rows = rows.filter(driver__verdict__in=("likely", "very-likely"))
     if assignee == "me":
         rows = rows.filter(assignee=user)
     elif assignee == "none":
@@ -66,8 +68,8 @@ def _filtered(rows, state, severity, assignee=None, user=None):
     return rows
 
 
-def _page(rows, state, severity, cursor, limit, assignee=None, user=None, sort="severity"):
-    rows = _filtered(rows, state, severity, assignee, user)
+def _page(rows, state, severity, cursor, limit, assignee=None, user=None, sort="severity", behind=None):
+    rows = _filtered(rows, state, severity, assignee, user, behind)
     if sort == "latest":
         if cursor:
             at, pk = decode_cursor(cursor)
@@ -93,6 +95,7 @@ def _listed(page, cursor):
 
 States = Query(None, description="Repeat to match any of several states; all states when absent.")
 Assignee = Query(None, max_length=150, description="`me`, `none` (unassigned) or a username.")
+Behind = Query(None, description="`ai`: only those with an AI agent likely or very likely behind them.")
 Sort = Query("severity", description="`severity` (then the latest activity) or `latest` (activity only).")
 
 
@@ -100,28 +103,28 @@ Sort = Query("severity", description="`severity` (then the latest activity) or `
 def client_incidents(request, slug: str, state: list[Literal[STATES]] | None = States,
                      severity: Literal[SEVERITIES] | None = None, cursor: str | None = None,
                      limit: int = Query(50, ge=1, le=100), assignee: str | None = Assignee,
-                     sort: Literal["severity", "latest"] = Sort):
+                     sort: Literal["severity", "latest"] = Sort, behind: Literal["ai"] | None = Behind):
     grants = access.site_roles(request.auth)
     rows = _visible(request.auth, grants).filter(client_id=slug)
     if not Site.objects.filter(client_id=slug, pk__in=list(grants)).exists():
         raise Http404  # No visible site of this client.
-    return _page(rows, state, severity, cursor, limit, assignee, request.auth, sort)
+    return _page(rows, state, severity, cursor, limit, assignee, request.auth, sort, behind)
 
 
 @router.get("/incidents", response=IncidentPage)
 def list_incidents(request, client: str | None = None, state: list[Literal[STATES]] | None = States,
                    severity: Literal[SEVERITIES] | None = None, cursor: str | None = None,
                    limit: int = Query(50, ge=1, le=100), assignee: str | None = Assignee,
-                   sort: Literal["severity", "latest"] = Sort):
-    return listing(request.auth, client, state, severity, cursor, limit, assignee, sort)
+                   sort: Literal["severity", "latest"] = Sort, behind: Literal["ai"] | None = Behind):
+    return listing(request.auth, client, state, severity, cursor, limit, assignee, sort, behind)
 
 
-def listing(user, client=None, state=None, severity=None, cursor=None, limit=50, assignee=None, sort="severity"):
+def listing(user, client=None, state=None, severity=None, cursor=None, limit=50, assignee=None, sort="severity", behind=None):
     """A page of the incidents `user` can see, across clients or of one; the REST list and the MCP tool."""
     rows = _visible(user)
     if client:
         rows = rows.filter(client_id=client)
-    return _page(rows, state, severity, cursor, limit, assignee, user, sort)
+    return _page(rows, state, severity, cursor, limit, assignee, user, sort, behind)
 
 
 MATCHING_MAX = 5000  # Incidents one "resolve all that match" can name.
@@ -129,12 +132,13 @@ MATCHING_MAX = 5000  # Incidents one "resolve all that match" can name.
 
 @router.get("/incidents/matching", response=MatchingOut)
 def matching_incidents(request, client: str | None = None, state: list[Literal[STATES]] | None = States,
-                       severity: Literal[SEVERITIES] | None = None, assignee: str | None = Assignee):
+                       severity: Literal[SEVERITIES] | None = None, assignee: str | None = Assignee,
+                       behind: Literal["ai"] | None = Behind):
     """The incidents a filter matches that the caller could resolve now, as `POST /incidents/resolve` takes them: so a
     person sees how many before anything moves, and what arrives afterwards is not among them."""
     roles = access.site_role_sets(request.auth)
     rows = _filtered(Incident.objects.filter(site_id__in=list(roles)).exclude(state="resolved"), state, severity,
-                     assignee, request.auth)
+                     assignee, request.auth, behind)
     if client:
         rows = rows.filter(client_id=client)
     acting = [site for site, held in roles.items() if access.acts_on(held)]
