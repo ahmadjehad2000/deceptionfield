@@ -10,9 +10,9 @@ from django.apps import apps
 from django.test import Client as HttpClient
 from django.utils import timezone
 
-from deceptionfield import capture, config, deploykit, health, healthlog, reach, services
+from deceptionfield import capture, config, deploykit, health, healthlog, reach, reports, services
 from deceptionfield.contracts import Event
-from deceptionfield.models import NO_VISIT, AuditEvent, Client, DecoyTouch, Finding, HealthEvent, Observation, ReachCheck, ReachResult, Sensor
+from deceptionfield.models import NO_VISIT, AuditEvent, Client, ClientReport, DecoyTouch, Finding, HealthEvent, Observation, ReachCheck, ReachResult, Sensor
 from test_breadcrumbs import http_as
 
 pytestmark = pytest.mark.django_db
@@ -199,3 +199,17 @@ def test_the_schedule_is_off_until_it_is_set_and_a_loss_is_told(fleet, monkeypat
     healthlog.tick(later + timedelta(minutes=6))
     assert ("reach", "ws-1", "lost") in sent and health
     assert ReachCheck.objects.count() == 2
+
+
+def test_a_month_with_a_touched_decoy_still_makes_a_report(fleet):
+    """The day a decoy was last touched is a date: saving it as it was left every such report at "rendering"."""
+    touch(Sensor.objects.get(pk="decoys"), "smb")
+    client = Client.objects.get(pk="a")
+    later = timezone.now() + timedelta(days=40)
+    month = (later.replace(day=1) - timedelta(days=1)).date().replace(day=1)
+    report, _ = reports.request(client, month, "boss", later)
+    reports.move_report(report, "start", later)
+    reports.produce(report, later)
+    kept = ClientReport.objects.get(pk=report.pk)
+    assert (kept.state, kept.reason) == ("ready", "")
+    assert next(row for row in kept.data["coverage"]["surfaces"] if row["surface"] == "network")["touched"][:4].isdigit()

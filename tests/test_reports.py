@@ -237,6 +237,12 @@ def test_render_failure_marks_failed_with_fixed_reason(two, monkeypatch, caplog)
     assert ClientReport.objects.get(pk=report.pk).state == "ready"
 
 
+def test_data_that_cannot_be_saved_fails_the_report_instead_of_leaving_it_rendering(two, monkeypatch):
+    monkeypatch.setattr(reports, "document", lambda *args: ({"when": FIRST}, b"%PDF"))
+    assert reports.tick(FIRST) == 2
+    assert set(ClientReport.objects.values_list("state", "reason")) == {("failed", "Render failed")}
+
+
 def test_stale_rendering_is_requeued(two, monkeypatch):
     report, _ = reports.request(Client.objects.get(pk="a"), NOVEMBER, "boss", FIRST)
     reports.move_report(report, "start", FIRST)  # Claimed by a worker that then dies.

@@ -33,6 +33,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import logging
 import math
 import re
@@ -217,8 +218,9 @@ def collect(client, month: date, now: datetime, narrate: bool = False) -> dict:
                      "state": row["state"]} for row in top],
         },
         "acknowledge": time_to_acknowledge((row["created"], row["acknowledged_at"]) for row in opened),
+        # The report is kept as JSON: the day a surface was last touched is written as text.
         "coverage": {"as_of": now.astimezone(tz.utc).date().isoformat(), "score": mine["coverage"],
-                     "surfaces": mine["surfaces"]},
+                     "surfaces": [{**row, "touched": row["touched"] and row["touched"].isoformat()} for row in mine["surfaces"]]},
         "fleet": {"sensors": _tally(health.SENSOR_STATES, mine["sensors"]),
                   "decoys": _tally(health.DECOY_STATES, mine["decoys"])},
         "usage": ({key: used[0][key] for key in ("events", "peak_sensors", "peak_decoys", "peak_tokens", "complete")}
@@ -542,6 +544,7 @@ def produce(report, now: datetime, narrate: bool = False) -> None:
     else:
         try:
             data, pdf = document(report.client, report.month, now, narrate)
+            json.dumps(data)  # What cannot be saved fails here, and does not stand at `rendering` for ever.
         except Exception:  # noqa: BLE001  Any failure is this report's, never the worker's.
             log.exception("Report %s could not be rendered", report.pk)
             data = pdf = None
