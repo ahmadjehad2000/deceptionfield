@@ -13,7 +13,7 @@ Five faults found while using 0.2.8. The database does not change.
 ### Upgrading from 0.2.8
 
 1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.8-hf`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d --force-recreate`. There is no new migration: `migrate` finds nothing to do.
-2. Reports that stood at *rendering* are made a few minutes later.
+2. Reports that stood at *rendering* are made a few minutes later. **Where report email is set up for a client, such a report is sent when it is made.** Its coverage part describes the day it is made, not the end of the month.
 3. Agents update themselves, a few first and the others a day later. They say **0.2.8-hotfix**: it is the same release. Only with the new agent is the count of openings dated rightly.
 4. **With Wazuh**: copy the new rules **and** the new decoder to the Wazuh manager and restart it ([docs](docs/wazuh.md)).
 
