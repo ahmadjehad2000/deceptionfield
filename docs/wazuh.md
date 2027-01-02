@@ -11,12 +11,15 @@ What you get:
 ## Set it up
 
 1. **On the Deception Field manager's host**, install the Wazuh agent and add the archive file to its `ossec.conf`, from [`agent-ossec.conf`](../integrations/wazuh/agent-ossec.conf). Every install writes that file: `DF_HOME/out/archive.ndjson`. Restart the agent.
-2. **On the Wazuh manager**, copy the rules and restart:
+2. **On the Wazuh manager**, copy the rules and the decoder, and restart:
 
    ```sh
    curl -fsSLo /var/ossec/etc/rules/deceptionfield_rules.xml \
      https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/main/integrations/wazuh/deceptionfield_rules.xml
    chown root:wazuh /var/ossec/etc/rules/deceptionfield_rules.xml
+   curl -fsSLo /var/ossec/etc/decoders/deceptionfield_decoders.xml \
+     https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/main/integrations/wazuh/deceptionfield_decoders.xml
+   chown root:wazuh /var/ossec/etc/decoders/deceptionfield_decoders.xml
    systemctl restart wazuh-manager
    ```
 
@@ -38,6 +41,8 @@ Without an agent on that host, send syslog instead ([Notifications](notification
 | 110860 | 1 | The manager's heartbeat, when it is on |
 | 110821, 110822 | 5, 7 | A hit, and who touched a decoy file, as [the machine itself wrote it](#without-the-manager) |
 | 110823 | 12 | A machine says that the manager took decoys away from it |
+| 110806 | 13 | An [AI agent](ai-attackers.md) is very likely behind an incident, said once |
+| 110824 | 3 | A line a machine wrote into its system log |
 
 Wazuh sends an email from level 12 by default (`email_alert_level`). If your ids clash, change all of these.
 
@@ -47,7 +52,7 @@ Everything above comes from the Deception Field manager, so whoever takes the ma
 
 The same hit then comes twice: as an incident from the manager, and as a quiet line from the machine. Rules 110821 and 110822 are below the level that sends an email. Raise them to 12 on machines where you want the email in any case. Each line has a `run` and a number `n`: a number left out is a line that did not arrive.
 
-These four rules are tested with the lines an agent really writes, matched as Wazuh does it, and not yet inside a running Wazuh.
+**The decoder is needed for these.** Wazuh reads JSON by itself only from a line without a program name, and a system log line has one: without `deceptionfield_decoders.xml` no rule matched them, which is how 0.2.7 and 0.2.8 shipped. An agent installed under a name of your own writes that name: change it in the decoder and in rule 110824. Tested with a running agent's lines in Wazuh 4.14; the Windows event log is not tested.
 
 ## Worth knowing
 

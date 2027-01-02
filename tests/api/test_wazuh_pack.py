@@ -39,17 +39,27 @@ def rules():
         found[node.get("id")] = {
             "level": int(node.get("level")), "text": node.findtext("description"),
             "parents": (node.findtext("if_sid") or "").split(",") if node.findtext("if_sid") else [],
-            "fields": [(f.get("name"), f.text.replace("\\.", ".")) for f in node.findall("field")]}
+            "fields": [(f.get("name"), f.text.replace("\\.", ".")) for f in node.findall("field")],
+            "decoded": node.findtext("decoded_as"), "program": node.findtext("program_name")}
     return found
 
 
-def match(record):
-    """(rule id, level, description) as Wazuh picks it: down the tree, the highest level first."""
+def read_by(rule, program):
+    """Whether Wazuh would offer this line to the rule: its JSON decoder takes a line only when it has no program name;
+    a line of a system log has one, and only a rule for that program sees it (deceptionfield_decoders.xml)."""
+    if rule["decoded"] == "json":
+        return program is None
+    return rule["program"] is None or bool(program and re.search(rule["program"], program))
+
+
+def match(record, program=None):
+    """(rule id, level, description) as Wazuh picks it: down the tree, the highest level first. `program` is the
+    program name of a line that came out of a system log."""
     fields, table, current, best = flat(record), rules(), None, None
     while True:
         children = [(number, rule) for number, rule in table.items()
                     if (current in rule["parents"] if current else not rule["parents"])
-                    and all(name in fields and re.search(form, fields[name]) for name, form in rule["fields"])]
+                    and read_by(rule, program) and all(name in fields and re.search(form, fields[name]) for name, form in rule["fields"])]
         if not children:
             return best
         current, rule = max(children, key=lambda item: item[1]["level"])
@@ -122,20 +132,38 @@ def test_wazuh_itself_agrees(story):
     assert [number for number, _, _ in got] == [number for number, _ in EXPECTED.values()], out[-3000:]
     for (_, level, text), (name, (_, says)) in zip(got, EXPECTED.items(), strict=True):
         assert says in text and int(level) == match(story[name])[1], (name, text)
+    # A machine's own lines as a Wazuh agent forwards them from the system log, header and all.
+    subprocess.run(["docker", "cp", str(PACK / "deceptionfield_decoders.xml"),
+                    f"{container}:/var/ossec/etc/decoders/deceptionfield_decoders.xml"], check=True, capture_output=True)
+    base = {"schema": "deceptionfield.hit/1", "run": "4aac9c5b", "n": 2, "at": "2027-01-01T11:12:59Z"}
+    own = {"110821": {**base, "kind": "hit", "decoy": "ssh", "peer": "10.1.2.3", "action": "login"},
+           "110822": {**base, "kind": "hit", "decoy": "endpoint", "peer": "127.0.0.1", "action": "read", "file": "/srv/share/pay.txt",
+                      "actor": {"user": "j.doe", "process": "cat", "pid": 7}},
+           "110823": {**base, "kind": "plan", "removed": ["ssh"], "left": 3}, "110824": {**base, "kind": "start"}}
+    lines = "".join(f"Jan  1 11:12:59 web-01 {MACHINE}[812]: {json.dumps(line)}\n" for line in own.values())
+    out = subprocess.run(["docker", "exec", "-i", container, "sh", "-c",
+                          "chown root:wazuh /var/ossec/etc/decoders/deceptionfield_decoders.xml; /var/ossec/bin/wazuh-logtest 2>&1"],
+                         input=lines, text=True, capture_output=True, timeout=60).stdout
+    assert re.findall(r"\n\tid: '(\d+)'", out) == list(own), out[-3000:]
 
 
-def test_what_a_machine_writes_itself_has_rules_of_its_own():
+MACHINE = "deceptionfield-agent"
+
+
+@pytest.mark.parametrize("program", [None, MACHINE])
+def test_what_a_machine_writes_itself_has_rules_of_its_own(program):
     """0.2.7: lines as agent/internal/hitlog writes them. Quiet, as the manager sends the same hit as an incident;
-    only a manager that takes decoys away is worth an email."""
+    only a manager that takes decoys away is worth an email. From a system log (`program`), they match only through
+    the decoder of their own: until 0.2.8-hf no rule ever did."""
     line = {"schema": "deceptionfield.hit/1", "run": "4aac9c5b", "n": 2, "at": "2027-01-01T11:12:59Z"}
     hit = {**line, "kind": "hit", "decoy": "ssh", "protocol": "ssh", "port": 22, "peer": "10.1.2.3", "action": "login", "outcome": "refused", "user": "root"}
     file = {**line, "kind": "hit", "decoy": "endpoint", "protocol": "file", "peer": "127.0.0.1", "action": "read", "outcome": "opened",
             "file": "/srv/share/pay.txt", "actor": {"user": "j.doe", "process": "cat", "pid": 7}}
-    assert match(hit) == ("110821", 5, "Deception Field, from the machine itself: login on the decoy ssh, from 10.1.2.3")
-    assert match(file) == ("110822", 7, "Deception Field, from the machine itself: j.doe touched the decoy file /srv/share/pay.txt with cat")
-    number, level, _ = match({**line, "kind": "plan", "removed": ["ssh"], "left": 3})
+    assert match(hit, program) == ("110821", 5, "Deception Field, from the machine itself: login on the decoy ssh, from 10.1.2.3")
+    assert match(file, program) == ("110822", 7, "Deception Field, from the machine itself: j.doe touched the decoy file /srv/share/pay.txt with cat")
+    number, level, _ = match({**line, "kind": "plan", "removed": ["ssh"], "left": 3}, program)
     assert number == "110823" and level >= EMAIL
-    assert match({**line, "kind": "start"})[0] == "110820"
+    assert match({**line, "kind": "start"}, program)[0] == ("110820" if program is None else "110824")
 
 
 def test_the_line_that_shows_an_ai_agent_is_worth_an_email(tenants):

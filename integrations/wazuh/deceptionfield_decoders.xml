@@ -1,0 +1,14 @@
+<!--
+  A machine's own line in its system log (docs/wazuh.md, "Without the manager"). Install beside the rules, as
+  /var/ossec/etc/decoders/deceptionfield_decoders.xml. Wazuh reads JSON by itself only from a line that has no
+  program name, and a line of the system log has one. An agent that you installed under a name of your own writes
+  that name: put it here instead.
+-->
+<decoder name="deceptionfield-agent">
+  <program_name>^deceptionfield-agent$</program_name>
+</decoder>
+
+<decoder name="deceptionfield-agent">
+  <parent>deceptionfield-agent</parent>
+  <plugin_decoder>JSON_Decoder</plugin_decoder>
+</decoder>
