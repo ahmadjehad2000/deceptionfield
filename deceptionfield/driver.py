@@ -167,9 +167,15 @@ def _telling(finding) -> bool:
     """Whether this finding can change a verdict; most cannot, and a scanner brings thousands."""
     obs = finding.evidence
     facts = ((obs.detail or {}).get("stream") or {}).get("facts") if isinstance(obs.detail, dict) else None
-    return (finding.rule in DID or _match(obs.detail).startswith((trails.LABEL, "breadcrumb:")) or named(obs.detail) is not None
+    if (finding.rule in DID or _match(obs.detail).startswith((trails.LABEL, "breadcrumb:")) or named(obs.detail) is not None
             or isinstance(obs.detail, dict) and (obs.detail.get("http") or {}).get("pages", 0) >= 10
-            or isinstance(facts, dict) and "typed" in facts)
+            or isinstance(facts, dict) and "typed" in facts):
+        return True
+    # A plain visit to the very decoy a password was read in tells the pace, which the sign-in that used it could not
+    # when that visit had not arrived yet: the two decoys can be on different agents, and reach the manager out of
+    # order. So once a source has understood something, every further hit of it is weighed again, until very likely.
+    incident = finding.incident if finding.incident_id else None
+    return bool(incident and isinstance(incident.driver, dict) and incident.driver.get("verdict") in ("thinking", "likely"))
 
 
 def look(findings) -> list:

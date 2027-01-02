@@ -170,6 +170,22 @@ def test_an_incident_of_little_weight_is_raised_once_it_is_very_likely(site):
     assert risen == [incident] and incident.driver["verdict"] == "very-likely" and incident.severity == "high"
 
 
+def test_the_pace_is_found_when_the_read_decoy_reports_after_the_sign_in(site):
+    """The decoy a password is read in and the one it opens can be on different agents, and arrive out of order. The
+    sign-in comes first and says only "understood"; the visit to the read decoy, later, supplies the pace."""
+    app, db = site
+    now = timezone.now()
+    # The use reaches the manager first: no visit to app-01/shell is on record, so only "understood".
+    sign_in(db, "db", trails.user("a", "app-01", "shell", 0), trails.password("a", "app-01", "shell", 0), now, peer="10.0.0.80")
+    incident = Incident.objects.get(source="10.0.0.80")
+    assert incident.driver["verdict"] == "thinking"
+    # The read arrives now, stamped three seconds before the use: the pace is found and the verdict rises.
+    touch(app, "shell", peer="10.0.0.80", at=now - timedelta(seconds=3), v=2, stream={**told()["stream"], "bytes_in": 20})
+    incident.refresh_from_db()
+    assert incident.driver["verdict"] == "very-likely"
+    assert {s["kind"] for s in incident.driver["signs"]} == {"understood", "pace"}
+
+
 def test_many_hits_of_a_scanner_cost_no_look(site, django_assert_num_queries):
     _, db = site
     touch(db, "db", peer="10.0.0.50")
