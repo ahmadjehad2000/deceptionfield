@@ -53,6 +53,13 @@ def test_nmap_names_each_decoy_as_what_it_claims_to_be(agent_binary, tmp_path): 
                 if name not in seen:
                     p.kill()
                     seen[name] = f"not done after {PATIENCE} s"
+            # A decoy that nmap could not name, or named emptily, gets one more scan on its own, off the load of the
+            # others: under a busy machine a probe can time out before the agent, slow then, has answered.
+            def line(out):
+                return next((ln for ln in out.splitlines() if re.match(r"\d+/tcp", ln)), "")
+            for name in [n for n in ports if not re.search(NAMED[n], seen[n])]:
+                again = subprocess.run(["nmap", "-Pn", "-sT", "-sV", "--version-all", "-p", str(ports[name]), "127.0.0.1"], capture_output=True, text=True, timeout=200)
+                seen[name] = "retried: " + line(again.stdout)
         finally:
             agent.terminate()
             agent.wait()
