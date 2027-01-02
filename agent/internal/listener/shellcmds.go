@@ -32,10 +32,10 @@ func says(text string) shellCmd {
 
 func init() { // In init: some of them run others.
 	shellCommands = map[string]shellCmd{
-		"whoami": says("root\n"), "pwd": func(sh *fakeShell, _ []string, _ string, _ int) (string, string) { return sh.cwd + "\n", "" },
+		"whoami": shWho1, "pwd": func(sh *fakeShell, _ []string, _ string, _ int) (string, string) { return sh.cwd + "\n", "" },
 		"id": shID, "hostname": shHostname, "uname": shUname, "uptime": shUptime, "w": shW, "who": shWho, "last": shLast, "date": shDate,
 		"ps": shPs, "nproc": shNproc, "free": shFree, "df": shDf, "lscpu": shLscpu, "mount": shMount, "ip": shIP, "ifconfig": shIfconfig,
-		"ss": shSockets, "netstat": shSockets, "tty": says("/dev/pts/0\n"), "groups": says("root\n"), "arch": says("x86_64\n"),
+		"ss": shSockets, "netstat": shSockets, "tty": says("/dev/pts/0\n"), "groups": shWho1, "arch": says("x86_64\n"),
 		"lsb_release": shRelease, "stty": quiet, "getconf": shNproc,
 		"cd": shCd, "ls": shLs, "dir": shLs, "cat": shCat, "more": shCat, "less": shCat, "tac": shTac, "touch": shTouch, "mkdir": shMkdir, "rm": shRm,
 		"rmdir": shRm, "cp": shCp, "mv": shCp, "chmod": shChmod, "chown": quiet, "chattr": quiet, "lsattr": quiet, "ln": quiet, "tee": shTee,
@@ -52,7 +52,7 @@ func init() { // In init: some of them run others.
 		"umask": says("0022\n"), "true": quiet, ":": quiet, "false": shFalse, "test": shTest, "[": shTest, "[[": shTest, "enable": shEnable, "sleep": quiet, "wait": quiet,
 		"kill": quiet, "pkill": quiet, "killall": shKillall, "pgrep": shFalse, "jobs": quiet, "bg": quiet, "fg": quiet, "shopt": quiet, "trap": quiet, "read": quiet,
 		"crontab": shCrontab, "systemctl": shService, "service": shService, "iptables": shIptables, "useradd": quiet, "usermod": quiet, "chpasswd": quiet,
-		"userdel": quiet, "groupadd": quiet, "passwd": shPasswd, "apt": shApt, "apt-get": shApt, "yum": shApt, "dnf": shApt, "su": quiet, "dmesg": quiet,
+		"userdel": quiet, "groupadd": quiet, "passwd": shPasswd, "apt": shApt, "apt-get": shApt, "yum": shApt, "dnf": shApt, "su": shSu, "dmesg": quiet,
 		"journalctl": says("-- No entries --\n"), "tar": quiet, "gzip": quiet, "gunzip": quiet, "unzip": quiet, "nano": quiet, "vi": quiet, "vim": quiet, "sync": quiet,
 		"mkfs": quiet, "umount": quiet, "update-rc.d": quiet, "reboot": quiet, "shutdown": quiet,
 	}
@@ -113,6 +113,9 @@ func (sh *fakeShell) texts(cmd string, names []string, stdin string) (string, st
 		case f.dir:
 			sh.status = 1
 			fmt.Fprintf(&bad, "%s: %s: Is a directory\n", cmd, name)
+		case !sh.may(f, 4) || !sh.reaches(sh.abs(name)):
+			sh.status = 1
+			fmt.Fprintf(&bad, "%s: %s: Permission denied\n", cmd, name)
 		case out.Len() < shellText:
 			out.WriteString(f.data)
 		}
@@ -138,6 +141,19 @@ func joined(lines []string) string {
 
 func shID(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 	flags, names := options(args, "")
+	if sh.user != "root" && (len(names) == 0 || names[0] == sh.user) {
+		n := "1001"
+		if sh.user == sh.p.Admin {
+			n = "1000"
+		}
+		switch {
+		case flags['n'] != "":
+			return sh.user + "\n", ""
+		case flags['u'] != "" || flags['g'] != "" || flags['G'] != "":
+			return n + "\n", ""
+		}
+		return fmt.Sprintf("uid=%[2]s(%[1]s) gid=%[2]s(%[1]s) groups=%[2]s(%[1]s)\n", sh.user, n), ""
+	}
 	if len(names) > 0 && names[0] != "root" {
 		if names[0] == sh.p.Admin {
 			return fmt.Sprintf("uid=1000(%[1]s) gid=1000(%[1]s) groups=1000(%[1]s),4(adm),27(sudo)\n", names[0]), ""
@@ -151,6 +167,15 @@ func shID(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 		return "0\n", ""
 	}
 	return "uid=0(root) gid=0(root) groups=0(root)\n", ""
+}
+
+func shWho1(sh *fakeShell, _ []string, _ string, _ int) (string, string) { return sh.user + "\n", "" }
+
+func shSu(sh *fakeShell, _ []string, _ string, _ int) (string, string) {
+	if sh.user != "root" {
+		return sh.fail(1, "Password: \nsu: Authentication failure\n")
+	}
+	return "", ""
 }
 
 func shHostname(sh *fakeShell, args []string, _ string, _ int) (string, string) {
@@ -424,7 +449,7 @@ func shRelease(sh *fakeShell, _ []string, _ string, _ int) (string, string) {
 // --- Files ------------------------------------------------------------------------------------------------------
 
 func shCd(sh *fakeShell, args []string, _ string, _ int) (string, string) {
-	to := "/root"
+	to := sh.home()
 	if len(args) > 1 && args[1] != "-" {
 		to = sh.abs(args[1])
 	}
@@ -434,6 +459,9 @@ func shCd(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 	}
 	if !f.dir {
 		return sh.fail(1, "bash: cd: %s: Not a directory\n", args[1])
+	}
+	if !sh.may(f, 1) || !sh.reaches(to) {
+		return sh.fail(1, "bash: cd: %s: Permission denied\n", args[1])
 	}
 	sh.cwd = to
 	return "", ""
@@ -480,6 +508,10 @@ func shLs(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 	for _, n := range names {
 		dir := sh.abs(n)
 		if f := sh.fs[dir]; f == nil || !f.dir || flags['d'] != "" {
+			continue
+		} else if !sh.may(f, 4) || !sh.reaches(dir) {
+			sh.status = 2
+			bad.WriteString("ls: cannot open directory '" + n + "': Permission denied\n")
 			continue
 		}
 		if len(names) > 1 {
@@ -1537,12 +1569,12 @@ func shWhich(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 
 func shHistory(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 	if flags, _ := options(args, ""); flags['c'] != "" {
-		sh.fs["/root/.bash_history"] = &shellFile{mode: 0o600, owner: "root", at: time.Now().UTC()}
+		sh.fs[sh.home()+"/.bash_history"] = &shellFile{mode: 0o600, owner: sh.user, at: time.Now().UTC()}
 		sh.typed = nil
 		return "", ""
 	}
 	var b strings.Builder
-	for i, l := range append(linesOf(sh.fs["/root/.bash_history"].orEmpty()), sh.typed...) {
+	for i, l := range append(linesOf(sh.fs[sh.home()+"/.bash_history"].orEmpty()), sh.typed...) {
 		fmt.Fprintf(&b, "%5d  %s\n", i+1, l)
 	}
 	return b.String(), ""

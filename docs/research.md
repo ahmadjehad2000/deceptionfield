@@ -6,7 +6,7 @@ A decoy can stop at the sign-in, or it can let the intruder in and watch. Resear
 
 | Level | What protocol decoys keep |
 |---|---|
-| `research` (the default) | Everything `standard` keeps, and: the cleartext of a password whose protocol sends it in clear, encrypted at once; the session of a decoy that lets the client in (Telnet's fake shell, FTP, Redis, MySQL, SSH through Cowrie): its commands, the URLs it asked to fetch, the files it named, and the attack those commands are |
+| `research` (the default) | Everything `standard` keeps, and: the cleartext of a password whose protocol sends it in clear, encrypted at once; the session of a decoy that lets the client in ([who that is](trails.md#who-is-let-in); Telnet's fake shell, FTP, Redis, MySQL, SSH through Cowrie): its commands, the URLs it asked to fetch, the files it named, and the attack those commands are |
 | `standard` | Who signed in (user, domain, workstation), the password's length, keyed fingerprint and shape, what the protocol says of the client and a client fingerprint |
 
 Both levels test a challenge-response (NTLM, MySQL, VNC) against the client's planted passwords and keep only a keyed fingerprint of it. Neither ever stores the response or the challenge: see [Protocol decoys](protocol-decoys.md#what-is-kept-of-a-password).

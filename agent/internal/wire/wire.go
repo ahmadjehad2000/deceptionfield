@@ -5,6 +5,7 @@ package wire
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 )
 
@@ -449,6 +450,9 @@ type Desired struct {
 	AgentUpdate *AgentUpdate `json:"agent_update,omitempty"`
 	// Reach is set while the manager wants the client's other decoys tried.
 	Reach *ReachAsk `json:"reach,omitempty"`
+	// Trail is what leads from this agent's decoys to others; nil from a
+	// manager without trails.
+	Trail *Trail `json:"trail,omitempty"`
 	// Persona seeds who this agent's decoys say they are; nil from a manager
 	// older than personas, when the agent seeds one from its credential.
 	Persona *PersonaSeed `json:"persona,omitempty"`
@@ -540,4 +544,75 @@ type ReplyRequest struct {
 // ReplyAnswer is the reply; Text is "" when there is none.
 type ReplyAnswer struct {
 	Text string `json:"text"`
+}
+
+// Trail is what the manager lays from one decoy to the next (docs/trails.md):
+// what an intruder finds in a decoy, and which passwords open one.
+type Trail struct {
+	// ID numbers what is laid. Same says that it is what the agent has.
+	ID   string `json:"id,omitempty"`
+	Same bool   `json:"same,omitempty"`
+	// Leads are, by the listener they lie in, sign-ins to other decoys.
+	Leads map[string][]Lead `json:"leads,omitempty"`
+	// Doors are, by listener, the fingerprints of the sign-ins that open it:
+	// this agent never gets a password that was planted somewhere else.
+	Doors map[string][]string `json:"doors,omitempty"`
+	Salt  string              `json:"salt,omitempty"`
+	// Shared are the listeners with something in front of them that gives
+	// every visitor its own address.
+	Shared []string `json:"shared,omitempty"`
+}
+
+// Lead is a sign-in to another decoy. Host is empty for one on this machine.
+type Lead struct {
+	Protocol string `json:"protocol"`
+	Host     string `json:"host,omitempty"`
+	Port     int    `json:"port"`
+	User     string `json:"user"`
+	Password string `json:"password"`
+}
+
+// Bounds of a trail an agent takes: more than that is no manager's.
+const (
+	TrailLeads = 3
+	TrailDoors = 2000
+)
+
+// Within is the trail cut to its bounds; nil for none.
+func (t *Trail) Within() *Trail {
+	if t == nil {
+		return nil
+	}
+	out := &Trail{ID: t.ID, Leads: map[string][]Lead{}, Doors: map[string][]string{}, Salt: t.Salt, Shared: t.Shared[:min(len(t.Shared), 64)]}
+	for id, leads := range t.Leads {
+		if len(out.Leads) == 64 {
+			break
+		}
+		for _, l := range leads[:min(len(leads), TrailLeads)] {
+			if plainWord(l.Host) && plainWord(l.User) && plainWord(l.Password) && l.User != "" && l.Password != "" && l.Port > 0 && l.Port < 65536 {
+				out.Leads[id] = append(out.Leads[id], l)
+			}
+		}
+	}
+	for id, doors := range t.Doors {
+		if len(out.Doors) == 64 {
+			break
+		}
+		out.Doors[id] = doors[:min(len(doors), TrailDoors)]
+	}
+	return out
+}
+
+// plainWord says whether s can be written into a script, a table or a line of
+// a history as it is: letters, digits and a few signs that mean nothing there.
+func plainWord(s string) bool {
+	if len(s) > 120 {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') && (c < '0' || c > '9') && !strings.ContainsRune("._-:", c) {
+			return false
+		}
+	}
+	return true
 }

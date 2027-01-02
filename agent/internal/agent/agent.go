@@ -208,6 +208,7 @@ type Decoys interface {
 	SetDetail(on bool)
 	SetCapture(version int, level string)
 	SetReplay(on bool)
+	SetTrail(*wire.Trail)
 	SetUploads(func(event string, files []listener.Upload))
 	SetReplier(listener.Replier)
 	Reconcile(m *wire.Manifest, revision int) map[string]wire.State
@@ -283,6 +284,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 	}()
 
 	var saved []byte
+	var trail *wire.Trail // what is laid in the decoys now
 	if d, ok, err := state.LoadDesired(cfg.Dir); err != nil {
 		log.Printf("agent: ignoring unreadable cached plan: %v", err)
 	} else if ok {
@@ -291,6 +293,11 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		engine.SetDetail(d.Detail >= 1)
 		engine.SetCapture(d.Detail, d.Capture)
 		engine.SetReplay(d.Replay)
+		engine.SetTrail(d.Trail)
+		if d.Trail != nil {
+			client.HasTrail(d.Trail.ID)
+		}
+		trail = d.Trail
 		s.applyPersona(d.Persona, credential)
 		s.serve(plan(d))
 		slices.apply(d.PacketCapture, d.Manifest)
@@ -353,6 +360,15 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 			s.reach.Sent(report.Reach)
 			s.reach.Ask(ctx, d.Reach)
 			d.Reach = nil // Not part of the plan that is kept.
+			if d.Trail != nil && d.Trail.Same {
+				d.Trail = trail
+			}
+			trail = d.Trail
+			client.HasTrail("")
+			if trail != nil {
+				client.HasTrail(trail.ID)
+			}
+			engine.SetTrail(trail)
 			kept := d
 			d = s.within(d)
 			s.reportUpdate = d.Updates

@@ -56,6 +56,11 @@ class Client(models.Model):
     llm_replies = models.BooleanField(default=True)  # Decoys may answer with the self-hosted model (replies.py).
     # Its decoys recognise the passwords planted at every client, not only its own (elsewhere.py).
     any_bait = models.BooleanField(default=False)
+    # What lies in one of its decoys leads to the next (trails.py); since when it did first.
+    trails = models.BooleanField(default=False, db_default=False)
+    trails_since = models.DateTimeField(null=True, blank=True)
+    # Its web decoys go on without an end, to cost a machine time (listener/maze.go).
+    maze = models.BooleanField(default=False, db_default=False)
     # Where this client's canary links point; empty: where every client's do (canaries.base_url).
     canary_base = models.CharField(max_length=200, blank=True, default="", db_default="")  # 0.2.5 can still add clients.
     # Seeds the persona of each of the client's sensors (persona.py); a reroll replaces it.
@@ -577,6 +582,8 @@ class Incident(models.Model):
     reopened = models.PositiveIntegerField(default=0)
     created = models.DateTimeField(default=timezone.now)
     uid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)  # Names it outside this install (PSA marker).
+    # Whether a program that thinks is behind it, and what says so (driver.py); {} before anybody looked.
+    driver = models.JSONField(default=dict, blank=True, db_default=models.Value({}, models.JSONField()))
     # Who works on it (incidents.assign): someone who can act on its site, or nobody.
     assignee = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                  related_name="+")

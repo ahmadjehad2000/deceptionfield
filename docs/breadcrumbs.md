@@ -4,6 +4,8 @@ A breadcrumb is a credential file planted on a client's endpoints that leads an 
 
 When that password reaches a decoy, the finding is **`breadcrumb-followed`** (critical, ATT&CK T1552.001 and T1021). Every agent's copy of a breadcrumb has its own password, so the finding also names the host the file was read on: that host is compromised.
 
+A password can also lie in a decoy and lead to the next one: see [Trails](trails.md).
+
 ## Kinds
 
 | Kind | File | Leads to | Default port | Default user |

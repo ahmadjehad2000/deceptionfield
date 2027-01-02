@@ -60,6 +60,7 @@ BODIES = {
     ("PUT", "/clients/{slug}/ai"): {"state": "on"},
     ("PUT", "/clients/{slug}/agent-updates"): {"on": False},
     ("PUT", "/clients/{slug}/llm-replies"): {"on": False},
+    ("PUT", "/clients/{slug}/deception"): {"trails": True},
     ("PUT", "/clients/{slug}/any-bait"): {"on": True},
     ("PUT", "/clients/{slug}/canary-address"): {"address": "https://links.example.com"},
     ("PUT", "/clients/{slug}/sites/{name}/keep"): {"keep_days": 30},

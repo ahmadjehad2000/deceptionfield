@@ -45,6 +45,7 @@ type Client struct {
 	// downloads is how updates are fetched, which may come from elsewhere than
 	// the manager; nil is as everything else.
 	downloads http.RoundTripper
+	trail     string
 }
 
 // RunHeader numbers the run of the agent a request comes from. The number is
@@ -55,6 +56,12 @@ const RunHeader = "DF-Run"
 // LeaveHeader marks the last sync of an agent that is stopped in order.
 const LeaveHeader = "DF-Leaving"
 
+// TrailHeader says which trail the agent has, so that it is not sent again.
+const TrailHeader = "DF-Trail"
+
+// HasTrail notes the number of the trail the agent has.
+func (c *Client) HasTrail(id string) { c.trail = id }
+
 func newRun() string {
 	var id [16]byte
 	rand.Read(id[:])
@@ -63,7 +70,7 @@ func newRun() string {
 
 // within is the same client with more or less time.
 func (c *Client) within(d time.Duration) *Client {
-	return &Client{base: c.base, run: c.run, hc: &http.Client{Timeout: d, Transport: c.hc.Transport}}
+	return &Client{base: c.base, run: c.run, trail: c.trail, hc: &http.Client{Timeout: d, Transport: c.hc.Transport}}
 }
 
 // NewClient returns a client for the manager at base. A nil hc gets a 4 s timeout.
@@ -193,6 +200,9 @@ func (c *Client) post(ctx context.Context, op, credential string, in, out any) e
 	if credential != "" {
 		req.Header.Set("Authorization", "Bearer "+credential)
 		req.Header.Set(RunHeader, c.run)
+	}
+	if c.trail != "" {
+		req.Header.Set(TrailHeader, c.trail)
 	}
 	if c.leaving {
 		req.Header.Set(LeaveHeader, "1")

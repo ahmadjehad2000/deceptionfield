@@ -4,6 +4,7 @@ import re
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
+from django.utils import timezone
 
 from . import access, audit
 from .contracts import NAME_PATTERN
@@ -122,7 +123,8 @@ def create_client(actor, slug, name, profile=None):
             raise ValueError("Switch to MSSP mode to add more clients")
         try:
             with transaction.atomic():
-                client = Client.objects.create(slug=slug, organization=organization, name=name, profile=profile or {})
+                client = Client.objects.create(slug=slug, organization=organization, name=name, profile=profile or {},
+                                               trails=True, trails_since=timezone.now())
         except IntegrityError:
             raise ValueError(exists) from None  # A concurrent request created the same slug after the check above.
         audit.record(_label(actor), "client.create", client=client, target_type="client", target_id=slug,
@@ -311,6 +313,26 @@ def set_llm_replies(actor, slug, on: bool):
         client.save(update_fields=["llm_replies"])
         audit.record(_label(actor), f"client.llm_replies.{'on' if on else 'off'}", client=client,
                      target_type="client", target_id=slug)
+    return client
+
+
+def set_deception(actor, slug, trails: bool | None = None, maze: bool | None = None):
+    """Switch a client's trails from decoy to decoy (trails.py), or the endless pages of its web decoys. The MSSP admin
+    or the client's admin; audited. Setting what is already set changes and audits nothing."""
+    from . import trails as laid
+    with transaction.atomic():
+        _organization()
+        _authorized_client(actor, slug)
+        client = _locked_client(slug)
+        for name, on in (("trails", trails), ("maze", maze)):
+            if on is None or getattr(client, name) == on:
+                continue
+            setattr(client, name, on)
+            if name == "trails" and on and client.trails_since is None:
+                client.trails_since = timezone.now()
+            client.save(update_fields=[name, "trails_since"])
+            audit.record(_label(actor), f"client.{name}.{'on' if on else 'off'}", client=client, target_type="client", target_id=slug)
+    laid.forget()
     return client
 
 

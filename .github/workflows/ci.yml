@@ -160,6 +160,9 @@ jobs:
           cache: true
           cache-dependency-path: agent/go.mod
       - run: go vet ./...
+      # The SSH decoy's shell is tried with the real ssh, given a password (TestSSHLetsAPlantedPasswordIn).
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends sshpass
       # The elevated tests that install a real service or read the real Security log run once each, alone, in
       # the dedicated Windows steps below: on an administrator runner they would otherwise run here beside the
       # rest of their package.
@@ -412,6 +415,12 @@ jobs:
         run: >-
           uv run pytest -q -rs tests/test_agent_install_e2e.py tests/test_rmm_e2e.py
           tests/test_canary_e2e.py tests/test_incident_e2e.py tests/test_notify_e2e.py
+      - name: A trail from one decoy to the next
+        if: ${{ !cancelled() }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends sshpass
+          uv run pytest -q -rs tests/test_trail_e2e.py | tee /tmp/trail.txt
+          grep -q '1 passed' /tmp/trail.txt
       # fanotify open detection needs the test process, and so the agent it starts, to be root. The checkout
       # belongs to the runner user, so root's go build skips VCS stamping. The Windows open test is endpoint-e2e-windows.
       - name: Decoy file placed, opened (fanotify) and deleted, as root

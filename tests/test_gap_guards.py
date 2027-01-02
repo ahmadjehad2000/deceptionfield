@@ -512,11 +512,20 @@ def test_mssp_006_one_agent_can_be_several_servers():
     assert "KeepKeys(" in _agent("agent/agent.go")
 
 
-def test_mssp_017_an_agent_serves_ssh_and_lets_nobody_in():
+def test_mssp_017_an_agents_ssh_opens_to_a_planted_password_and_to_nothing_else():
+    """Since 0.2.8 one thing opens it: a password this install planted, where the client has trails (docs/trails.md).
+    Behind it is a shell that runs nothing."""
+    import inspect
     import re
-    source = _agent("listener/ssh.go")
-    # No success message (52), channel (90 to 100) or session of any kind is written there.
-    assert "sshAuthFailure" in source and not re.search(r"sshAuthSuccess|\b52\b|channel", source, re.I)
+
+    from deceptionfield import trails
+    source, shell = _agent("listener/ssh.go"), _agent("listener/sshshell.go")
+    assert source.count("sshAuthSuccess") == 1 and shell.count("sshAuthSuccess") == 1  # Sent once; named once.
+    before = source[:source.index("sshAuthSuccess")]
+    assert before.rstrip().endswith("if s.send([]byte{") and "if cv.research && h.planted(user, string(password)) {" in before[-260:]
+    for text in (shell, _agent("listener/trail.go"), _agent("listener/shell.go"), _agent("listener/shellcmds.go")):
+        assert not re.search(r'(?m)^\t"(os|os/exec|net/http|syscall)"|\bnet\.(Dial|Listen|Dialer|Lookup)', text)
+    assert 'client.trails or row["breadcrumb"]["protocol"] != "ssh"' in inspect.getsource(trails.laid)
 
 
 def test_the_update_check_tells_github_nothing_and_the_portal_is_told_nothing():

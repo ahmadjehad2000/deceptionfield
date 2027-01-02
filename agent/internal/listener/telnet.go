@@ -112,6 +112,7 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 	if h.p.listener.Banner != "" {
 		_, host = names(h.p.listener.Banner, p)
 	}
+	seen := h.visitor()
 	var opts []string
 	var cred *wire.Credential
 	var s session
@@ -139,9 +140,10 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 			return finish()
 		}
 		cv.signIn(&cred, protoCredential("telnet", user, []byte(pass)), finish)
-		if cv.research {
+		if cv.research && h.admits(seen, user, pass) {
+			h.arrived(user, pass, finish)
 			s.loggedIn = true
-			sh, seen := newShell(host, &s, p), h.visitor()
+			sh := newShell(host, &s, p)
 			seen.enter(sh)
 			defer seen.leave(sh)
 			sh.reply = func(command string) (string, bool) {

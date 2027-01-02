@@ -100,7 +100,7 @@ def find(client_id, credential):
     if credential.get("password") is not None:
         for (owner, label), name in held.clear.get(credential["password"], ()):
             # A generated password is proof by itself; one an admin chose for an account goes with its name.
-            if owner != client_id and (label.startswith("breadcrumb:") or not name or name == user):
+            if owner != client_id and (label.startswith(("breadcrumb:", "trail:")) or not name or name == user):
                 return owner, label
         return None
     if not user:
@@ -123,10 +123,12 @@ def note(saved, owners) -> bool:
 
 def _home(row):
     """The owner's site the password was planted on, or None when that is gone."""
-    from . import breadcrumbs
+    from . import breadcrumbs, trails
     found = breadcrumbs.located(row.label)
     if found:
         return Site.objects.filter(client=row.owner_id, sensor__name=found[1]).first()
+    if read := trails.located(row.label):
+        return Site.objects.filter(client=row.owner_id, sensor__name=read[0]).first()
     return Site.objects.filter(client=row.owner_id, canarytoken__pk=int(row.label.rpartition(":")[2])).first()
 
 

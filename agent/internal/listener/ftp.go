@@ -27,7 +27,7 @@ func serveFTP(cv *conv, h hit) *wire.Detail {
 	if cv.write([]byte(banner)) != nil {
 		return finish()
 	}
-	loggedIn := false
+	loggedIn, seen := false, h.visitor()
 	for cv.round() == nil {
 		line, err := cv.line(512)
 		if err != nil {
@@ -47,7 +47,8 @@ func serveFTP(cv *conv, h hit) *wire.Detail {
 			user, reply = arg, "331 Please specify the password.\r\n"
 		case "PASS":
 			cv.signIn(&cred, protoCredential("ftp", user, []byte(arg)), finish)
-			if cv.research {
+			if cv.research && h.admits(seen, user, arg) {
+				h.arrived(user, arg, finish)
 				loggedIn, s.loggedIn, reply = true, true, "230 Login successful.\r\n"
 			} else {
 				reply = "530 Login incorrect.\r\n"

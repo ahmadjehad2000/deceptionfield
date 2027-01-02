@@ -58,15 +58,70 @@ func (sh *fakeShell) prompt() string {
 		return "# "
 	}
 	at := sh.cwd
-	if at == "/root" || strings.HasPrefix(at, "/root/") {
-		at = "~" + at[len("/root"):]
+	if home := sh.home(); at == home || strings.HasPrefix(at, home+"/") {
+		at = "~" + at[len(home):]
 	}
-	return fmt.Sprintf("%s@%s:%s# ", sh.user, sh.host, at)
+	return fmt.Sprintf("%s@%s:%s%s ", sh.user, sh.host, at, map[bool]string{true: "#", false: "$"}[sh.user == "root"])
+}
+
+func (sh *fakeShell) home() string {
+	if sh.user == "root" {
+		return "/root"
+	}
+	return "/home/" + sh.user
+}
+
+// as makes the shell one of user, who is no more than that on this host.
+func (sh *fakeShell) as(user string) {
+	if user == "" || user == "root" {
+		return
+	}
+	sh.user = user
+	home := sh.home()
+	sh.cwd = home
+	for name, value := range map[string]string{"HOME": home, "USER": user, "LOGNAME": user, "PWD": home} {
+		sh.vars[name] = value
+	}
+	if sh.fs[home] == nil {
+		at := sh.p.LastLogin.AddDate(0, 0, -sh.p.UptimeDays)
+		sh.fs[home] = &shellFile{dir: true, mode: 0o750, owner: user, at: at}
+		sh.fs[home+"/.bash_history"] = &shellFile{mode: 0o600, owner: user, at: sh.p.LastLogin,
+			data: strings.Join(sh.p.stream("home/"+user).some(6, []string{"ls", "ls -la", "cd /srv", "df -h", "uptime", "exit", "tail -f /var/log/syslog", "cat notes.txt", "crontab -l", "top"}), "\n") + "\n"}
+		sh.fs[home+"/notes.txt"] = &shellFile{mode: 0o600, owner: user, at: sh.p.LastLogin.Add(-50 * time.Hour)}
+		if f := sh.fs["/etc/passwd"]; f != nil {
+			one := *f
+			one.data += fmt.Sprintf("%[1]s:x:1001:1001::%[2]s:/bin/bash\n", user, home)
+			sh.fs["/etc/passwd"] = &one
+		}
+	}
+}
+
+// may says whether the shell's user may read (4), write (2) or enter (1) f.
+func (sh *fakeShell) may(f *shellFile, bit int) bool {
+	switch {
+	case f == nil || sh.user == "root":
+		return true
+	case f.owner == sh.user:
+		return f.mode>>6&bit != 0
+	}
+	return f.mode&bit != 0
+}
+
+// reach says whether every folder on the way to name lets the user through.
+func (sh *fakeShell) reaches(name string) bool {
+	for dir := path.Dir(name); ; dir = path.Dir(dir) {
+		if !sh.may(sh.fs[dir], 1) {
+			return false
+		}
+		if dir == "/" || dir == "." {
+			return true
+		}
+	}
 }
 
 func (sh *fakeShell) abs(p string) string {
 	if p == "~" || strings.HasPrefix(p, "~/") {
-		p = "/root" + p[1:]
+		p = sh.home() + p[1:]
 	}
 	if p == "" {
 		return sh.cwd
@@ -468,6 +523,10 @@ func (sh *fakeShell) start(args []string, stdin string, depth int) (stdout, stde
 		}
 		if !shellNoise[args[0]] || len(args) == 1 && args[0] == "env" {
 			break
+		}
+		if args[0] == "sudo" && sh.user != "root" {
+			sh.status = 1
+			return "", sh.user + " is not in the sudoers file.\n", false
 		}
 		for args = args[1:]; len(args) > 0 && strings.HasPrefix(args[0], "-") && len(args[0]) > 1; {
 			args = args[1:] // Options of nohup, sudo and the like.

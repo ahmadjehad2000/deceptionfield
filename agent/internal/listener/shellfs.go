@@ -274,13 +274,15 @@ func (sh *fakeShell) write(name, text string, more bool) string {
 		return "Not a directory"
 	case strings.HasPrefix(name, "/proc/") || strings.HasPrefix(name, "/sys/"):
 		return "Permission denied"
+	case f != nil && !sh.may(f, 2), f == nil && !sh.may(parent, 2), !sh.reaches(name):
+		return "Permission denied"
 	}
 	if sh.written += len(text); sh.written > shellWrites || f == nil && sh.made >= shellFiles {
 		return "No space left on device"
 	}
 	if f == nil {
 		sh.made++
-		f = &shellFile{mode: 0o644, owner: "root"}
+		f = &shellFile{mode: 0o644, owner: sh.user}
 	} else {
 		one := *f // /bin and /usr/bin share theirs.
 		f = &one

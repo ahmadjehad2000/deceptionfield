@@ -382,9 +382,11 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 			cred.Challenge = c
 		}
 	}
+	var clear []byte // the password, when the client sent it
 	if server.plugin == mysqlSHA2 && given && (secure || !cv.research) {
 		if secret := mysqlFull(cv, &seq, nonce, secure); len(secret) > 0 {
 			withSecret(cred, secret)
+			clear = secret
 		} else {
 			return finish() // It hung up, as a client that cannot send its password does.
 		}
@@ -396,10 +398,17 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 		seq++
 	}
 	peer := h.peer
-	if !cv.research {
+	seen := h.visitor()
+	// Of a scrambled password nobody here can say whether it is the right one.
+	if !cv.research || (clear != nil || !given) && !h.admits(seen, login.user, string(clear)) {
 		cv.write(mysqlErr(seq+1, 1045, "28000", fmt.Sprintf("Access denied for user '%s'@'%s' (using password: %s)",
 			printable([]byte(login.user), 64), peer, map[bool]string{true: "YES", false: "NO"}[given])))
 		return finish()
+	}
+	if clear != nil {
+		h.arrived(login.user, string(clear), finish)
+	} else if given && h.hasDoors() {
+		h.emitAt(time.Now(), nil, "connect", "accepted", finish()) // The manager can say, and should not wait.
 	}
 	s.loggedIn = true
 	if cv.write(mysqlOK(seq+1)) != nil {
@@ -411,7 +420,6 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 		style.extended, style.cached = login.maria&mariaExtended != 0, login.maria&mariaCached != 0
 	}
 	var prepared []string
-	seen := h.visitor()
 	for {
 		_, q, err := readMySQL(cv)
 		if err != nil || len(q) == 0 {

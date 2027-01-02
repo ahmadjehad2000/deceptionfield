@@ -38,6 +38,7 @@ type (
 		Replay  bool             `json:"replay"`
 		Uploads bool             `json:"uploads"`
 		Replies bool             `json:"replies"`
+		Trail   string           `json:"trail,omitempty"` // as JSON: settings are compared
 	}
 	planned struct {
 		Same     bool           `json:"same,omitempty"` // the plan sent last, applied again
@@ -167,6 +168,11 @@ func (w *worker) set(s settings) {
 	w.engine.SetDetail(s.Detail)
 	w.engine.SetCapture(s.Newest, s.Capture)
 	w.engine.SetReplay(s.Replay)
+	var trail *wire.Trail
+	if s.Trail != "" {
+		json.Unmarshal([]byte(s.Trail), &trail)
+	}
+	w.engine.SetTrail(trail)
 	if s.Uploads {
 		w.engine.SetUploads(func(event string, files []listener.Upload) {
 			for _, f := range files {

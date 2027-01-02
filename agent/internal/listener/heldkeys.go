@@ -203,6 +203,13 @@ func (v *visitor) mongoDoes(p *Persona, command, db, coll string, fields []bsonF
 	defer v.mu.Unlock()
 	if v.mongo == nil {
 		v.mongo = &mongoHeld{gone: map[string]bool{}, made: map[string][][]byte{}, open: map[int64]mongoRead{}}
+		for _, l := range v.leads {
+			ns, doc := p.DBs[0]+".connections", [][]byte{}
+			for _, row := range leadRows(l, "127.0.0.1") {
+				doc = append(doc, bsonString(row[0][strings.LastIndex(row[0], "_")+1:], row[1]))
+			}
+			v.mongo.made[ns] = append(v.mongo.made[ns], bsonDoc(doc...))
+		}
 	}
 	db, coll = printable([]byte(db), 64), printable([]byte(coll), 120)
 	ns := db + "." + coll

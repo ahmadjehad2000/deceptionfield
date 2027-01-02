@@ -30,11 +30,12 @@ import (
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
 
-// The SSH decoy: an OpenSSH server that lets nobody in. It speaks the
+// The SSH decoy: an OpenSSH server that lets nobody in but whoever comes with
+// a planted password (trail.go), and that into a shell that runs nothing. It speaks the
 // transport (RFC 4253) far enough to read the user names, passwords and public
 // keys a client tries, answers each as sshd answers a wrong one, and hangs up
-// after sshd's six. There is no session behind it and none can be opened: a
-// shell that records an intruder is Cowrie's work (docs/research.md).
+// after sshd's six. Without research capture nobody gets further. To record
+// whoever guesses a password is Cowrie's work (docs/research.md).
 //
 // It offers only what it can do. Recent OpenSSH releases also offer a
 // post-quantum exchange, the ChaCha20 cipher and UMAC, which the standard
@@ -642,6 +643,7 @@ func serveSSH(cv *conv, h hit) *wire.Detail {
 	var c sshChoice
 	var cred *wire.Credential
 	var keys []string
+	var kept session // behind a planted password (sshshell.go)
 	tries := 0
 	detail := func() *wire.Detail {
 		fp := ""
@@ -653,7 +655,7 @@ func serveSSH(cv *conv, h hit) *wire.Detail {
 			count = strconv.Itoa(tries)
 		}
 		d := cv.detail(facts("client", client, "hassh", c.hassh, "tries", count, "keys", strings.Join(keys, " ")), fp)
-		d.Credential = cred
+		d.Credential, d.Session = cred, kept.wire()
 		return d
 	}
 	server := sshVersion(h.p.listener.Banner, p)
@@ -743,6 +745,14 @@ func serveSSH(cv *conv, h hit) *wire.Detail {
 			}
 			tries++
 			cred = protoCredential("ssh", user, password)
+			if cv.research && h.planted(user, string(password)) {
+				h.arrived(user, string(password), detail)
+				kept.loggedIn = true
+				if s.send([]byte{sshAuthSuccess}) == nil {
+					s.serveShell(h, h.visitor(), &kept, user)
+				}
+				return detail()
+			}
 			pause(sshFailWait)
 		case "publickey":
 			r.flag()

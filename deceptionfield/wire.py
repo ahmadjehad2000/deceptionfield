@@ -15,7 +15,7 @@ from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 from .contracts import (HOST_PROTOCOLS, PRIVILEGED_PORT, IDENTITIES, IDENTITY_OS, LISTENERS_MAX, REACH, PROFILE_ACCOUNTS, PROFILE_EDIT, PROFILE_REGISTRY, REGISTRY_EDITS,
                         SERVICE_PROTOCOLS, TARPIT, Batch, Contract, Name, RuntimeProfile, Short)
-from . import agentupdate, capture, config, deploykit, enrollment, persona, reach, runs, uploads
+from . import agentupdate, capture, config, deploykit, enrollment, persona, reach, runs, trails, uploads
 from . import packets as pcap
 from .models import Sensor, RuntimeRevision
 from .canaryhttp import client_address
@@ -430,6 +430,9 @@ def wire(request, operation):
                                  # The client's other decoys to try, while a check runs (reach.py).
                                  **({"reach": asked} if report.agent and REACH in report.agent.capabilities
                                     and (asked := reach.ask(sensor, timezone.now())) else {}),
+                                 # What leads from its decoys to others, and what opens them (trails.py).
+                                 **({"trail": told} if report.agent and trails.CAPABILITY in report.agent.capabilities and not sensor.retired
+                                    and (told := trails.answer(sensor, request.headers.get("DF-Trail", ""))) else {}),
                                  # Decoys may ask the self-hosted model for replies (replies.py).
                                  **({"replies": True} if _replies_on(sensor) else {}),
                                  # A newer bundled agent for this OS and architecture (agentupdate.py).

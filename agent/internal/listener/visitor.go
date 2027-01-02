@@ -7,6 +7,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
 
 // What one visitor changed on one decoy, kept for their next connection: a
@@ -34,8 +36,9 @@ type visitors struct {
 }
 
 type visitor struct {
-	used    time.Time // under visitors.mu
-	forgets bool      // is for one connection only
+	used    time.Time   // under visitors.mu
+	forgets bool        // is for one connection only
+	leads   []wire.Lead // what lies in this decoy (trail.go), as they first came
 
 	mu     sync.Mutex // everything below
 	redis  *redisStore
@@ -48,6 +51,7 @@ type visitor struct {
 	sql    *sqlHeld
 	mongo  *mongoHeld
 	kept   map[string]string // MQTT's retained messages, by topic
+	in     map[string]string // the accounts they guessed, with the passwords
 	mail   map[int]bool      // messages deleted from the POP3 mailbox
 	shell  *shellHeld
 }
@@ -58,8 +62,8 @@ func (h hit) visitor() *visitor {
 	if h.e == nil || h.p == nil {
 		return &visitor{}
 	}
-	if h.e.visits.shared.Load() {
-		return &visitor{forgets: true}
+	if h.shared() {
+		return &visitor{forgets: true, leads: h.leads()}
 	}
 	who := h.peer
 	if host, _, err := net.SplitHostPort(who); err == nil {
@@ -70,7 +74,13 @@ func (h hit) visitor() *visitor {
 		at = host
 	}
 	// One address can be several servers (identity.go): whose it was counts too.
-	return h.e.visits.of(fmt.Sprintf("%s|%s|%x|%s", h.p.listener.ID, at, h.persona().Seed, who), time.Now())
+	v := h.e.visits.of(fmt.Sprintf("%s|%s|%x|%s", h.p.listener.ID, at, h.persona().Seed, who), time.Now())
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.leads == nil {
+		v.leads = h.leads()
+	}
+	return v
 }
 
 // SetShared says that every visitor comes from one address, a proxy's.
@@ -119,7 +129,9 @@ func (v *visitor) enter(sh *fakeShell) {
 	defer v.mu.Unlock()
 	if v.shell != nil {
 		sh.fs, sh.made, sh.written = maps.Clone(v.shell.fs), v.shell.made, v.shell.written
+		return
 	}
+	sh.plant(v.leads)
 }
 
 // leave keeps sh's files when its visitor changed any.

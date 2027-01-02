@@ -265,9 +265,9 @@ def honey_passwords(client_id):
 
 def planted_passwords(client):
     """(password, label, the user name planted with it or "") of every password planted for a client."""
-    from . import breadcrumbs, onboarding
+    from . import breadcrumbs, onboarding, trails
     from .models import CanaryToken
-    out = []
+    out = trails.planted(client)
     for token in CanaryToken.objects.filter(site__client=client, kind__in=("entra_user", "ad_user", "gcp_secret")).only(
             "pk", "kind", "lure", "match"):
         if (token.lure or {}).get("password"):
@@ -345,11 +345,13 @@ def titled(rule, obs) -> str:
     """The finding's title: the rule's, and what an analyst asks next. Of a planted password, the host it was read on;
     of a canary token or honey account, its label; of a decoy file, its name. All are names this install gave, never
     text the source sent."""
-    from . import breadcrumbs, canaries, elsewhere, evidence
+    from . import breadcrumbs, canaries, elsewhere, evidence, trails
     credential = obs.detail.get("credential") if isinstance(obs.detail, dict) else None
     found = breadcrumbs.located(credential.get("match")) if isinstance(credential, dict) else None
     if found:
         note = f"stolen from {found[1]}"
+    elif isinstance(credential, dict) and (read := trails.located(credential.get("match"))):
+        note = f"read in the decoy {read[1]} on {read[0]}"
     elif isinstance(credential, dict) and credential.get("match") == elsewhere.MATCH:
         note = "planted at another client"
     else:

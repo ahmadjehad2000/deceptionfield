@@ -43,6 +43,15 @@ type sqlAnswer struct {
 func (v *visitor) sqlStore(p *Persona) *sqlHeld {
 	if v.sql == nil {
 		v.sql = &sqlHeld{tables: sqlTables(p)}
+		for _, l := range v.leads {
+			for _, t := range v.sql.tables {
+				if slices.Equal(t.columns, []string{"name", "value"}) {
+					for _, row := range leadRows(l, "127.0.0.1") {
+						t.rows = append(t.rows, []string{row[0], row[1]})
+					}
+				}
+			}
+		}
 	}
 	return v.sql
 }

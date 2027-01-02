@@ -74,8 +74,9 @@ type Engine struct {
 	persona atomic.Pointer[Persona]    // who the decoys say they are (persona.go)
 	names   identities                 // who else they say they are (identity.go)
 	planned atomic.Pointer[wire.Manifest]
-	tarpits atomic.Int32 // connections held by tarpit listeners (tarpit.go)
-	visits  visitors     // what each visitor changed on a decoy (visitor.go)
+	tarpits atomic.Int32               // connections held by tarpit listeners (tarpit.go)
+	trail   atomic.Pointer[wire.Trail] // what lies in the decoys, and what opens them (trail.go)
+	visits  visitors                   // what each visitor changed on a decoy (visitor.go)
 
 	// hosted are the host listeners (decoy hosts, the poison watch) by id;
 	// decoys the decoy host addresses they hold now.

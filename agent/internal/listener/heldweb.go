@@ -351,10 +351,25 @@ func (v *visitor) dockerContainer(p *Persona, r *webRequest, path string) (statu
 		return 201, "application/json", `{"Id":"` + id + `"}`
 	case what == "json":
 		state := dockerState(c, own)
-		return 200, "application/json", fmt.Sprintf(`{"Id":"%s","Created":"%s","Path":%s,"Args":[],"State":%s,"Image":"sha256:%s","Name":"/%s","RestartCount":0,"Driver":"overlay2","Platform":"linux","HostConfig":{"NetworkMode":"bridge"},"Mounts":[],"Config":{"Hostname":"%s","Image":%s}}`,
-			c.id, c.created.Format(time.RFC3339Nano), jsonString(c.command), state, c.imageID, c.name, c.id[:12], jsonString(c.image))
+		return 200, "application/json", fmt.Sprintf(`{"Id":"%s","Created":"%s","Path":%s,"Args":[],"State":%s,"Image":"sha256:%s","Name":"/%s","RestartCount":0,"Driver":"overlay2","Platform":"linux","HostConfig":{"NetworkMode":"bridge"},"Mounts":[],"Config":{"Hostname":"%s","Env":%s,"Image":%s}}`,
+			c.id, c.created.Format(time.RFC3339Nano), jsonString(c.command), state, c.imageID, c.name, c.id[:12], v.dockerEnv(p, c, own), jsonString(c.image))
 	}
 	return 404, "application/json", `{"message":"page not found"}`
+}
+
+// dockerEnv is what a container was started with. One of the persona's own has
+// the leads in it, as applications get their sign-ins.
+func (v *visitor) dockerEnv(p *Persona, c *heldContainer, own bool) string {
+	env := []string{"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"}
+	if all := dockerContainers(p); !own && len(all) > 0 && all[len(all)-1].id == c.id {
+		for _, l := range v.leads {
+			for _, row := range leadRows(l, "172.17.0.1") {
+				env = append(env, strings.ToUpper(row[0])+"="+row[1])
+			}
+		}
+	}
+	out, _ := json.Marshal(env)
+	return string(out)
 }
 
 func dockerState(c *heldContainer, own bool) string {

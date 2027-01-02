@@ -181,6 +181,10 @@ func serveRedis(cv *conv, h hit) *wire.Detail {
 			seen.mu.Lock()
 			if seen.redis == nil {
 				seen.redis = newRedisStore(cv.persona())
+				for _, l := range seen.leads {
+					rows := leadRows(l, "127.0.0.1")
+					seen.redis.keys["config:"+strings.TrimSuffix(rows[0][0], "_host")] = fmt.Sprintf(`{"host":"%s","port":%s,"user":"%s","password":"%s"}`, rows[0][1], rows[1][1], rows[2][1], rows[3][1])
+				}
 			}
 			reply = redisResearch(verb, args, &s, cv.persona(), seen.redis)
 			seen.mu.Unlock()

@@ -236,7 +236,8 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 		case "PASS":
 			cv.signIn(&cred, protoCredential("pop3", user, []byte(arg)), finish)
 			reply = "-ERR [AUTH] Authentication failed.\r\n"
-			if cv.research {
+			if cv.research && h.admits(seen, user, arg) {
+				h.arrived(user, arg, finish)
 				s.loggedIn = true
 				reply = "+OK Logged in.\r\n"
 			}

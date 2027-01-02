@@ -271,6 +271,17 @@ func (r *Remote) SetReplay(on bool) {
 	r.change(func(s *settings) { s.Replay = on })
 }
 
+func (r *Remote) SetTrail(t *wire.Trail) {
+	text := ""
+	if t = t.Within(); t != nil {
+		b, _ := json.Marshal(t)
+		text = string(b)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.change(func(s *settings) { s.Trail = text })
+}
+
 func (r *Remote) SetUploads(sink func(event string, files []listener.Upload)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

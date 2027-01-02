@@ -11,7 +11,7 @@ from .. import access, agentupdate, config, elsewhere, health, room, tenancy
 from ..ai import config as ai_config
 from ..models import Client, ClientMembership, Finding, Incident, Organization, Site
 from .common import forbid, service_errors
-from .schemas import AgentUpdatesIn, AgentUpdatesOut, AnyBaitIn, AnyBaitOut, ClientAi, LlmRepliesIn, LlmRepliesOut, PersonaIn, PersonaOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteKeepIn, SiteOut
+from .schemas import AgentUpdatesIn, AgentUpdatesOut, AnyBaitIn, AnyBaitOut, ClientAi, DeceptionIn, DeceptionOut, LlmRepliesIn, LlmRepliesOut, PersonaIn, PersonaOut, ClientIn, HealthEventOut, ClientOut, MemberOut, SiteIn, SiteKeepIn, SiteOut
 
 router = Router(tags=["clients"])
 PASSED = ("Test delivered", "Test written")  # channels.probe's sentences for a test that got through.
@@ -195,6 +195,25 @@ def set_llm_replies(request, slug: str, body: LlmRepliesIn):
     _admin_client(request.auth, slug)
     with service_errors():
         return replies.status(tenancy.set_llm_replies(request.auth, slug, body.on))
+
+
+def _deception(client):
+    from .. import trails
+    return {"trails": client.trails, "maze": client.maze, "leads": trails.shown(client)}
+
+
+@router.get("/{slug}/deception", response=DeceptionOut)
+def get_deception(request, slug: str):
+    """Whether this client's decoys lead to one another, and where; whether its web decoys go on without an end."""
+    return _deception(_client(request.auth, slug))
+
+
+@router.put("/{slug}/deception", response=DeceptionOut)
+def set_deception(request, slug: str, body: DeceptionIn):
+    """Switch trails, or the endless pages: the MSSP admin or the client's admin."""
+    _admin_client(request.auth, slug)
+    with service_errors():
+        return _deception(tenancy.set_deception(request.auth, slug, body.trails, body.maze))
 
 
 def _persona(client):

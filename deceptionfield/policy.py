@@ -36,7 +36,7 @@ def planted(detail) -> bool:
     """Whether a sign-in used a password this install planted (credentials.store matched it). Nobody has a reason to:
     it goes before every other rule, and no exception covers it."""
     credential = detail.get("credential") if isinstance(detail, dict) else None
-    return isinstance(credential, dict) and str(credential.get("match", "")).startswith(("breadcrumb:", "honey:", "elsewhere"))
+    return isinstance(credential, dict) and str(credential.get("match", "")).startswith(("breadcrumb:", "trail:", "honey:", "elsewhere"))
 
 
 # Protocols on which an NTLM sign-in with a domain is a domain account reaching a server.

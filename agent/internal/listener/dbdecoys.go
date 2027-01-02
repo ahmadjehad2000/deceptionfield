@@ -81,10 +81,12 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 		return finish()
 	}
 	cred = protoCredential("postgres", params["user"], []byte(strings.TrimRight(string(payload), "\x00")))
-	if !cv.research {
+	pass := strings.TrimRight(string(payload), "\x00")
+	if !cv.research || !h.admits(seen, params["user"], pass) {
 		cv.write(pgError("FATAL", "28P01", fmt.Sprintf(`password authentication failed for user "%s"`, printable([]byte(params["user"]), 63))))
 		return finish()
 	}
+	h.arrived(params["user"], pass, finish)
 	s.loggedIn = true
 	out := []byte{'R', 0, 0, 0, 8, 0, 0, 0, 0} // AuthenticationOk
 	for _, kv := range [][2]string{{"server_version", cv.persona().pgVersion()}, {"server_encoding", "UTF8"},

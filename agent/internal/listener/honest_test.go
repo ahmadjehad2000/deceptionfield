@@ -141,7 +141,7 @@ var (
 	// TestMongoDBIsWipedForWhoWipedIt.
 	keptElsewhere = []string{"mysql", "postgres", "mongodb"}
 	takesNone     = map[string]string{
-		"ssh": "lets nobody in", "smb": "a share lists nothing, and a file is there for its connection", "rdp": "lets nobody in", "ldap": "lets nobody in", "mssql": "lets nobody in",
+		"ssh": "a shell of its own for who has a planted password: TestSSHLetsAPlantedPasswordIn", "smb": "a share lists nothing, and a file is there for its connection", "rdp": "lets nobody in", "ldap": "lets nobody in", "mssql": "lets nobody in",
 		"vnc": "lets nobody in", "ftp": "no data connection ever opens", "snmp": "refuses every community", "git": "refuses every repository", "kube-api": "refuses every request",
 		"openai-api": "has nothing to change", "sip": "keeps no registration", "ipp": "a job is printed and gone", "dicom": "stores nothing it confirms", "hl7": "gives no message back",
 		"adb": "its commands that change something fail or say nothing", "tr069": "gives no value back", "smtp": "a mail is taken and gone", "http": "serves what the plan says",

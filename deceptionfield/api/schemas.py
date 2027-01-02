@@ -119,6 +119,25 @@ class LlmRepliesOut(Schema):
     reason: str  # Why replies are not written; "" when they are.
 
 
+class DeceptionIn(Schema):
+    trails: bool | None = None  # Omit either to leave it as it is.
+    maze: bool | None = None
+
+
+class LeadOut(Schema):
+    sensor: str  # Where the password lies: this sensor's decoy.
+    decoy: str
+    to_sensor: str  # The decoy it leads to.
+    to_decoy: str
+    protocol: str
+
+
+class DeceptionOut(Schema):
+    trails: bool  # What lies in this client's decoys leads from one to the next.
+    maze: bool  # Its web decoys go on without an end.
+    leads: list[LeadOut]
+
+
 class PersonaIn(Schema):
     # The NetBIOS domain the decoys claim; "" goes back to one made from the client's name. Omit to keep it.
     domain: str | None = Field(default=None, pattern=r"^$|^[A-Za-z0-9][A-Za-z0-9-]{0,14}$")
