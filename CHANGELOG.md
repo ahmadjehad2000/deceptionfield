@@ -8,7 +8,7 @@ Five faults found while using 0.2.8. The database does not change.
 - **Monthly client reports are made again.** Since 0.2.5 no report was made for a client whose decoys had been touched: it stood at *rendering* and was tried every five minutes.
 - **A closed incident stays closed** when the count of a bait file's further openings arrives a minute later.
 - **Wazuh reads the line that a machine writes itself.** The rules for it never matched in a running Wazuh. They do now, with a decoder that comes along ([docs](docs/wazuh.md#without-the-manager)).
-- **Wazuh hears that an AI agent attacks.** The line of a hit says `behind`, and rule 110806 raises an alert once for an incident that is very likely an AI agent's ([docs](docs/wazuh.md)).
+- **Wazuh hears that an AI agent attacks.** The line of a hit says `behind`, and rule 110806 (110807 for a stolen password or a bait account) raises an alert once for an incident that is very likely an AI agent's ([docs](docs/wazuh.md)).
 
 ### Upgrading from 0.2.8
 

@@ -106,6 +106,17 @@
     <group>deceptionfield_file,</group>
   </rule>
 
+  <!-- The same, for a line that already had one of the louder rules: without this it would keep that rule and say
+       nothing of the agent. -->
+  <rule id="110807" level="15">
+    <if_sid>110810,110811,110814</if_sid>
+    <field name="finding.behind_first">^true$</field>
+    <description>Deception Field: very likely an AI agent, from $(peer): $(finding.title) on $(sensor) ($(finding.incident))</description>
+    <options>no_full_log</options>
+    <group>deceptionfield_ai,</group>
+    <mitre><id>T1078</id></mitre>
+  </rule>
+
   <!-- What a machine writes itself ("log_hits" in its agent.json), past the Deception Field manager. The same hit comes
        from the manager too, as an incident, so these are quiet. Raise 110821 and 110822 to 12 if you want an email
        even when nobody can trust the manager; then a scanner sends one for each of its tries. -->

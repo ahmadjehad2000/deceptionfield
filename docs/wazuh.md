@@ -41,7 +41,7 @@ Without an agent on that host, send syslog instead ([Notifications](notification
 | 110860 | 1 | The manager's heartbeat, when it is on |
 | 110821, 110822 | 5, 7 | A hit, and who touched a decoy file, as [the machine itself wrote it](#without-the-manager) |
 | 110823 | 12 | A machine says that the manager took decoys away from it |
-| 110806 | 13 | An [AI agent](ai-attackers.md) is very likely behind an incident, said once |
+| 110806, 110807 | 13, 15 | An [AI agent](ai-attackers.md) is very likely behind an incident, said once (15 for a stolen password or a bait account) |
 | 110824 | 3 | A line a machine wrote into its system log |
 
 Wazuh sends an email from level 12 by default (`email_alert_level`). If your ids clash, change all of these.

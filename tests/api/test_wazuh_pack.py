@@ -123,15 +123,17 @@ def test_wazuh_itself_agrees(story):
         pytest.skip("DF_WAZUH_CONTAINER names no running Wazuh manager")
     subprocess.run(["docker", "cp", str(PACK / "deceptionfield_rules.xml"),
                     f"{container}:/var/ossec/etc/rules/deceptionfield_rules.xml"], check=True, capture_output=True)
-    lines = "".join(json.dumps(story[name]) + "\n" for name in EXPECTED)
+    shown = [(story[name], number, says) for name, (number, says) in EXPECTED.items()]
+    shown += [(behind(story[name]), number, "AI agent") for name, number in AGENT.items()]
+    lines = "".join(json.dumps(record) + "\n" for record, _, _ in shown)
     out = subprocess.run(["docker", "exec", "-i", container, "sh", "-c",
                           "chown root:wazuh /var/ossec/etc/rules/deceptionfield_rules.xml; "
                           "/var/ossec/bin/wazuh-logtest 2>&1"], input=lines, text=True, capture_output=True,
                          timeout=60).stdout
     got = re.findall(r"\n\tid: '(\d+)'\s+level: '(\d+)'\s+description: '(.*)'", out)
-    assert [number for number, _, _ in got] == [number for number, _ in EXPECTED.values()], out[-3000:]
-    for (_, level, text), (name, (_, says)) in zip(got, EXPECTED.items(), strict=True):
-        assert says in text and int(level) == match(story[name])[1], (name, text)
+    assert [number for number, _, _ in got] == [number for _, number, _ in shown], out[-3000:]
+    for (_, level, text), (record, _, says) in zip(got, shown, strict=True):
+        assert says in text and int(level) == match(record)[1], text
     # A machine's own lines as a Wazuh agent forwards them from the system log, header and all.
     subprocess.run(["docker", "cp", str(PACK / "deceptionfield_decoders.xml"),
                     f"{container}:/var/ossec/etc/decoders/deceptionfield_decoders.xml"], check=True, capture_output=True)
@@ -166,12 +168,19 @@ def test_what_a_machine_writes_itself_has_rules_of_its_own(program):
     assert match({**line, "kind": "start"}, program)[0] == ("110820" if program is None else "110824")
 
 
-def test_the_line_that_shows_an_ai_agent_is_worth_an_email(tenants):
-    agent("ws-17")
-    obs = sign_in(capture.credential("ftp", "root", "x", research=True))
-    line = export.record(Delivery(kind="record", evidence=Observation.objects.get(pk=obs.pk)))
-    for extra, number in (({"behind": "very-likely", "behind_first": True}, "110806"), ({"behind": "very-likely"}, "110804"), ({"behind": "likely"}, "110804")):
-        found = match({**line, "finding": {**line["finding"], **extra}})
-        assert found[0] == number, (extra, found)
-    number, level, says = match({**line, "finding": {**line["finding"], "behind": "very-likely", "behind_first": True}})
-    assert level == 13 >= EMAIL and "AI agent" in says
+def behind(record, first=True):
+    """The record as it is when an AI agent is very likely behind its incident (export._behind)."""
+    extra = {"behind": "very-likely", **({"behind_first": True} if first else {})}
+    return {**record, "finding": {**record["finding"], **extra}}
+
+
+# Whatever rule a line had, the one that showed an AI agent says so, and is never quieter for it.
+AGENT = {"file": "110806", "sign-in": "110806", "again": "110806", "stolen": "110807", "stolen again": "110806",
+         "bait key": "110807"}
+
+
+def test_the_line_that_shows_an_ai_agent_says_so_whatever_else_it_is(story):
+    for name, number in AGENT.items():
+        before, after = match(story[name]), match(behind(story[name]))
+        assert after[0] == number and "AI agent" in after[2] and after[1] >= max(before[1], EMAIL), (name, before, after)
+        assert match(behind(story[name], first=False)) == before, name  # Said once for an incident.
