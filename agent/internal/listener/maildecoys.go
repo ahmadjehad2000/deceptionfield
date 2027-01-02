@@ -212,7 +212,9 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 	if cv.write([]byte("+OK "+cv.persona().POP3+"\r\n")) != nil {
 		return finish()
 	}
-	messages := popMessages(cv.persona())
+	messages, seen := popMessages(cv.persona()), h.visitor()
+	gone := seen.mailGone()
+	marked := map[int]bool{}
 	domain := strings.ToLower(cv.persona().Domain) + ".local"
 	written := make([]bool, len(messages))
 	for cv.round() == nil {
@@ -250,28 +252,39 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 			s.command(line)
 			switch verb {
 			case "STAT":
-				total := 0
-				for _, m := range messages {
-					total += len(popBody(m))
-				}
-				reply = fmt.Sprintf("+OK %d %d\r\n", len(messages), total)
-			case "LIST":
-				reply = fmt.Sprintf("+OK %d messages:\r\n", len(messages))
+				total, n := 0, 0
 				for i, m := range messages {
-					reply += fmt.Sprintf("%d %d\r\n", i+1, len(popBody(m)))
+					if !gone[i] && !marked[i] {
+						total += len(popBody(m))
+						n++
+					}
 				}
-				reply += ".\r\n"
+				reply = fmt.Sprintf("+OK %d %d\r\n", n, total)
+			case "LIST":
+				reply = ""
+				n := 0
+				for i, m := range messages {
+					if !gone[i] && !marked[i] {
+						reply += fmt.Sprintf("%d %d\r\n", mailNumber(i, gone), len(popBody(m)))
+						n++
+					}
+				}
+				reply = fmt.Sprintf("+OK %d messages:\r\n%s.\r\n", n, reply)
 			case "UIDL":
 				reply = "+OK\r\n"
 				born := uint32(cv.persona().Pulled.Unix()) // Dovecot's: the message's number and the mailbox's.
 				for i := range messages {
-					reply += fmt.Sprintf("%d %08x%08x\r\n", i+1, 40+int(cv.persona().Seed>>9%900)+i, born)
+					if gone[i] || marked[i] {
+						continue
+					}
+					reply += fmt.Sprintf("%d %08x%08x\r\n", mailNumber(i, gone), 40+int(cv.persona().Seed>>9%900)+i, born)
 				}
 				reply += ".\r\n"
 			case "RETR", "TOP":
 				n := 0
 				fmt.Sscanf(arg, "%d", &n)
-				if n < 1 || n > len(messages) {
+				n = mailIndex(n, len(messages), gone)
+				if n < 1 || n > len(messages) || marked[n-1] {
 					reply = "-ERR There's no message " + printable([]byte(arg), 8) + ".\r\n"
 					break
 				}
@@ -285,11 +298,23 @@ func servePOP3(cv *conv, h hit) *wire.Detail {
 				body := popBody(messages[n-1])
 				reply = fmt.Sprintf("+OK %d octets\r\n%s.\r\n", len(body), body)
 			case "DELE":
+				n := 0
+				fmt.Sscanf(arg, "%d", &n)
+				if n = mailIndex(n, len(messages), gone); n < 1 || n > len(messages) || marked[n-1] {
+					reply = "-ERR There's no message " + printable([]byte(arg), 8) + ".\r\n"
+					break
+				}
+				marked[n-1] = true
 				reply = "+OK Marked to be deleted.\r\n"
 			}
 		case "NOOP":
 			reply = "+OK\r\n"
 		case "QUIT":
+			if len(marked) > 0 {
+				seen.mailDrop(marked)
+				cv.write([]byte("+OK Logging out, messages deleted.\r\n"))
+				return finish()
+			}
 			cv.write([]byte("+OK Logging out.\r\n"))
 			return finish()
 		}

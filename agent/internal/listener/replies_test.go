@@ -68,7 +68,10 @@ func TestStandardCaptureNeverAsks(t *testing.T) {
 func TestOllamaAnswersWithTheModel(t *testing.T) {
 	m := &fakeModel{text: func(_, in string) string { return `Sure: "quoted" and a newline` + "\n" }}
 	addr, rec := replyEngine(t, "ollama", "research", m)
-	got := exchange(t, addr, httpRequest("POST", "/api/chat", `{"model":"m","messages":[{"role":"user","content":"hi"}]}`, "Connection: close"))
+	_, name, _ := strings.Cut(exchange(t, addr, httpRequest("GET", "/api/tags", "", "Connection: close")), `"name":"`)
+	rec.next(t)
+	name, _, _ = strings.Cut(name, `"`)
+	got := exchange(t, addr, httpRequest("POST", "/api/chat", `{"model":"`+name+`","stream":false,"messages":[{"role":"user","content":"hi"}]}`, "Connection: close"))
 	if !strings.Contains(got, `"content":"Sure: \"quoted\" and a newline\n"`) {
 		t.Fatalf("%q", got)
 	}

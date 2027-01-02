@@ -75,6 +75,7 @@ type Engine struct {
 	names   identities                 // who else they say they are (identity.go)
 	planned atomic.Pointer[wire.Manifest]
 	tarpits atomic.Int32 // connections held by tarpit listeners (tarpit.go)
+	visits  visitors     // what each visitor changed on a decoy (visitor.go)
 
 	// hosted are the host listeners (decoy hosts, the poison watch) by id;
 	// decoys the decoy host addresses they hold now.

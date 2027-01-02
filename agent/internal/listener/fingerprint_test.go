@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -459,6 +460,14 @@ func TestKubeObjectUIDsComeFromThePersona(t *testing.T) {
 
 // What the decoys hold is each one's own: over many of them no answer, and no
 // long part of one, may be common. The names of products and fields are.
+// sqlText is all that the SQL decoys' tables hold.
+func sqlText(p *Persona) (out string) {
+	for _, t := range sqlTables(p) {
+		out += t.name + fmt.Sprintln(t.rows)
+	}
+	return out
+}
+
 func TestWhatDecoysHoldIsTheirOwn(t *testing.T) {
 	const hosts = 200
 	for name, of := range map[string]func(*Persona) string{
@@ -475,10 +484,11 @@ func TestWhatDecoysHoldIsTheirOwn(t *testing.T) {
 			var s session
 			cv := &conv{p: p, research: true}
 			var c *wire.Credential
-			find := bsonFields(bsonDoc(bsonString("find", "users"), bsonString("$db", "app")))
-			return string(mongoAnswer(cv, "find", find, &c, &s, nil))
+			find := bsonFields(bsonDoc(bsonString("find", mongoCollections(p, p.DBs[0])[0]), bsonString("$db", p.DBs[0])))
+			return string(mongoAnswer(cv, "find", find, &c, &s, nil, &visitor{}))
 		},
-		"search": func(p *Persona) string { return esSearch("/_search", p) + esCat(p, "") },
+		"search": func(p *Persona) string { return esSearch("/_search", p, esIndices(p)) + esCat(esIndices(p), "") },
+		"tables": func(p *Persona) string { return fmt.Sprint(sqlText(p)) },
 	} {
 		whole, tokens := map[string]int{}, map[string]int{}
 		for i := range hosts {

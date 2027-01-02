@@ -238,7 +238,7 @@ func shPs(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 	list := []proc{{"root", "/sbin/init", 1}, {"root", "[kthreadd]", 2}, {"root", "/lib/systemd/systemd-journald", 300 + p.PIDs[0]%90},
 		{"root", "sshd: /usr/sbin/sshd -D [listener]", p.PIDs[0] - 40}, {"root", "nginx: master process /usr/sbin/nginx", p.PIDs[0]},
 		{"www-data", "nginx: worker process", p.PIDs[0] + 1}, {"mysql", "/usr/sbin/mysqld", p.PIDs[1]}, {"root", "/usr/sbin/cron -f", p.PIDs[1] + 7},
-		{"root", "-bash", p.PIDs[2]}, {"root", strings.Join(args, " "), p.PIDs[2] + 40 + sh.steps + len(sh.typed)}}
+		{"root", "-bash", p.PIDs[2]}, {"root", strings.Join(args, " "), sh.pid()}}
 	sort.Slice(list, func(i, j int) bool { return list[i].pid < list[j].pid })
 	long := strings.Join(args[1:], "")
 	// The services began with the server, this session's own programs with it.
@@ -272,7 +272,7 @@ func shPs(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 			fmt.Fprintf(&b, "%-8s %7d %7d  0 %s %-8s 00:00:%02d %s\n", x.user, x.pid, parent, start, tty, seconds, x.cmd)
 		}
 	default:
-		fmt.Fprintf(&b, "    PID TTY          TIME CMD\n%7d pts/0    00:00:00 bash\n%7d pts/0    00:00:00 ps\n", p.PIDs[2], p.PIDs[2]+40+sh.steps+len(sh.typed))
+		fmt.Fprintf(&b, "    PID TTY          TIME CMD\n%7d pts/0    00:00:00 bash\n%7d pts/0    00:00:00 ps\n", p.PIDs[2], sh.pid())
 	}
 	return b.String(), ""
 }
@@ -289,7 +289,7 @@ func shNproc(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 
 func shFree(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 	flags, _ := options(args, "")
-	kb := sh.p.memoryKB()
+	m := sh.p.memoryAt(time.Now())
 	show := func(v int) string {
 		switch {
 		case flags['h'] != "":
@@ -304,9 +304,8 @@ func shFree(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 		}
 		return strconv.Itoa(v)
 	}
-	used, free := kb*43/100, kb/6
 	return fmt.Sprintf("               total        used        free      shared  buff/cache   available\nMem:    %12s%12s%12s%12s%12s%12s\nSwap:   %12s%12s%12s\n",
-		show(kb), show(used), show(free), show(kb/90), show(kb-used-free), show(kb*6/10), show(0), show(0), show(0)), ""
+		show(m.total), show(m.used), show(m.free), show(m.shared), show(m.buffers+m.cached), show(m.available), show(0), show(0), show(0)), ""
 }
 
 func shDf(sh *fakeShell, args []string, _ string, _ int) (string, string) {
@@ -624,7 +623,7 @@ func shChmod(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 		} else if strings.Contains(how, "-") && strings.Contains(how, "x") {
 			one.mode &^= 0o111
 		}
-		sh.fs[at] = &one
+		sh.fs[at], sh.changed = &one, true
 		return ""
 	})
 }
@@ -710,34 +709,6 @@ func shFile(sh *fakeShell, args []string, _ string, _ int) (string, string) {
 		out.WriteString(n + ": " + what + "\n")
 	}
 	return out.String(), ""
-}
-
-func shFind(sh *fakeShell, args []string, _ string, _ int) (string, string) {
-	from, name := ".", ""
-	if len(args) > 1 && !strings.HasPrefix(args[1], "-") {
-		from = args[1]
-	}
-	for i, a := range args {
-		if (a == "-name" || a == "-iname") && i+1 < len(args) {
-			name = args[i+1]
-		}
-	}
-	root := sh.abs(from)
-	if sh.fs[root] == nil {
-		return sh.fail(1, "find: '%s': No such file or directory\n", from)
-	}
-	var out []string
-	for at := range sh.fs {
-		rest, ok := strings.CutPrefix(at, strings.TrimSuffix(root, "/"))
-		if !ok || rest != "" && rest[0] != '/' {
-			continue
-		}
-		if match, _ := path.Match(name, path.Base(at)); name == "" || match {
-			out = append(out, strings.TrimSuffix(from, "/")+rest)
-		}
-	}
-	slices.Sort(out)
-	return joined(out), ""
 }
 
 func shDu(sh *fakeShell, args []string, _ string, _ int) (string, string) {

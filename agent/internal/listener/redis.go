@@ -137,10 +137,7 @@ func serveRedis(cv *conv, h hit) *wire.Detail {
 		d.Credential, d.Session = cred, s.wire()
 		return d
 	}
-	var store *redisStore
-	if cv.research {
-		store = newRedisStore(cv.persona())
-	}
+	seen := h.visitor()
 	for {
 		args, err := readRESP(cv)
 		if err != nil {
@@ -181,7 +178,12 @@ func serveRedis(cv *conv, h hit) *wire.Detail {
 			for _, u := range urlsIn(line) { // A cron line or a key's value names what it would fetch.
 				s.url(u)
 			}
-			reply = redisResearch(verb, args, &s, cv.persona(), store)
+			seen.mu.Lock()
+			if seen.redis == nil {
+				seen.redis = newRedisStore(cv.persona())
+			}
+			reply = redisResearch(verb, args, &s, cv.persona(), seen.redis)
+			seen.mu.Unlock()
 		}
 		if cv.write([]byte(reply)) != nil {
 			return finish()

@@ -37,6 +37,7 @@ func decoys(args []string) error {
 	}
 	engine := listener.New(*bind, func(ev wire.Event) { write(map[string]any{"event": ev}) })
 	defer engine.Close()
+	engine.SetShared(true) // The Docker sensor is behind a proxy: every visitor has its address.
 	var seeded wire.PersonaSeed
 	in := bufio.NewScanner(os.Stdin)
 	in.Buffer(make([]byte, 64<<10), 1<<20)

@@ -151,7 +151,15 @@ func TestPortableHostsProbeIPv4(t *testing.T) {
 	d, rec := portable(t, os, w, "10.9.0.200", "10.9.0.201")
 	other := net.HardwareAddr{2, 0, 0, 0, 0, 9}
 	go func() {
-		time.Sleep(5 * time.Millisecond)
+		for range 2000 { // Until it has asked, however busy this machine is.
+			w.mu.Lock()
+			asked := len(w.sent) > 0
+			w.mu.Unlock()
+			if asked {
+				break
+			}
+			time.Sleep(time.Millisecond)
+		}
 		// Someone has .201: it answers the probe.
 		d.frame(ethernet(other, 0x0806, arpPacket{op: arpReply, senderHW: other, senderIP: net.ParseIP("10.9.0.201"),
 			targetHW: lanMAC, targetIP: net.IPv4zero}.bytes()))

@@ -141,7 +141,9 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 		cv.signIn(&cred, protoCredential("telnet", user, []byte(pass)), finish)
 		if cv.research {
 			s.loggedIn = true
-			sh := newShell(host, &s, p)
+			sh, seen := newShell(host, &s, p), h.visitor()
+			seen.enter(sh)
+			defer seen.leave(sh)
 			sh.reply = func(command string) (string, bool) {
 				return cv.reply(h.e, "shell", command, map[string]string{"host": sh.host, "os": p.OS,
 					"kernel": p.Kernel, "user": sh.user, "cwd": sh.cwd})

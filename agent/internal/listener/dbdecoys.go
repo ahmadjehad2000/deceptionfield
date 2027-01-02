@@ -3,11 +3,9 @@ package listener
 import (
 	"crypto/rand"
 	"encoding/binary"
-	"encoding/hex"
 	"fmt"
 	"math"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -29,6 +27,7 @@ const (
 )
 
 func servePostgres(cv *conv, h hit) *wire.Detail {
+	seen := h.visitor()
 	var cred *wire.Credential
 	var s session
 	params := map[string]string{}
@@ -101,12 +100,17 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 	if cv.write(out) != nil {
 		return finish()
 	}
-	statements, portals := map[string]string{}, map[string]string{}
+	statements, portals := map[string]string{}, map[string]*pgResult{}
+	answer := func(sql string) pgResult { return pgRun(sql, params, cv.persona(), seen) }
+	wrong := false
 	cv.maxRound *= 5 // A prepared statement is five messages.
 	for cv.round() == nil {
 		typ, payload, err := readPGMessage(cv)
 		if err != nil || typ == 'X' {
 			return finish()
+		}
+		if wrong && typ != 'S' { // After an error a server takes nothing up to the next Sync.
+			continue
 		}
 		var reply []byte
 		sql, asked := "", false
@@ -116,27 +120,31 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 		case 'P': // Parse: a name, the statement, the types of its parameters.
 			if parts := strings.SplitN(string(payload), "\x00", 3); len(parts) == 3 && len(statements) < 64 {
 				sql, asked = parts[1], true
-				statements[parts[0]] = strings.ToLower(sql)
+				statements[parts[0]] = sql
 				reply = pgMessage('1', nil)
 			}
 		case 'B': // Bind: a portal, the statement's name, its values.
 			if parts := strings.SplitN(string(payload), "\x00", 3); len(parts) == 3 {
-				portals[clip(parts[0], 64)] = statements[parts[1]]
+				if len(portals) < 64 {
+					portals[clip(parts[0], 64)] = &pgResult{sql: pgGiven(statements[parts[1]], []byte(parts[2]))}
+				}
 				reply = pgMessage('2', nil)
 			}
 		case 'D': // Describe: S and a statement, or P and a portal.
 			if name := strings.TrimRight(string(payload), "\x00"); name != "" && name[0] == 'S' {
-				reply = pgDescribed(statements[name[1:]], cv.persona())
+				reply = pgDescribed(statements[name[1:]], answer)
 			} else if name != "" {
-				reply, _ = pgParts(portals[name[1:]], cv.persona())
+				r := portals[name[1:]].once(answer)
+				reply, wrong = r.columns, r.failed
 			}
 		case 'E': // Execute
 			name, _, _ := strings.Cut(string(payload), "\x00")
-			_, reply = pgParts(portals[name], cv.persona())
+			r := portals[name].once(answer)
+			reply, wrong = r.rows, r.failed
 		case 'C':
 			reply = pgMessage('3', nil)
 		case 'S':
-			reply = pgMessage('Z', []byte("I"))
+			reply, wrong = pgMessage('Z', []byte("I")), false
 		}
 		if !asked {
 			if len(reply) > 0 && cv.write(reply) != nil {
@@ -158,7 +166,7 @@ func servePostgres(cv *conv, h hit) *wire.Detail {
 			s.exploit = "postgres-file-access"
 		}
 		if typ == 'Q' {
-			reply = pgAnswer(low, cv.persona())
+			reply = answer(sql).whole()
 		}
 		if cv.write(reply) != nil {
 			return finish()
@@ -191,76 +199,6 @@ func pgError(severity, code, message string) []byte {
 	return pgMessage('E', []byte(body))
 }
 
-// pgAnswer answers a simple query: one text row for version(), current_user
-// and the like, a command tag otherwise.
-func pgAnswer(low string, p *Persona) []byte {
-	columns, rows := pgParts(low, p)
-	if columns[0] == 'n' { // Only the extended protocol says so.
-		columns = nil
-	}
-	return append(append(columns, rows...), pgMessage('Z', []byte("I"))...)
-}
-
-// pgDescribed is what a prepared statement takes and gives.
-func pgDescribed(low string, p *Persona) []byte {
-	n := 0
-	for strings.Contains(low, "$"+strconv.Itoa(n+1)) && n < 100 {
-		n++
-	}
-	takes := binary.BigEndian.AppendUint16(nil, uint16(n))
-	for range n {
-		takes = binary.BigEndian.AppendUint32(takes, 25) // text
-	}
-	columns, _ := pgParts(low, p)
-	return append(pgMessage('t', takes), columns...)
-}
-
-// pgParts is a query's columns (or that it has none) and its rows with the
-// tag that ends them.
-func pgParts(low string, p *Persona) (columns, rows []byte) {
-	value, column := "", "?column?"
-	switch {
-	case strings.Contains(low, "version()"):
-		value, column = p.PostgresLong, "version"
-	case strings.Contains(low, "session_user"):
-		value, column = "postgres", "session_user"
-	case strings.Contains(low, "current_user"):
-		value, column = "postgres", "current_user"
-	case strings.Contains(low, "current_database"):
-		value, column = "postgres", "current_database"
-	}
-	tag := "SELECT 0"
-	if value != "" {
-		col := []byte{0, 1}
-		col = append(col, column+"\x00"...)
-		col = append(col, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0, 0)
-		columns = pgMessage('T', col)
-		row := []byte{0, 1}
-		row = binary.BigEndian.AppendUint32(row, uint32(len(value)))
-		rows = pgMessage('D', append(row, value...))
-		tag = "SELECT 1"
-	} else if f := strings.Fields(low); len(f) > 0 {
-		switch f[0] {
-		case "create", "drop", "alter":
-			if len(f) > 1 {
-				tag = strings.ToUpper(f[0] + " " + f[1])
-			}
-		case "copy":
-			tag = "COPY 0"
-		case "insert":
-			tag = "INSERT 0 1"
-		case "update", "delete":
-			tag = strings.ToUpper(f[0]) + " 0"
-		case "set", "begin", "commit", "rollback":
-			tag = strings.ToUpper(f[0])
-		}
-	}
-	if columns == nil {
-		columns = pgMessage('n', nil)
-	}
-	return columns, append(rows, pgMessage('C', []byte(tag+"\x00"))...)
-}
-
 // --- MongoDB (port 27017) ---------------------------------------------------------------------------------------
 //
 // The decoy answers the handshake (hello, isMaster, buildInfo) as MongoDB
@@ -277,6 +215,7 @@ const (
 )
 
 func serveMongoDB(cv *conv, h hit) *wire.Detail {
+	seen := h.visitor()
 	var cred *wire.Credential
 	var s session
 	var cmds []string
@@ -325,6 +264,9 @@ func serveMongoDB(cv *conv, h hit) *wire.Detail {
 		if len(fields) == 0 {
 			return finish()
 		}
+		if op == opMsg {
+			fields = append(fields, mongoSections(doc)...)
+		}
 		name := fields[0].key
 		if len(cmds) < 16 {
 			cmds = append(cmds, printable([]byte(name), 32))
@@ -336,7 +278,7 @@ func serveMongoDB(cv *conv, h hit) *wire.Detail {
 				}
 			}
 		}
-		reply := mongoAnswer(cv, name, fields, &cred, &s, finish)
+		reply := mongoAnswer(cv, name, fields, &cred, &s, finish, seen)
 		var out []byte
 		if op == opQuery {
 			out = binary.LittleEndian.AppendUint32(nil, uint32(16+20+len(reply)))
@@ -359,7 +301,7 @@ func serveMongoDB(cv *conv, h hit) *wire.Detail {
 	return finish()
 }
 
-func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credential, s *session, detail func() *wire.Detail) []byte {
+func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credential, s *session, detail func() *wire.Detail, seen *visitor) []byte {
 	low := strings.ToLower(name)
 	switch low {
 	case "hello", "ismaster":
@@ -406,49 +348,19 @@ func mongoAnswer(cv *conv, name string, fields []bsonField, cred **wire.Credenti
 	s.command(strings.TrimSpace(name + " " + db + "." + target))
 	coll := strings.ToLower(target)
 	switch low {
-	case "listdatabases":
-		d := cv.persona().stream("mongodb")
-		one, two := 4096*(200+d.n(90000)), 4096*(20+d.n(9000))
-		row := func(name string, size int) []byte {
-			return bsonDoc(bsonString("name", name), bsonInt64("sizeOnDisk", int64(size)), bsonBool("empty", false))
-		}
-		return bsonDoc(bsonArray("databases", row("admin", 40960), row("config", 4096*(12+d.n(20))), row(cv.persona().DBs[0], one),
-			row("local", 4096*(20+d.n(40))), row(cv.persona().DBs[1], two)), bsonInt64("totalSize", int64(one+two+300000)), bsonDouble("ok", 1))
-	case "listcollections":
-		var rows [][]byte
-		for _, name := range mongoCollections(cv.persona(), db) {
-			rows = append(rows, bsonDoc(bsonString("name", name), bsonString("type", "collection")))
-		}
-		return mongoCursor(db+".$cmd.listCollections", rows...)
-	case "count":
+	case "count", "countdocuments", "find", "aggregate", "getmore":
 		if s.exploit == "" {
 			s.exploit = "mongodb-data-dump"
 		}
-		return bsonDoc(bsonInt32("n", int32(900+cv.persona().stream("mongodb/"+target).n(90000))), bsonDouble("ok", 1))
-	case "find", "aggregate", "getmore":
-		if s.exploit == "" {
-			s.exploit = "mongodb-data-dump"
-		}
-		var rows [][]byte
-		for i := range 5 {
-			first, last, mail := cv.persona().person(fmt.Sprint("mongodb/", target, i))
-			id, _ := hex.DecodeString(cv.persona().stream(fmt.Sprint("mongodb-id/", target, i)).hex(12))
-			binary.BigEndian.PutUint32(id, uint32(cv.persona().Pulled.Unix()-int64(i)*86400))
-			rows = append(rows, bsonDoc(bsonElement(0x07, "_id", id), bsonString("name", first+" "+last), bsonString("email", mail),
-				bsonDate("created", cv.persona().Pulled.AddDate(0, 0, -i))))
-		}
-		return mongoCursor(db+"."+target, rows...)
 	case "dropdatabase", "drop", "delete":
 		s.exploit = "mongodb-ransom"
-		return bsonDoc(bsonInt32("n", 1), bsonDouble("ok", 1))
 	case "insert", "update":
 		if strings.Contains(coll, "readme") || strings.Contains(coll, "warning") || strings.Contains(coll, "recover") ||
 			strings.Contains(coll, "ransom") || strings.Contains(coll, "bitcoin") {
 			s.exploit = "mongodb-ransom"
 		}
-		return bsonDoc(bsonInt32("n", 1), bsonDouble("ok", 1))
 	}
-	return bsonDoc(bsonDouble("ok", 1))
+	return seen.mongoDoes(cv.persona(), low, db, target, fields)
 }
 
 // mongoCollections are what a database of p holds.
@@ -546,8 +458,50 @@ func bsonFields(doc []byte) []bsonField {
 		if at+n > size {
 			return out
 		}
+		if f.raw == nil {
+			f.raw = doc[at : at+n]
+		}
 		out = append(out, f)
 		at += n
+	}
+	return out
+}
+
+// mongoSections are the documents a message carries beside its command, as
+// drivers send those of an insert, each under its name as an array.
+func mongoSections(b []byte) (out []bsonField) {
+	skip := func(n int) bool {
+		if n < 1 || n > len(b) {
+			return false
+		}
+		b = b[n:]
+		return true
+	}
+	if len(b) < 4 || !skip(int(binary.LittleEndian.Uint32(b))) {
+		return nil
+	}
+	for len(b) > 5 && b[0] == 1 && len(out) < 4 {
+		size := int(binary.LittleEndian.Uint32(b[1:]))
+		if size < 5 || size > len(b)-1 {
+			return out
+		}
+		name, docs, ok := strings.Cut(string(b[5:1+size]), "\x00")
+		if !ok {
+			return out
+		}
+		var all [][]byte
+		for len(docs) >= 5 {
+			n := int(binary.LittleEndian.Uint32([]byte(docs[:4])))
+			if n < 5 || n > len(docs) {
+				break
+			}
+			all, docs = append(all, []byte(docs[:n])), docs[n:]
+		}
+		array := bsonArray(name, all...)
+		out = append(out, bsonField{key: name, kind: 0x04, raw: array[len(name)+2:]})
+		if !skip(1 + size) {
+			return out
+		}
 	}
 	return out
 }
@@ -625,6 +579,7 @@ func bsonArray(key string, docs ...[]byte) []byte {
 // commands. flush_all is the wipe.
 
 func serveMemcached(cv *conv, h hit) *wire.Detail {
+	seen := h.visitor()
 	var s session
 	var verbs []string
 	finish := func() *wire.Detail {
@@ -672,26 +627,11 @@ func serveMemcached(cv *conv, h hit) *wire.Detail {
 			for _, u := range urlsIn(text) {
 				s.url(u)
 			}
-			switch verb {
-			case "get", "gets":
-				reply = ""
-				for _, k := range f[1:] {
-					if k == "session:admin" || k == "config" {
-						reply += fmt.Sprintf("VALUE %s 0 %d\r\n%s\r\n", k, 22, "{\"role\":\"admin\",\"v\":2}")
-					}
-				}
-				reply += "END\r\n"
-			case "set", "add", "replace", "append", "prepend", "cas":
-				reply = "STORED\r\n"
-			case "delete":
-				reply = "DELETED\r\n"
-			case "flush_all":
+			if verb == "flush_all" {
 				s.exploit = "memcached-flush"
-				reply = "OK\r\n"
-			case "incr", "decr":
-				reply = "1\r\n"
-			default:
-				reply = "ERROR\r\n"
+			}
+			if reply = seen.memcached(verb, f, strings.TrimSuffix(text, "\r\n")); f[len(f)-1] == "noreply" {
+				continue
 			}
 		}
 		if cv.write([]byte(reply)) != nil {

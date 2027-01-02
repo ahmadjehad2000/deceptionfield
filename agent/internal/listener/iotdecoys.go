@@ -83,6 +83,7 @@ func (r *mqttReader) varint() int {
 }
 
 func serveMQTT(cv *conv, h hit) *wire.Detail {
+	seen := h.visitor()
 	var cred *wire.Credential
 	var s session
 	clientID, version := "", ""
@@ -158,12 +159,13 @@ func serveMQTT(cv *conv, h hit) *wire.Detail {
 			if level == 5 {
 				r.take(r.varint())
 			}
-			var granted []byte
+			var granted, kept []byte
 			for !r.bad && len(r.b) > 0 && len(granted) < 32 {
 				topic := r.str()
 				r.take(1)
 				if !r.bad {
 					s.command("subscribe " + topic)
+					kept = append(kept, seen.mqttKept(topic, level)...)
 					granted = append(granted, 0)
 				}
 			}
@@ -174,7 +176,7 @@ func serveMQTT(cv *conv, h hit) *wire.Detail {
 			if level == 5 {
 				ack = append([]byte{0x90, byte(3 + len(granted))}, append(id, 0)...)
 			}
-			if cv.write(append(ack, granted...)) != nil {
+			if cv.write(append(append(ack, granted...), kept...)) != nil {
 				return finish()
 			}
 		case 3: // PUBLISH
@@ -192,10 +194,17 @@ func serveMQTT(cv *conv, h hit) *wire.Detail {
 			}
 			payload := printable(r.b, 160)
 			s.command("publish " + topic + " " + payload)
+			if head[0]&1 != 0 { // To be kept for whoever subscribes later.
+				seen.mqttKeep(topic, string(r.b))
+			}
 			for _, u := range urlsIn(string(r.b)) {
 				s.url(u)
 			}
-			if qos == 1 && cv.write(append([]byte{0x40, 2}, id...)) != nil {
+			if qos > 0 && cv.write(append([]byte{map[byte]byte{1: 0x40, 2: 0x50, 3: 0x40}[qos], 2}, id...)) != nil { // PUBACK, PUBREC
+				return finish()
+			}
+		case 6: // PUBREL
+			if id := r.take(2); id == nil || cv.write(append([]byte{0x70, 2}, id...)) != nil {
 				return finish()
 			}
 		case 12: // PINGREQ
@@ -432,7 +441,15 @@ func serveADB(cv *conv, h hit) *wire.Detail {
 				s.exploit = "adb-shell-exec"
 			}
 			local++
-			out = append(adbPacket(adbOKAY, local, remote, nil), adbPacket(adbWRTE, local, remote, []byte(""))...)
+			said := ""
+			if command, ok := strings.CutPrefix(dest, "shell"); ok {
+				_, command, _ = strings.Cut(command, ":")
+				said = adbSays(command, cv.persona())
+			}
+			out = adbPacket(adbOKAY, local, remote, nil)
+			if said != "" {
+				out = append(out, adbPacket(adbWRTE, local, remote, []byte(said))...)
+			}
 			out = append(out, adbPacket(adbCLSE, local, remote, nil)...)
 		case adbWRTE:
 			out = adbPacket(adbOKAY, binary.LittleEndian.Uint32(head[8:]), arg0, nil)

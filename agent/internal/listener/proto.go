@@ -105,11 +105,12 @@ type conv struct {
 	local    net.Addr
 	uploads  []Upload // files a client wrote (SMB research), sent after the event
 	replies  replyState
-	p        *Persona // who the decoy says it is; fixed for the connection
-	hit      hit      // what its events are sent as
-	greeted  bool     // the first write has waited its jitter
-	mute     bool     // a Telnet client asked for no echo
-	tries    int      // sign-ins before the last that were events of their own
+	p        *Persona      // who the decoy says it is; fixed for the connection
+	hit      hit           // what its events are sent as
+	greeted  bool          // the first write has waited its jitter
+	mute     bool          // a Telnet client asked for no echo
+	waited   time.Duration // what pace.go held back of its answers
+	tries    int           // sign-ins before the last that were events of their own
 }
 
 // triesMax bounds the events one connection makes of its sign-ins.

@@ -46,6 +46,10 @@ const elf = "\x7fELF\x02\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x03\x00>\x0
 // cores and memory (kB) of the host the persona is.
 func (p *Persona) cores() int { return []int{2, 4, 8, 16}[p.stream("cores").n(4)] }
 
+// setuid are the programs any Linux host runs as root for everybody: what
+// "find / -perm -4000" is asked for.
+var setuid = []string{"passwd", "su", "sudo", "mount", "umount", "chsh", "newgrp"}
+
 func (p *Persona) memoryKB() int {
 	d := p.stream("memory")
 	return p.cores()*[]int{2, 4}[d.n(2)]*1024*1024 - 40000 - d.n(90000)
@@ -106,7 +110,7 @@ func seedFiles(host string, p *Persona) map[string]*shellFile {
 	}
 	put("/etc/shadow", "root", 0o640, installed, shadow.String())
 
-	cores, memory := p.cores(), p.memoryKB()
+	cores := p.cores()
 	var cpu strings.Builder
 	vendor := "GenuineIntel"
 	if strings.HasPrefix(p.CPU, "AMD") {
@@ -118,15 +122,12 @@ func seedFiles(host string, p *Persona) map[string]*shellFile {
 			"core id\t\t: %d\ncpu cores\t: %d\nfpu\t\t: yes\nflags\t\t: fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 ht syscall nx lm sse4_1 sse4_2 aes avx avx2\n"+
 			"bogomips\t: %d.00\n\n", i, vendor, p.CPU, mhz, d.n(1000), 16384, cores, i, cores, mhz*2)
 	}
-	now := time.Now()
+	now := time.Now().UTC()
 	put("/proc/cpuinfo", "root", 0o444, now, cpu.String())
-	put("/proc/meminfo", "root", 0o444, now, fmt.Sprintf("MemTotal:       %8d kB\nMemFree:        %8d kB\nMemAvailable:   %8d kB\nBuffers:        %8d kB\nCached:         %8d kB\nSwapTotal:             0 kB\nSwapFree:              0 kB\n",
-		memory, memory/6, memory*6/10, memory/40, memory*4/10))
 	put("/proc/version", "root", 0o444, now, p.ProcVersion+"\n")
 	put("/proc/mounts", "root", 0o444, now, "sysfs /sys sysfs rw,nosuid,nodev,noexec,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\n"+
 		"/dev/sda1 / ext4 rw,relatime,errors=remount-ro 0 0\ntmpfs /dev/shm tmpfs rw,nosuid,nodev 0 0\ntmpfs /run tmpfs rw,nosuid,nodev,mode=755 0 0\n")
-	put("/proc/uptime", "root", 0o444, now, fmt.Sprintf("%d.%02d %d.%02d\n", p.upSeconds(), d.n(100), p.upSeconds()*cores*9/10, d.n(100)))
-	put("/proc/loadavg", "root", 0o444, now, fmt.Sprintf("0.%02d 0.%02d 0.%02d 1/%d %d\n", 3+d.n(20), 2+d.n(9), 1+d.n(5), 140+d.n(200), p.PIDs[2]))
+	// meminfo, loadavg and uptime move: fakeShell.moves writes them.
 
 	key := func() string {
 		return "ssh-ed25519 " + base64.StdEncoding.EncodeToString([]byte("\x00\x00\x00\x0bssh-ed25519\x00\x00\x00 "+d.hex(16)))
@@ -143,14 +144,25 @@ func seedFiles(host string, p *Persona) map[string]*shellFile {
 	put("/var/www/html/index.html", "www-data", 0o644, recent(), "<!doctype html>\n<title>"+host+"</title>\n<p>It works.</p>\n")
 	put("/var/www/html/.env", "www-data", 0o640, recent(), p.shellEnv(d))
 	put("/var/log/auth.log", "root", 0o640, p.LastLogin, fmt.Sprintf("%[1]s %[2]s sshd[%[3]d]: Accepted publickey for %[4]s from %[5]s port %[6]d ssh2\n%[1]s %[2]s sudo: %[4]s : TTY=pts/0 ; PWD=/home/%[4]s ; USER=root ; COMMAND=/usr/bin/su -\n",
-		p.LastLogin.Format("Jan _2 15:04:05"), host, p.PIDs[2]-9, admin, p.LoginFrom, 40000+d.n(20000)))
+		p.LastLogin.Format("Jan _2 15:04:05"), host, p.PIDs[2]-9, admin, p.LoginFrom, 40000+d.n(20000))+
+		fmt.Sprintf("%s %s login[%d]: ROOT LOGIN on '/dev/pts/0'\n", now.Format("Jan _2 15:04:05"), host, p.PIDs[2]-1))
+	fs["/var/log/auth.log"].at = now
+	log := p.lately(host, now)
+	put("/var/log/syslog", "root", 0o640, lastLine(log, now), log)
+	put("/var/log/wtmp", "root", 0o664, now, strings.Repeat("\x00", 384))
+	put("/run/utmp", "root", 0o664, now, strings.Repeat("\x00", 384))
+	for _, name := range setuid {
+		for _, at := range []string{"/usr/bin/", "/bin/"} {
+			fs[at+name] = &shellFile{data: elf, mode: 0o4755, owner: "root", at: installed, size: 30000 + len(name)*5208, program: true}
+		}
+	}
 	return fs
 }
 
+func (p *Persona) bootedAt() time.Time { return p.LastLogin.AddDate(0, 0, -p.UptimeDays) }
+
 // upSeconds is how long the host has been up.
-func (p *Persona) upSeconds() int {
-	return int(time.Since(p.LastLogin.AddDate(0, 0, -p.UptimeDays)).Seconds())
-}
+func (p *Persona) upSeconds() int { return int(time.Since(p.bootedAt()).Seconds()) }
 
 // some are n different ones of from, in a drawn order.
 func (d *draw) some(n int, from []string) []string {
@@ -277,7 +289,7 @@ func (sh *fakeShell) write(name, text string, more bool) string {
 		f.data = ""
 	}
 	f.data, f.at, f.size, f.program = f.data+text, time.Now().UTC(), 0, false
-	sh.fs[name] = f
+	sh.fs[name], sh.changed = f, true
 	return ""
 }
 
@@ -291,7 +303,7 @@ func (sh *fakeShell) mkdir(name string) string {
 		return "No space left on device"
 	}
 	sh.made++
-	sh.fs[name] = &shellFile{dir: true, mode: 0o755, owner: "root", at: time.Now().UTC()}
+	sh.fs[name], sh.changed = &shellFile{dir: true, mode: 0o755, owner: "root", at: time.Now().UTC()}, true
 	return ""
 }
 
@@ -300,6 +312,7 @@ func (sh *fakeShell) remove(name string) {
 	for other := range sh.fs {
 		if other != "/" && (other == name || strings.HasPrefix(other, strings.TrimSuffix(name, "/")+"/")) {
 			delete(sh.fs, other)
+			sh.changed = true
 		}
 	}
 }

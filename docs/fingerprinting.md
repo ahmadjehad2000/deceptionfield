@@ -60,6 +60,18 @@ listeners:
 
 - **A server that is given a Windows system** answers with TTL 128 on every port that is its own (`listen_on`, or an identity for that decoy). A port that several servers of different systems share on every address has one TTL: give such a decoy `listen_on`.
 
+## What was done stays done
+
+A tool that attacks by itself checks whether a server is real: it asks the same thing twice, and it comes back to see whether what it did is still there. The agent's decoys hold up to both.
+
+- **What moves on a real host moves.** Free memory, the load, the uptime and the newest process number in the fake shell change from one second to the next and agree with each other. Its logs were written to within the last hours.
+- **What a visitor changed is there when they come back**, for six hours: a file in the shell, a key in Redis or memcached, a container, a copied model, a wiped index or database, a table, a deleted mail. Nobody else sees it, so nothing one intruder leaves is ever served to another. It is in the memory of the decoys' process only: at most 256 visitors, each part with a bound of its own.
+- **A decoy does not say it reached a place it cannot.** It has no way out. A model or an image from the visitor's own server fails as on a host without internet, and the address is on record. Ollama's library and Docker Hub are taken to be reached through a company's mirror.
+- **Work takes time.** A model answers word by word, in the time it says it took; a download of gigabytes takes some seconds.
+- `find` searches, `SELECT` selects: the shell's `find` knows age, size, rights and owner, and the MySQL and PostgreSQL decoys hold a few tables of an application, with people who do not exist.
+
+`agent/internal/listener/honest_test.go` asks every protocol decoy twice, and again in a new connection; a new protocol fails the test until it says whether it keeps what a visitor changes. The Docker sensor stands behind a proxy, from which every visitor has the same address: its decoys keep nothing between connections, so that nobody finds what somebody else left.
+
 ## Decoy files
 
 A decoy file is dated 20 to 400 days back, fixed per path and content so a restored copy keeps its date. On Linux and macOS, when the agent runs as root, it takes its folder's owner and group. On Windows it inherits the folder's ACL as it is written.

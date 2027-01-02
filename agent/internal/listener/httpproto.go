@@ -40,6 +40,8 @@ type webReply struct {
 	ctype   string
 	body    string
 	headers []string // "Name: value"
+	parts   []string // instead of body: sent one after the other, pause apart
+	pause   time.Duration
 }
 
 // webState is what one connection recorded.
@@ -60,7 +62,7 @@ func (w *webState) fact(name, value string) {
 	w.facts = append(w.facts, name, value)
 }
 
-var statusText = map[int]string{200: "OK", 201: "Created", 204: "No Content", 400: "Bad Request",
+var statusText = map[int]string{200: "OK", 201: "Created", 204: "No Content", 304: "Not Modified", 400: "Bad Request",
 	401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 409: "Conflict",
 	500: "Internal Server Error", 503: "Service Unavailable"}
 
@@ -120,6 +122,12 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 		if rep.ctype != "" {
 			head += ctype + rep.ctype + "\r\n"
 		}
+		if rep.parts != nil && r.method != "HEAD" {
+			if !cv.writeParts(head, rep, r.old) || r.old || strings.EqualFold(r.headers["connection"], "close") {
+				return finish()
+			}
+			continue
+		}
 		head += length + strconv.Itoa(len(rep.body)) + "\r\n\r\n"
 		body := rep.body
 		if r.method == "HEAD" {
@@ -131,6 +139,29 @@ func serveWeb(cv *conv, name, server string, answer func(r *webRequest, w *webSt
 		}
 	}
 	return finish()
+}
+
+// writeParts sends an answer piece by piece, as a server does that writes it
+// while it works; false when the client is gone.
+func (cv *conv) writeParts(head string, rep webReply, old bool) bool {
+	if !old {
+		head += "Transfer-Encoding: chunked\r\n"
+	}
+	if cv.write([]byte(head+"\r\n")) != nil {
+		return false
+	}
+	for i, part := range rep.parts {
+		if i > 0 {
+			cv.wait(rep.pause)
+		}
+		if !old {
+			part = strconv.FormatInt(int64(len(part)), 16) + "\r\n" + part + "\r\n"
+		}
+		if cv.write([]byte(part)) != nil {
+			return false
+		}
+	}
+	return old || cv.write([]byte("0\r\n\r\n")) == nil
 }
 
 // readWebRequest reads one request. A body that breaks off gives both the

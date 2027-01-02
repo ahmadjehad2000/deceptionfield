@@ -15,9 +15,11 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"math"
 	"math/big"
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -149,6 +151,14 @@ func mysqlErr(seq byte, code uint16, state, message string) []byte {
 	b = append(b, '#')
 	b = append(b, state...)
 	return mysqlPacket(seq, append(b, message...))
+}
+
+// mysqlDone is an OK that says how many rows a statement changed.
+func mysqlDone(seq byte, n int) []byte {
+	if n > 250 {
+		n = 250
+	}
+	return mysqlPacket(seq, []byte{0, byte(n), 0, 2, 0, 0, 0})
 }
 
 func mysqlOK(seq byte) []byte {
@@ -401,6 +411,7 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 		style.extended, style.cached = login.maria&mariaExtended != 0, login.maria&mariaCached != 0
 	}
 	var prepared []string
+	seen := h.visitor()
 	for {
 		_, q, err := readMySQL(cv)
 		if err != nil || len(q) == 0 {
@@ -412,7 +423,7 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 		case 3: // COM_QUERY
 			query := string(mysqlQuery(q[1:], login.caps))
 			mysqlSeen(&s, query)
-			if cv.write(mysqlAnswer(query, server.version, account, login.db, style, cv.persona())) != nil {
+			if cv.write(mysqlAnswer(query, server.version, account, login.db, style, cv.persona(), seen)) != nil {
 				return finish()
 			}
 		case 2: // COM_INIT_DB
@@ -427,7 +438,11 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 			if len(prepared) < 64 {
 				prepared = append(prepared, query)
 			}
-			if cv.write(mysqlPrepared(len(prepared), query, mysqlAnswer(query, server.version, account, login.db, style, cv.persona()), style)) != nil {
+			answer := mysqlOK(1)
+			if low := strings.ToLower(strings.TrimSpace(query)); strings.HasPrefix(low, "select") || strings.HasPrefix(low, "show") { // The rest is done when it is executed.
+				answer = mysqlAnswer(query, server.version, account, login.db, style, cv.persona(), seen)
+			}
+			if cv.write(mysqlPrepared(len(prepared), query, answer, style)) != nil {
 				return finish()
 			}
 		case 0x17: // COM_STMT_EXECUTE
@@ -437,7 +452,7 @@ func serveMySQL(cv *conv, h hit) *wire.Detail {
 			}
 			answer := mysqlErr(1, 1243, "HY000", "Unknown prepared statement handler ("+strconv.Itoa(id)+") given to mysqld_stmt_execute")
 			if id >= 1 && id <= len(prepared) {
-				answer = mysqlBinary(mysqlAnswer(prepared[id-1], server.version, account, login.db, style, cv.persona()), style)
+				answer = mysqlBinary(mysqlAnswer(mysqlGiven(prepared[id-1], q), server.version, account, login.db, style, cv.persona(), seen), style)
 			}
 			if cv.write(answer) != nil {
 				return finish()
@@ -492,10 +507,7 @@ func mysqlPrepared(id int, query string, answer []byte, style mysqlStyle) []byte
 	if len(parts) == 0 || parts[0][0] == 0xff {
 		return answer
 	}
-	columns, takes := 0, min(strings.Count(query, "?"), 100)
-	if parts[0][0] != 0 {
-		columns = 1
-	}
+	columns, takes := int(parts[0][0]), mysqlTakes(query)
 	head := binary.LittleEndian.AppendUint32([]byte{0}, uint32(id))
 	head = append(head, byte(columns), 0, byte(takes), 0, 0, 0, 0)
 	seq := byte(1)
@@ -516,7 +528,9 @@ func mysqlPrepared(id int, query string, answer []byte, style mysqlStyle) []byte
 		eof()
 	}
 	if columns > 0 {
-		add(parts[1])
+		for i := range columns {
+			add(parts[1+i])
+		}
 		eof()
 	}
 	return out
@@ -529,18 +543,26 @@ func mysqlBinary(answer []byte, style mysqlStyle) []byte {
 	if len(parts) == 0 || parts[0][0] == 0xff || parts[0][0] == 0 {
 		return answer
 	}
-	first := 2 // past the count and the column
+	columns := int(parts[0][0])
+	first := 1 + columns // past the count and the columns
 	if !style.noEOF {
-		first = 3
+		first++
 	}
 	var out []byte
 	for i, p := range parts {
 		if i >= first && i < len(parts)-1 {
-			if len(p) == 1 && p[0] == 0xfb {
-				p = []byte{0, 1 << 2}
-			} else {
-				p = append([]byte{0, 0}, p...)
+			head := make([]byte, 1+(columns+9)/8)
+			var values []byte
+			for k := 0; k < columns && len(p) > 0; k++ {
+				if p[0] == 0xfb {
+					head[1+(k+2)/8] |= 1 << ((k + 2) % 8)
+					p = p[1:]
+					continue
+				}
+				n := min(1+int(p[0]), len(p))
+				values, p = append(values, p[:n]...), p[n:]
 			}
+			p = append(head, values...)
 		}
 		out = append(out, mysqlPacket(byte(i+1), p)...)
 	}
@@ -568,7 +590,7 @@ func (b *buffered) Read(p []byte) (int, error) { return b.r.Read(p) }
 // mysqlAnswer answers a query the way an unremarkable server would: a few
 // read-only queries get rows, everything else is denied to the account that
 // signed in.
-func mysqlAnswer(query, version, account, db string, style mysqlStyle, p *Persona) []byte {
+func mysqlAnswer(query, version, account, db string, style mysqlStyle, p *Persona, seen *visitor) []byte {
 	q := strings.ToLower(strings.TrimSpace(strings.TrimRight(query, "; ")))
 	column := printable([]byte(strings.TrimSpace(query)), 64)
 	if len(q) >= 6 && strings.HasPrefix(q, "select") {
@@ -593,17 +615,139 @@ func mysqlAnswer(query, version, account, db string, style mysqlStyle, p *Person
 		return mysqlRows(style, column, account)
 	case strings.HasPrefix(q, "select database()"):
 		if db == "" {
-			return mysqlRows(style, column, mysqlNull)
+			return mysqlRows(style, column, sqlNull)
 		}
 		return mysqlRows(style, column, printable([]byte(db), 64))
 	case strings.HasPrefix(q, "set ") || strings.HasPrefix(q, "use "):
 		return mysqlOK(1)
 	}
+	if out := mysqlTables(query, q, db, style, p, seen); out != nil {
+		return out
+	}
 	user, host, _ := strings.Cut(account, "@")
-	return mysqlErr(1, 1142, "42000", fmt.Sprintf("command denied to user '%s'@'%s'", user, host))
+	verb := strings.ToUpper(firstOf(strings.Fields(q)...))
+	return mysqlErr(1, 1142, "42000", fmt.Sprintf("%s command denied to user '%s'@'%s'", printable([]byte(verb), 20), user, host))
 }
 
-const mysqlNull = "\x00NULL"
+// mysqlTables answers what is about the application's tables (heldsql.go); nil
+// for anything else.
+func mysqlTables(query, low, db string, style mysqlStyle, p *Persona, seen *visitor) []byte {
+	seen.mu.Lock()
+	defer seen.mu.Unlock()
+	store := seen.sqlStore(p)
+	f := strings.Fields(low)
+	if len(f) == 0 {
+		return nil
+	}
+	in := db
+	if i := strings.Index(low, " from "); i > 0 || strings.HasPrefix(low, "show ") {
+		if at := strings.Fields(low[max(i, 0):]); len(at) > 1 {
+			if d, _, ok := strings.Cut(strings.ReplaceAll(at[1], "`", ""), "."); ok {
+				in = d
+			} else if strings.HasPrefix(low, "show tables") && i > 0 {
+				in = strings.Trim(at[1], "`;")
+			}
+		}
+	}
+	empty := !strings.EqualFold(in, p.DBs[0])
+	switch {
+	case strings.HasPrefix(low, "show tables") || strings.HasPrefix(low, "show full tables"):
+		if in == "" {
+			return mysqlErr(1, 1046, "3D000", "No database selected")
+		}
+		names := store.names()
+		if empty {
+			names = nil
+		}
+		return mysqlRows(style, "Tables_in_"+printable([]byte(in), 64), names...)
+	case (f[0] == "describe" || f[0] == "desc" || strings.HasPrefix(low, "show columns from")) && len(f) > 1:
+		name := sqlName(f[len(f)-1])
+		if t := store.table(name); t != nil && !empty {
+			var rows [][]string
+			for i, c := range t.columns {
+				row := []string{c, "varchar(255)", "YES", "", sqlNull, ""}
+				if i == 0 && c == "id" {
+					row = []string{c, "int", "NO", "PRI", sqlNull, "auto_increment"}
+				}
+				rows = append(rows, row)
+			}
+			return mysqlTable(style, []string{"Field", "Type", "Null", "Key", "Default", "Extra"}, rows)
+		}
+		return mysqlErr(1, 1146, "42S02", fmt.Sprintf("Table '%s.%s' doesn't exist", printable([]byte(in), 64), name))
+	}
+	if in == "" && strings.Contains(low, " from ") || in == "" && f[0] != "select" && slices.Contains([]string{"create", "insert", "drop", "delete", "update", "truncate"}, f[0]) {
+		return mysqlErr(1, 1046, "3D000", "No database selected")
+	}
+	if empty && in != "" && strings.Contains(low, " from ") {
+		return nil
+	}
+	a, ok := store.run(query)
+	switch {
+	case !ok:
+		return nil
+	case a.missing != "":
+		return mysqlErr(1, 1146, "42S02", fmt.Sprintf("Table '%s.%s' doesn't exist", printable([]byte(in), 64), a.missing))
+	case a.exists != "":
+		return mysqlErr(1, 1050, "42S01", "Table '"+a.exists+"' already exists")
+	case a.column != "":
+		return mysqlErr(1, 1054, "42S22", "Unknown column '"+a.column+"' in 'field list'")
+	case a.verb == "SELECT":
+		if len(a.columns) > 0 && a.columns[0] == "?column?" {
+			for i, part := range sqlParts(strings.TrimSpace(strings.TrimRight(query, "; "))[6:]) {
+				a.columns[i] = clip(strings.Trim(part, "'"), 64)
+			}
+		}
+		return mysqlTable(style, a.columns, a.rows)
+	}
+	return mysqlDone(1, a.n)
+}
+
+// mysqlTakes is how many values a statement is given when it is executed.
+func mysqlTakes(query string) int { return min(strings.Count(query, "?"), 100) }
+
+// mysqlGiven puts the values of an execute into its statement: after the
+// number, the flags and a count come which are NULL, their types, and they.
+func mysqlGiven(query string, q []byte) string {
+	n := mysqlTakes(query)
+	at := 10 + (n+7)/8
+	if n == 0 || len(q) < at+1+2*n || q[at] != 1 {
+		return query
+	}
+	nulls, types, b := q[10:at], q[at+1:at+1+2*n], q[at+1+2*n:]
+	var out strings.Builder
+	rest := query
+	for i := range n {
+		before, after, _ := strings.Cut(rest, "?")
+		out.WriteString(before)
+		rest = after
+		text := "NULL"
+		if nulls[i/8]&(1<<(i%8)) == 0 {
+			size := map[byte]int{1: 1, 2: 2, 13: 2, 3: 4, 9: 4, 8: 8, 4: 4, 5: 8}[types[2*i]]
+			switch {
+			case size > 0 && len(b) >= size:
+				var raw [8]byte
+				copy(raw[:], b[:size])
+				v := binary.LittleEndian.Uint64(raw[:])
+				switch text = strconv.FormatInt(int64(v<<(64-8*size))>>(64-8*size), 10); types[2*i] {
+				case 4:
+					text = strconv.FormatFloat(float64(math.Float32frombits(uint32(v))), 'g', -1, 32)
+				case 5:
+					text = strconv.FormatFloat(math.Float64frombits(v), 'g', -1, 64)
+				}
+				b = b[size:]
+			case size == 0 && types[2*i] != 6 && len(b) > 0:
+				length, skip := int(b[0]), 1
+				if b[0] == 0xfc && len(b) >= 3 {
+					length, skip = int(b[1])|int(b[2])<<8, 3
+				}
+				end := min(skip+length, len(b))
+				text, b = "'"+strings.ReplaceAll(string(b[skip:end]), "'", "''")+"'", b[end:]
+			}
+		}
+		out.WriteString(text)
+	}
+	return out.String() + rest
+}
 
 // mysqlStyle is how a client agreed to read a result. noEOF, which every
 // current one asks for, is no EOF packet after the columns, and an OK packet
@@ -612,8 +756,17 @@ type mysqlStyle struct{ noEOF, extended, cached bool }
 
 // mysqlRows is a result of one text column.
 func mysqlRows(style mysqlStyle, column string, values ...string) []byte {
+	rows := make([][]string, len(values))
+	for i, v := range values {
+		rows[i] = []string{v}
+	}
+	return mysqlTable(style, []string{column}, rows)
+}
+
+// mysqlTable is a result of text columns, of at most 250 characters each.
+func mysqlTable(style mysqlStyle, columns []string, rows [][]string) []byte {
 	seq := byte(1)
-	count := []byte{1}
+	count := []byte{byte(len(columns))}
 	if style.cached {
 		count = append(count, 1) // The columns follow.
 	}
@@ -622,21 +775,27 @@ func mysqlRows(style mysqlStyle, column string, values ...string) []byte {
 		seq++
 		out = append(out, mysqlPacket(seq, body)...)
 	}
-	str := func(s string) []byte { return append([]byte{byte(len(s))}, s...) }
-	def := bytes.Join([][]byte{str("def"), str(""), str(""), str(""), str(column), str("")}, nil)
-	if style.extended {
-		def = append(def, 0)
+	str := func(s string) []byte { s = clip(s, 250); return append([]byte{byte(len(s))}, s...) }
+	for _, column := range columns {
+		def := bytes.Join([][]byte{str("def"), str(""), str(""), str(""), str(column), str("")}, nil)
+		if style.extended {
+			def = append(def, 0)
+		}
+		add(append(def, 0x0c, 0xff, 0, 0, 1, 0, 0, 0xfd, 0, 0, 0, 0, 0))
 	}
-	add(append(def, 0x0c, 0xff, 0, 0, 1, 0, 0, 0xfd, 0, 0, 0, 0, 0))
 	if !style.noEOF {
 		add([]byte{0xfe, 0, 0, 2, 0})
 	}
-	for _, v := range values {
-		if v == mysqlNull {
-			add([]byte{0xfb})
-			continue
+	for _, row := range rows {
+		var body []byte
+		for _, v := range row {
+			if v == sqlNull {
+				body = append(body, 0xfb)
+			} else {
+				body = append(body, str(v)...)
+			}
 		}
-		add(str(v))
+		add(body)
 	}
 	if style.noEOF {
 		add([]byte{0xfe, 0, 0, 2, 0, 0, 0})

@@ -34,6 +34,7 @@ type fakeShell struct {
 	typed           []string // this session's lines, for history
 	nested          []string // the shells started inside this one, by name
 	written, made   int
+	changed         bool // its files are no longer as they were found (visitor.go)
 	steps, status   int
 	cron            string
 	spilt           string // what a $(command) said is wrong: the terminal shows it
@@ -385,6 +386,7 @@ func (sh *fakeShell) command(c shellCommand, stdin string, depth int) (stdout, s
 	if sh.steps++; sh.steps > shellSteps {
 		return "", "", false
 	}
+	sh.moves()
 	for _, r := range c.redir {
 		if r.op == "<" || r.op == "0<" {
 			name := strings.Join(sh.expand(r.to, depth), " ")

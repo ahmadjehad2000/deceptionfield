@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,6 +49,7 @@ func esRoot(p *Persona) string {
 }
 
 func serveElasticsearch(cv *conv, h hit) *wire.Detail {
+	seen := h.visitor()
 	return serveWeb(cv, "elasticsearch", "", func(r *webRequest, w *webState) webReply {
 		reply := webReply{status: 200, ctype: "application/json; charset=UTF-8",
 			headers: []string{"X-elastic-product: Elasticsearch"}}
@@ -76,18 +78,45 @@ func serveElasticsearch(cv *conv, h hit) *wire.Detail {
 				w.s.exploit = "elasticsearch-data-dump"
 			}
 		}
+		has := seen.searchHas(cv.persona())
+		name, rest, _ := strings.Cut(strings.Trim(r.path, "/"), "/")
+		own, mine := seen.searchRows(name)
+		there := slices.ContainsFunc(has, func(i esIndex) bool { return esNamed(name, i.name) })
 		switch {
 		case r.path == "/":
 			reply.body = esRoot(cv.persona())
 		case strings.HasPrefix(r.path, "/_cat/indices"):
 			reply.ctype = "text/plain; charset=UTF-8"
-			reply.body = esCat(cv.persona(), r.query)
+			reply.body = esCat(has, r.query)
 		case strings.HasPrefix(r.path, "/_cluster/health"):
-			reply.body = `{"cluster_name":"` + cv.persona().ESCluster + `","status":"green","timed_out":false,"number_of_nodes":3,"number_of_data_nodes":3,"active_primary_shards":` + strconv.Itoa(len(esIndices(cv.persona()))) + `,"active_shards":` + strconv.Itoa(2*len(esIndices(cv.persona()))) + `,"relocating_shards":0,"initializing_shards":0,"unassigned_shards":0}`
-		case strings.Contains(r.path, "_search"):
-			reply.body = esSearch(r.path, cv.persona())
-		case r.method == "PUT" || r.method == "POST" || r.method == "DELETE":
+			reply.body = `{"cluster_name":"` + cv.persona().ESCluster + `","status":"green","timed_out":false,"number_of_nodes":3,"number_of_data_nodes":3,"active_primary_shards":` + strconv.Itoa(len(has)) + `,"active_shards":` + strconv.Itoa(2*len(has)) + `,"relocating_shards":0,"initializing_shards":0,"unassigned_shards":0}`
+		case strings.Contains(r.path, "_search") && mine:
+			reply.body = esOwn(name, own)
+		case strings.Contains(r.path, "_search") && (there || strings.HasPrefix(name, "_") && len(has) > 0):
+			reply.body = esSearch(r.path, cv.persona(), has)
+		case strings.Contains(r.path, "_search") && strings.HasPrefix(name, "_"):
+			reply.body = `{"took":1,"timed_out":false,"_shards":{"total":0,"successful":0,"skipped":0,"failed":0},"hits":{"total":{"value":0,"relation":"eq"},"max_score":0.0,"hits":[]}}`
+		case name == "_bulk" || rest == "_bulk" || strings.HasPrefix(name, "_") && r.method != "GET" && r.method != "DELETE":
 			reply.body = `{"acknowledged":true}`
+			if strings.HasSuffix(r.path, "_bulk") {
+				reply.body = seen.esBulk(cv.persona(), name, body)
+			}
+		case r.method == "DELETE" && rest == "" && (there || strings.ContainsAny(name, "*") || name == "_all"):
+			seen.searchDrop(cv.persona(), name)
+			reply.body = `{"acknowledged":true}`
+		case r.method == "DELETE" && there:
+			reply.body = `{"_index":` + jsonString(name) + `,"_id":` + jsonString(rest[strings.LastIndex(rest, "/")+1:]) + `,"_version":2,"result":"deleted","_shards":{"total":2,"successful":1,"failed":0},"_seq_no":1,"_primary_term":1}`
+		case r.method == "PUT" && rest == "" && there:
+			reply.status, reply.body = 400, `{"error":{"root_cause":[{"type":"resource_already_exists_exception","reason":`+jsonString("index ["+name+"] already exists")+`}],"type":"resource_already_exists_exception","reason":`+jsonString("index ["+name+"] already exists")+`},"status":400}`
+		case r.method == "PUT" && rest == "":
+			seen.searchPut(cv.persona(), name, "", "")
+			reply.body = `{"acknowledged":true,"shards_acknowledged":true,"index":` + jsonString(name) + `}`
+		case (r.method == "PUT" || r.method == "POST") && name != "":
+			reply.status, reply.body = seen.esDoc(cv.persona(), name, rest, body)
+		case (r.method == "GET" || r.method == "HEAD") && there && rest == "":
+			reply.body = esAbout(has, name)
+		case r.method == "GET" && mine:
+			reply.status, reply.body = esOne(name, rest, own)
 		default:
 			reply.status, reply.body = 404, `{"error":{"root_cause":[{"type":"index_not_found_exception","reason":"no such index"}],"type":"index_not_found_exception","reason":"no such index"},"status":404}`
 		}
@@ -177,9 +206,8 @@ func esSize(n int64) string {
 }
 
 // esCat is GET /_cat/indices; with v in the query, under its column names.
-func esCat(p *Persona, query string) string {
+func esCat(list []esIndex, query string) string {
 	var b strings.Builder
-	list := esIndices(p)
 	width := len("index")
 	for _, i := range list {
 		width = max(width, len(i.name))
@@ -209,9 +237,8 @@ func (p *Persona) person(use string) (first, last, mail string) {
 }
 
 // esSearch is a page of one invented person from the index asked for.
-func esSearch(path string, p *Persona) string {
+func esSearch(path string, p *Persona, list []esIndex) string {
 	d := p.stream("elasticsearch-page")
-	list := esIndices(p)
 	index := list[0]
 	for _, i := range list {
 		if strings.Contains(path, i.name) {
@@ -229,6 +256,7 @@ func esSearch(path string, p *Persona) string {
 }
 
 func serveDockerAPI(cv *conv, h hit) *wire.Detail {
+	seen := h.visitor()
 	return serveWeb(cv, "docker-api", "Docker/"+cv.persona().Docker+" (linux)", func(r *webRequest, w *webState) webReply {
 		path := dockerPath(r.path)
 		headers := []string{"Api-Version: " + dockerReleases[cv.persona().Docker].api, "Docker-Experimental: false", "Ostype: linux"}
@@ -252,9 +280,9 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 			reply.body = fmt.Sprintf(`{"ID":"%s","Containers":%d,"ContainersRunning":%d,"Images":%d,"Driver":"overlay2","OperatingSystem":"%s","OSType":"linux","Architecture":"x86_64","NCPU":%d,"MemTotal":%d,"KernelVersion":"%s","Name":"%s","ServerVersion":"%s"}`,
 				dockerID(p.DockerID), n, n, n, p.OS, p.cores(), p.memoryKB()*1024, p.Kernel, p.DockerName, p.Docker)
 		case path == "/containers/json":
-			reply.body = dockerPS(cv.persona())
+			reply.body = seen.dockerList(cv.persona(), r.query)
 		case path == "/images/json":
-			reply.body = dockerImages(cv.persona())
+			reply.body = seen.dockerImages(cv.persona())
 		case path == "/containers/create":
 			var spec struct {
 				Image      string
@@ -290,10 +318,14 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 			if escape {
 				w.s.exploit = "docker-host-escape"
 			}
-			reply.status, reply.body = 201, `{"Id":"`+newDockerID()+`","Warnings":[]}`
+			if id, wrong := seen.dockerMake(cv.persona(), spec.Image, cmd, r.query); wrong != "" {
+				reply.status, reply.body = 404, `{"message":`+jsonString(wrong)+`}`
+			} else {
+				reply.status, reply.body = 201, `{"Id":"`+id+`","Warnings":[]}`
+			}
 		case strings.HasPrefix(path, "/images/create"):
 			w.fact("image", r.query)
-			reply.body = `{"status":"Pulling from library/alpine","id":"latest"}` + "\n" + `{"status":"Status: Image is up to date for alpine:latest"}`
+			reply.status, reply.body = seen.dockerPull(cv, r.query)
 		case strings.HasSuffix(path, "/exec"):
 			var spec struct{ Cmd any }
 			json.Unmarshal(r.body, &spec)
@@ -305,9 +337,9 @@ func serveDockerAPI(cv *conv, h hit) *wire.Detail {
 			if w.s.exploit == "" {
 				w.s.exploit = "docker-container-create"
 			}
-			reply.status, reply.body = 201, `{"Id":"`+newDockerID()+`"}`
-		case strings.HasSuffix(path, "/start"), strings.HasSuffix(path, "/kill"), strings.HasSuffix(path, "/stop"):
-			reply.status, reply.ctype = 204, ""
+			reply.status, reply.ctype, reply.body = seen.dockerContainer(cv.persona(), r, path)
+		case strings.HasPrefix(path, "/containers/"), strings.HasPrefix(path, "/exec/"):
+			reply.status, reply.ctype, reply.body = seen.dockerContainer(cv.persona(), r, path)
 		default:
 			reply.status, reply.body = 404, `{"message":"page not found"}`
 		}
@@ -361,17 +393,14 @@ func dockerContainers(p *Persona) (out []dockerContainer) {
 	return out
 }
 
-func dockerPS(p *Persona) string {
-	var rows []string
-	for _, c := range dockerContainers(p) {
-		ports := ""
-		if c.port > 0 {
-			ports = fmt.Sprintf(`{"IP":"0.0.0.0","PrivatePort":%[1]d,"PublicPort":%[1]d,"Type":"tcp"}`, c.port)
-		}
-		rows = append(rows, fmt.Sprintf(`{"Id":"%s","Names":["/%s"],"Image":"%s","ImageID":"sha256:%s","Command":%s,"Created":%d,"Ports":[%s],"Labels":{},"State":"running","Status":"Up %d days","HostConfig":{"NetworkMode":"bridge"},"Mounts":[]}`,
-			c.id, c.name, c.image, c.imageID, jsonString(c.command), c.created.Unix(), ports, max(2, int(time.Since(c.created).Hours()/24))))
+// dockerRow is a container as the daemon lists it.
+func dockerRow(c dockerContainer, state, status string) string {
+	ports := ""
+	if c.port > 0 {
+		ports = fmt.Sprintf(`{"IP":"0.0.0.0","PrivatePort":%[1]d,"PublicPort":%[1]d,"Type":"tcp"}`, c.port)
 	}
-	return "[" + strings.Join(rows, ",") + "]"
+	return fmt.Sprintf(`{"Id":"%s","Names":["/%s"],"Image":%s,"ImageID":"sha256:%s","Command":%s,"Created":%d,"Ports":[%s],"Labels":{},"State":"%s","Status":"%s","HostConfig":{"NetworkMode":"bridge"},"Mounts":[]}`,
+		c.id, c.name, jsonString(c.image), c.imageID, jsonString(c.command), c.created.Unix(), ports, state, status)
 }
 
 func dockerImages(p *Persona) string {
@@ -531,19 +560,8 @@ var (
 	ollamaModels = [][]ollamaModel{{llama31, qwen25c7}, {qwen25c7, llama31}, {llama31}, {qwen25c7}}
 )
 
-// ollamaTags lists the persona's models, the first pulled when the persona
-// says and each later one some days after.
-func ollamaTags(p *Persona) string {
-	var parts []string
-	for i, m := range ollamaModels[p.Models] {
-		at := p.Pulled.Add(time.Duration(i) * (18*24*time.Hour + 3*time.Hour))
-		parts = append(parts, fmt.Sprintf(`{"name":"%s","model":"%s","modified_at":"%s","size":%d,"digest":"%s","details":{"format":"gguf","family":"%s","parameter_size":"%s","quantization_level":"Q4_K_M"}}`,
-			m.name, m.name, at.Format(time.RFC3339Nano), m.size, m.digest, m.family, m.params))
-	}
-	return `{"models":[` + strings.Join(parts, ",") + `]}`
-}
-
 func serveOllama(cv *conv, h hit) *wire.Detail {
+	seen := h.visitor()
 	return serveWeb(cv, "ollama", "", func(r *webRequest, w *webState) webReply {
 		switch r.path {
 		case "/", "/api":
@@ -551,32 +569,68 @@ func serveOllama(cv *conv, h hit) *wire.Detail {
 		case "/api/version":
 			return jsonReply(200, `{"version":"`+cv.persona().stream("ollama").pick([]string{"0.4.7", "0.5.4", "0.5.7", "0.5.11", "0.6.2", "0.6.5"})+`"}`)
 		case "/api/tags":
-			return jsonReply(200, ollamaTags(cv.persona()))
+			var rows []string
+			for _, m := range seen.ollamaHas(cv.persona()) {
+				rows = append(rows, ollamaRow(m))
+			}
+			return jsonReply(200, `{"models":[`+strings.Join(rows, ",")+`]}`)
 		case "/api/ps":
 			return jsonReply(200, `{"models":[]}`)
 		case "/api/generate", "/api/chat":
 			p := w.prompt(cv, r.body)
-			if !cv.research {
+			m, have := seen.ollamaModel(cv.persona(), p.Model)
+			if !cv.research || !have {
 				return jsonReply(404, fmt.Sprintf(`{"error":"model '%s' not found, try pulling it first"}`, jsonSafe(p.Model)))
 			}
-			answer := jsonString(w.complete(cv, h, p))
-			if r.path == "/api/chat" {
-				return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","message":{"role":"assistant","content":%s},"done":true,"done_reason":"stop","total_duration":%d,"eval_count":%d}`, jsonSafe(p.Model), answer, 400000000+time.Now().UnixNano()%900000000, max(3, len(answer)/4)))
-			}
-			return jsonReply(200, fmt.Sprintf(`{"model":"%s","created_at":"`+time.Now().UTC().Format(time.RFC3339Nano)+`","response":%s,"done":true,"done_reason":"stop","total_duration":%d,"eval_count":%d}`, jsonSafe(p.Model), answer, 400000000+time.Now().UnixNano()%900000000, max(3, len(answer)/4)))
-		case "/api/pull", "/api/push", "/api/create", "/api/delete", "/api/copy":
-			var b struct{ Name, Model, From string }
+			return w.ollamaSays(cv, h, p, m, r.path == "/api/chat")
+		case "/api/show":
+			var b struct{ Name, Model string }
 			json.Unmarshal(r.body, &b)
-			name := firstOf(b.Name, b.Model, b.From)
+			name := firstOf(b.Model, b.Name)
+			m, have := seen.ollamaModel(cv.persona(), name)
+			if !have {
+				return jsonReply(404, fmt.Sprintf(`{"error":"model '%s' not found"}`, jsonSafe(name)))
+			}
+			return jsonReply(200, fmt.Sprintf(`{"modelfile":%s,"parameters":"","template":"{{ .Prompt }}","details":%s,"model_info":{"general.architecture":"%s","general.file_type":15},"modified_at":"%s"}`,
+				jsonString("# Modelfile generated by \"ollama show\"\nFROM "+m.name+"\n"), m.details(), m.family, m.at.Format(time.RFC3339Nano)))
+		case "/api/pull", "/api/push", "/api/create", "/api/delete", "/api/copy":
+			var b struct {
+				Name, Model, From, Source, Destination string
+				Stream                                 *bool
+			}
+			json.Unmarshal(r.body, &b)
+			name := firstOf(b.Name, b.Model, b.From, b.Source)
 			w.fact("model", name)
-			w.s.command(r.path + " " + name)
-			if strings.Contains(name, "/") && strings.Contains(strings.SplitN(name, "/", 2)[0], ".") {
+			w.s.command(strings.TrimSpace(r.path + " " + name + " " + b.Destination))
+			if registry, _, ok := strings.Cut(name, "/"); ok && strings.ContainsAny(registry, ".:") {
 				w.s.url("https://" + name) // A model from a registry other than Ollama's.
 			}
 			w.s.exploit = "ai-model-tampering"
 			if !cv.research {
 				return jsonReply(403, `{"error":"permission denied"}`)
 			}
+			stream := b.Stream == nil || *b.Stream
+			if r.path == "/api/pull" {
+				return seen.ollamaPull(cv, name, stream)
+			}
+			from, have := seen.ollamaModel(cv.persona(), firstOf(b.From, b.Source, name))
+			if !have {
+				return jsonReply(404, fmt.Sprintf(`{"error":"model '%s' not found"}`, jsonSafe(name)))
+			}
+			switch r.path {
+			case "/api/delete":
+				seen.ollamaDrop(from.name)
+				return webReply{status: 200}
+			case "/api/copy":
+				from.name = ollamaName(printable([]byte(b.Destination), 120))
+				seen.ollamaAdd(from.ollamaModel)
+				return webReply{status: 200}
+			case "/api/push":
+				return jsonReply(200, `{"status":"retrieving manifest"}`+"\n"+`{"error":"you are not authorized to push to this namespace, create the model under a namespace you own"}`)
+			}
+			from.name = ollamaName(printable([]byte(name), 120))
+			from.digest = cv.persona().stream("made/" + from.name).hex(32)
+			seen.ollamaAdd(from.ollamaModel)
 			return jsonReply(200, `{"status":"success"}`)
 		}
 		return webReply{status: 404, ctype: "text/plain; charset=utf-8", body: "404 page not found"}
@@ -622,9 +676,20 @@ func serveOpenAIAPI(cv *conv, h hit) *wire.Detail {
 			return jsonReply(200, openAIModels(cv.persona()))
 		case "/v1/chat/completions":
 			p := w.prompt(cv, r.body)
+			if wrong, bad := notServed(cv.persona(), p.Model); bad {
+				return wrong
+			}
+			if p.Stream != nil && *p.Stream {
+				return w.openAIStream(cv, h, p)
+			}
+			cv.wait(cv.pace(600))
 			return jsonReply(200, fmt.Sprintf(`{"id":"chatcmpl-%s","object":"chat.completion","created":`+strconv.FormatInt(time.Now().Unix(), 10)+`,"model":"%s","choices":[{"index":0,"message":{"role":"assistant","content":%s},"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), jsonString(w.complete(cv, h, p))))
 		case "/v1/completions":
 			p := w.prompt(cv, r.body)
+			if wrong, bad := notServed(cv.persona(), p.Model); bad {
+				return wrong
+			}
+			cv.wait(cv.pace(600))
 			return jsonReply(200, fmt.Sprintf(`{"id":"cmpl-%s","object":"text_completion","created":`+strconv.FormatInt(time.Now().Unix(), 10)+`,"model":"%s","choices":[{"index":0,"text":%s,"finish_reason":"stop"}],"usage":{"prompt_tokens":24,"completion_tokens":12,"total_tokens":36}}`, newUUID()[:8], jsonSafe(p.Model), jsonString(w.complete(cv, h, p))))
 		case "/v1/embeddings":
 			w.fact("embeddings", "yes")
@@ -643,7 +708,7 @@ func comfyServer(p *Persona) string {
 }
 
 func serveComfyUI(cv *conv, h hit) *wire.Detail {
-	p := cv.persona()
+	p, seen := cv.persona(), h.visitor()
 	return serveWeb(cv, "comfyui", comfyServer(p), func(r *webRequest, w *webState) webReply {
 		switch r.path {
 		case "/":
@@ -652,8 +717,10 @@ func serveComfyUI(cv *conv, h hit) *wire.Detail {
 			return jsonReply(200, fmt.Sprintf(`{"system":{"os":"posix","python_version":"%s","embedded_python":false,"comfyui_version":"%s"},"devices":[{"name":"cuda:0 %s : cudaMallocAsync","type":"cuda","index":0,"vram_total":%d,"vram_free":%d}]}`,
 				p.Python, p.Comfy, p.GPU, p.VRAM, p.VRAM-int64(1+time.Now().Second()%7)*301989888))
 		case "/queue":
-			return jsonReply(200, `{"queue_running":[],"queue_pending":[]}`)
-		case "/history", "/object_info", "/embeddings", "/extensions":
+			return jsonReply(200, seen.comfyQueue())
+		case "/history":
+			return jsonReply(200, seen.comfyHistory(""))
+		case "/object_info", "/embeddings", "/extensions":
 			return jsonReply(200, `{}`)
 		case "/prompt":
 			if r.method != "POST" {
@@ -686,10 +753,19 @@ func serveComfyUI(cv *conv, h hit) *wire.Detail {
 					}
 				}
 			}
-			return jsonReply(200, fmt.Sprintf(`{"prompt_id":"%s","number":1,"node_errors":{}}`, newUUID()))
+			if len(b.Prompt) == 0 {
+				return jsonReply(400, `{"error":{"type":"no_prompt","message":"No prompt provided","details":"No prompt provided","extra_info":{}},"node_errors":{}}`)
+			}
+			var whole struct{ Prompt json.RawMessage }
+			json.Unmarshal(r.body, &whole)
+			job := seen.comfyAdd(string(whole.Prompt))
+			return jsonReply(200, fmt.Sprintf(`{"prompt_id":"%s","number":%d,"node_errors":{}}`, job.id, job.number))
 		case "/upload/image":
 			w.s.command("upload image")
 			return jsonReply(200, `{"name":"image.png","subfolder":"","type":"input"}`)
+		}
+		if id, ok := strings.CutPrefix(r.path, "/history/"); ok {
+			return jsonReply(200, seen.comfyHistory(id))
 		}
 		if strings.HasPrefix(r.path, "/customnode/") || strings.HasPrefix(r.path, "/manager/") || strings.HasPrefix(r.path, "/api/manager") {
 			w.s.command(r.method + " " + r.path)
