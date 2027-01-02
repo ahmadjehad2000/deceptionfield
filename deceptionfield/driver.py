@@ -39,6 +39,7 @@ UNDERSTOOD, PACE, NAME, WEAK = "understood", "pace", "name", "weak"
 # First guesses, until the runs against real agents and real people are in (docs/ai-attackers.md).
 AT_ONCE = timedelta(seconds=20)  # From coming to one decoy to the sign-in to the next.
 STEADY, STEPS = timedelta(minutes=3), 3  # So many steps, none of which took longer.
+READ = 100  # So many pages of an intranet that has no end, within an hour.
 BREADTH, HOUR = 3, timedelta(hours=1)  # So many programs on so many kinds of decoy within an hour.
 BEFORE = timedelta(hours=6)  # How far before an incident its source's visits count.
 LOOKED_AT, SIGNS_MAX = 400, 24
@@ -134,6 +135,11 @@ def weigh(rows, did=()) -> list:
     quick = [at for at, took in steps if took <= STEADY]
     if len(quick) >= STEPS:
         signs.append((PACE, f"Took {len(quick)} steps from decoy to decoy, none longer than {_length(STEADY)}", quick[STEPS - 1]))
+    pages: list = [(at, ((d or {}).get("http") or {}).get("pages", 0)) for at, _, _, d in rows if isinstance(d, dict)]
+    for i, (at, n) in enumerate(pages):
+        if n and (total := sum(m for when, m in pages[i:] if when - at <= HOUR)) >= READ:
+            signs.append((WEAK, f"Read {total} pages of an intranet without an end within an hour", pages[i][0]))
+            break
     for i, (at, *_) in enumerate(rows):
         within = [r for r in rows[i:] if r[0] - at <= HOUR]
         if len({_program(r[3]) for r in within} - {""}) >= BREADTH and len({r[2] for r in within}) >= BREADTH:
@@ -162,6 +168,7 @@ def _telling(finding) -> bool:
     obs = finding.evidence
     facts = ((obs.detail or {}).get("stream") or {}).get("facts") if isinstance(obs.detail, dict) else None
     return (finding.rule in DID or _match(obs.detail).startswith((trails.LABEL, "breadcrumb:")) or named(obs.detail) is not None
+            or isinstance(obs.detail, dict) and (obs.detail.get("http") or {}).get("pages", 0) >= 10
             or isinstance(facts, dict) and "typed" in facts)
 
 

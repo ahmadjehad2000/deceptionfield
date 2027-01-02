@@ -83,7 +83,7 @@ def test_a_note_in_one_decoy_opens_the_next(agent_binary, tmp_path):  # noqa: F8
                                        f"{user}@127.0.0.1", command], capture_output=True, text=True, timeout=30)
             assert "Permission denied" in shell("admin123", "id").stderr
             got = until(lambda: (r := shell(password, "id; uname -a")).returncode == 0 and r.stdout, 60)
-            assert got.startswith(f"uid=1001({user})")
+            assert re.match(rf"uid=100[01]\({user}\)", got)
             finding = until(lambda: next((f for f in api.call("GET", f"/api/v1/findings?client={SLUG}")["items"] if f["rule"] == "breadcrumb-followed"), None))
             assert finding["severity"] == "critical" and "read in the decoy shell on " in finding["title"]
             assert password not in json.dumps(finding)

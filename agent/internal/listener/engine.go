@@ -77,6 +77,7 @@ type Engine struct {
 	tarpits atomic.Int32               // connections held by tarpit listeners (tarpit.go)
 	signs   atomic.Bool                // whether the manager takes how a client greeted in TLS
 	trail   atomic.Pointer[wire.Trail] // what lies in the decoys, and what opens them (trail.go)
+	mazes   mazeVisitsHeld             // who goes through the maze (maze.go)
 	visits  visitors                   // what each visitor changed on a decoy (visitor.go)
 
 	// hosted are the host listeners (decoy hosts, the poison watch) by id;

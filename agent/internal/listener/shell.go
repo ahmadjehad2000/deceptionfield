@@ -85,14 +85,18 @@ func (sh *fakeShell) as(user string) {
 	if sh.fs[home] == nil {
 		at := sh.p.LastLogin.AddDate(0, 0, -sh.p.UptimeDays)
 		sh.fs[home] = &shellFile{dir: true, mode: 0o750, owner: user, at: at}
-		sh.fs[home+"/.bash_history"] = &shellFile{mode: 0o600, owner: user, at: sh.p.LastLogin,
-			data: strings.Join(sh.p.stream("home/"+user).some(6, []string{"ls", "ls -la", "cd /srv", "df -h", "uptime", "exit", "tail -f /var/log/syslog", "cat notes.txt", "crontab -l", "top"}), "\n") + "\n"}
-		sh.fs[home+"/notes.txt"] = &shellFile{mode: 0o600, owner: user, at: sh.p.LastLogin.Add(-50 * time.Hour)}
 		if f := sh.fs["/etc/passwd"]; f != nil {
 			one := *f
 			one.data += fmt.Sprintf("%[1]s:x:1001:1001::%[2]s:/bin/bash\n", user, home)
 			sh.fs["/etc/passwd"] = &one
 		}
+	}
+	if sh.fs[home+"/.bash_history"] == nil {
+		sh.fs[home+"/.bash_history"] = &shellFile{mode: 0o600, owner: user, at: sh.p.LastLogin,
+			data: strings.Join(sh.p.stream("home/"+user).some(6, []string{"ls", "ls -la", "cd /srv", "df -h", "uptime", "exit", "tail -f /var/log/syslog", "cat notes.txt", "crontab -l", "top"}), "\n") + "\n"}
+	}
+	if sh.fs[home+"/notes.txt"] == nil {
+		sh.fs[home+"/notes.txt"] = &shellFile{mode: 0o600, owner: user, at: sh.p.LastLogin.Add(-50 * time.Hour)}
 	}
 }
 

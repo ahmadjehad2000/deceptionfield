@@ -31,6 +31,7 @@ LABEL = "trail:"
 SLOTS = 3
 # The decoys something can lie in: those that show what they hold. And those a sign-in leads to.
 HOLDS = ("telnet", "ssh", "mysql", "postgres", "redis", "mongodb", "docker-api")
+WEB = ("http", "https")  # And these, for a client whose web decoys go on without an end.
 LEADS_TO = ("ssh", "mysql", "postgres", "redis", "ftp", "telnet", "smb")
 # Those that ask who is there, and let the right one in.
 DOORS = ("ssh", "telnet", "mysql", "postgres", "ftp", "pop3")
@@ -86,7 +87,11 @@ def planted(client) -> list:
         return []
     return [(password(client.pk, s.name, row["id"], slot), label(s.name, row["id"], slot), user(client.pk, s.name, row["id"], slot))
             for s in Sensor.objects.filter(site__client=client).select_related("desired")
-            for row in _listeners(s) if row["protocol"] in HOLDS for slot in range(SLOTS)]
+            for row in _listeners(s) if row["protocol"] in (*HOLDS, *WEB) for slot in range(SLOTS)]
+
+
+def _holds(client, protocol) -> bool:
+    return protocol in HOLDS or protocol in WEB and client.maze
 
 
 def _serving(site, now) -> list:
@@ -127,13 +132,13 @@ def laid(site, now) -> dict:
     client = site.client
     fleet = _serving(site, now)
     out = {s.name: {"leads": {}, "doors": {}, "shared": [r["id"] for r in _listeners(s) if r.get("peer_topology") == "intermediary"],
-                    "salt": _digest("salt", s.name).hex()[:32]} for s in fleet}
+                    "salt": _digest("salt", s.name).hex()[:32], "maze": client.maze} for s in fleet}
     doors: dict = {}  # (sensor, listener): {(user, password)}
     if client.trails:
         targets = _targets(fleet)
         for s in fleet:
             for row in _listeners(s):
-                if row["protocol"] not in HOLDS:
+                if not _holds(client, row["protocol"]):
                     continue
                 leads = []
                 for slot, t in enumerate(_chosen(client.pk, s.name, row["id"], targets)):
@@ -172,7 +177,7 @@ def shown(client) -> list:
         targets = _targets(fleet)
         out += [{"sensor": s.name, "decoy": row["id"], "to_sensor": t["sensor"], "to_decoy": t["decoy"], "protocol": t["protocol"]}
                 for s in fleet if CAPABILITY in (health._part(s.report, "agent").get("capabilities") or [])
-                for row in _listeners(s) if row["protocol"] in HOLDS for t in _chosen(client.pk, s.name, row["id"], targets)]
+                for row in _listeners(s) if _holds(client, row["protocol"]) for t in _chosen(client.pk, s.name, row["id"], targets)]
     return out
 
 

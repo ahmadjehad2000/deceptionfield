@@ -75,6 +75,10 @@ func serveHTTP(c net.Conn, h hit) {
 			}
 		}
 	}
+	if item == nil && h.inMaze(path) {
+		h.serveMaze(c, method, path, h.greeted(httpDetail(head, target, payload, false)))
+		return
+	}
 	if item == nil && method == "GET" {
 		var rs replyState
 		if page, ok := rs.ask(h.e.replierFor(h.e.research.Load()), "http", "GET "+printable([]byte(target), textMax),

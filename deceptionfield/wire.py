@@ -426,7 +426,7 @@ def wire(request, operation):
                                  "service": True,  # The report may carry ServiceLimits.
                                  "identities": True,  # The report may carry IdentityState.
                                  "uploads": True,  # Files written to the SMB decoy go to /wire/uploads/.
-                                 "signs": True,  # An HTTPS decoy's hit may say how the client greeted (contracts.TLSSigns).
+                                 "signs": True,  # A web hit may say how the client greeted in TLS, and how many pages it stands for.
                                  "persona": persona.seed_for(sensor),  # Who its decoys say they are.
                                  # The client's other decoys to try, while a check runs (reach.py).
                                  **({"reach": asked} if report.agent and REACH in report.agent.capabilities

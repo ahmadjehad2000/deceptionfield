@@ -132,6 +132,9 @@ type HTTPDetail struct {
 	Local string `json:"local,omitempty"`
 	// Generated says the page was written by the manager's model (version 2).
 	Generated bool `json:"generated,omitempty"`
+	// Pages is how many pages of the maze a visitor saw since the last hit;
+	// only to a manager that takes it.
+	Pages int `json:"pages,omitempty"`
 	// TLS is how the client greeted; only to a manager that takes it.
 	TLS *TLSSigns `json:"tls,omitempty"`
 }
@@ -570,6 +573,8 @@ type Trail struct {
 	// this agent never gets a password that was planted somewhere else.
 	Doors map[string][]string `json:"doors,omitempty"`
 	Salt  string              `json:"salt,omitempty"`
+	// Maze says that the web decoys go on without an end.
+	Maze bool `json:"maze,omitempty"`
 	// Shared are the listeners with something in front of them that gives
 	// every visitor its own address.
 	Shared []string `json:"shared,omitempty"`
@@ -595,7 +600,7 @@ func (t *Trail) Within() *Trail {
 	if t == nil {
 		return nil
 	}
-	out := &Trail{ID: t.ID, Leads: map[string][]Lead{}, Doors: map[string][]string{}, Salt: t.Salt, Shared: t.Shared[:min(len(t.Shared), 64)]}
+	out := &Trail{ID: t.ID, Maze: t.Maze, Leads: map[string][]Lead{}, Doors: map[string][]string{}, Salt: t.Salt, Shared: t.Shared[:min(len(t.Shared), 64)]}
 	for id, leads := range t.Leads {
 		if len(out.Leads) == 64 {
 			break

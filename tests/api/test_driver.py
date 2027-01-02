@@ -102,6 +102,11 @@ def test_a_browser_that_greets_as_one_is_not_disguised():
     assert not driver.disguised({"v": 2, "http": {"headers": {"user-agent": chrome}}})  # Nobody saw it greet.
 
 
+def test_reading_without_an_end_is_a_weak_sign():
+    page = lambda s, n: (after(s), "a", "web", {"v": 2, "http": {"pages": n, "headers": {"user-agent": "x"}}})  # noqa: E731
+    assert kinds([page(0, 1), page(60, 60), page(120, 60)]) == ["weak"] and kinds([page(0, 60), page(4000, 60)]) == []
+
+
 def test_an_ai_bait_shows_that_somebody_understood():
     assert verdict([], [(after(0), "ai-decoy-tool-called")]) == "thinking"
     assert verdict([(after(1), "a", "web", told(user_agent="norma/0.4"))], [(after(0), "ai-canary-followed")]) == "very-likely"

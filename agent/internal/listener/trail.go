@@ -212,7 +212,7 @@ func (sh *fakeShell) noteName() string {
 	best := home + "notes.txt"
 	var notes []string
 	for name, f := range sh.fs {
-		if rest, ok := strings.CutPrefix(name, home); ok && !f.dir && !strings.HasPrefix(rest, ".") && !strings.Contains(rest, "/") {
+		if rest, ok := strings.CutPrefix(name, home); ok && !f.dir && !strings.HasPrefix(rest, ".") && !strings.Contains(rest, "/") && !f.program && f.mode&0o111 == 0 {
 			notes = append(notes, name)
 		}
 	}

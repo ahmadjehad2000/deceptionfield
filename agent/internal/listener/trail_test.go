@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"os/exec"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,8 +24,11 @@ func trailed(t *testing.T, protocol, user, password string, leads ...wire.Lead) 
 	})
 }
 
-var three = []wire.Lead{{Protocol: "mysql", Host: "10.1.2.3", Port: 3306, User: "app_ro", Password: "Kq7PmZ2wXt9RbL"},
-	{Protocol: "ssh", Host: "10.1.2.4", Port: 22, User: "deploy", Password: "Tn4VxJ8sHd6QyC"}, {Protocol: "postgres", Port: 5432, User: "etl", Password: "Wb3GfR7kNp5MzA"}}
+var three = []wire.Lead{
+	{Protocol: "mysql", Host: "10.1.2.3", Port: 3306, User: "app_ro", Password: "Kq7PmZ2wXt9RbL"}, // gitleaks:allow (made up)
+	{Protocol: "ssh", Host: "10.1.2.4", Port: 22, User: "deploy", Password: "Tn4VxJ8sHd6QyC"},     // gitleaks:allow (made up)
+	{Protocol: "postgres", Port: 5432, User: "etl", Password: "Wb3GfR7kNp5MzA"},                   // gitleaks:allow (made up)
+}
 
 func TestTheShellHoldsItsLeads(t *testing.T) {
 	sh, _ := shellOf("leads")
@@ -46,6 +50,26 @@ func TestTheShellHoldsItsLeads(t *testing.T) {
 	plain, _ := shellOf("leads")
 	if out, _ := plain.run("cat /root/* /root/.bash_history"); strings.Contains(out, "password") {
 		t.Errorf("a shell without leads speaks of a password: %q", out)
+	}
+}
+
+// Whoever signs in finds the note in their own home, also when the host's admin
+// has the same name and a home of files already.
+func TestTheNoteLiesInTheHomeOfWhoSignsIn(t *testing.T) {
+	for i := range 40 {
+		sh, _ := shellOf("home-" + strconv.Itoa(i))
+		for _, user := range []string{"deploy", sh.p.Admin} {
+			sh, _ := shellOf("home-" + strconv.Itoa(i))
+			sh.as(user)
+			sh.plant(three)
+			out, _ := sh.run("cat notes.txt; cat .bash_history")
+			if !strings.Contains(out, three[0].Password) || !strings.Contains(out, three[2].Password) {
+				t.Fatalf("%s: %q", user, out)
+			}
+			if script, _ := sh.run("cat ~/*.sh"); strings.Contains(script, three[0].Password) {
+				t.Fatalf("%s: a note in a script: %q", user, script)
+			}
+		}
 	}
 }
 
@@ -148,7 +172,7 @@ func TestSSHLetsAPlantedPasswordIn(t *testing.T) {
 	if got := run("letmein", "", "root@127.0.0.1", "id"); !strings.Contains(got, "Permission denied") {
 		t.Fatalf("a guess: %q", got)
 	}
-	if got := run(three[1].Password, "", "deploy@127.0.0.1", "id; whoami; pwd; cat notes.txt"); !strings.HasPrefix(got, "uid=1001(deploy) gid=1001(deploy)") ||
+	if got := run(three[1].Password, "", "deploy@127.0.0.1", "id; whoami; pwd; cat notes.txt"); !strings.HasPrefix(got, "uid=100") || !strings.Contains(got, "(deploy) gid=100") ||
 		!strings.Contains(got, "\ndeploy\n/home/deploy\n") || !strings.Contains(got, three[0].Password) || strings.Contains(got, "\r") {
 		t.Fatalf("a command: %q", got)
 	}

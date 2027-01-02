@@ -1,11 +1,14 @@
 """Trails: what lies in one decoy leads to the next, and a password says where it was read. The agent's half is
 agent/internal/listener/trail.go; a whole trail walked is tests/test_trail_e2e.py."""
 import json
+import uuid
 
 import pytest
 from django.test import Client as HttpClient
+from django.utils import timezone
 
 from deceptionfield import breadcrumbs, capture, onboarding, services, tenancy, trails
+from deceptionfield.contracts import Event
 from deceptionfield.models import AuditEvent, Client, Finding, Sensor, Site
 from test_breadcrumbs import http_as
 from test_reach import API, machine, touch
@@ -135,6 +138,30 @@ def test_ssh_stays_shut_for_a_client_without_trails(site, tenants):
     row = next(r for r in onboarding.plan_for(Client.objects.get(pk="a")) if r["breadcrumb"]["protocol"] == "ssh")
     jump = told(site, "jump-9")
     assert trails.door(jump["salt"], row["breadcrumb"]["user"], breadcrumbs.password("a", row["id"], "app-01")) in jump["doors"]["ssh"]
+
+
+def test_web_decoys_go_on_only_where_it_is_switched_on(site, tenants):
+    machine("web-1", ["10.0.0.9"], [{"id": "web", "protocol": "http", "port": 80}], "a1", CAN)
+    site = {**site, "web-1": (["10.0.0.9"], CAN)}
+    trails.forget()
+    before = told(site, "web-1")
+    assert before["maze"] is False and "web" not in before["leads"]
+    boss, url = http_as(tenants.users["boss"]), f"{API}/clients/a/deception"
+    assert boss.put(url, {"maze": True}, content_type="application/json").json()["maze"] is True
+    assert AuditEvent.objects.filter(action="client.maze.on", client_id="a").count() == 1
+    after = told(site, "web-1", before["id"])
+    assert after["maze"] is True and after["leads"]["web"] and after["id"] != before["id"]
+
+
+def test_reading_page_after_page_is_a_finding_and_one_page_is_none(site):
+    machine("web-1", ["10.0.0.9"], [{"id": "web", "protocol": "http", "port": 80}], "a1", CAN)
+    def read(pages):
+        services.ingest(Sensor.objects.get(pk="web-1"), [Event.model_validate({
+            "version": 1, "id": str(uuid.uuid4()), "observed": timezone.now().isoformat(), "revision": Sensor.objects.get(pk="web-1").desired_id, "listener": "web",
+            "action": "GET", "outcome": "missing", "peer": "10.0.0.20", "detail": {"v": 2, "http": {"path": "/files/", "pages": pages}}})])
+        return Finding.objects.filter(evidence__sensor="web-1").count()
+    assert read(1) == 0 and read(60) == 1
+    assert Finding.objects.get(evidence__sensor="web-1").rule == "decoy-service-data"
 
 
 def test_a_proxy_in_front_of_a_decoy_is_said(site):

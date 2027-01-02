@@ -15,6 +15,7 @@ The finding is **`breadcrumb-followed`** (critical), and its title says where th
 | `mongodb` | Documents in a `connections` collection |
 | `redis` | Keys that start with `config:` |
 | `docker-api` | The environment of one container |
+| `http`, `https` | A file in the first folder, for a client with the [intranet without an end](ai-attackers.md#the-intranet-without-an-end) |
 
 A lead goes to an `ssh`, `mysql`, `postgres`, `redis`, `ftp`, `telnet` or `smb` decoy. Each place leads to up to three, to other machines first and to another decoy of its own machine last. It keeps leading to the same ones for as long as they serve.
 

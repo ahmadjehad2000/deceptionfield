@@ -79,7 +79,12 @@ def detail_rule(protocol, detail, decoys=()):
         return "decoy-host-contacted"
     if protocol in ("tcp", *SERVICE_PROTOCOLS) and (detail.get("stream") or {}).get("bytes_in"):
         return "decoy-service-data"
+    if (detail.get("http") or {}).get("pages", 0) >= PAGES_READ:
+        return "decoy-service-data"
     return ""
+
+
+PAGES_READ = 10  # Pages of an intranet nobody has a reason to read, within a minute (listener/maze.go).
 
 
 def finding_rule(outcome, audience, exception):

@@ -368,6 +368,8 @@ class HttpDetail(Contract):
     local: IPv4Address | IPv6Address | None = None  # Version 2: the decoy host address the request came to.
     generated: bool = False  # Version 2: the page was written by the self-hosted model (replies.py).
     tls: TLSSigns | None = None  # Of an HTTPS decoy, from an agent of 0.2.8 or later.
+    # Pages of the endless intranet (listener/maze.go) the visitor saw since the last hit: one hit a minute stands for all.
+    pages: int = Field(default=0, ge=0, le=1_000_000)
 
 
 Hex = Annotated[str, Field(pattern=r"^([a-f0-9]{2})*$")]
