@@ -27,7 +27,7 @@
 **See it with demo data**, in about a minute on a fast connection. You need Linux with Docker and curl:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.8/install.sh \
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.8-hf/install.sh \
   | DF_DEMO=1 sh
 ```
 
@@ -138,7 +138,7 @@ Programs such as ARTEX let an AI model plan and run a whole attack. The FBI warn
 The same command without the demo. If you tried the demo, [remove it](#will-it-get-in-the-way) first.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.8/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/ahmadjehad2000/deceptionfield/v0.2.8-hf/install.sh | sh
 ```
 
 1. **Open the address it prints** and enter the setup code. The wizard makes your account and connects a Slack or Teams channel.

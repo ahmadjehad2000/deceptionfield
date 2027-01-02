@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.8-hf
+
+Five faults found while using 0.2.8. The database does not change.
+
+- **The note in a decoy names an address that answers.** With decoys on addresses of their own it said `127.0.0.1`, where the other decoy does not listen ([trails](docs/trails.md)).
+- **Monthly client reports are made again.** Since 0.2.5 no report was made for a client whose decoys had been touched: it stood at *rendering* and was tried every five minutes.
+- **A closed incident stays closed** when the count of a bait file's further openings arrives a minute later.
+- **Wazuh reads the line that a machine writes itself.** The rules for it never matched in a running Wazuh. They do now, with a decoder that comes along ([docs](docs/wazuh.md#without-the-manager)).
+- **Wazuh hears that an AI agent attacks.** The line of a hit says `behind`, and rule 110806 raises an alert once for an incident that is very likely an AI agent's ([docs](docs/wazuh.md)).
+
+### Upgrading from 0.2.8
+
+1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.8-hf`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d --force-recreate`. There is no new migration: `migrate` finds nothing to do.
+2. Reports that stood at *rendering* are made a few minutes later.
+3. Agents update themselves, a few first and the others a day later. They say **0.2.8-hotfix**: it is the same release. Only with the new agent is the count of openings dated rightly.
+4. **With Wazuh**: copy the new rules **and** the new decoder to the Wazuh manager and restart it ([docs](docs/wazuh.md)).
+
+**Rolling back**: set `DF_VERSION=0.2.8` and run `docker compose up -d --force-recreate`; the database and the agents can stay.
+
 ## 0.2.8
 
 Decoys for attackers that are AI agents. Programs such as ARTEX let AI models plan and run a whole attack, and the FBI warned in November of break-ins in under three hours. Such an attacker has the weakness a person has: it uses what it reads. So the decoys now give it something to read, notice when it is used, and say who it was ([docs](docs/ai-attackers.md)).
