@@ -67,7 +67,7 @@ Every picture comes from `deceptionfield demo`, the same data `DF_DEMO=1` gives 
     </td>
     <td width="50%" valign="top">
       <strong>Playbooks, on when you want them</strong><br>
-      Fourteen packs by use case, each on for every client, one client, or in dry run.<br><br>
+      Fifteen packs by use case, each on for every client, one client, or in dry run.<br><br>
       <a href="screenshots/11-playbooks.png"><img src="screenshots/11-playbooks.png" alt="Playbook packs grouped by use case, with their steps and actions"></a>
     </td>
   </tr>

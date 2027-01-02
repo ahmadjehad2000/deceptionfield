@@ -1,8 +1,10 @@
 package listener
 
 import (
+	"bytes"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/deceptionfield/deceptionfield/agent/internal/wire"
 )
@@ -117,7 +119,7 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 	var cred *wire.Credential
 	var s session
 	finish := func() *wire.Detail {
-		d := cv.detail(facts("options", strings.Join(opts, ",")), fingerprint("telnet", strings.Join(opts, ",")))
+		d := cv.detail(facts(append([]string{"options", strings.Join(opts, ",")}, cv.typed.facts()...)...), fingerprint("telnet", strings.Join(opts, ",")))
 		d.Credential, d.Session = cred, s.wire()
 		return d
 	}
@@ -158,10 +160,16 @@ func serveTelnet(cv *conv, h hit) *wire.Detail {
 				if cv.write([]byte(sh.prompt())) != nil {
 					return finish()
 				}
+				asked := time.Now()
+				cv.r.Peek(1)
+				waited := time.Since(asked)
+				here, _ := cv.r.Peek(cv.r.Buffered())
+				whole := len(here) > 2 && bytes.ContainsAny(here, "\r\n")
 				line, err := telnetLine(cv, &opts, true)
 				if err != nil {
 					return finish()
 				}
+				cv.typed.line(whole, waited)
 				s.frame("i", line)
 				out, exit := sh.run(line)
 				s.frame("o", out)

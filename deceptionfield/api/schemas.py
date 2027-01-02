@@ -1009,6 +1009,18 @@ class EnrichmentOut(Schema):
     profiles: int
 
 
+class DriverSign(Schema):
+    kind: Literal["understood", "pace", "name", "weak"]
+    what: str
+    at: datetime
+
+
+class DriverOut(Schema):
+    verdict: Literal["none", "thinking", "likely", "very-likely"]  # Whether an AI agent is behind it (driver.py).
+    text: str
+    signs: list[DriverSign]  # What says so, oldest first.
+
+
 class IncidentOut(Schema):
     id: int
     client: str
@@ -1029,6 +1041,7 @@ class IncidentOut(Schema):
     open_findings: int
     source_profile: SourceProfileOut | None = None  # A network source's profile, once the enrich worker made one.
     assignee: str | None = None  # Who works on it (POST /incidents/{id}/assign), or nobody.
+    driver: DriverOut
 
 
 class IncidentPage(Schema):

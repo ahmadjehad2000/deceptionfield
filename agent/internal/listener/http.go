@@ -47,7 +47,7 @@ func serveHTTP(c net.Conn, h hit) {
 	if method != "GET" && method != "HEAD" {
 		c.Write([]byte(response405))
 		if refusedMethods[method] && h.e.detail.Load() {
-			h.emit(nil, method, "refused", httpDetail(head, target, payload, false))
+			h.emit(nil, method, "refused", h.greeted(httpDetail(head, target, payload, false)))
 		}
 		return
 	}
@@ -82,7 +82,7 @@ func serveHTTP(c net.Conn, h hit) {
 			status, body, ctype, generated = "200 OK", page, "text/html; charset=utf-8", true
 		}
 	}
-	d := httpDetail(head, target, payload, item != nil)
+	d := h.greeted(httpDetail(head, target, payload, item != nil))
 	if generated && d != nil && d.HTTP != nil {
 		d.HTTP.Generated = true
 	}
@@ -103,6 +103,14 @@ func serveHTTP(c net.Conn, h hit) {
 		outcome = "interrupted"
 	}
 	h.emit(placement, method, outcome, d)
+}
+
+// greeted adds to d how the client greeted in TLS, for a manager that takes it.
+func (h hit) greeted(d *wire.Detail) *wire.Detail {
+	if d != nil && d.HTTP != nil && h.greet != nil && h.e.signs.Load() {
+		d.HTTP.TLS = h.greet.wire()
+	}
+	return d
 }
 
 // readHead reads until the blank line ending the head and returns it with

@@ -1,6 +1,6 @@
 # Playbook packs
 
-A playbook pack is a checklist for one kind of incident, with safe automation. Fourteen packs, version 1.0, ship
+A playbook pack is a checklist for one kind of incident, with safe automation. Fifteen packs, version 1.0, ship
 with Deceptionfield, one per use case: ransomware, Active Directory lateral movement, password spraying, name
 poisoning, leaked keys, Kubernetes, web applications, AI agents, insiders, malware, decoy tampering, decoy
 documents, internet scanning noise, and campaigns across an MSSP's clients.
@@ -28,6 +28,7 @@ pack applies.
 | **Cloud or API key leaked** (`cloud-key-leak`) | Cloud | rules `cloud-key-used`, `ai-honey-key-used`; techniques T1552.001, T1078.004; high and above | 5 | `raise-severity` to critical, `notify`, `psa-ticket`, `tag` |
 | **Kubernetes intrusion** (`kubernetes-intrusion`) | Kubernetes | rules `kube-api-probed`, `k8s-honey-credential-used`; techniques T1613, T1552.007, T1078.004; medium and above | 4 | `notify`, `tag` |
 | **Web application attack** (`web-app-attack`) | Web | rules `web-decoy-route-hit`, `web-honey-cookie-tampered`, `web-honey-field-filled`, `restricted-retrieval`, `expired-reference`; techniques T1190, T1595.003; low and above | 4 | `tag`, `add-note` |
+| **Attack by an AI agent** (`ai-driven-attack`) | AI | incidents that are [very likely an AI agent's](ai-attackers.md); high and above | 6 | `notify`, `psa-ticket`, `tag` |
 | **AI agent misuse** (`ai-agent-misuse`) | AI | rules `ai-tool-enumerated`, `ai-decoy-tool-called`, `ai-canary-followed`, `ai-agent-card-read`, `ai-agent-task-sent`; techniques T1059; low and above | 4 | `notify`, `tag` |
 | **Insider data access** (`insider-data-access`) | Insider | rules `restricted-file-opened`, `restricted-retrieval`, `doc-token-opened`; medium and above | 4 | `notify`, `tag`, `add-note` |
 | **Malware delivery** (`malware-delivery`) | Malware | rules `payload-retrieved`, `decoy-exploit-attempt`; techniques T1105, T1190, T1210; high and above | 4 | `notify`, `tag` |

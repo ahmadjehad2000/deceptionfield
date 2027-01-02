@@ -27,7 +27,8 @@ func serveHTTPS(c net.Conn, h hit) {
 		return
 	}
 	c.SetDeadline(time.Now().Add(h.e.headTimeout))
-	server := tls.Server(c, config)
+	h.greet = &tlsSigns{}
+	server := tls.Server(c, hears(config, h.greet))
 	if server.Handshake() != nil {
 		return
 	}

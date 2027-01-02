@@ -1,0 +1,31 @@
+id: ai-driven-attack
+version: "1.0"
+title: Attack by an AI agent
+use_case: AI
+summary: >-
+  What the source did looks like a program that thinks: it read what lies in a decoy and used it. Such an attack goes
+  from the first machine to the next within minutes and does not sleep. Cut it off first and look into it afterwards.
+applies_to:
+  driver: [very-likely]
+  min_severity: high
+steps:
+  - text: Cut the source off now, at the firewall or by isolating the machine. Do not wait until you know how it got in.
+    evidence: [source]
+    who: engineer
+  - text: If the source is one of your own machines, isolate it. The agent runs there or through it.
+    evidence: [source]
+    who: engineer
+  - text: Disable every account it tried, and change the passwords of those that exist. Look at the sign-ins in the evidence.
+    evidence: [credential.username]
+    who: client
+  - text: Look for the same source, accounts and programs on real systems from six hours before the incident. An agent tries many doors at a time.
+    evidence: [source, http.user_agent]
+    who: engineer
+  - text: Look for new accounts, scheduled jobs and remote access tools on every real system it reached.
+    who: engineer
+  - text: Keep the evidence, with the sessions, before its retention ends.
+actions:
+  - do: notify
+  - do: psa-ticket
+  - do: tag
+    tags: [ai, ai-driven]

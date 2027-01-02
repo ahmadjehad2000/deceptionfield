@@ -655,6 +655,9 @@ func serveSSH(cv *conv, h hit) *wire.Detail {
 			count = strconv.Itoa(tries)
 		}
 		d := cv.detail(facts("client", client, "hassh", c.hassh, "tries", count, "keys", strings.Join(keys, " ")), fp)
+		for i, more := 0, cv.typed.facts(); d.Stream.Facts != nil && i+1 < len(more); i += 2 {
+			d.Stream.Facts[more[i]] = more[i+1]
+		}
 		d.Credential, d.Session = cred, kept.wire()
 		return d
 	}

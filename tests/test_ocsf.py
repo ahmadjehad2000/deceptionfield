@@ -230,7 +230,8 @@ def test_notice_body_shape(hq, monkeypatch):
     bodies = {d.event: notify.notice_body(d) for d in Delivery.objects.filter(kind="notice").order_by("pk")}
     assert list(bodies) == ["opened", "raised", "acknowledged", "resolved"]
     opened = bodies["opened"]
-    assert set(opened) == {"schema", "id", "event", "sequence", "incident", "snapshot", "ocsf"}
+    assert set(opened) == {"schema", "id", "event", "sequence", "incident", "snapshot", "driver", "ocsf"}
+    assert opened["driver"] == {"verdict": "none", "text": ""}
     notice = Delivery.objects.get(event="opened")
     assert opened["schema"] == "deceptionfield.notice/1"
     assert (opened["id"], opened["event"], opened["sequence"]) == (f"ops-pager-{notice.pk}", "opened", 0)

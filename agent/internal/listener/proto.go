@@ -109,6 +109,7 @@ type conv struct {
 	hit      hit           // what its events are sent as
 	greeted  bool          // the first write has waited its jitter
 	mute     bool          // a Telnet client asked for no echo
+	typed    typing        // how the lines of a shell came (signs.go)
 	waited   time.Duration // what pace.go held back of its answers
 	tries    int           // sign-ins before the last that were events of their own
 }

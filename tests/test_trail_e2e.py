@@ -71,7 +71,7 @@ def test_a_note_in_one_decoy_opens_the_next(agent_binary, tmp_path):  # noqa: F8
             assert leads[0]["decoy"] == "shell" and leads[0]["to_decoy"] == "ssh"
 
             def note():
-                seen = talk(telnet, "root", "admin123", "cat /root/* /usr/local/bin/*.sh /opt/*.sh 2>/dev/null; history", "exit")
+                seen = talk(telnet, "root", "admin123", "id", "uname -a", "cat /root/* /usr/local/bin/*.sh /opt/*.sh 2>/dev/null; history", "exit")
                 found = re.search(r"([\w-]+)[ /,:]+(?:password )?([a-zA-Z2-9]{15})\b|sshpass -p '(\w{15})' ssh -p \d+ ([\w-]+)@", seen)
                 return found and ((found[1], found[2]) if found[1] else (found[4], found[3]))
             user, password = until(note, 60)  # The manager's answer with the lead comes with a later sync.
@@ -87,6 +87,12 @@ def test_a_note_in_one_decoy_opens_the_next(agent_binary, tmp_path):  # noqa: F8
             finding = until(lambda: next((f for f in api.call("GET", f"/api/v1/findings?client={SLUG}")["items"] if f["rule"] == "breadcrumb-followed"), None))
             assert finding["severity"] == "critical" and "read in the decoy shell on " in finding["title"]
             assert password not in json.dumps(finding)
+            # A program did all this: it came, read and used it, line by line. The first decoy tells of it when its visitor has left.
+            def behind():
+                found = api.call("GET", f"/api/v1/incidents?client={SLUG}")["items"]
+                return next((i["driver"] for i in found if {"understood", "pace", "weak"} <= {s["kind"] for s in i["driver"]["signs"]}), None)
+            driver = until(behind)
+            assert driver["verdict"] == "very-likely" and password not in json.dumps(driver)
         finally:
             for a in running:
                 a.terminate()

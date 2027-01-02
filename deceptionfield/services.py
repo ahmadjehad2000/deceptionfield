@@ -373,8 +373,11 @@ def titled(rule, obs) -> str:
 
 def record_findings(site, findings):
     """Store new findings of `site`, each in its incident; the caller holds the site and client locks."""
+    from . import driver
     attach(site, findings)
-    return Finding.objects.bulk_create(findings)
+    saved = Finding.objects.bulk_create(findings)
+    driver.look(saved)
+    return saved
 
 
 def ingest(sensor, events):

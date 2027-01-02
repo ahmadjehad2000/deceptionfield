@@ -19,7 +19,8 @@ func serveKubeAPI(cv *conv, h hit) *wire.Detail {
 	if err != nil {
 		return cv.detail(nil, "")
 	}
-	server := tls.Server(&countingConn{Conn: cv.c, cv: cv}, config)
+	var greet tlsSigns
+	server := tls.Server(&countingConn{Conn: cv.c, cv: cv}, hears(config, &greet))
 	if server.Handshake() != nil {
 		return cv.detail(facts("tls", "failed"), "")
 	}
@@ -28,7 +29,7 @@ func serveKubeAPI(cv *conv, h hit) *wire.Detail {
 	ua := ""
 	var cred *wire.Credential
 	finish := func() *wire.Detail {
-		d := cv.detail(facts("requests", strings.Join(requests, " "), "user_agent", ua), fingerprint("kube-api", uaFamily(ua)))
+		d := cv.detail(facts("requests", strings.Join(requests, " "), "user_agent", ua, "tls_fp", greet.fp, "tls_grease", map[bool]string{true: "yes", false: "no"}[greet.grease]), fingerprint("kube-api", uaFamily(ua)))
 		d.Credential = cred
 		return d
 	}

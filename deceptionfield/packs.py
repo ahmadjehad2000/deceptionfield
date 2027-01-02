@@ -55,12 +55,13 @@ class Applies(BaseModel):
     detections: list[str] = Field(default_factory=list)  # Custom detection ids (detections.py).
     techniques: list[str] = Field(default_factory=list)
     cross_client: bool = False  # The incident's source reached two or more clients within CROSS_CLIENT_WINDOW.
+    driver: list[Literal["likely", "very-likely"]] = Field(default_factory=list)  # What driver.py makes of who is behind it.
     min_severity: Literal[SEVERITIES] = "low"
 
     @model_validator(mode="after")
     def something(self):
-        if not (self.rules or self.detections or self.techniques or self.cross_client):
-            raise ValueError("applies_to names rules, detections, techniques or cross_client")
+        if not (self.rules or self.detections or self.techniques or self.cross_client or self.driver):
+            raise ValueError("applies_to names rules, detections, techniques, cross_client or driver")
         unknown = [slug for slug in self.rules if slug not in RULES]
         if unknown:
             raise ValueError(f"unknown rules: {', '.join(unknown)}")
@@ -160,7 +161,7 @@ def applies(pack, incident, known):
         return True
     # A pack's technique matches itself and its sub-techniques: T1110 matches an incident's T1110.003.
     have = known["techniques"] | {t.split(".")[0] for t in known["techniques"]}
-    if set(want.techniques) & have:
+    if set(want.techniques) & have or (incident.driver or {}).get("verdict") in want.driver:
         return True
     if want.cross_client:
         if known["cross_client"] is None:

@@ -186,6 +186,8 @@ def notice_body(delivery: Delivery) -> dict:
     source) when the caller preloaded `delivery.incident` (`select_related("incident")`, as export.work does);
     otherwise one more for the incident."""
 
+    from . import driver  # Which reads the models; those read this module.
+
     incident, seen, event = delivery.incident, delivery.snapshot, delivery.event
     view = copy.copy(incident)  # Never saved: the incident as the snapshot saw it.
     view.state, view.severity = seen["state"], seen["severity"]
@@ -201,6 +203,7 @@ def notice_body(delivery: Delivery) -> dict:
                      "site": incident.site_id, "source_kind": incident.source_kind, "source": incident.source,
                      "source_user": incident.source_user, "url": f"{base}/app/incidents/{incident.pk}"},
         "snapshot": seen,
+        "driver": {"verdict": driver.out(incident)["verdict"], "text": driver.line(incident)},
         "ocsf": ocsf.finding(view, activity=ACTIVITY_OF[event], at=datetime.fromisoformat(seen[TIME_OF[event]]),
                              rules=rules, titles=[title for _, title in found], **_tried(incident)),
     }

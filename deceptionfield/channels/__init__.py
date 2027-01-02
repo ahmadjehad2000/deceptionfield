@@ -178,8 +178,9 @@ def source(item: dict) -> str:
 
 def facts(item: dict) -> list[tuple[str, str]]:
     incident = item["incident"]
+    behind = (item.get("driver") or {}).get("text")
     return [("Incident", incident["ref"]), ("Source", source(item)), ("Client", incident["client"] or "-"),
-            ("Site", incident["site"] or "-"), ("State", item["snapshot"]["state"])]
+            ("Site", incident["site"] or "-"), ("State", item["snapshot"]["state"]), *([("Behind it", behind)] if behind else [])]
 
 
 def link(item: dict) -> str | None:

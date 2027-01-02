@@ -38,6 +38,7 @@ type (
 		Replay  bool             `json:"replay"`
 		Uploads bool             `json:"uploads"`
 		Replies bool             `json:"replies"`
+		Signs   bool             `json:"signs,omitempty"`
 		Trail   string           `json:"trail,omitempty"` // as JSON: settings are compared
 	}
 	planned struct {
@@ -168,6 +169,7 @@ func (w *worker) set(s settings) {
 	w.engine.SetDetail(s.Detail)
 	w.engine.SetCapture(s.Newest, s.Capture)
 	w.engine.SetReplay(s.Replay)
+	w.engine.SetSigns(s.Signs)
 	var trail *wire.Trail
 	if s.Trail != "" {
 		json.Unmarshal([]byte(s.Trail), &trail)

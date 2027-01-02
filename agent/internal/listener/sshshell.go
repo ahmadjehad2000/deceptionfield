@@ -48,6 +48,9 @@ type sshChannel struct {
 	line   []rune
 	part   []byte // the start of a character, or of an escape
 	last   byte
+	first  time.Time // when its line began
+	asked  time.Time // when the prompt went out
+	begun  bool      // its line has characters of an earlier packet
 }
 
 type sshSession struct {
@@ -222,7 +225,7 @@ func (o *sshSession) request(id uint32, c *sshChannel, r *sshReader) bool {
 			}
 			return o.finish(id, c)
 		}
-		c.typing = true
+		c.typing, c.asked = true, time.Now()
 		if c.tty {
 			p := o.cv.persona()
 			return o.say(c, p.motdFor(strings.ToLower(c.sh.host))+p.lastLogin()+"\r\n"+c.sh.prompt())
@@ -293,6 +296,9 @@ func (o *sshSession) finish(id uint32, c *sshChannel) bool {
 // typed takes what a person or a program types into a shell.
 func (o *sshSession) typed(id uint32, c *sshChannel, data []byte) bool {
 	echo := func(s string) bool { return !c.tty || o.say(c, s) }
+	if len(c.line) == 0 {
+		c.first = time.Now()
+	}
 	for _, b := range data {
 		if len(c.part) > 0 && c.part[0] == 0x1b { // An arrow key and its like: nothing to do.
 			if c.part = append(c.part, b); len(c.part) > 2 && b >= 0x40 || len(c.part) == 2 && b != '[' && b != 'O' || len(c.part) > 16 {
@@ -308,6 +314,8 @@ func (o *sshSession) typed(id uint32, c *sshChannel, data []byte) bool {
 		case b == '\n' && before == '\r':
 		case b == '\r' || b == '\n':
 			line := string(c.line)
+			o.cv.typed.line(!c.begun && len(c.line) > 1, c.first.Sub(c.asked))
+			c.begun = false
 			c.line = nil
 			o.kept.frame("i", line)
 			if !echo("\r\n") {
@@ -323,6 +331,8 @@ func (o *sshSession) typed(id uint32, c *sshChannel, data []byte) bool {
 				}
 				return o.finish(id, c)
 			}
+			c.asked = time.Now()
+			c.first = c.asked
 			if !echo(c.sh.prompt()) {
 				return false
 			}
@@ -364,5 +374,6 @@ func (o *sshSession) typed(id uint32, c *sshChannel, data []byte) bool {
 			}
 		}
 	}
+	c.begun = len(c.line) > 0
 	return true
 }

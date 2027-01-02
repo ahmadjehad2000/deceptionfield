@@ -132,6 +132,15 @@ type HTTPDetail struct {
 	Local string `json:"local,omitempty"`
 	// Generated says the page was written by the manager's model (version 2).
 	Generated bool `json:"generated,omitempty"`
+	// TLS is how the client greeted; only to a manager that takes it.
+	TLS *TLSSigns `json:"tls,omitempty"`
+}
+
+// TLSSigns is how a client greeted in TLS: a fingerprint of it, and whether it
+// holds the made-up values (RFC 8701) that Chrome and its relatives add.
+type TLSSigns struct {
+	FP     string `json:"fp"`
+	Grease bool   `json:"grease"`
 }
 
 type StreamDetail struct {
@@ -450,6 +459,9 @@ type Desired struct {
 	AgentUpdate *AgentUpdate `json:"agent_update,omitempty"`
 	// Reach is set while the manager wants the client's other decoys tried.
 	Reach *ReachAsk `json:"reach,omitempty"`
+	// Signs is whether the manager takes how an HTTPS client greeted
+	// (HTTPDetail.TLS).
+	Signs bool `json:"signs,omitempty"`
 	// Trail is what leads from this agent's decoys to others; nil from a
 	// manager without trails.
 	Trail *Trail `json:"trail,omitempty"`

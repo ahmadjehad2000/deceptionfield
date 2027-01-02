@@ -209,6 +209,7 @@ type Decoys interface {
 	SetCapture(version int, level string)
 	SetReplay(on bool)
 	SetTrail(*wire.Trail)
+	SetSigns(on bool)
 	SetUploads(func(event string, files []listener.Upload))
 	SetReplier(listener.Replier)
 	Reconcile(m *wire.Manifest, revision int) map[string]wire.State
@@ -294,6 +295,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 		engine.SetCapture(d.Detail, d.Capture)
 		engine.SetReplay(d.Replay)
 		engine.SetTrail(d.Trail)
+		engine.SetSigns(d.Signs)
 		if d.Trail != nil {
 			client.HasTrail(d.Trail.ID)
 		}
@@ -369,6 +371,7 @@ func (l *loop) run(ctx context.Context, cfg state.Config, client *wire.Client, e
 				client.HasTrail(trail.ID)
 			}
 			engine.SetTrail(trail)
+			engine.SetSigns(d.Signs)
 			kept := d
 			d = s.within(d)
 			s.reportUpdate = d.Updates

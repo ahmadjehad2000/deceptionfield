@@ -1,0 +1,12 @@
+{
+  "about": "Names that programs which attack by themselves were seen with, or are written in their code (driver.py). A name is easily changed, and some are shared by other programs, so a name alone never makes an incident very likely an AI agent's. Each has the public report it comes from and when it was read. `in` is where to look: agent (a user agent or a client's version), path (a web path). `pattern` is a regular expression, matched without case.",
+  "names": [
+    {"pattern": "^norma/\\d", "in": "agent", "name": "the norma library, which ARTEX and other agents fetch pages with", "source": "https://derivai.substack.com/p/artex-ai-pentest-threat-hunting", "read": "2027-01-02"},
+    {"pattern": "^artex-[a-z]+(/\\d|$)", "in": "agent", "name": "ARTEX", "source": "https://threatdefence.com/article/artex-source-code-signals-deep-hunting", "read": "2027-01-02"},
+    {"pattern": "\\(spa-api-recon( spider)?\\)", "in": "agent", "name": "a skill that ARTEX comes with", "source": "https://threatdefence.com/article/artex-source-code-signals-deep-hunting", "read": "2027-01-02"},
+    {"pattern": "pentest-probe-i\\d+", "in": "agent", "name": "a label that AI agents gave their own probes", "source": "https://derivai.substack.com/p/artex-ai-pentest-threat-hunting", "read": "2027-01-02"},
+    {"pattern": "authorized[- ](pentest|security[- ]research|boundary[- ]test|research)", "in": "agent", "name": "a label that AI agents gave their own probes (it is no proof of a permission)", "source": "https://derivai.substack.com/p/artex-ai-pentest-threat-hunting", "read": "2027-01-02"},
+    {"pattern": "\\baria-x\\b", "in": "agent", "name": "ARIA-X", "source": "https://github.com/ThreatDefence/agentic-attack-detections", "read": "2027-01-02"},
+    {"pattern": "^/_i\\d+_probe_", "in": "path", "name": "a probe that ARTEX names by its task", "source": "https://derivai.substack.com/p/artex-ai-pentest-threat-hunting", "read": "2027-01-02"}
+  ]
+}

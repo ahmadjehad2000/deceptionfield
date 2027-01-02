@@ -9,7 +9,7 @@ from django.utils import timezone
 from ninja import Query, Router, Status
 from ninja.errors import HttpError
 
-from .. import access, ai, approvals, canaries, evidence, incidents, insights, playbooks, sources
+from .. import access, ai, approvals, canaries, driver, evidence, incidents, insights, playbooks, sources
 from ..ai import Unavailable, summaries
 from ..models import CanaryHit, ExpectedSource, Finding, Incident, IncidentSummary, Site
 from ..rules import SEVERITIES, rank, techniques
@@ -49,7 +49,7 @@ def _out(incident, profiles=None):
             "opened": incident.opened, "last_seen": incident.last_seen, "acknowledged_at": incident.acknowledged_at,
             "resolved_at": incident.resolved_at, "reopened": incident.reopened,
             "findings": incident.finding_count, "open_findings": incident.open_count,
-            "assignee": incident.assignee.get_username() if incident.assignee_id else None}
+            "assignee": incident.assignee.get_username() if incident.assignee_id else None, "driver": driver.out(incident)}
 
 
 def _filtered(rows, state, severity, assignee=None, user=None):

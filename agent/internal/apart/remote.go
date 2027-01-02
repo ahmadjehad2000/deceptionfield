@@ -271,6 +271,12 @@ func (r *Remote) SetReplay(on bool) {
 	r.change(func(s *settings) { s.Replay = on })
 }
 
+func (r *Remote) SetSigns(on bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.change(func(s *settings) { s.Signs = on })
+}
+
 func (r *Remote) SetTrail(t *wire.Trail) {
 	text := ""
 	if t = t.Within(); t != nil {

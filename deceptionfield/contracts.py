@@ -345,6 +345,15 @@ Sha256 = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 Count = Annotated[int, Field(ge=0, le=2**53)]
 
 
+Fingerprint = Annotated[str, Field(pattern=r"^[a-f0-9]{16}$")]
+
+
+class TLSSigns(Contract):
+    """How a client greeted in TLS: a fingerprint of it, and whether it held made-up values (RFC 8701), as Chrome's does."""
+    fp: Fingerprint
+    grease: bool
+
+
 class HttpDetail(Contract):
     """What an HTTP decoy kept of one request. Never a cookie, an Authorization value or a query value."""
     path: _printable(capture.TEXT_MAX) | None = None  # Only of a request that matched no placement.
@@ -358,10 +367,10 @@ class HttpDetail(Contract):
     redacted: bool = False
     local: IPv4Address | IPv6Address | None = None  # Version 2: the decoy host address the request came to.
     generated: bool = False  # Version 2: the page was written by the self-hosted model (replies.py).
+    tls: TLSSigns | None = None  # Of an HTTPS decoy, from an agent of 0.2.8 or later.
 
 
 Hex = Annotated[str, Field(pattern=r"^([a-f0-9]{2})*$")]
-Fingerprint = Annotated[str, Field(pattern=r"^[a-f0-9]{16}$")]
 
 
 class StreamDetail(Contract):

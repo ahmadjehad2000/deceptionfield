@@ -75,6 +75,7 @@ type Engine struct {
 	names   identities                 // who else they say they are (identity.go)
 	planned atomic.Pointer[wire.Manifest]
 	tarpits atomic.Int32               // connections held by tarpit listeners (tarpit.go)
+	signs   atomic.Bool                // whether the manager takes how a client greeted in TLS
 	trail   atomic.Pointer[wire.Trail] // what lies in the decoys, and what opens them (trail.go)
 	visits  visitors                   // what each visitor changed on a decoy (visitor.go)
 
@@ -124,6 +125,9 @@ func (e *Engine) SetCapture(version int, level string) {
 	e.detailVersion.Store(int32(version))
 	e.research.Store(level == "research")
 }
+
+// SetSigns says whether the manager takes how an HTTPS client greeted.
+func (e *Engine) SetSigns(on bool) { e.signs.Store(on) }
 
 // SetReplay says whether the manager takes a research session's terminal
 // frames, as its last sync answer said.
@@ -546,6 +550,7 @@ type hit struct {
 	peer  string
 	local string
 	quit  <-chan struct{} // closed when the listener stops; nil when it never does (tests)
+	greet *tlsSigns       // how the client greeted, of an HTTPS decoy
 	who   *Persona        // who the decoy says it is; nil means the engine's persona (tests)
 }
 

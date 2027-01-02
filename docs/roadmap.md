@@ -45,7 +45,7 @@ Deceptionfield is a complete deception platform today, and every part of it is i
 - A source view: everything one address touched across all clients, and the sources related to it. See [Sources](sources.md).
 - Insights on the dashboard and in each client's portal: trends, an ATT&CK heat map, the kill chain, a world map and cross-client campaigns. See [Insights](insights.md).
 - Custom detections in YAML, written in the console or kept in files, backtested, validated in CI. See [Custom detections](detections.md).
-- Fourteen playbook packs with checklists and safe automation, turned on per organization or client. See [Playbook packs](playbook-packs.md).
+- Fifteen playbook packs with checklists and safe automation, turned on per organization or client. See [Playbook packs](playbook-packs.md).
 - Agent health on every sync, and opt-in packet capture on Linux, macOS and Windows agents. See [Agent](agent.md#health-and-status) and [Packet capture](packet-capture.md).
 - Campaigns: sources across every client grouped by a shared tool or password. See [Campaigns](campaigns.md).
 - Pull-only feeds of what the decoys saw: firewall blocklists, a MISP feed, Suricata rules and Prometheus metrics. See [Feeds](feeds.md).

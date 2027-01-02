@@ -150,6 +150,7 @@ Receivers should treat delivery as at-least-once. A webhook receiver deduplicate
   "incident": {"uid": "6f1c…", "ref": "INC-42", "client": "example", "site": "example-hq",
                "source_kind": "peer", "source": "203.0.113.50", "source_user": "",
                "url": "https://df.example.com/app/incidents/42"},
+  "driver": {"verdict": "none", "text": ""},
   "snapshot": {"state": "open", "severity": "high", "resolution": "", "reopened": 0,
                "opened": "…", "last_seen": "…", "acknowledged_at": null, "resolved_at": null},
   "ocsf": { }

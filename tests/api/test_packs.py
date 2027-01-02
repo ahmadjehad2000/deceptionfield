@@ -49,9 +49,9 @@ def send(http, method, path, body=None):
 
 # --- The catalogue ---------------------------------------------------------------------------------------------
 
-def test_fourteen_packs_each_valid_with_known_rules_and_techniques():
+def test_fifteen_packs_each_valid_with_known_rules_and_techniques():
     catalogue = packs.catalogue()
-    assert len(catalogue) == 14 and all(p.version == "1.0" for p in catalogue.values())
+    assert len(catalogue) == 15 and all(p.version == "1.0" for p in catalogue.values())
     known = insights.attack()["techniques"]
     for pack in catalogue.values():
         assert set(pack.applies_to.rules) <= set(RULES)
@@ -181,7 +181,7 @@ def test_a_custom_detection_can_name_its_pack_and_cross_client_sources_are_campa
 def test_only_the_mssp_admin_turns_packs_on_and_every_change_is_audited(tenants):
     boss, analyst = login(tenants.users["boss"]), login(tenants.users["analyst"])
     listing = send(analyst, "get", "/packs").json()
-    assert len(listing["packs"]) == 14 and listing["can_edit"] is False
+    assert len(listing["packs"]) == 15 and listing["can_edit"] is False
     body = {"client": None, "enabled": True, "dry_run": True, "settings": {"notify": "soc-chat"}}
     assert send(analyst, "put", "/packs/name-poisoning/enablement", body).status_code == 403
     on = send(boss, "put", "/packs/name-poisoning/enablement", body).json()
