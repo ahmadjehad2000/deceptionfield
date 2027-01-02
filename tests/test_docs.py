@@ -125,3 +125,11 @@ def test_documented_signer_is_the_one_the_installer_checks():
     install = (ROOT / "install.sh").read_text("utf-8")
     assert 'SIGNER="^https://github\\\\.com/$REPO/\\\\.github/workflows/release\\\\.yml@refs/tags/v"' in install
     assert (ROOT / "docs" / "install.md").read_text("utf-8").count(f"--certificate-identity-regexp '{signer}'") == 3
+
+
+def test_the_newest_upgrade_steps_apply_the_migration():
+    """`up -d` alone does not: the manager then answers every agent with an error (found upgrading 0.2.7 to 0.2.8)."""
+    text = (Path(__file__).parents[1] / "CHANGELOG.md").read_text("utf-8")
+    newest = text.split("\n## ")[1]
+    steps = newest.split("### Upgrading from", 1)[1]
+    assert "manager --config /config/manager.toml migrate`" in steps

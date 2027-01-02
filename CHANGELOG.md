@@ -29,14 +29,14 @@ Decoys for attackers that are AI agents. Programs such as ARTEX let AI models pl
 
 ### Upgrading from 0.2.7
 
-1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.8`, then `docker compose pull` and `docker compose up -d`. One migration adds columns and changes no data.
+1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.8`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d --force-recreate`. One migration adds columns and changes no data. **Do not leave out `migrate`**: without it the manager answers every agent with an error until you run it. Hits wait on the agents meanwhile, and arrive afterwards.
 2. Agents update themselves, a few first and the others a day later. Their decoys keep their names, keys and contents.
 3. **Trails are off for the clients you have.** Switch them on under the client's Settings, *When somebody gets into a decoy*. Their SSH decoys let nobody in until then.
 4. **Your web decoys look different**: they name a server, and their error pages are that server's. The pages you wrote yourself stay as they are. A tool fingerprint of a Telnet client changes too, so a campaign by that alone starts anew.
 5. **With research capture you will see fewer sessions from random passwords** and more refused sign-ins. Both are reported as before.
 6. A notice has one more field, `driver`. A receiver that refuses unknown fields has to learn it.
 
-**Rolling back**: set `DF_VERSION=0.2.7` and run `docker compose up -d`; the database can stay as it is. Agents can stay.
+**Rolling back**: set `DF_VERSION=0.2.7` and run `docker compose up -d --force-recreate`; the database can stay as it is. Agents can stay. Hits on an HTTPS decoy or on the endless intranet that still wait on an agent at that moment may be refused by 0.2.7, and are then counted as lost.
 
 ## 0.2.7
 
@@ -76,7 +76,7 @@ Limits that hold when one part is taken over. Until now much depended on no part
 
 ### Upgrading from 0.2.6-hf
 
-1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.7`, then `docker compose pull` and `docker compose up -d`. One short migration, no new deploy file.
+1. Back up: `docker compose run --rm backup now`. Set `DF_VERSION=0.2.7`, then `docker compose pull`, `docker compose run --rm manager --config /config/manager.toml migrate` and `docker compose up -d --force-recreate`. One short migration, no new deploy file.
 2. Agents update themselves, a few first and the others a day later. Decoys keep their names, keys and plans.
 3. **On each Linux host, run `service install` once more, and do not leave it out**: `sudo deceptionfield-agent service install`. Only then do the decoys run without rights and open no connection, and only then does the system watch the agent. The agent's page then says **Decoys**: *In a process without rights on the host*; until then it lists a problem. In a service file of your own, add `chroot` to `SystemCallFilter` if you use one, and `WatchdogSec=30`, `WatchdogSignal=SIGKILL` and `NotifyAccess=main` under `[Service]`.
 4. **New notices**: when somebody makes the deception quieter, and when a credential is used twice. Machines that were copied together with their agent raise the second one: enrol the copy again with `--force`.
